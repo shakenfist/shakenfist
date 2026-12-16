@@ -100,6 +100,44 @@ class TestNodes(base.BaseNamespacedTestCase):
             n, indent=4, sort_keys=True)))
         self.assertEqual(nodes[0]['name'], n['name'])
 
+    def test_get_node_matches_list_shape(self):
+        # GET /nodes/<node> and one element of GET /nodes must publish the
+        # same fields. They did not: is_cluster_maintainer is derived from
+        # who holds the cluster/ lock rather than from a node attribute, so
+        # the list endpoint added it in its own loop and the single-node
+        # endpoint did not, which made every client reading the documented
+        # shape -- sf-client node show among them -- raise a KeyError
+        # (issue 5304). Asserted as a key set rather than as the one field,
+        # so the next field added to one handler and not the other fails
+        # here too.
+        nodes = self.system_client.get_nodes()
+        self.addDetail('nodes', content.text_content(json.dumps(
+            nodes, indent=4, sort_keys=True)))
+
+        n = self.system_client.get_node(nodes[0]['name'])
+        self.addDetail('n', content.text_content(json.dumps(
+            n, indent=4, sort_keys=True)))
+
+        self.assertEqual(sorted(nodes[0].keys()), sorted(n.keys()))
+        self.assertIn('is_cluster_maintainer', n)
+
+        # At most one node claims the role, since it is one cluster lock.
+        # Not exactly one: election is first-acquire-wins on a lock with a
+        # 60 second lease, so a restart of the holding daemon leaves a
+        # window in which nobody holds it, and asserting a maintainer
+        # exists would make this test fail for a cluster which is behaving
+        # correctly. Two maintainers is never correct.
+        maintainers = [
+            node['name'] for node in nodes if node['is_cluster_maintainer']]
+        self.assertLessEqual(len(maintainers), 1, maintainers)
+
+        # The single-node endpoint agrees with the list about which one.
+        for name in maintainers:
+            maintainer = self.system_client.get_node(name)
+            self.addDetail('maintainer', content.text_content(json.dumps(
+                maintainer, indent=4, sort_keys=True)))
+            self.assertTrue(maintainer['is_cluster_maintainer'])
+
     def test_get_missing_node(self):
         self.assertRaises(
             apiclient.ResourceNotFoundException, self.system_client.get_node,

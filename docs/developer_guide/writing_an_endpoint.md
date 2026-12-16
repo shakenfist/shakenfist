@@ -405,6 +405,28 @@ If your endpoint has something specific to say about `401` or `403`,
 declare it: your words lead and the generic cause is appended, rather
 than overwriting yours as it once did.
 
+**A field `external_view()` cannot derive is added by one helper, not
+by each handler.** An object's external view is built from its own row
+and attributes, so a field derived from something else — a lock holder,
+another table, the caller's identity — has to be added by the handler.
+Add it in a module-level helper every handler in that file calls, and
+do not call `external_view()` directly from a handler. The list and
+single-object endpoints publish the same object, so a field added in
+one handler's loop is a field missing from the others, which is a
+response shape that contradicts both its own swagger example and the
+sibling endpoint. `is_cluster_maintainer` is derived from who holds the
+`cluster/` lock and was added inside `GET /nodes`' own loop, so
+`GET /nodes/<node>` and `DELETE /nodes/<node>` served a node without it
+for as long as the field has existed, and the documented shape made
+`sf-client node show` raise a `KeyError` on every call
+([#5304](https://github.com/shakenfist/shakenfist/issues/5304)). It is
+the same failure the "never restate a visibility predicate" rule
+records in
+[coding_rules.md](coding_rules.md), on the response side rather than
+the authorisation side: two endpoints answering about one object have
+to agree, and they agree by calling one function rather than by two
+handlers remembering the same thing.
+
 ## Checking your work
 
 The audit derives the correct location for every declaration and

@@ -46,6 +46,7 @@ from shakenfist.schema.namespace_key_data import NamespaceKeyData
 from shakenfist.schema.network_interface_attributes import NetworkInterfaceAttributesData
 from shakenfist.schema.network_interface_data import NetworkInterfaceData
 from shakenfist.schema.node_attributes import NodeAttributesData
+from shakenfist.schema.node_daemon_state import NodeDaemonStateData
 from shakenfist.schema.node_data import NodeData
 from shakenfist.schema.ipam_reservation import IPAMReservation
 from shakenfist.schema.ipam_reservation import ReservationType
@@ -104,6 +105,12 @@ class MockMariaDB():
         self.federation_rate_limits = {}
         self.node_objects = {}  # Mock MariaDB node storage
         self.node_attributes = {}  # Mock MariaDB node attributes
+        # Mock node_daemon_states rows, keyed (node uuid, daemon) as the
+        # real table is. Empty by default, which is a node on which no
+        # daemon has registered -- Node.external_view() reads these for
+        # every node it publishes, so without them any test which asks an
+        # API endpoint for a node answers 500.
+        self.node_daemon_states = {}
         self.object_references = {}  # Mock MariaDB object references
         self.artifact_objects = {}  # Mock MariaDB artifact storage
         self.artifact_attributes = {}  # Mock MariaDB artifact attributes
@@ -377,6 +384,22 @@ class MockMariaDB():
         self.mariadb_delete_node.start()
         self.test_obj.addCleanup(
             self.mariadb_delete_node.stop)
+
+        self.mariadb_get_all_node_daemon_states = mock.patch(
+            'shakenfist.mariadb.get_all_node_daemon_states',
+            side_effect=(
+                self._mariadb_get_all_node_daemon_states))
+        self.mariadb_get_all_node_daemon_states.start()
+        self.test_obj.addCleanup(
+            self.mariadb_get_all_node_daemon_states.stop)
+
+        self.mariadb_set_node_daemon_state = mock.patch(
+            'shakenfist.mariadb.set_node_daemon_state',
+            side_effect=(
+                self._mariadb_set_node_daemon_state))
+        self.mariadb_set_node_daemon_state.start()
+        self.test_obj.addCleanup(
+            self.mariadb_set_node_daemon_state.stop)
 
         self.mariadb_create_node_attributes = mock.patch(
             'shakenfist.mariadb.create_node_attributes',
@@ -1394,11 +1417,20 @@ class MockMariaDB():
                                       state_values: list[str],
                                       updated_before: Optional[float] = None
                                       ) -> list[str]:
-        """Mock implementation of mariadb.get_objects_by_state()"""
+        """Mock implementation of mariadb.get_objects_by_state()
+
+        An empty state_values is "no state filter" and returns every
+        object of that type, which is what the real implementation does
+        and what `Nodes([])` relies on. The mock used to intersect
+        against the empty list and so answered nothing, which made
+        `GET /nodes` untestable: issue 5304's drift between the list and
+        single-node node endpoints had no test which could see it.
+        """
         result = []
         for key, data in self.mariadb_states.items():
             if (data['object_type'] == object_type and
-                    data['state_value'] in state_values):
+                    (not state_values
+                     or data['state_value'] in state_values)):
                 if (updated_before and
                         data.get('update_time', 0) >= updated_before):
                     continue
@@ -1855,6 +1887,32 @@ class MockMariaDB():
             f'MockMariaDB.delete_node({key}): '
             f'not found')
         return False
+
+    def _mariadb_get_all_node_daemon_states(
+            self, node_uuid) -> list[NodeDaemonStateData]:
+        """Mock implementation of
+        mariadb.get_all_node_daemon_states()"""
+        key = str(node_uuid)
+        result = [data for (node, _daemon), data
+                  in self.node_daemon_states.items() if node == key]
+        self._trace(
+            f'MockMariaDB.get_all_node_daemon_states'
+            f'({key}): {result}')
+        return result
+
+    def _mariadb_set_node_daemon_state(
+            self, node_uuid, daemon, value, update_time,
+            message=None) -> bool:
+        """Mock implementation of
+        mariadb.set_node_daemon_state()"""
+        key = str(node_uuid)
+        self.node_daemon_states[(key, daemon)] = NodeDaemonStateData(
+            node_uuid=key, daemon=daemon, value=value,
+            update_time=update_time, message=message)
+        self._trace(
+            f'MockMariaDB.set_node_daemon_state'
+            f'({key}, {daemon}): {value}')
+        return True
 
     def _mariadb_create_node_attributes(
             self, data: NodeAttributesData) -> bool:
