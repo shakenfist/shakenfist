@@ -64,6 +64,41 @@ node_delete_example = """{
 }"""
 
 
+def cluster_maintainer():
+    """The name of the node currently doing cluster maintenance.
+
+    This is a little terrible. `is_cluster_maintainer` is not a node
+    attribute, so `Node.external_view()` -- which is attribute-only --
+    cannot produce it. The only record of which node is doing cluster
+    maintenance is who holds the `cluster/` lock, so it has to be
+    looked up here.
+
+    Returns None when nobody holds the lock, which makes every node's
+    flag False rather than absent.
+    """
+    existing_locks = sf_locks.get_existing_locks()
+    return existing_locks.get('cluster/', {}).get('node')
+
+
+def node_external_view(n, maintainer):
+    """A node's external view, including the fields it cannot derive itself.
+
+    Every handler which publishes a node's external view calls this, and
+    none of them calls `Node.external_view()` directly. A handler which
+    did would publish a response missing `is_cluster_maintainer`, which
+    is what issue 5304 was: `GET /nodes` added the field in its own loop
+    and `GET /nodes/<node>` did not, so every client reading the
+    documented shape raised a KeyError against the single-node endpoint.
+
+    `maintainer` is passed in rather than looked up here so a list
+    handler makes one lock read for the whole list rather than one per
+    node.
+    """
+    view = n.external_view()
+    view['is_cluster_maintainer'] = view['name'] == maintainer
+    return view
+
+
 class NodeEndpoint(api_base.Resource):
     @swag_from(api_base.swagger_helper(
         'nodes', 'Get information for a node.',
@@ -77,7 +112,7 @@ class NodeEndpoint(api_base.Resource):
         n = Node.from_db(node, suppress_failure_audit=True)
         if not n:
             return sf_api.error(404, 'node not found')
-        return n.external_view()
+        return node_external_view(n, cluster_maintainer())
 
     @swag_from(api_base.swagger_helper(
         'nodes', 'Delete a node.',
@@ -94,7 +129,7 @@ class NodeEndpoint(api_base.Resource):
 
         n.add_event(EVENT_TYPE_AUDIT, 'delete request from REST API')
         n.delete()
-        return n.external_view()
+        return node_external_view(n, cluster_maintainer())
 
 
 node_list_example = """[
@@ -126,17 +161,9 @@ class NodesEndpoint(api_base.Resource):
     @api_base.caller_is_admin
     @api_base.log_token_use
     def get(self):
-        # This is a little terrible. The way to work out which node is currently
-        # doing cluster maintenance is to lookup the lock.
-        existing_locks = sf_locks.get_existing_locks()
-        maintainer = existing_locks.get('cluster/', {}).get('node')
-
-        out = []
-        for n in Nodes([]):
-            node_out = n.external_view()
-            node_out['is_cluster_maintainer'] = node_out['name'] == maintainer
-            out.append(node_out)
-        return out
+        # One lock read for the whole list, not one per node.
+        maintainer = cluster_maintainer()
+        return [node_external_view(n, maintainer) for n in Nodes([])]
 
 
 node_events_example = """[

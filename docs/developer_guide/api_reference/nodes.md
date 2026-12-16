@@ -47,6 +47,17 @@ all the instances running and stop accepting new work.
 
 ???+ note
 
+    `is_cluster_maintainer` says whether that node is the one currently
+    holding the `cluster/` lock, and therefore running the elected cluster
+    maintenance loop. It is not a node attribute — it is derived from the
+    lock — and it is published by `GET /nodes`, `GET /nodes/{node}` and
+    `DELETE /nodes/{node}` alike. It reads `false` on every node for the
+    moment between a holder releasing the lock and the next candidate
+    acquiring it, so a caller looking for "the maintainer" must cope with
+    there being none.
+
+???+ note
+
     Since v0.8, hypervisor nodes publish a `spice_server_cert_subject`
     attribute — the subject parsed from the node's SPICE server certificate,
     for example `C=US,O=Shaken Fist,CN=hv1`. The Kerbside VDI console proxy

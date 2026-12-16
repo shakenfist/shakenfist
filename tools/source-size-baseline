@@ -29,7 +29,7 @@
 1725 shakenfist/tests/external_api/test_claims.py
 2595 shakenfist/tests/external_api/test_parameter_declarations.py
 1549 shakenfist/tests/external_api/test_validation_compiler.py
-5320 shakenfist/tests/mock_mariadb.py
+5378 shakenfist/tests/mock_mariadb.py
 1655 shakenfist/tests/operations/test_baseoperation.py
 2905 shakenfist/tests/test_ansible_sf_instance.py
 3245 shakenfist/tests/test_ci_headroom_report.py
