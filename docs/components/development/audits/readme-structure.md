@@ -4,9 +4,11 @@
 
 The top-level `README.md` is a **pitch**, not a reference manual: what
 the project is, who it is for, minimal installation instructions, a
-small number of usage examples, and curated links into `docs/`.
-Feature catalogues, CI workflow tables, build internals, architecture
-descriptions, and dependency lists belong in `docs/`,
+small number of usage examples, and curated links into `docs/`. It
+may end with a few lines saying where to arrange paid support,
+commercial development or sponsorship, linking to the page that holds
+the details. Feature catalogues, CI workflow tables, build internals,
+architecture descriptions, and dependency lists belong in `docs/`,
 `ARCHITECTURE.md`, or `AGENTS.md` instead.
 
 "Is this a good pitch" is a judgment call, so the automated check
