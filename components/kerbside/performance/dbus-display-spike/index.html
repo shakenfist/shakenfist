@@ -8530,15 +8530,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#verdict-no-go-as-measured" class="md-nav__link">
+  <a href="#verdict-go-on-the-december-re-measurement" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Verdict: no-go, as measured
+        Verdict: go, on the December re-measurement
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Verdict: no-go, as measured">
+    <nav class="md-nav" aria-label="Verdict: go, on the December re-measurement">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -8549,6 +8549,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Latency, cell by cell">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-december-2026-re-measurement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The December 2026 re-measurement
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -15648,15 +15665,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#verdict-no-go-as-measured" class="md-nav__link">
+  <a href="#verdict-go-on-the-december-re-measurement" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Verdict: no-go, as measured
+        Verdict: go, on the December re-measurement
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Verdict: no-go, as measured">
+    <nav class="md-nav" aria-label="Verdict: go, on the December re-measurement">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -15667,6 +15684,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Latency, cell by cell">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-december-2026-re-measurement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The December 2026 re-measurement
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -15855,11 +15889,12 @@ without re-measuring anything:</p>
 </ul>
 <p><a href="/components/kerbside/performance/transcoding-spike/">Transcoding the display channel: the spike's verdict</a>
 is the previous spike on the same rig, and argued that this one need
-not wait for it. Written on 2026-10-29.</p>
-<h2 id="verdict-no-go-as-measured">Verdict: no-go, as measured<a class="headerlink" href="#verdict-no-go-as-measured" title="Permanent link">&para;</a></h2>
-<p><strong>Do not productise a D-Bus helper on today's measurements.</strong> The
-verdict rests on three criteria, set before the measurements, and go
-needed all three:</p>
+not wait for it. Written on 2026-10-29, with a no-go verdict; the
+verdict was revised to go on 2026-12-16, after the cells it turned on
+were measured again at a later andris.</p>
+<h2 id="verdict-go-on-the-december-re-measurement">Verdict: go, on the December re-measurement<a class="headerlink" href="#verdict-go-on-the-december-re-measurement" title="Permanent link">&para;</a></h2>
+<p><strong>A D-Bus helper is worth productising.</strong> The verdict rests on three
+criteria, set before the measurements, and go needed all three:</p>
 <table>
 <thead>
 <tr>
@@ -15872,7 +15907,7 @@ needed all three:</p>
 <tr>
 <td>Latency</td>
 <td>Level with or better than the better of <code>streaming-video=off</code> and <code>=all</code> in most cells, and never worse than <code>streaming-video=off</code></td>
-<td><strong>Fails.</strong> Level or better in 9 of 14 cells, but worse than streaming off in 4</td>
+<td><strong>Passes, on the December figures.</strong> Faster than streaming off in all eight re-measured cells, and level with or better than the better configuration in 6 of them; the other two are 7.7 ms and 5.3 ms behind <code>streaming-video=all</code>. On October's figures it failed, worse than streaming off in 4 of 14 cells</td>
 </tr>
 <tr>
 <td>Cost</td>
@@ -15886,21 +15921,37 @@ needed all three:</p>
 </tr>
 </tbody>
 </table>
-<p>The failure is not the D-Bus display's. qemu handed each update to the
+<p><strong>This page read no-go until 2026-12-16, and the no-go was right on
+what had been measured.</strong> In October the helper lost four cells, and
+they were the four in which andris never started a video stream. The
+two andris changes this page asked for have since landed, and the
+failing cells were re-run on 2026-12-16 at andris <code>9e09301</code>, with
+<code>streaming-video=off</code> and <code>=all</code> measured beside the helper in the
+same run. The helper started exactly one video stream in all sixteen
+helper cases, on every link, and drew faster than streaming off in
+every re-measured cell: 105.9 ms against 2072.8 at 80 ms / 10 Mbit
+heavy, 104.3 against 4964.6 at 80 ms / 5 Mbit heavy, and 194.9 at
+150 ms / 2 Mbit heavy where streaming off drew nothing inside the
+rig's limit. October's figures and the reasoning that produced the
+no-go are kept below rather than rewritten: they are what was measured
+then, and they were read correctly.</p>
+<p>The failure was not the D-Bus display's. qemu handed each update to the
 helper 0.2 ms after the guest flushed it, its own CPU stayed flat on every
 link, and its memory did not grow. Every cell the helper lost was one in
 which andris never started a video stream, and in every cell where it did
-start one it was level with <code>streaming-video=all</code>. andris decides to
-stream from the frames it has sent, and on a slow link its ACK window
-spaced those frames too far apart for any area to qualify. That is a
-heuristic in andris, and it can be changed. See
+start one it was level with <code>streaming-video=all</code>. andris then decided to
+stream from the frames it had sent, and on a slow link its pacing spaced
+those frames too far apart for any area to qualify; it now records a
+tile's change when the platform reports it, before anything is sent, so
+detection no longer depends on the link. See
 <a href="#is-the-latency-failure-the-d-bus-displays-or-andriss">whose failure it is</a>.</p>
-<p>So the no-go is conditional. <a href="#what-would-change-the-answer">What would change the
-answer</a> names two andris changes that
+<p>The no-go was conditional on exactly that. <a href="#what-would-change-the-answer">What would change the
+answer</a> named two andris changes that
 would plausibly turn it, and the measurement that would show whether
-they did. Until then, nothing here argues for moving any deployment off
-in-qemu SPICE, and nothing argues against the D-Bus display as a
-foundation either.</p>
+they did; both landed, the measurement was run, and that section
+records the result. Nothing here argues on its own for moving an
+existing deployment off in-qemu SPICE: the go is that a helper is worth
+building for the sources that can run one.</p>
 <h3 id="latency-cell-by-cell">Latency, cell by cell<a class="headerlink" href="#latency-cell-by-cell" title="Permanent link">&para;</a></h3>
 <p>Keypress-to-draw p50 in ms, through the proxy, from the measurements
 page. "Level" means within 5 ms of the better spice-server configuration.</p>
@@ -16053,6 +16104,167 @@ measurements cannot say which was worse.</p>
 <code>all</code>), and idle it was faster than either spice-server configuration,
 because andris sends a change as soon as qemu reports it rather than on
 qemu's 30 ms display refresh.</p>
+<h4 id="the-december-2026-re-measurement">The December 2026 re-measurement<a class="headerlink" href="#the-december-2026-re-measurement" title="Permanent link">&para;</a></h4>
+<p>The same quantity, measured again on 2026-12-16 at andris <code>9e09301</code>,
+with all three displays in the same run: eight cells, two repeats, 80
+samples a cell. Six of the rows above were not re-run -- the unshaped
+rows and the idle rows because the rig shapes the link by construction,
+and the <code>80 ms / 50 Mbit</code> profile because neither of its cells is one
+the criterion turns on. The figures are in andris's
+<code>docs/performance/flow-control-baseline.md</code>, which gives the results
+directory they come from.</p>
+<table>
+<thead>
+<tr>
+<th>Link</th>
+<th>Activity</th>
+<th>Streaming off</th>
+<th>Streaming all</th>
+<th>Helper</th>
+<th>Helper against the better</th>
+<th>Helper against streaming off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>unshaped</td>
+<td>idle</td>
+<td>not re-measured</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>busy</td>
+<td>not re-measured</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>heavy</td>
+<td>not re-measured</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>20 ms / 50 Mbit</td>
+<td>busy</td>
+<td>128.0</td>
+<td>34.8</td>
+<td>42.5</td>
+<td>worse by 7.7</td>
+<td>better</td>
+</tr>
+<tr>
+<td></td>
+<td>heavy</td>
+<td>250.4</td>
+<td>40.1</td>
+<td>43.7</td>
+<td>level</td>
+<td>better</td>
+</tr>
+<tr>
+<td>80 ms / 50 Mbit</td>
+<td>busy</td>
+<td>not re-measured</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>heavy</td>
+<td>not re-measured</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>80 ms / 10 Mbit</td>
+<td>idle</td>
+<td>not re-measured</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>busy</td>
+<td>183.5</td>
+<td>101.1</td>
+<td>106.4</td>
+<td>worse by 5.3</td>
+<td>better</td>
+</tr>
+<tr>
+<td></td>
+<td>heavy</td>
+<td>2072.8</td>
+<td>120.8</td>
+<td>105.9</td>
+<td>better</td>
+<td>better</td>
+</tr>
+<tr>
+<td>80 ms / 5 Mbit</td>
+<td>busy</td>
+<td>369.4</td>
+<td>115.2</td>
+<td>108.5</td>
+<td>better</td>
+<td>better</td>
+</tr>
+<tr>
+<td></td>
+<td>heavy</td>
+<td>4964.6</td>
+<td>110.4</td>
+<td>104.3</td>
+<td>better</td>
+<td>better</td>
+</tr>
+<tr>
+<td>150 ms / 2 Mbit</td>
+<td>busy</td>
+<td>836.0</td>
+<td>187.8</td>
+<td>192.2</td>
+<td>level</td>
+<td>better</td>
+</tr>
+<tr>
+<td></td>
+<td>heavy</td>
+<td>no draw</td>
+<td>7299.4</td>
+<td>194.9</td>
+<td>better</td>
+<td>better</td>
+</tr>
+</tbody>
+</table>
+<p>"No draw" means the same as October's "over 15 s": neither repeat of
+<code>streaming-video=off</code> drew its probe key press inside the rig's 15 s
+limit, so that side has no figure and counts as a failure for that
+side. The helper drew in both.</p>
+<p>The two cells marked worse are 7.7 ms and 5.3 ms behind
+<code>streaming-video=all</code>, which is just outside the 5 ms the "level"
+convention allows; both are faster than streaming off. The spice-server
+figures reproduce October's within a few per cent in every cell,
+including 7299.4 against 7315 on the slowest, which is a control on the
+rig and the host rather than a measurement of andris: neither reference
+display runs it.</p>
 <h3 id="cost">Cost<a class="headerlink" href="#cost" title="Permanent link">&para;</a></h3>
 <p>Cores, CPU seconds per second over the key presses, for qemu plus andris
 against qemu with spice-server. The proxy is left out: it relays both,
@@ -16209,27 +16421,38 @@ verdict.</p>
   with activity where it was level, and in none of the five where it was
   worse.</li>
 </ul>
-<p>Why it did not stream comes from andris's stream heuristic
+<p>Why it did not stream came from andris's stream heuristic
 (<code>andris/src/server/updates/heat.rs</code>, at the measured commit 440b782). A
 64-pixel tile is hot when it changed in 20 frames within 2 s, with no gap
 over 200 ms, and a cluster of hot, mostly photographic tiles starts a
-stream. Those numbers are spice-server's. But andris records a frame in
-the heat map when it <em>sends</em> it (<code>detect</code> in
-<code>andris/src/server/display.rs</code>), and it sends a frame only when its ACK
-window allows. On a link that cannot carry the activity's first JPEG
-frames as fast as the guest draws them, the window spaces the sends more
-than 200 ms apart, every tile's count restarts, and no stream ever
-starts. The activity then goes as JPEG tiles that fill the link, which
-keeps the sends spaced: a loop with no exit. spice-server counts the
-drawing commands qemu hands it, before they reach its send queue, so its
-detection does not depend on the link, and <code>all</code> streamed on every link.</p>
-<p>A second andris behaviour makes the no-stream path worse than
-spice-server's streaming off. andris paces on an ACK window counted in
-messages (20), not bytes. With the activity's JPEG tiles each tens of
-kilobytes, the messages it lets out hold seconds of a 5 Mbit link, and
-the key box's draw waits behind it. spice-server with streaming off sent
-the same activity at 80 ms / 5 Mbit busy with a p50 of 371 ms against
-andris's 3263 ms. The transcoding spike measured pacing on the client
+stream. Those numbers are spice-server's, and they are unchanged. What
+changed is the counting. At 440b782 andris recorded a frame in the heat
+map when it <em>sent</em> it, and it sent a frame only when its pacing allowed;
+on a link that could not carry the activity's first JPEG frames as fast
+as the guest drew them, the sends were spaced more than 200 ms apart,
+every tile's count restarted, and no stream ever started. The activity
+then went as JPEG tiles that filled the link, which kept the sends
+spaced: a loop with no exit. spice-server counts the drawing commands
+qemu hands it, before they reach its send queue, so its detection does
+not depend on the link, and <code>all</code> streamed on every link.</p>
+<p>That loop no longer exists. At <code>9e09301</code> andris drains the changes the
+platform has reported and records each one in the heat map
+(<code>record_changes</code> in <code>andris/src/server/display.rs</code>, calling
+<code>record_change</code> on the map), independently of the send path, so
+detection no longer depends on what the link let out. The December
+figures are the evidence: the helper started exactly one video stream in
+all sixteen cases, on every link.</p>
+<p>A second andris behaviour made the no-stream path worse than
+spice-server's streaming off. At 440b782 andris paced on an ACK window
+counted in messages (20), not bytes; with the activity's JPEG tiles each
+tens of kilobytes, the messages it let out held seconds of a 5 Mbit
+link, and the key box's draw waited behind it. spice-server with
+streaming off sent the same activity at 80 ms / 5 Mbit busy with a p50
+of 371 ms against andris's 3263 ms. At <code>9e09301</code> andris paces on a
+256 KiB byte budget with a four-message ack window, and when the budget
+has no room for a stream frame it drops the frame rather than queueing
+it. December measures the same cell at 369 ms against the helper's
+109 ms. The transcoding spike measured pacing on the client
 socket beating an ACK window by up to two times wherever the link was
 the limit; this is the same lever.</p>
 <p>Neither behaviour belongs to the D-Bus display. A helper fed by it sees
@@ -16260,6 +16483,61 @@ projection is not a pass. Where andris did stream, at 80 ms / 10 Mbit
 busy, it was within 5 ms of <code>all</code>, which suggests the change would be
 enough, but the first 20 frames still go as JPEG before a stream starts,
 and on a 2 Mbit link that warm-up was not measured.</p>
+<p><strong>Met, on 2026-12-16, by measurement rather than by projection.</strong> Both
+changes landed, and the five cells were re-run at andris <code>9e09301</code> with
+<code>streaming-video=off</code> measured beside the helper in the same run, so
+each comparison is a same-run pair rather than one against October:</p>
+<table>
+<thead>
+<tr>
+<th>Cell</th>
+<th>Streaming off</th>
+<th>Helper</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>80 ms / 10 Mbit heavy</td>
+<td>2072.8</td>
+<td>105.9</td>
+<td>helper 19.6x faster</td>
+</tr>
+<tr>
+<td>80 ms / 5 Mbit busy</td>
+<td>369.4</td>
+<td>108.5</td>
+<td>3.4x</td>
+</tr>
+<tr>
+<td>80 ms / 5 Mbit heavy</td>
+<td>4964.6</td>
+<td>104.3</td>
+<td>47.6x</td>
+</tr>
+<tr>
+<td>150 ms / 2 Mbit busy</td>
+<td>836.0</td>
+<td>192.2</td>
+<td>4.3x</td>
+</tr>
+<tr>
+<td>150 ms / 2 Mbit heavy</td>
+<td>no draw</td>
+<td>194.9</td>
+<td>off fails, helper draws</td>
+</tr>
+</tbody>
+</table>
+<p>The helper is no longer worse than streaming off in any cell, so the
+latency criterion passes and the verdict becomes go. The JPEG warm-up
+this section worried about is shorter than the twenty frames it feared,
+though the counters bound it rather than measure it: across these five
+cells the metrics interval in which the stream was created carried 3 to
+12 JPEG draws, and some of those may have followed the stream rather
+than preceded it. What is measured is the consequence -- the helper
+draws at 194.9 ms on the 2 Mbit link where October saw nothing inside
+15 s.</p>
 <h2 id="what-qemus-d-bus-display-delivered">What qemu's D-Bus display delivered<a class="headerlink" href="#what-qemus-d-bus-display-delivered" title="Permanent link">&para;</a></h2>
 <p>The trace ran on this host's qemu 10.0.13 with the rig's guest, on
 virtio-gpu 2D and on std-vga, under a host load average of 5 to 21 on 16
@@ -16422,24 +16700,25 @@ to change, and nothing would for a go.</p>
   slower links, and a larger one on faster.</li>
 </ul>
 <h2 id="what-comes-next">What comes next<a class="headerlink" href="#what-comes-next" title="Permanent link">&para;</a></h2>
-<p>Nothing here has been filed.</p>
+<p>Nothing here has been filed. Three of these were done in andris's flow
+control work rather than from a ticket, and are marked so below.</p>
 <ul>
 <li><strong>Andris: count stream heat from the platform, not from frames sent.</strong>
-  As <a href="#what-would-change-the-answer">above</a>. This is the change most
-  likely to reverse the verdict, and it would help andris's X11 platform
-  on slow links too.</li>
-<li><strong>Andris: socket pacing, and the JPEG fringe.</strong> Already proposed from
-  the transcoding spike; this spike adds the slow-link backlog as a
-  second reason.</li>
+  <strong>Done</strong>, at <code>9e09301</code>: the changes are drained from the platform and
+  recorded in the heat map independently of the send path.</li>
+<li><strong>Andris: socket pacing, and the JPEG fringe.</strong> The pacing half is
+  <strong>done</strong>, at <code>9e09301</code>, as a 256 KiB byte budget that drops a stream
+  frame it has no room for rather than queueing it. The JPEG fringe
+  stays open.</li>
 <li><strong>Andris: a lag watchdog for the qemu platform,</strong> which re-registers
   the listener when it falls behind, before a stall grows qemu.</li>
 <li><strong>Andris: a descriptor or bus-address attach mode,</strong> so that a helper
   can attach under libvirt.</li>
 <li><strong>Re-measure the failing cells</strong> once the first two land, with the
-  rig's helper configuration. If they pass, write the proposal for a
-  separate plan that a go calls for: bindings of our own, the watchdog,
-  the attach mode, a Shaken Fist integration first, and a libvirt
-  helper-launch mechanism for Nova.</li>
+  rig's helper configuration. <strong>Done</strong>, on 2026-12-16, and they passed.
+  What is left is the proposal a go calls for, for a separate plan:
+  bindings of our own, the watchdog, the attach mode, a Shaken Fist
+  integration first, and a libvirt helper-launch mechanism for Nova.</li>
 <li><strong>Which codec spice-server chooses for <code>streaming-video=all</code></strong> is
   answered in <a href="/components/kerbside/performance/spice-server-patches/#which-codec-the-streams-used">the spice-server patches</a>:
   the client's preference decides it, and this Ryll asks for MJPEG

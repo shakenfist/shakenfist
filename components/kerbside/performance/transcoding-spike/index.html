@@ -16234,10 +16234,23 @@ clone:</p>
 </ul>
 <p>Two findings flow back the other way, to andris:</p>
 <ul>
-<li>Andris paces on a SPICE ACK window of 20 (<code>ACK_WINDOW</code> in
-  <code>andris/src/server/channel.rs</code>). The spike measured socket
-  pacing beating an ACK window of 40 by up to two times wherever the
-  link was the limit. A narrower window would only add round trips.</li>
+<li>Andris paced on a SPICE ACK window of 20 when this was written. Its
+  display channel now asks for a four-message window
+  (<code>DISPLAY_ACK_WINDOW</code> in <code>andris/src/server/display.rs</code>) and paces
+  on a 256 KiB byte budget (<code>DEFAULT_DISPLAY_BYTE_BUDGET</code> in
+  <code>andris/src/config.rs</code>); that is the behaviour the December 2026
+  figures in this bullet were measured at, as andris <code>9e09301</code>.
+  <code>ACK_WINDOW</code> in <code>andris/src/server/channel.rs</code> is still 20, but it
+  is the cursor channel's window now, not the display channel's. The
+  spike measured socket pacing beating an ACK window of 40 by up to
+  two times wherever the link was the limit. It then predicted that a
+  narrower window would only add round trips, and that was wrong: a
+  narrow window is what makes a byte budget work, because the budget
+  can be checked only against the bytes the client has reported, and
+  an <code>ACK</code> is earned only by a whole window received. The December
+  2026 re-measurement found the display channel waiting on the budget
+  and never on the window -- zero window waits in all sixteen helper
+  cases, against one to twelve budget waits each.</li>
 <li>The JPEG fringe is andris's behaviour too. Andris classifies merged
   rectangles of 64-pixel tiles, so text in a tile that moving content
   only partly covers goes as JPEG. The plan's risk that andris's
@@ -16381,8 +16394,10 @@ on a cache miss, which the job's cargo cache otherwise keeps.</p>
   not yet decode spice-server's H.264 (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/398" title="GitHub Issue: shakenfist/ryll #398">ryll#398</a>).</li>
 <li><strong>Recommend a <code>streaming-video</code> setting to operators,</strong> stating the
   crash, once the two items above are settled.</li>
-<li><strong>Andris: socket pacing, and the JPEG fringe</strong> at the edges of
-  moving content, as described above.</li>
+<li><strong>Andris: socket pacing.</strong> <strong>Done</strong>, at <code>9e09301</code>, as the 256 KiB
+  byte budget described above.</li>
+<li><strong>Andris: the JPEG fringe</strong> at the edges of moving content, as
+  described above. Stays open.</li>
 <li><strong>remote-viewer's black display</strong> on a switch to transcode was not
   explained. It matters only if switching is ever revisited.</li>
 </ul>
