@@ -144,7 +144,7 @@ class NamespaceKey(dbo):
         None: (dbo.STATE_INITIAL,),
         dbo.STATE_INITIAL: (dbo.STATE_CREATED, dbo.STATE_DELETED),
         dbo.STATE_CREATED: (dbo.STATE_DELETED,),
-        dbo.STATE_DELETED: None,
+        dbo.STATE_DELETED: (),
     }
 
     def __init__(self, static_values: dict[str, Any]) -> None:

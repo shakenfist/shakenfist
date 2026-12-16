@@ -41,9 +41,9 @@ class IPAM(dbo):
     current_version = 9
 
     state_targets = {
-        None: (dbo.STATE_CREATED),
-        dbo.STATE_CREATED: (dbo.STATE_DELETED),
-        dbo.STATE_DELETED: None
+        None: (dbo.STATE_CREATED,),
+        dbo.STATE_CREATED: (dbo.STATE_DELETED,),
+        dbo.STATE_DELETED: ()
     }
 
     @classmethod

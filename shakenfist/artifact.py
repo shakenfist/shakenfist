@@ -73,7 +73,7 @@ class Artifact(dbowo):
 
     # docs/developer_guide/state_machine.md has a description of these states.
     state_targets = {
-        None: (dbo.STATE_INITIAL),
+        None: (dbo.STATE_INITIAL,),
         dbo.STATE_INITIAL: (dbo.STATE_CREATED, dbo.STATE_DELETED, dbo.STATE_ERROR),
         dbo.STATE_CREATED: (dbo.STATE_DELETED, dbo.STATE_ERROR),
         dbo.STATE_ERROR: (dbo.STATE_DELETED, dbo.STATE_ERROR),
