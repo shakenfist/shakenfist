@@ -23,7 +23,6 @@ from shakenfist.constants import get_object_class
 from shakenfist.constants import OBJECT_NAMES_TO_CLASSES
 from shakenfist import mariadb
 from shakenfist.exceptions import DatabaseUnavailable
-from shakenfist.exceptions import InvalidStateException
 from shakenfist.exceptions import NodeLockUnavailable
 from shakenfist.exceptions import ProcessExecutionError
 from shakenfist.node import Node
@@ -618,13 +617,7 @@ class Daemon:
     def record_exit(self):
         self.log_caught_sigterm()
         n = Node.this_node()
-        try:
-            n.set_daemon_state(self.daemon_name, Node.DAEMON_STATE_STOPPED)
-        except InvalidStateException as e:
-            # Sometimes we race between the node going into stopping before the
-            # daemons all start to stop.
-            if not str(e).startswith('Invalid state change from stopping to degraded'):
-                raise e
+        n.set_daemon_state(self.daemon_name, Node.DAEMON_STATE_STOPPED)
         n.add_event(EVENT_TYPE_AUDIT, f'{self.daemon_name} daemon stopped')
         send_systemd_status('Terminated')
 

@@ -65,7 +65,7 @@ class NodeDegradedReconcileTestCase(base.ShakenFistTestCase):
     @mock.patch('shakenfist.baseobject.mariadb.set_state', return_value=True)
     @mock.patch('shakenfist.mariadb.set_node_daemon_state')
     def test_no_node_state_crashes_a_daemon_recording_itself(
-            self, mock_set, mock_set_state):
+            self, mock_set_daemon_state, mock_set_node_state):
         """Recording a daemon's own state must not raise, from any node state.
 
         A daemon calls set_daemon_state() from record_start() and again from
@@ -87,25 +87,29 @@ class NodeDegradedReconcileTestCase(base.ShakenFistTestCase):
         # it), so it is exactly the kind of state this must survive.
         states.append(dbo.STATE_CREATING)
 
-        for state in states:
-            for daemon_state in Node.VALID_DAEMON_STATES:
-                n = _make_node()
-                n._log_attribute_mutation = mock.MagicMock()
-                with mock.patch.object(
-                        Node, '_state_read',
-                        return_value=State(
-                            value=state, update_time=1234567890.0)), \
-                        mock.patch.object(
-                            Node, 'get_degraded_daemons',
-                            return_value=['queues']):
-                    # Raises if the reconcile attempts a transition the node
-                    # state machine refuses.
-                    n.set_daemon_state('queues', daemon_state)
+        # [] exercises the un-degrade arm (degraded -> created), ['queues'] the
+        # degrade arm.
+        for degraded in (['queues'], []):
+            for state in states:
+                for daemon_state in Node.VALID_DAEMON_STATES:
+                    n = _make_node()
+                    n._log_attribute_mutation = mock.MagicMock()
+                    with mock.patch.object(
+                            Node, '_state_read',
+                            return_value=State(
+                                value=state, update_time=1234567890.0)), \
+                            mock.patch.object(
+                                Node, 'get_degraded_daemons',
+                                return_value=degraded):
+                        # Raises if the reconcile attempts a transition the
+                        # node state machine refuses.
+                        n.set_daemon_state('queues', daemon_state)
+                    mock_set_daemon_state.assert_called()
 
     @mock.patch('shakenfist.baseobject.mariadb.set_state', return_value=True)
     @mock.patch('shakenfist.mariadb.set_node_daemon_state')
     def test_deleted_node_is_not_reconciled_to_degraded(
-            self, mock_set, mock_set_state):
+            self, mock_set_daemon_state, mock_set_node_state):
         """A deleted node must not become schedulable again on a daemon start.
 
         `degraded` is in NODE_ACTIVE_STATES and the scheduler places on active
@@ -123,14 +127,31 @@ class NodeDegradedReconcileTestCase(base.ShakenFistTestCase):
                     Node, 'get_degraded_daemons', return_value=['queues']):
             n.set_daemon_state('queues', Node.DAEMON_STATE_RUNNING)
 
-        mock_set_state.assert_not_called()
-        self.assertEqual(
-            Node.STATE_DEGRADED in Node.ACTIVE_STATES, True,
+        mock_set_node_state.assert_not_called()
+        self.assertIn(
+            Node.STATE_DEGRADED, Node.ACTIVE_STATES,
             'this test is only meaningful while degraded is schedulable')
 
 
 class NodeStopHandshakeTestCase(base.ShakenFistTestCase):
     """set_lifecycle_state() declines rather than raising into a unit's stop."""
+
+    def _set_lifecycle_state(self, state, target):
+        """Run set_lifecycle_state() with real transition validation.
+
+        Only the reads and database writes are mocked, so a write the state
+        table refuses raises InvalidStateException out of _state_update().
+        Returns (result, mock_set_node_state).
+        """
+        n = _make_node()
+        with mock.patch('shakenfist.baseobject.mariadb.set_state',
+                        return_value=True) as mock_set_node_state, \
+                mock.patch.object(
+                    Node, '_state_read',
+                    return_value=State(
+                        value=state, update_time=1234567890.0)):
+            result = n.set_lifecycle_state(target)
+        return n, result, mock_set_node_state
 
     def test_deleted_node_declines_the_stop_handshake(self):
         """A deleted node cannot reach stopping or stopped.
@@ -142,22 +163,47 @@ class NodeStopHandshakeTestCase(base.ShakenFistTestCase):
         (issue 5302) -- the stop path's half of the same bug.
         """
         for target in [Node.STATE_STOPPING, Node.STATE_STOPPED]:
-            n = _make_node()
-            with mock.patch.object(
-                    Node, 'state',
-                    new_callable=mock.PropertyMock) as mock_state:
-                mock_state.return_value = mock.Mock(value=Node.STATE_DELETED)
-                result = n.set_lifecycle_state(target)
+            n, result, mock_set_node_state = self._set_lifecycle_state(
+                Node.STATE_DELETED, target)
 
             self.assertFalse(result, target)
-            self.assertNotIn(mock.call(target), mock_state.mock_calls, target)
+            mock_set_node_state.assert_not_called()
             n.add_event.assert_called_once()
+
+    def test_sticky_states_decline_every_lifecycle_target(self):
+        """sentinel-last must not return an error or deleted node to created.
+
+        state_targets permits error->created and deleted->created, and
+        sentinel-last asks for created on every start, so only the policy
+        guard stands between a restart and a node an operator took out of
+        service becoming schedulable again.
+        """
+        for state in [Node.STATE_ERROR, Node.STATE_DELETED]:
+            for target in [Node.STATE_CREATED, Node.STATE_DEGRADED,
+                           Node.STATE_STOPPING, Node.STATE_STOPPED]:
+                n, result, mock_set_node_state = self._set_lifecycle_state(
+                    state, target)
+
+                self.assertFalse(result, f'{state} -> {target}')
+                mock_set_node_state.assert_not_called()
+                n.add_event.assert_called_once()
+
+    def test_missing_node_is_recovered_by_the_start_handshake(self):
+        """missing -> created from sentinel-last is how a returning node heals."""
+        self.assertNotIn(Node.STATE_MISSING, Node.LIFECYCLE_STICKY_STATES)
+        n, result, mock_set_node_state = self._set_lifecycle_state(
+            Node.STATE_MISSING, Node.STATE_CREATED)
+
+        self.assertTrue(result)
+        mock_set_node_state.assert_called_once()
 
     def test_every_state_and_target_pair_is_safe(self):
         """set_lifecycle_state() declines rather than raising, always.
 
         The sentinels call this on start and on stop, so a pair it cannot
-        satisfy must come back False rather than out of main(). Enumerating
+        satisfy must come back False rather than out of main(). The real
+        transition validation runs, so a divergence between
+        transition_allowed() and _state_update() raises here. Enumerating
         the table covers a node state added later on the day it is added.
         """
         targets = [
@@ -165,18 +211,13 @@ class NodeStopHandshakeTestCase(base.ShakenFistTestCase):
             Node.STATE_STOPPED]
         for state in [s for s in Node.state_targets if s is not None]:
             for target in targets:
-                n = _make_node()
-                with mock.patch.object(
-                        Node, 'state',
-                        new_callable=mock.PropertyMock) as mock_state:
-                    mock_state.return_value = mock.Mock(value=state)
-                    # Raises if this writes a transition the table refuses.
-                    result = n.set_lifecycle_state(target)
+                _, result, mock_set_node_state = self._set_lifecycle_state(
+                    state, target)
 
                 if result:
-                    self.assertTrue(
-                        Node.transition_allowed(state, target),
-                        f'{state} -> {target} was written but is not allowed')
+                    mock_set_node_state.assert_called_once()
+                else:
+                    mock_set_node_state.assert_not_called()
 
 
 class NodeStateTableTestCase(base.ShakenFistTestCase):

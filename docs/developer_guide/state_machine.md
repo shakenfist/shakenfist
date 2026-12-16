@@ -549,7 +549,9 @@ Which of these a node may write about itself is narrower than the diagram.
 `error`, `deleted` and `missing` are reached deliberately -- by a health
 probe, by an operator, or by the cluster daemon -- and a node in one of them
 is not a placement candidate. `degraded` is, so a write into `degraded` from
-any of the three would silently undo the decision that took the node out.
+`error` or `deleted` would silently undo the decision that took the node out.
+`missing` differs: it is the one a node leaves on its own, so the reconcile
+does write from it and sf-cluster returns it to `created` once it checks in.
 
 Two places therefore do less than the table permits:
 
@@ -557,7 +559,8 @@ Two places therefore do less than the table permits:
   `Node.RECONCILE_DEGRADED_FROM` (`initial`, `created`, `missing`), and out of
   it only from `degraded` itself. Every other state is left exactly as it is.
 * `Node.set_lifecycle_state()`, which the sentinels use for the start and stop
-  handshake, refuses to leave `error` at all and otherwise declines any target
+  handshake, refuses to leave `error` or `deleted` at all
+  (`Node.LIFECYCLE_STICKY_STATES`) and otherwise declines any target
   `state_targets` does not allow from the node's current state, returning
   `False` rather than raising.
 
@@ -569,9 +572,9 @@ kept a repaired node's whole stack crash looping for two and a half days. A
 node state added to the table in future is excluded from both by default, which
 is the failure this way round.
 
-`error`, `deleted` and `missing` return to `created` through
+`error` and `deleted` return to `created` only through
 `Node.return_to_service()`, which `sf-ctl return-node-to-service` is the only
-caller of.
+caller of. That command also takes a `missing` node which will not check in.
 
 ## Trusted Issuers
 

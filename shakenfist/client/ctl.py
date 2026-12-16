@@ -521,9 +521,7 @@ def return_node_to_service(node_name: Optional[str]) -> None:
                so returning it early is safe -- it simply will not stick.
       deleted  the node was deleted to mark its instances gone, which is
                how a node is taken out for repair. Returning it is the
-               other half of that, and until this existed there was no
-               way to do it: every daemon on the node crash looped
-               instead (issue 5302).
+               other half of that.
       missing  the node stopped checking in. sf-cluster returns it on its
                own once it checks in again, so this is only for a node
                which will not.

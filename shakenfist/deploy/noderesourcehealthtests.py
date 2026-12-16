@@ -3,7 +3,7 @@
 """Assertions for node resource health, against a real storage fault.
 
 Issue 4960: the probe, the evaluator, the cluster cascade and ``sf-ctl
-clear-node-error`` all have unit coverage, but nothing had ever made a
+return-node-to-service`` all have unit coverage, but nothing had ever made a
 node's storage actually fail and watched the cluster react. The part
 worth proving is the one that was broken during the sf-6 incident this
 feature came from: the scheduler kept placing instances onto a node
@@ -336,7 +336,7 @@ def clear_fault(node_name):
             'thread' % (FAULT_PATH, node_name, outcome or 'no answer'))
 
 
-def clear_node_error(node_name, check=True):
+def return_node_to_service(node_name, check=True):
     """Run the operator's documented recovery command.
 
     In a subshell with /etc/sf/config sourced, because sf-ctl reads the
@@ -346,7 +346,7 @@ def clear_node_error(node_name, check=True):
     """
     return run([
         'bash', '-c',
-        'set -a; . %s; set +a; exec %s clear-node-error --node-name %s'
+        'set -a; . %s; set +a; exec %s return-node-to-service --node-name %s'
         % (shlex.quote(SF_CONFIG), shlex.quote(SF_CTL),
            shlex.quote(node_name))], check=check)
 
@@ -686,14 +686,14 @@ def main():
         # Recovery is an operator action by design: a resource health
         # error never clears on its own, however healthy the storage
         # becomes, so this command is the only way back.
-        clear_node_error(victim['name'], check=False)
+        return_node_to_service(victim['name'], check=False)
         for uuid in created:
             delete_quietly(client, uuid)
 
     state = await_node_state(
         client, victim['name'], lambda s: s in NODE_ACTIVE_STATES,
         RECOVER_TIMEOUT, 'return to an active state')
-    log('OK: sf-ctl clear-node-error returned %s to state %s'
+    log('OK: sf-ctl return-node-to-service returned %s to state %s'
         % (victim['name'], state))
 
     await_gauge(victim, 1.0, RECOVER_TIMEOUT)

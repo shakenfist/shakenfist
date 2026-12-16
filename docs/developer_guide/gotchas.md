@@ -168,13 +168,15 @@ the agent operation endpoints gate on -- see
 
 ## A node taken out of service never returns on its own
 
-Error, deleted and missing are all reached deliberately, and none of them
-clear by themselves. `sf-ctl return-node-to-service` is the operator recovery
-path for all three. Nothing else may write a node out of them: a schedulable
-state reached by a daemon restart would hand a node back to the scheduler that
-an operator took away, so `set_daemon_state()`'s degraded reconcile acts only
-on `RECONCILE_DEGRADED_FROM` and `set_lifecycle_state()` declines what
-`state_targets` does not allow. See
+Error and deleted are reached deliberately, and neither clears by itself.
+`sf-ctl return-node-to-service` is the operator recovery path. Nothing else
+may write a node out of them: a schedulable state reached by a daemon restart
+would hand a node back to the scheduler that an operator took away, so
+`set_daemon_state()`'s degraded reconcile acts only on
+`RECONCILE_DEGRADED_FROM`, and `set_lifecycle_state()` refuses to leave
+`LIFECYCLE_STICKY_STATES` and declines what `state_targets` does not allow.
+`missing` is different: it clears on its own when the node checks in, and the
+command exists for a node that never will. See
 [the operator guide](../operator_guide/node_health.md).
 
 ## A raw `create_instance()` in the CI suite needs a `# raw-create: <reason>` comment

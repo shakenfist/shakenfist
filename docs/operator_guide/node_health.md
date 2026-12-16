@@ -177,11 +177,10 @@ sf-ctl return-node-to-service --node-name <node>
 ```
 
 It works from `error`, `deleted` and `missing`, and refuses anything else.
-Run it **before** starting Shaken Fist on the repaired node, or at least
-expect to restart the stack afterwards: until the node is out of `deleted`
-every daemon on it exits as it starts, because recording its own daemon
-state tries to move the node to `degraded` and the state machine refuses
-(issue 5302).
+There is no ordering requirement: the daemons on a `deleted` node start
+normally, and neither they nor the sentinel start handshake move the node, so
+it stays out of service until this command is run and no restart is needed
+afterwards.
 
 What comes back and what does not:
 

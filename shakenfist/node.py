@@ -305,6 +305,13 @@ class Node(dbo):
     RECONCILE_DEGRADED_FROM = {
         dbo.STATE_INITIAL, dbo.STATE_CREATED, STATE_MISSING}
 
+    # The states set_lifecycle_state() will not write out of even where
+    # state_targets allows it (error->created, deleted->created): sentinel-last
+    # asks for created on every start, and a restart must not undo what an
+    # operator owns. `missing` is deliberately absent, because sentinel-last
+    # writing missing->created is how a node that comes back is recovered.
+    LIFECYCLE_STICKY_STATES = {dbo.STATE_ERROR, dbo.STATE_DELETED}
+
     # The node states an operator can return to service, and what that means
     # for each. Every one of them is reached deliberately -- by a health probe,
     # by the cluster daemon, or by an operator -- and none of them clear on
@@ -734,15 +741,15 @@ class Node(dbo):
         Two separate reasons to decline, and they are not the same kind of
         thing.
 
-        The first is policy: a resource-health error (node_health.apply_result,
-        set when the node's storage fails) is sticky, so a service restart or
+        The first is policy: error (node_health.apply_result, set when the
+        node's storage fails) and deleted are sticky, so a service restart or
         graceful shutdown must not walk it back to a schedulable state. Without
         this the sentinels would set degraded/created on start and
         stopped/stopping on stop, silently re-opening a dead-storage node to
         scheduling on every restart -- the sf-6 failure, where the dead blob
         NVMe also crash-looped sf-queues and triggered restarts. It outranks
-        the table because error->created is a transition the table permits and
-        an operator owns.
+        the table because error->created and deleted->created are transitions
+        the table permits and an operator owns.
 
         The second is mechanism: the state machine simply does not allow this
         node to reach `target` from where it is. Asking state_targets beats
@@ -759,12 +766,11 @@ class Node(dbo):
         """
         current = self.state.value
 
-        if current == self.STATE_ERROR:
+        if current in self.LIFECYCLE_STICKY_STATES:
             self.add_event(
                 EVENT_TYPE_AUDIT,
-                'kept node in resource-health error rather than setting '
-                f'{target}; error clears only via '
-                'sf-ctl return-node-to-service')
+                f'kept node in {current} rather than setting {target}; '
+                f'{current} clears only via sf-ctl return-node-to-service')
             return False
 
         if not self.transition_allowed(current, target):
