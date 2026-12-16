@@ -120,9 +120,10 @@ def targets_to_edges(state_targets):
     """The same (from, to) set, built from a state_targets map."""
     edges = set()
     for state, targets in state_targets.items():
-        if targets is None:
+        if not targets:
             # A state with nowhere to go, which the diagram draws as an
-            # edge to the end pseudo-state.
+            # edge to the end pseudo-state. An empty collection and None
+            # both say that.
             edges.add((state, None))
             continue
         for target in targets:
