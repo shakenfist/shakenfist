@@ -31,6 +31,20 @@ the case a fork would create.
 The failure mode this closes is silence. A new self-hosted job reachable
 from a fork turns nothing red: it simply runs, and `can_enqueue`'s jq
 counts a skipped dependency as success. This script goes red instead.
+
+`pull_request_target` gets a rule of its own rather than a blanket
+refusal. That trigger is how a repository runs a *trusted* workflow
+against a fork without waiting for a human: the definition comes from
+the base branch, so a fork cannot edit it, which is exactly what the
+fork-safe lane in `MERGE-TEMPLATE.md` Step 7 needs. What makes it
+dangerous is narrower than the trigger itself -- it is checking out the
+head and running something out of it, with this repository's secrets in
+reach and no approval gate in front. So a job under it is a finding iff
+it puts the fork's commit in the working tree, and its jobs are
+inventoried here like any other, because nothing gates them at all. A
+blanket refusal was the first rule here and it was wrong twice over: it
+reported a safe shape, and it made the lane unbuildable without an
+exemption, which would have cost more than the rule was worth.
 It is deliberately not itself the boundary -- a fork can edit this file
 in the same pull request that adds the job, which is why wave0-scan.sh
 substitutes the base branch's copy.
@@ -81,6 +95,30 @@ GUARD_REVERSED = 'github.repository == github.event.pull_request.head.repo.full_
 # and wave0-scan.sh runs the base branch's copy of this script against
 # the pull request's tree, so a label list taken from that tree would let
 # a fork exempt its own job by deleting a line.
+# Expressions and refs that name the fork's own commit rather than the
+# base branch, and so turn a pull_request_target job from a reader into
+# a runner.
+HEAD_TOKENS = (
+    'github.event.pull_request.head.',
+    'github.event.pull_request.merge_commit_sha',
+    'github.event.pull_request.number',
+    'github.head_ref',
+    'refs/pull/',
+    'FETCH_HEAD',
+)
+
+# Commands that make a fetched commit the working tree. `git fetch` is
+# deliberately absent: fetching the head and reading it with `git diff`,
+# `git log` or `gitleaks detect --log-opts` is the data-only shape this
+# check exists to permit, and it is the shape the fork-safe lane uses.
+# What turns reading into execution is the checkout, so that is what is
+# matched.
+CHECKOUT_COMMANDS = re.compile(
+    r'\bgh\s+pr\s+checkout\b'
+    r'|\bgit\s+(?:checkout|switch|merge|rebase|cherry-pick|reset)\b'
+    r'|\bgit\s+stash\s+pop\b'
+)
+
 SELF_HOSTED_LABELS = frozenset({
     'self-hosted',
     'vm',
@@ -113,8 +151,8 @@ UNREACHABLE = 'not reachable from a pull_request event'
 
 ORDER = [RUNS_PR_CODE, READS_PR_CODE, ELSEWHERE, NO_CHECKOUT, UNREACHABLE]
 
-# Every self-hosted job a pull_request event can reach without a fork
-# guard, and what it does with the checkout. An entry is a statement
+# Every self-hosted job a pull_request or pull_request_target event can
+# reach without a fork guard, and what it does with the checkout. An entry is a statement
 # about the job that a reviewer can check against the job, so adding one
 # is a security decision and wants a reviewer who reads the job and not
 # only this file. A stale entry is a finding too -- see check_rot().
@@ -154,8 +192,22 @@ EXPOSURE = {
     # that starts it is one editing that file -- which is a control
     # file, and read by eye for that reason.
     ('code-formatting.yml', 'code-formatters'): READS_PR_CODE,
-    # Reads the branch's git history. The autobuild step is commented
-    # out and the Python extractor reads sources without executing them.
+    # Reads the branch's sources without running them -- but by
+    # circumstance rather than by configuration, so the entry records
+    # what would change that. The Autobuild step is live (the commented
+    # block below it in the workflow is the manual-build fallback, not
+    # autobuild), and this job deliberately checks out the fork's own
+    # head commit with `git checkout HEAD^2` rather than the merge
+    # commit. In run 49883362089 the action was a no-op -- "None of the
+    # languages in this project require extra build steps" -- and the
+    # Python extractor then found no packaging root ("No directories
+    # containing root identifiers were found"), so it parsed and
+    # extracted and installed nothing. Both halves of that are
+    # properties of the tree: a root setup.py or requirements.txt gives
+    # the extractor a root to install from, and a compiled language
+    # gives the action something to build. Those paths are in
+    # wave0-scan.sh's BUILD_PATHS for that reason, so a branch adding
+    # one is reported rather than quietly promoting this job.
     ('codeql-analysis.yml', 'analyze'): READS_PR_CODE,
     # A git log read over the checkout.
     ('functional-tests.yml', 'check_bot_commit'): READS_PR_CODE,
@@ -331,6 +383,56 @@ def is_guarded(job):
     return GUARD in expression or GUARD_REVERSED in expression
 
 
+def head_content(job):
+    """Why a pull_request_target job would put the fork's code in its tree.
+
+    A list of reasons, empty when the job reads the base branch only.
+    Read statically, so an expression this cannot evaluate reads as
+    absent. That is the permissive direction and the only place this
+    script takes it; what compensates is that such a job still needs an
+    EXPOSURE entry, which is a human statement about the job rather than
+    a parse of it.
+    """
+    reasons = []
+
+    def tokens(value):
+        text = normalise(value)
+        return [token for token in HEAD_TOKENS if token in text]
+
+    # A job that calls a reusable workflow has no steps here. Passing it
+    # a head ref is the same exposure one step removed, and the callee
+    # may well be in another repository where this cannot follow.
+    for key, value in (job.get('with') or {}).items():
+        for token in tokens(value):
+            reasons.append(
+                f'passes {token} as its {key} input to the workflow it calls, '
+                f'so the callee can check the fork out'
+            )
+
+    for index, step in enumerate(job.get('steps') or []):
+        if not isinstance(step, dict):
+            reasons.append(f'has a step {index} that is not a mapping')
+            continue
+        where = normalise(step.get('name') or step.get('uses') or f'step {index}')
+        if 'actions/checkout' in normalise(step.get('uses') or ''):
+            # No ref: at all is the safe default under this trigger:
+            # GitHub checks out the base branch.
+            ref = normalise(step.get('with', {}).get('ref', ''))
+            if tokens(ref):
+                reasons.append(
+                    f'checks out ref: {ref} in "{where}", which is the fork\'s '
+                    f'own commit rather than the base branch'
+                )
+        run = normalise(step.get('run') or '')
+        if run and CHECKOUT_COMMANDS.search(run):
+            found = tokens(run)
+            if found:
+                reasons.append(f'checks out {found[0]} in a run step, "{where}"')
+            elif 'gh pr checkout' in run:
+                reasons.append(f'runs gh pr checkout in "{where}"')
+    return reasons
+
+
 def local_callee(uses):
     """The workflow file a local `uses:` names, or None if it is not local.
 
@@ -424,6 +526,7 @@ def main():
     }
     failures = check_label_drift(root)
     matched = set()
+    target_jobs = set()
     guarded = []
     inventory = []
 
@@ -434,28 +537,38 @@ def main():
             continue
 
         events = triggers(workflow)
-        if 'pull_request_target' in events:
-            # pull_request_target runs with the base branch's secrets
-            # against the fork's code, and the fork-approval setting does
-            # not gate it the way it gates pull_request.
-            failures.append(
-                f'{name}: triggered by pull_request_target, which runs with '
-                f'this repository\'s secrets against the fork\'s code and is '
-                f'not covered by the fork-approval setting; use pull_request'
-            )
+        target = 'pull_request_target' in events
         # workflow_call as well as pull_request: a pull_request workflow
         # may call a local reusable workflow, and the called workflow's
         # own jobs are where its runs-on lives. Reading every
         # workflow_call workflow in the tree means a self-hosted job
         # moved into one is still examined, without this script having to
         # work out which callers reach it.
-        if not events & {'pull_request', 'workflow_call'}:
+        if not events & {'pull_request', 'pull_request_target', 'workflow_call'}:
             continue
 
         for job_id, job in (workflow.get('jobs') or {}).items():
             if not isinstance(job, dict):
                 failures.append(f'{name}: job {job_id} is not a mapping')
                 continue
+
+            if target:
+                target_jobs.add((name, job_id))
+                # A guarded job under this trigger runs for same-repository
+                # pull requests only, so its checkout is trusted content
+                # and the scan below would report a shape that is fine.
+                if not is_guarded(job):
+                    for reason in head_content(job):
+                        failures.append(
+                            f'{name}: job {job_id} is triggered by '
+                            f'pull_request_target and {reason}. That trigger '
+                            f'runs with this repository\'s secrets and the '
+                            f'fork-approval setting does not gate it, so a '
+                            f'job under it must read the fork as data and '
+                            f'never make it the working tree. Drop the '
+                            f'checkout, or move the job to pull_request and '
+                            f'let the approval click cover it.'
+                        )
 
             uses = job.get('uses')
             if uses is not None:
@@ -522,6 +635,17 @@ def main():
                 f'what it does with the checkout. Read the job, then either '
                 f'add the fork guard to its if: or describe it in EXPOSURE in '
                 f'tools/fork-exposure.py.'
+            )
+
+    for level, name, job_id, _ in inventory:
+        if (name, job_id) in target_jobs and level == RUNS_PR_CODE:
+            failures.append(
+                f'{name}: job {job_id} is triggered by pull_request_target, '
+                f'and EXPOSURE records it as "{level}". Those cannot both be '
+                f'true safely -- that trigger has no approval gate in front '
+                f'of it -- so either the entry is wrong or the job is. This '
+                f'fires even when the step scan found nothing, because the '
+                f'entry is a reader\'s judgement and the scan is only a parse.'
             )
 
     failures += check_rot(matched, present)

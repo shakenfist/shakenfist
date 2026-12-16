@@ -127,6 +127,7 @@ BUILD_PATHS=(
     pyproject.toml MANIFEST.in
     ':(glob)**/requirements*.txt' ':(glob)**/setup.py' ':(glob)**/setup.cfg'
     ':(glob)**/galaxy.yml' ':(glob)**/requirements.yml'
+    lgtm.yml .lgtm.yml
     protos/
 )
 

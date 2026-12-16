@@ -744,6 +744,65 @@ plant git configuration (`core.fsmonitor`, `core.hooksPath`)
 that runs the next time git is used there. Running `tox` on
 an unread fork branch is as privileged as approving CI on it.
 
+### What a fork-safe lane may and may not do
+
+No such lane exists here yet; this records the rule
+`tools/fork-exposure.py` already enforces, so that one can be
+built without arguing the criterion from scratch.
+
+A check can run on a fork with no approval at all when four
+things hold:
+
+1. the tool and its entry point come from `develop`;
+2. its configuration comes from `develop`;
+3. it reads the branch as *data* and never imports or
+   executes it;
+4. it installs no dependency the branch chose.
+
+Condition 3 splits tools that get lumped together. `flake8`
+qualifies: pyflakes and pycodestyle parse an AST and never
+import the module under test. `tox -e flake8` does not,
+because the branch's `tox.ini` chooses both the dependency
+set and the command — same tool, opposite verdict. `mypy`
+qualifies only with `develop`'s configuration, because
+plugins named in config execute. `skillsaw lint` qualifies
+only with `--no-custom-rules`. `stestr` and `pytest` never
+qualify. Every scanner in Wave 0 was built to these four
+conditions, which is why Wave 0 is the natural content of
+such a lane.
+
+The trigger for one is `pull_request_target`, not
+`pull_request`. On a `pull_request` event the workflow
+definition GitHub runs comes from the merge ref, which
+includes the fork's edits to it — that is what approval
+gates, and it is why a lane on that trigger would buy
+nothing. `pull_request_target` runs the *base* branch's
+definition, so the fork cannot edit the lane that judges it.
+
+`fork-exposure.py` therefore treats that trigger as a
+finding only when a job under it checks out the fork's own
+commit (`github.event.pull_request.head.*`, `refs/pull/N/…`,
+`FETCH_HEAD`, `gh pr checkout`), rather than on sight.
+Fetching the head and reading it with `git log`, `git diff`
+or `gitleaks detect --log-opts` is the permitted shape, and
+it is the shape the scanners here already use.
+
+Two rules back that up, because a step scan is only a parse.
+A `pull_request_target` job still needs an `EXPOSURE` entry,
+since nothing gates it at all; and an entry reading "runs
+the branch's own code" under that trigger is itself a
+finding. The second catches the realistic mistake, and not
+by proving the job unsafe. A job moved onto
+`pull_request_target` while keeping a plain
+`actions/checkout` and `run: ./tools/something.sh` passes
+the step scan honestly — under that trigger the checkout
+*is* `develop`, so it runs `develop`'s script. What the
+check objects to is that the entry describing that job was
+written about the other trigger and nobody has re-read it.
+That is the right thing to object to: the entry is this
+boundary's documentation, and a trigger change invalidates
+it.
+
 ### If CI was approved before the branch was read
 
 It happens — a maintainer clicks through on a pull request
