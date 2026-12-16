@@ -15895,6 +15895,27 @@ unit test holds the flag and the decorator together in both directions.
 If your endpoint has something specific to say about <code>401</code> or <code>403</code>,
 declare it: your words lead and the generic cause is appended, rather
 than overwriting yours as it once did.</p>
+<p><strong>A field <code>external_view()</code> cannot derive is added by one helper, not
+by each handler.</strong> An object's external view is built from its own row
+and attributes, so a field derived from something else — a lock holder,
+another table, the caller's identity — has to be added by the handler.
+Add it in a module-level helper every handler in that file calls, and
+do not call <code>external_view()</code> directly from a handler. The list and
+single-object endpoints publish the same object, so a field added in
+one handler's loop is a field missing from the others, which is a
+response shape that contradicts both its own swagger example and the
+sibling endpoint. <code>is_cluster_maintainer</code> is derived from who holds the
+<code>cluster/</code> lock and was added inside <code>GET /nodes</code>' own loop, so
+<code>GET /nodes/&lt;node&gt;</code> and <code>DELETE /nodes/&lt;node&gt;</code> served a node without it
+for as long as the field has existed, and the documented shape made
+<code>sf-client node show</code> raise a <code>KeyError</code> on every call
+(<a href="https://github.com/shakenfist/shakenfist/issues/5304">#5304</a>). It is
+the same failure the "never restate a visibility predicate" rule
+records in
+<a href="../coding_rules/">coding_rules.md</a>, on the response side rather than
+the authorisation side: two endpoints answering about one object have
+to agree, and they agree by calling one function rather than by two
+handlers remembering the same thing.</p>
 <h2 id="checking-your-work">Checking your work<a class="headerlink" href="#checking-your-work" title="Permanent link">&para;</a></h2>
 <p>The audit derives the correct location for every declaration and
 compares it against what is declared:</p>

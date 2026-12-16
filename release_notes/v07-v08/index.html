@@ -16524,6 +16524,10 @@ advertises the <code>agentoperations-octal-mode</code> capability.</p>
 <li>Deleting a node now deletes every instance placed on it, not only the
   healthy ones. Previously an errored instance was left behind with its
   placement and row, and nothing would ever clean it up.</li>
+<li><code>GET /nodes/{node}</code> and <code>DELETE /nodes/{node}</code> now publish
+  <code>is_cluster_maintainer</code>, which only <code>GET /nodes</code> ever did although the
+  published specification advertised it on all three. <code>sf-client node show</code>
+  raised a <code>KeyError</code> on every call as a result.</li>
 </ul>
 <h3 id="ansible-modules">Ansible modules<a class="headerlink" href="#ansible-modules" title="Permanent link">&para;</a></h3>
 <ul>
