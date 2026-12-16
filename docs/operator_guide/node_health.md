@@ -180,6 +180,12 @@ were dropped, do not come back. The node rejoins as a fresh target: the
 replicator refills it like any other node, and anything you wanted from those
 instances had to be snapshotted before the delete.
 
+While the node is out of service its cleaner does not re-record the blob
+files still on its disk, so that it does not fight sf-cluster's drop of those
+same locations on every maintenance pass. A disk which was *not* replaced
+therefore keeps its blobs invisible to the cluster until the node is returned
+to service, when the next five minute pass rediscovers them.
+
 Deleting the node also drains the work still queued to it and aborts the
 cluster operations that work belonged to — including the network operations
 a network node is given, which no other node's dispatcher will ever pick up.
