@@ -583,7 +583,7 @@ class BaseClusterOperation(BaseOperation):
         BaseOperation.STATE_COMPLETE: (dbo.STATE_DELETED,),
         BaseOperation.STATE_ABORT: (dbo.STATE_DELETED,),
         dbo.STATE_ERROR: (dbo.STATE_DELETED,),
-        dbo.STATE_DELETED: None,
+        dbo.STATE_DELETED: (),
     }
 
     def __init__(

@@ -154,7 +154,7 @@ class AgentOperation(BaseOperation, dbowo):
         dbo.STATE_ERROR: (dbo.STATE_DELETED,),
         STATE_EXPIRED: (dbo.STATE_DELETED,),
         BaseOperation.STATE_ABORT: (dbo.STATE_DELETED,),
-        dbo.STATE_DELETED: None,
+        dbo.STATE_DELETED: (),
     }
 
     def __init__(self, static_values):
