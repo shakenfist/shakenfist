@@ -730,6 +730,28 @@ class DatabaseBackedObject:
             return State(value=None, update_time=0)
         return State(**db_data)
 
+    @classmethod
+    def transition_permitted(cls, from_state, to_state):
+        """Does state_targets declare to_state as a target of from_state?
+
+        This is the one place which reads the table, so a caller which must
+        decide whether a write would be refused asks the same question
+        _state_update() asks rather than reimplementing it -- a state write
+        which raises in a daemon's start path crash loops the daemon
+        (issue 5302).
+
+        A state with a single target is written as a parenthesised string
+        rather than a one element tuple, so testing membership against the
+        raw value is a substring test: it would accept 'reate' as a
+        transition to 'created'. Normalise before testing, because a
+        transition table is a fail-closed check and must not turn on a
+        formatting accident.
+        """
+        targets = (cls.state_targets or {}).get(from_state, ())
+        if isinstance(targets, str):
+            targets = (targets,)
+        return to_state in targets
+
     def _state_update(self, new_value, skip_transition_validation=False,
                       state_attribute_name='state', message=None):
         # Is this a change?
@@ -758,7 +780,7 @@ class DatabaseBackedObject:
                     raise exceptions.NoStateTransitionsDefined(
                         self.object_type)
 
-                if new_value not in self.state_targets.get(orig.value, []):
+                if not self.transition_permitted(orig.value, new_value):
                     raise exceptions.InvalidStateException(
                         'Invalid state change from %s to %s for '
                         'object=%s uuid=%s',

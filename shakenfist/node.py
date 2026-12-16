@@ -242,6 +242,33 @@ class Node(dbo):
     ACTIVE_STATES = set(NODE_ACTIVE_STATES)
     INACTIVE_STATES = {dbo.STATE_DELETED, dbo.STATE_ERROR, STATE_MISSING}
 
+    # The node states from which "a daemon is not running" is a meaningful
+    # thing to say about a node which is supposed to be in service, and
+    # therefore the only states set_daemon_state()'s reconcile will move a
+    # node out of. This is an allowlist rather than a list of the states to
+    # skip, because a state which is not on it defaults to "leave the node
+    # alone" instead of to a transition state_targets may not declare --
+    # which raises out of every daemon's start path and crash loops the node
+    # (deleted, issue 5302; stopping, stopped and degraded, issue 4507).
+    #
+    # error and deleted are also excluded on their own merits: both are
+    # OPERATOR_RETURN_STATES, so reconciling either to degraded -- a
+    # schedulable ACTIVE_STATE -- would silently return a node with failed
+    # storage, or a decommissioned one whose instances have just been marked
+    # gone, to the scheduler the moment a daemon on it reports stopped.
+    RECONCILE_FROM_STATES = {
+        dbo.STATE_INITIAL, dbo.STATE_CREATED, STATE_MISSING}
+
+    # The node states only an operator returns a node to service from:
+    # sf-ctl return-node-to-service. A resource-health error
+    # (node_health.apply_result, set when a node's storage fails) never
+    # clears automatically, because a marginal disk must not flap the node in
+    # and out of scheduling; a deleted node has had its instances marked gone
+    # and its blob locations dropped, so only a person can say the hardware
+    # has been repaired. set_lifecycle_state() therefore leaves both alone.
+    # missing is not here: sf-cluster returns a node which checks in again.
+    OPERATOR_RETURN_STATES = {dbo.STATE_ERROR, dbo.STATE_DELETED}
+
     # Remember that this list must align with the daemon names sf-ctl is called with
     # by the collection's node role (register.yml and the sf.service template).
     VALID_DAEMONS = [
@@ -257,6 +284,11 @@ class Node(dbo):
         DAEMON_STATE_RUNNING, DAEMON_STATE_STOPPING, DAEMON_STATE_STOPPED
     ]
 
+    # A node has no 'creating' state: Node.new() creates one in STATE_INITIAL,
+    # nothing writes dbo.STATE_CREATING, and it has no entry here -- so a node
+    # which somehow reached it would fail every transition out. sf-cluster's
+    # missing-node check used to test for it anyway; the test was removed
+    # rather than the state invented (issue 5302).
     state_targets = {
         None: (dbo.STATE_INITIAL),
         dbo.STATE_INITIAL: (
@@ -685,24 +717,13 @@ class Node(dbo):
             # degraded node back to created on a transient database error,
             # because "no rows" and "could not read" would look the same.
             return
-        # Node states whose degraded-reconcile must be skipped. STATE_ERROR is
-        # here so a resource-health error (node_health.apply_result, set when a
-        # node's storage fails) is not silently downgraded to degraded -- which
-        # is a schedulable ACTIVE_STATE -- the moment a daemon on the failed
-        # node reports stopped. The sf-6 blob-NVMe failure also crash-looped
-        # sf-queues, so without this the node would flap error<->degraded and
-        # keep receiving instances. A resource-health error clears only via the
-        # operator (sf-ctl clear-node-error), never here.
-        no_reconcile = [
-            self.STATE_DEGRADED, self.STATE_STOPPING, self.STATE_STOPPED,
-            self.STATE_ERROR]
         node_state = self.state.value
 
-        if node_state not in no_reconcile and degraded:
+        if node_state in self.RECONCILE_FROM_STATES and degraded:
             self.add_event(
                 EVENT_TYPE_AUDIT,
-                'node is not stopping or stopped, but a daemon is not running '
-                'so entering degraded state',
+                'node is in service, but a daemon is not running so '
+                'entering degraded state',
                 extra={'degraded': degraded})
             self.state = self.STATE_DEGRADED
         elif node_state == self.STATE_DEGRADED and not degraded:
@@ -711,29 +732,51 @@ class Node(dbo):
 
     def set_lifecycle_state(self, target):
         """Set a node lifecycle state for the sentinel start/stop handshake,
-        unless the node is in resource-health STATE_ERROR.
+        unless the node is not eligible to be moved there.
 
-        A resource-health error (node_health.apply_result, set when the node's
-        storage fails) is sticky: it clears only via the operator
-        (sf-ctl clear-node-error), so a service restart or graceful shutdown
-        must not walk it back to a schedulable state. Without this guard the
-        sentinels would set degraded/created on start and stopped/stopping on
-        stop, silently re-opening a dead-storage node to scheduling on every
-        restart -- the sf-6 failure, where the dead blob NVMe also crash-looped
-        sf-queues and triggered restarts. error->stopped and error->stopping
-        are not even valid transitions, so this also avoids raising on the
-        shutdown path.
+        Two things make a node ineligible. An OPERATOR_RETURN_STATES node
+        (errored or deleted) is sticky: it returns to service only via
+        sf-ctl return-node-to-service, so a service restart or a graceful
+        shutdown must not walk it back to a schedulable state. Without that
+        guard the sentinels would set degraded/created on start and
+        stopped/stopping on stop, silently re-opening a dead-storage node to
+        scheduling on every restart -- the sf-6 failure, where the dead blob
+        NVMe also crash-looped sf-queues and triggered restarts -- or
+        returning a decommissioned node to the scheduler on the first start
+        after its delete (issue 5302).
+
+        And a target which state_targets does not declare from the node's
+        current state is not a write this is entitled to make. Recording the
+        lifecycle is a courtesy -- the daemon starts or stops either way --
+        so an ineligible node is left where it is and said so in an event,
+        rather than raising into a daemon's start path or an ExecStop, which
+        crash loops the unit or fails the stop (issues 4507 and 5302).
 
         This reads the live state then sets, so a probe that errors the node in
         the same instant could still be overwritten; that window self-corrects
         within one health-check interval (the health thread re-errors a node it
         finds unhealthy). Returns True if the state was set.
         """
-        if self.state.value == self.STATE_ERROR:
+        current = self.state.value
+        if current == target:
+            # Already there. _state_update() no-ops an unchanged state, but a
+            # state is never declared as a target of itself, so the
+            # eligibility test below would read this as a refusal and the
+            # sentinel handshake would report a failure on every restart of a
+            # node which is already where it wants to be.
+            return True
+        if current in self.OPERATOR_RETURN_STATES:
             self.add_event(
                 EVENT_TYPE_AUDIT,
-                'kept node in resource-health error rather than setting '
-                f'{target}; error clears only via sf-ctl clear-node-error')
+                f'kept node in state {current} rather than setting {target}; '
+                'it returns to service only via '
+                'sf-ctl return-node-to-service')
+            return False
+        if not self.transition_permitted(current, target):
+            self.add_event(
+                EVENT_TYPE_AUDIT,
+                f'did not set node state {target}: a node in state {current} '
+                'does not transition there')
             return False
         self.state = target
         return True

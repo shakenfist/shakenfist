@@ -823,9 +823,12 @@ surviving node — erroring the node's instances and re-replicating its
 blobs, gated on which object type was affected. This mirrors the
 deleted-node path but errors rather than deletes.
 
-Node error never clears automatically; `sf-ctl clear-node-error` is the
-operator recovery path, documented in
-[`node_health.md`](../operator_guide/node_health.md).
+Node error never clears automatically; `sf-ctl return-node-to-service`
+(historically `clear-node-error`, still accepted) is the operator recovery
+path, documented in
+[`node_health.md`](../operator_guide/node_health.md). The same command is the
+only way back from `deleted`, for the same reason: both are states only a
+person can say a node has left.
 
 A daemon pass which merely *uses* one of those paths asks a cheaper
 question, through `shakenfist/util/storage.py`:

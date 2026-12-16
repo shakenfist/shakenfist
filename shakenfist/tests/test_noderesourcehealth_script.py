@@ -288,6 +288,38 @@ class AssertControlsTestCase(base.ShakenFistTestCase):
         self.assertIn('pinned', reason)
 
 
+class RecoveryCommandTestCase(base.ShakenFistTestCase):
+    """The recovery command's argv, and how its refusal is read.
+
+    sf-ctl return-node-to-service is the documented way back for a node
+    which left service, and clear-node-error is its alias (issue 5302).
+    Both names are run against the deployed cluster, so the argv builder
+    has to carry whichever it was given.
+    """
+
+    def test_the_command_name_is_carried(self):
+        for command in ('return-node-to-service', 'clear-node-error'):
+            argv = script._recovery_argv('sf2', command)
+            self.assertEqual(['bash', '-c'], argv[:2])
+            self.assertIn(command, argv[2])
+            self.assertIn('--node-name sf2', argv[2])
+
+    def test_a_non_zero_exit_is_a_refusal(self):
+        result = mock.Mock(returncode=1, stdout='', stderr='nothing to return')
+        with mock.patch.object(script.subprocess, 'run',
+                               return_value=result):
+            self.assertTrue(script.recovery_is_refused('sf2'))
+
+    def test_a_zero_exit_is_not_a_refusal(self):
+        # The job fails when the command accepts a node which is in service,
+        # so "refused" must not be the answer to every exit status.
+        result = mock.Mock(returncode=0, stdout='now in state created\n',
+                           stderr='')
+        with mock.patch.object(script.subprocess, 'run',
+                               return_value=result):
+            self.assertFalse(script.recovery_is_refused('sf2'))
+
+
 class MountIsReadonlyTestCase(base.ShakenFistTestCase):
     """findmnt's option list is matched whole, never as a substring.
 

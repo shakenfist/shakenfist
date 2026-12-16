@@ -133,15 +133,17 @@ looks. Recovery is deliberately an operator action:
 2. Return the node to service:
 
    ```
-   sf-ctl clear-node-error --node-name <node>
+   sf-ctl return-node-to-service --node-name <node>
    ```
 
-   (Run without `--node-name` to clear the local node.) This moves the
-   node from `error` back to `created`. If the storage is still bad,
+   (Run without `--node-name` to act on the local node.
+   `sf-ctl clear-node-error` is an alias for the same command.) This moves
+   the node from `error`, `deleted` or `missing` back to `created`, and
+   refuses a node in any other state. If the storage is still bad,
    sf-resources will re-error the node within one check interval, so a
-   premature clear is safe — it simply will not stick.
+   premature return is safe — it simply will not stick.
 
-Clearing the node error returns only the **node** to scheduling. Any
+Returning the node to service returns only the **node** to scheduling. Any
 instances that were errored when the node failed stay in `<state>-error`
 — snapshot or delete them as you see fit; they are not automatically
 revived.
@@ -155,6 +157,28 @@ deletes every instance placed on it, whatever state it is in, releasing their
 placements and interfaces and freeing their namespace to be deleted. Nothing
 is recoverable from those instances afterwards, so snapshot anything you want
 to keep while the node is still only errored.
+
+### Returning a deleted node
+
+A node you deleted to force its instances to be marked gone comes back the
+same way:
+
+```
+sf-ctl return-node-to-service --node-name <node>
+```
+
+This is the only thing which makes the `deleted` → `created` transition. The
+node's daemons do not: a daemon starting on a deleted node records its own
+state and leaves the node deleted, because a decommissioned node must not
+return to the scheduler just because something restarted on it. Before this
+command existed the daemons tried, failed, and crash looped the node instead
+(issue 5302), so a node on a version without it should be upgraded rather
+than repaired in place.
+
+The instances which were deleted with the node, and the blob locations which
+were dropped, do not come back. The node rejoins as a fresh target: the
+replicator refills it like any other node, and anything you wanted from those
+instances had to be snapshotted before the delete.
 
 Deleting the node also drains the work still queued to it and aborts the
 cluster operations that work belonged to — including the network operations

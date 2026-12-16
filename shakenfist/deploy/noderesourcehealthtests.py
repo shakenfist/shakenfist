@@ -3,7 +3,7 @@
 """Assertions for node resource health, against a real storage fault.
 
 Issue 4960: the probe, the evaluator, the cluster cascade and ``sf-ctl
-clear-node-error`` all have unit coverage, but nothing had ever made a
+return-node-to-service`` all have unit coverage, but nothing had ever made a
 node's storage actually fail and watched the cluster react. The part
 worth proving is the one that was broken during the sf-6 incident this
 feature came from: the scheduler kept placing instances onto a node
@@ -336,19 +336,40 @@ def clear_fault(node_name):
             'thread' % (FAULT_PATH, node_name, outcome or 'no answer'))
 
 
-def clear_node_error(node_name, check=True):
-    """Run the operator's documented recovery command.
+def _recovery_argv(node_name, command):
+    """The argv for a recovery command, in a subshell with the config sourced.
 
-    In a subshell with /etc/sf/config sourced, because sf-ctl reads the
-    database gateway address from the environment the daemons' systemd
-    EnvironmentFile carries -- the same wrapper nodelifecycletests.sh
-    uses for its own sf-ctl calls.
+    sf-ctl reads the database gateway address from the environment the
+    daemons' systemd EnvironmentFile carries -- the same wrapper
+    nodelifecycletests.sh uses for its own sf-ctl calls.
+
+    command names which of the two spellings to run: clear-node-error is an
+    alias for return-node-to-service (issue 5302), and the operator guide and
+    this job's history both know the old name, so the alias is run here as
+    well rather than only asserted in a unit test.
     """
-    return run([
+    return [
         'bash', '-c',
-        'set -a; . %s; set +a; exec %s clear-node-error --node-name %s'
-        % (shlex.quote(SF_CONFIG), shlex.quote(SF_CTL),
-           shlex.quote(node_name))], check=check)
+        'set -a; . %s; set +a; exec %s %s --node-name %s'
+        % (shlex.quote(SF_CONFIG), shlex.quote(SF_CTL), shlex.quote(command),
+           shlex.quote(node_name))]
+
+
+def return_node_to_service(node_name, check=True,
+                           command='return-node-to-service'):
+    """Run the operator's documented recovery command."""
+    return run(_recovery_argv(node_name, command), check=check)
+
+
+def recovery_is_refused(node_name, command='return-node-to-service'):
+    """Did the recovery command refuse this node, with a non-zero exit?
+
+    run() returns stdout and fails the job on a non-zero exit, so the one
+    assertion which wants the exit status asks for it here.
+    """
+    result = subprocess.run(_recovery_argv(node_name, command),
+                            capture_output=True, text=True)
+    return result.returncode != 0
 
 
 def await_node_state(client, node_name, predicate, deadline_seconds, what):
@@ -686,15 +707,27 @@ def main():
         # Recovery is an operator action by design: a resource health
         # error never clears on its own, however healthy the storage
         # becomes, so this command is the only way back.
-        clear_node_error(victim['name'], check=False)
+        return_node_to_service(victim['name'], check=False)
         for uuid in created:
             delete_quietly(client, uuid)
 
     state = await_node_state(
         client, victim['name'], lambda s: s in NODE_ACTIVE_STATES,
         RECOVER_TIMEOUT, 'return to an active state')
-    log('OK: sf-ctl clear-node-error returned %s to state %s'
+    log('OK: sf-ctl return-node-to-service returned %s to state %s'
         % (victim['name'], state))
+
+    # The node is back in service, so the command must now refuse it: the
+    # return journey is for a node which left service, and a command which
+    # wrote created over whatever it found would be a way to paper over a
+    # state nobody has looked at. Run it under the clear-node-error alias, so
+    # that name is exercised against a real deployment too.
+    if not recovery_is_refused(victim['name'], command='clear-node-error'):
+        fail('sf-ctl clear-node-error accepted %s while it was in state %s; '
+             'the return journey must refuse a node which is in service'
+             % (victim['name'], state))
+    log('OK: the recovery command refuses %s now it is back in service'
+        % victim['name'])
 
     await_gauge(victim, 1.0, RECOVER_TIMEOUT)
     log('OK: node_resource_health on %s is back to 1' % victim['name'])

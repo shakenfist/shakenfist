@@ -207,8 +207,8 @@ fi
 log "API validation rollback checks complete"
 
 # Prove that a dead storage path takes a node out of scheduling, and that
-# sf-ctl clear-node-error puts it back (issue 4960). This lives here rather
-# than in the stestr cluster suite for the same reason the rollback checks
+# sf-ctl return-node-to-service puts it back (issue 4960). This lives here
+# rather than in the stestr cluster suite for the same reason the rollback checks
 # above do, only more so: it errors a hypervisor, and on slim-tier the three
 # nodes are all hypervisors summing to exactly the cluster ledger floor
 # cluster_ci_tests/test_nodes.py asserts, so erroring one inside a suite

@@ -482,7 +482,10 @@ stateDiagram-v2
   the only object type that is never hard deleted. Unlike every other object, a
   `node` can also be returned from `deleted` to `created`: you delete a node to
   force the instances hosted on it to be marked as gone, then, once the hardware
-  is repaired, return the node to service.
+  is repaired, return the node to service with `sf-ctl
+  return-node-to-service`. Nothing else makes that transition -- a daemon
+  starting on a deleted node leaves it deleted, because the alternative is
+  silently handing a decommissioned node back to the scheduler.
 * `missing`: the node has not checked in within the NODE_CHECKIN_MAXIMUM deadline.
 * `degraded`: one of the node's daemons is self-reporting as not running. A
   degraded node is still a scheduling candidate.
@@ -491,9 +494,21 @@ stateDiagram-v2
   [Node resource health](../operator_guide/node_health.md)). An errored node is
   not a scheduling candidate, and its blob replicas stop counting toward
   replication targets. Resource-health errors never clear automatically; an
-  operator runs `sf-ctl clear-node-error` once the underlying problem is fixed.
-  The `node` object is the only object which can return from an `error` state to
-  other states.
+  operator runs `sf-ctl return-node-to-service` (also spelled
+  `clear-node-error`) once the underlying problem is fixed. The `node` object is
+  the only object which can return from an `error` state to other states.
+
+Two node states are reached only by an operator's return journey, and nothing
+in the code moves a node out of them: `error` and `deleted`
+(`Node.OPERATOR_RETURN_STATES`). Everything else a node's own daemons write is
+reconciled only from `Node.RECONCILE_FROM_STATES` -- `initial`, `created` and
+`missing`, the states in which "a daemon is not running" says something about
+a node which is supposed to be in service. That is an allowlist on purpose: a
+node state added later defaults to being left alone, rather than to a
+transition the table below may not declare, which raises out of every daemon's
+start path and crash loops the node (issue 5302). `Node.set_lifecycle_state()`
+asks `transition_permitted()` for the same reason, and records nothing rather
+than failing a systemd `ExecStop`.
 
 The following transitions are possible:
 
