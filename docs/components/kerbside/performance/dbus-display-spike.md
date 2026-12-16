@@ -21,36 +21,54 @@ without re-measuring anything:
 
 [Transcoding the display channel: the spike's verdict](/components/kerbside/performance/transcoding-spike/)
 is the previous spike on the same rig, and argued that this one need
-not wait for it. Written on 2026-10-29.
+not wait for it. Written on 2026-10-29, with a no-go verdict; the
+verdict was revised to go on 2026-12-16, after the cells it turned on
+were measured again at a later andris.
 
-## Verdict: no-go, as measured
+## Verdict: go, on the December re-measurement
 
-**Do not productise a D-Bus helper on today's measurements.** The
-verdict rests on three criteria, set before the measurements, and go
-needed all three:
+**A D-Bus helper is worth productising.** The verdict rests on three
+criteria, set before the measurements, and go needed all three:
 
 | Criterion | What go needed | Result |
 |---|---|---|
-| Latency | Level with or better than the better of `streaming-video=off` and `=all` in most cells, and never worse than `streaming-video=off` | **Fails.** Level or better in 9 of 14 cells, but worse than streaming off in 4 |
+| Latency | Level with or better than the better of `streaming-video=off` and `=all` in most cells, and never worse than `streaming-video=off` | **Passes, on the December figures.** Faster than streaming off in all eight re-measured cells, and level with or better than the better configuration in 6 of them; the other two are 7.7 ms and 5.3 ms behind `streaming-video=all`. On October's figures it failed, worse than streaming off in 4 of 14 cells |
 | Cost | Host CPU within a factor of two of in-qemu SPICE, idle and with heavy activity | **Passes.** At most 1.27 times the cheaper spice-server configuration |
 | Reachable sources | At least one Kerbside source can attach a helper without upstream work in another project | **Passes, narrowly.** Shaken Fist could, with work only in Shaken Fist and andris; Nova and oVirt cannot |
 
-The failure is not the D-Bus display's. qemu handed each update to the
+**This page read no-go until 2026-12-16, and the no-go was right on
+what had been measured.** In October the helper lost four cells, and
+they were the four in which andris never started a video stream. The
+two andris changes this page asked for have since landed, and the
+failing cells were re-run on 2026-12-16 at andris `9e09301`, with
+`streaming-video=off` and `=all` measured beside the helper in the
+same run. The helper started exactly one video stream in all sixteen
+helper cases, on every link, and drew faster than streaming off in
+every re-measured cell: 105.9 ms against 2072.8 at 80 ms / 10 Mbit
+heavy, 104.3 against 4964.6 at 80 ms / 5 Mbit heavy, and 194.9 at
+150 ms / 2 Mbit heavy where streaming off drew nothing inside the
+rig's limit. October's figures and the reasoning that produced the
+no-go are kept below rather than rewritten: they are what was measured
+then, and they were read correctly.
+
+The failure was not the D-Bus display's. qemu handed each update to the
 helper 0.2 ms after the guest flushed it, its own CPU stayed flat on every
 link, and its memory did not grow. Every cell the helper lost was one in
 which andris never started a video stream, and in every cell where it did
-start one it was level with `streaming-video=all`. andris decides to
-stream from the frames it has sent, and on a slow link its ACK window
-spaced those frames too far apart for any area to qualify. That is a
-heuristic in andris, and it can be changed. See
+start one it was level with `streaming-video=all`. andris then decided to
+stream from the frames it had sent, and on a slow link its pacing spaced
+those frames too far apart for any area to qualify; it now records a
+tile's change when the platform reports it, before anything is sent, so
+detection no longer depends on the link. See
 [whose failure it is](#is-the-latency-failure-the-d-bus-displays-or-andriss).
 
-So the no-go is conditional. [What would change the
-answer](#what-would-change-the-answer) names two andris changes that
+The no-go was conditional on exactly that. [What would change the
+answer](#what-would-change-the-answer) named two andris changes that
 would plausibly turn it, and the measurement that would show whether
-they did. Until then, nothing here argues for moving any deployment off
-in-qemu SPICE, and nothing argues against the D-Bus display as a
-foundation either.
+they did; both landed, the measurement was run, and that section
+records the result. Nothing here argues on its own for moving an
+existing deployment off in-qemu SPICE: the go is that a helper is worth
+building for the sources that can run one.
 
 ### Latency, cell by cell
 
@@ -83,6 +101,47 @@ Where the helper was level, it was level on p95 too (within 7 ms of
 `all`), and idle it was faster than either spice-server configuration,
 because andris sends a change as soon as qemu reports it rather than on
 qemu's 30 ms display refresh.
+
+#### The December 2026 re-measurement
+
+The same quantity, measured again on 2026-12-16 at andris `9e09301`,
+with all three displays in the same run: eight cells, two repeats, 80
+samples a cell. Six of the rows above were not re-run -- the unshaped
+rows and the idle rows because the rig shapes the link by construction,
+and the `80 ms / 50 Mbit` profile because neither of its cells is one
+the criterion turns on. The figures are in andris's
+`docs/performance/flow-control-baseline.md`, which gives the results
+directory they come from.
+
+| Link | Activity | Streaming off | Streaming all | Helper | Helper against the better | Helper against streaming off |
+|---|---|---|---|---|---|---|
+| unshaped | idle | not re-measured | | | | |
+| | busy | not re-measured | | | | |
+| | heavy | not re-measured | | | | |
+| 20 ms / 50 Mbit | busy | 128.0 | 34.8 | 42.5 | worse by 7.7 | better |
+| | heavy | 250.4 | 40.1 | 43.7 | level | better |
+| 80 ms / 50 Mbit | busy | not re-measured | | | | |
+| | heavy | not re-measured | | | | |
+| 80 ms / 10 Mbit | idle | not re-measured | | | | |
+| | busy | 183.5 | 101.1 | 106.4 | worse by 5.3 | better |
+| | heavy | 2072.8 | 120.8 | 105.9 | better | better |
+| 80 ms / 5 Mbit | busy | 369.4 | 115.2 | 108.5 | better | better |
+| | heavy | 4964.6 | 110.4 | 104.3 | better | better |
+| 150 ms / 2 Mbit | busy | 836.0 | 187.8 | 192.2 | level | better |
+| | heavy | no draw | 7299.4 | 194.9 | better | better |
+
+"No draw" means the same as October's "over 15 s": neither repeat of
+`streaming-video=off` drew its probe key press inside the rig's 15 s
+limit, so that side has no figure and counts as a failure for that
+side. The helper drew in both.
+
+The two cells marked worse are 7.7 ms and 5.3 ms behind
+`streaming-video=all`, which is just outside the 5 ms the "level"
+convention allows; both are faster than streaming off. The spice-server
+figures reproduce October's within a few per cent in every cell,
+including 7299.4 against 7315 on the slowest, which is a control on the
+rig and the host rather than a measurement of andris: neither reference
+display runs it.
 
 ### Cost
 
@@ -163,28 +222,40 @@ andris's. The evidence points one way:
   with activity where it was level, and in none of the five where it was
   worse.
 
-Why it did not stream comes from andris's stream heuristic
+Why it did not stream came from andris's stream heuristic
 (`andris/src/server/updates/heat.rs`, at the measured commit 440b782). A
 64-pixel tile is hot when it changed in 20 frames within 2 s, with no gap
 over 200 ms, and a cluster of hot, mostly photographic tiles starts a
-stream. Those numbers are spice-server's. But andris records a frame in
-the heat map when it *sends* it (`detect` in
-`andris/src/server/display.rs`), and it sends a frame only when its ACK
-window allows. On a link that cannot carry the activity's first JPEG
-frames as fast as the guest draws them, the window spaces the sends more
-than 200 ms apart, every tile's count restarts, and no stream ever
-starts. The activity then goes as JPEG tiles that fill the link, which
-keeps the sends spaced: a loop with no exit. spice-server counts the
-drawing commands qemu hands it, before they reach its send queue, so its
-detection does not depend on the link, and `all` streamed on every link.
+stream. Those numbers are spice-server's, and they are unchanged. What
+changed is the counting. At 440b782 andris recorded a frame in the heat
+map when it *sent* it, and it sent a frame only when its pacing allowed;
+on a link that could not carry the activity's first JPEG frames as fast
+as the guest drew them, the sends were spaced more than 200 ms apart,
+every tile's count restarted, and no stream ever started. The activity
+then went as JPEG tiles that filled the link, which kept the sends
+spaced: a loop with no exit. spice-server counts the drawing commands
+qemu hands it, before they reach its send queue, so its detection does
+not depend on the link, and `all` streamed on every link.
 
-A second andris behaviour makes the no-stream path worse than
-spice-server's streaming off. andris paces on an ACK window counted in
-messages (20), not bytes. With the activity's JPEG tiles each tens of
-kilobytes, the messages it lets out hold seconds of a 5 Mbit link, and
-the key box's draw waits behind it. spice-server with streaming off sent
-the same activity at 80 ms / 5 Mbit busy with a p50 of 371 ms against
-andris's 3263 ms. The transcoding spike measured pacing on the client
+That loop no longer exists. At `9e09301` andris drains the changes the
+platform has reported and records each one in the heat map
+(`record_changes` in `andris/src/server/display.rs`, calling
+`record_change` on the map), independently of the send path, so
+detection no longer depends on what the link let out. The December
+figures are the evidence: the helper started exactly one video stream in
+all sixteen cases, on every link.
+
+A second andris behaviour made the no-stream path worse than
+spice-server's streaming off. At 440b782 andris paced on an ACK window
+counted in messages (20), not bytes; with the activity's JPEG tiles each
+tens of kilobytes, the messages it let out held seconds of a 5 Mbit
+link, and the key box's draw waited behind it. spice-server with
+streaming off sent the same activity at 80 ms / 5 Mbit busy with a p50
+of 371 ms against andris's 3263 ms. At `9e09301` andris paces on a
+256 KiB byte budget with a four-message ack window, and when the budget
+has no room for a stream frame it drops the frame rather than queueing
+it. December measures the same cell at 369 ms against the helper's
+109 ms. The transcoding spike measured pacing on the client
 socket beating an ACK window by up to two times wherever the link was
 the limit; this is the same lever.
 
@@ -218,6 +289,29 @@ projection is not a pass. Where andris did stream, at 80 ms / 10 Mbit
 busy, it was within 5 ms of `all`, which suggests the change would be
 enough, but the first 20 frames still go as JPEG before a stream starts,
 and on a 2 Mbit link that warm-up was not measured.
+
+**Met, on 2026-12-16, by measurement rather than by projection.** Both
+changes landed, and the five cells were re-run at andris `9e09301` with
+`streaming-video=off` measured beside the helper in the same run, so
+each comparison is a same-run pair rather than one against October:
+
+| Cell | Streaming off | Helper | |
+|---|---|---|---|
+| 80 ms / 10 Mbit heavy | 2072.8 | 105.9 | helper 19.6x faster |
+| 80 ms / 5 Mbit busy | 369.4 | 108.5 | 3.4x |
+| 80 ms / 5 Mbit heavy | 4964.6 | 104.3 | 47.6x |
+| 150 ms / 2 Mbit busy | 836.0 | 192.2 | 4.3x |
+| 150 ms / 2 Mbit heavy | no draw | 194.9 | off fails, helper draws |
+
+The helper is no longer worse than streaming off in any cell, so the
+latency criterion passes and the verdict becomes go. The JPEG warm-up
+this section worried about is shorter than the twenty frames it feared,
+though the counters bound it rather than measure it: across these five
+cells the metrics interval in which the stream was created carried 3 to
+12 JPEG draws, and some of those may have followed the stream rather
+than preceded it. What is measured is the consequence -- the helper
+draws at 194.9 ms on the 2 Mbit link where October saw nothing inside
+15 s.
 
 ## What qemu's D-Bus display delivered
 
@@ -394,24 +488,25 @@ to change, and nothing would for a go.
 
 ## What comes next
 
-Nothing here has been filed.
+Nothing here has been filed. Three of these were done in andris's flow
+control work rather than from a ticket, and are marked so below.
 
 - **Andris: count stream heat from the platform, not from frames sent.**
-  As [above](#what-would-change-the-answer). This is the change most
-  likely to reverse the verdict, and it would help andris's X11 platform
-  on slow links too.
-- **Andris: socket pacing, and the JPEG fringe.** Already proposed from
-  the transcoding spike; this spike adds the slow-link backlog as a
-  second reason.
+  **Done**, at `9e09301`: the changes are drained from the platform and
+  recorded in the heat map independently of the send path.
+- **Andris: socket pacing, and the JPEG fringe.** The pacing half is
+  **done**, at `9e09301`, as a 256 KiB byte budget that drops a stream
+  frame it has no room for rather than queueing it. The JPEG fringe
+  stays open.
 - **Andris: a lag watchdog for the qemu platform,** which re-registers
   the listener when it falls behind, before a stall grows qemu.
 - **Andris: a descriptor or bus-address attach mode,** so that a helper
   can attach under libvirt.
 - **Re-measure the failing cells** once the first two land, with the
-  rig's helper configuration. If they pass, write the proposal for a
-  separate plan that a go calls for: bindings of our own, the watchdog,
-  the attach mode, a Shaken Fist integration first, and a libvirt
-  helper-launch mechanism for Nova.
+  rig's helper configuration. **Done**, on 2026-12-16, and they passed.
+  What is left is the proposal a go calls for, for a separate plan:
+  bindings of our own, the watchdog, the attach mode, a Shaken Fist
+  integration first, and a libvirt helper-launch mechanism for Nova.
 - **Which codec spice-server chooses for `streaming-video=all`** is
   answered in [the spice-server patches](/components/kerbside/performance/spice-server-patches/#which-codec-the-streams-used):
   the client's preference decides it, and this Ryll asks for MJPEG

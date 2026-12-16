@@ -300,10 +300,23 @@ What the copy left out on purpose, and what that cost:
 
 Two findings flow back the other way, to andris:
 
-- Andris paces on a SPICE ACK window of 20 (`ACK_WINDOW` in
-  `andris/src/server/channel.rs`). The spike measured socket
-  pacing beating an ACK window of 40 by up to two times wherever the
-  link was the limit. A narrower window would only add round trips.
+- Andris paced on a SPICE ACK window of 20 when this was written. Its
+  display channel now asks for a four-message window
+  (`DISPLAY_ACK_WINDOW` in `andris/src/server/display.rs`) and paces
+  on a 256 KiB byte budget (`DEFAULT_DISPLAY_BYTE_BUDGET` in
+  `andris/src/config.rs`); that is the behaviour the December 2026
+  figures in this bullet were measured at, as andris `9e09301`.
+  `ACK_WINDOW` in `andris/src/server/channel.rs` is still 20, but it
+  is the cursor channel's window now, not the display channel's. The
+  spike measured socket pacing beating an ACK window of 40 by up to
+  two times wherever the link was the limit. It then predicted that a
+  narrower window would only add round trips, and that was wrong: a
+  narrow window is what makes a byte budget work, because the budget
+  can be checked only against the bytes the client has reported, and
+  an `ACK` is earned only by a whole window received. The December
+  2026 re-measurement found the display channel waiting on the budget
+  and never on the window -- zero window waits in all sixteen helper
+  cases, against one to twelve budget waits each.
 - The JPEG fringe is andris's behaviour too. Andris classifies merged
   rectangles of 64-pixel tiles, so text in a tile that moving content
   only partly covers goes as JPEG. The plan's risk that andris's
@@ -457,7 +470,9 @@ Nothing here has been filed.
   not yet decode spice-server's H.264 (ryll#398).
 - **Recommend a `streaming-video` setting to operators,** stating the
   crash, once the two items above are settled.
-- **Andris: socket pacing, and the JPEG fringe** at the edges of
-  moving content, as described above.
+- **Andris: socket pacing.** **Done**, at `9e09301`, as the 256 KiB
+  byte budget described above.
+- **Andris: the JPEG fringe** at the edges of moving content, as
+  described above. Stays open.
 - **remote-viewer's black display** on a switch to transcode was not
   explained. It matters only if switching is ever revisited.
