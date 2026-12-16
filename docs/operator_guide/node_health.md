@@ -190,7 +190,10 @@ What comes back and what does not:
   no longer believes it holds any blob. A replica held only on that node
   is gone; the rest are re-fetched from other nodes as they are used. This
   is the right answer for the case that prompts most deletes — a replaced
-  blob store disk, which really is empty.
+  blob store disk, which really is empty. While the node stays out of
+  service its cleaner does not re-record any blob files still on disk, so
+  if the disk was *not* replaced those blobs are only rediscovered, within
+  five minutes, after the node is returned to service.
 - **Instances** placed on it were deleted along with the node and are not
   revived. Snapshot anything worth keeping before the delete, not after.
 - Queued **work and cluster operations** for the node were drained and

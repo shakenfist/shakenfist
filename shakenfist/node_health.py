@@ -152,9 +152,10 @@ def apply_result(node: Node, result: NodeHealthResult) -> bool:
     """
     if result.healthy:
         return False
-    if node.state.value == Node.STATE_ERROR:
+    current = node.state.value
+    if current == Node.STATE_ERROR:
         return False
-    if not Node.transition_allowed(node.state.value, Node.STATE_ERROR):
+    if not Node.transition_allowed(current, Node.STATE_ERROR):
         return False
     node.add_event(
         EVENT_TYPE_HEALTH, result.reason,

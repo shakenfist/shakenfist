@@ -41,6 +41,19 @@ REFETCH_RETRY_INITIAL = 300
 REFETCH_RETRY_MAX = 3600
 
 
+def _observe_local_blobs_if_in_service():
+    """Record this node's blob locations, unless the node is out of service.
+
+    sf-cluster drops the locations of a node in Node.INACTIVE_STATES on every
+    maintenance pass, so re-recording them from here would only make the two
+    fight, and could count the node toward replication while it is out.
+    """
+    n = node.Node.from_db(config.NODE_NAME, suppress_failure_audit=True)
+    if n and n.state.value in node.Node.INACTIVE_STATES:
+        return 0
+    return observe_local_blobs()
+
+
 def _resilient_job(task, job_func, *args):
     """Wrap a scheduled task so a failure cannot starve the scheduler.
 
@@ -591,7 +604,7 @@ class Monitor(daemon.Daemon):
             'remove_stale_uploads',
             scheduled_tasks.remove_stale_uploads_for_this_node))
         schedule.every(5).minutes.do(_resilient_job(
-            'observe_local_blobs', observe_local_blobs))
+            'observe_local_blobs', _observe_local_blobs_if_in_service))
 
         last_defer_message = 0
 

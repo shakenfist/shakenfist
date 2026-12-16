@@ -734,14 +734,18 @@ class DatabaseBackedObject:
     def transition_allowed(cls, from_value, new_value):
         """Would _state_update() accept a change from from_value to new_value?
 
-        Models both of its refusals (objects other than nodes never leave
-        deleted, and state_targets), so a caller that would rather decline
-        than raise need not keep its own copy of the answer (#5302). A
-        missing or None entry in state_targets means no transition out.
+        Models its refusals (objects other than nodes never leave deleted,
+        and state_targets) and its early return, so a change to the state
+        already held is allowed, as a no-op. A caller that would rather
+        decline than raise need not keep its own copy of the answer (#5302).
+        A type with no table, or no entry for from_value, allows no
+        transition out.
         """
+        if from_value == new_value:
+            return True
         if from_value == cls.STATE_DELETED and cls.object_type != ObjectType.NODE:
             return False
-        return new_value in (cls.state_targets.get(from_value) or ())
+        return new_value in ((cls.state_targets or {}).get(from_value) or ())
 
     def _state_update(self, new_value, skip_transition_validation=False,
                       state_attribute_name='state', message=None):

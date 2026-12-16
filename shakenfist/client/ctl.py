@@ -546,15 +546,17 @@ def return_node_to_service(node_name: Optional[str]) -> None:
         n = Node.from_db(node_name)
         if not n:
             raise click.ClickException(f'Node "{node_name}" not found.')
+        refused = n.state.value
         previous = n.return_to_service()
     except (exceptions.DatabaseUnavailable,
-            exceptions.InvalidStateException) as e:
+            exceptions.InvalidStateException,
+            exceptions.StateWriteFailed) as e:
         raise click.ClickException(
             f'Could not return node "{node_name}" to service: {e}')
 
     if previous is None:
         raise click.ClickException(
-            f'Node "{node_name}" is in state {n.state.value}, which is not a '
+            f'Node "{node_name}" is in state {refused}, which is not a '
             'state a node is returned to service from; nothing to do. '
             'Returnable states are: '
             f'{", ".join(sorted(Node.RETURN_TO_SERVICE_FROM))}.')

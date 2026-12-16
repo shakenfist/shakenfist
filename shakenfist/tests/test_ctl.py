@@ -1193,6 +1193,22 @@ class NodeCommandsTestCase(base.ShakenFistTestCase):
         self.assertNotEqual(result.exit_code, 0)
         self.assertIn('not found', result.output)
 
+    @mock.patch('shakenfist.client.ctl.config')
+    @mock.patch('shakenfist.client.ctl.Node.from_db')
+    def test_clear_node_error_alias_runs_and_names_the_new_command(
+            self, mock_from_db, mock_config):
+        from shakenfist.client.ctl import cli
+
+        node = _FakeStateNode('error')
+        mock_from_db.return_value = node
+
+        result = self.runner.invoke(
+            cli, ['clear-node-error', '--node-name', 'sf-6'])
+
+        self.assertEqual(result.exit_code, 0)
+        self.assertEqual('created', node._state)
+        self.assertIn('return-node-to-service', result.output)
+
     def test_clear_node_error_is_still_registered(self):
         """The former name keeps working, as the same command.
 

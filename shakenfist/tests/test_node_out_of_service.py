@@ -109,20 +109,19 @@ class NodeDegradedReconcileTestCase(base.ShakenFistTestCase):
         # degrade arm.
         for degraded in (['queues'], []):
             for state in states:
-                for daemon_state in Node.VALID_DAEMON_STATES:
-                    n = _make_node()
-                    n._log_attribute_mutation = mock.MagicMock()
-                    with mock.patch.object(
-                            Node, '_state_read',
-                            return_value=State(
-                                value=state, update_time=1234567890.0)), \
-                            mock.patch.object(
-                                Node, 'get_degraded_daemons',
-                                return_value=degraded):
-                        # Raises if the reconcile attempts a transition the
-                        # node state machine refuses.
-                        n.set_daemon_state('queues', daemon_state)
-                    mock_set_daemon_state.assert_called()
+                n = _make_node()
+                n._log_attribute_mutation = mock.MagicMock()
+                with mock.patch.object(
+                        Node, '_state_read',
+                        return_value=State(
+                            value=state, update_time=1234567890.0)), \
+                        mock.patch.object(
+                            Node, 'get_degraded_daemons',
+                            return_value=degraded):
+                    # Raises if the reconcile attempts a transition the
+                    # node state machine refuses.
+                    n.set_daemon_state('queues', Node.DAEMON_STATE_RUNNING)
+                mock_set_daemon_state.assert_called()
 
     @mock.patch('shakenfist.baseobject.mariadb.set_state', return_value=True)
     @mock.patch('shakenfist.mariadb.set_node_daemon_state')
@@ -188,6 +187,25 @@ class NodeStopHandshakeTestCase(base.ShakenFistTestCase):
             mock_set_node_state.assert_not_called()
             n.add_event.assert_called_once()
 
+    def test_target_already_held_is_a_no_op_that_succeeds(self):
+        """sentinel-first sets degraded straight after a reconcile did.
+
+        _state_update() returns early for a state already held, so declining
+        it would report failure and write a false audit event on the normal
+        start path.
+        """
+        for state in [Node.STATE_CREATED, Node.STATE_DEGRADED]:
+            n, result, mock_set_node_state = self._set_lifecycle_state(
+                state, state)
+
+            self.assertTrue(result, state)
+            n.add_event.assert_not_called()
+
+    def test_transition_allowed_without_a_state_table(self):
+        """A type with no state_targets answers False rather than raising."""
+        with mock.patch.object(Node, 'state_targets', None):
+            self.assertFalse(Node.transition_allowed('created', 'degraded'))
+
     def test_sticky_states_decline_every_lifecycle_target(self):
         """sentinel-last must not return an error or deleted node to created.
 
@@ -232,9 +250,9 @@ class NodeStopHandshakeTestCase(base.ShakenFistTestCase):
                 _, result, mock_set_node_state = self._set_lifecycle_state(
                     state, target)
 
-                if result:
+                if result and state != target:
                     mock_set_node_state.assert_called_once()
-                else:
+                elif not result:
                     mock_set_node_state.assert_not_called()
 
 

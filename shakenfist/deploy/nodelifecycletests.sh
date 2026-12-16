@@ -219,6 +219,11 @@ log "API validation rollback checks complete"
 # the faulted node, and the script restores the mount and clears the node
 # error whatever happens. noderesourcehealthtests.py explains why the fault
 # is a read-only bind mount over the uploads path specifically.
+#
+# Returning a node from deleted is covered by unit tests only: deleting a
+# hypervisor here has the same ledger-floor cost as erroring one, and also
+# drops its blob locations and errors its instances, which this job would
+# then have to rebuild.
 echo
 log "=== Node resource health checks ==="
 if ! python3 noderesourcehealthtests.py; then
