@@ -151,3 +151,8 @@ shakenfist/_version.py
 
 # Claude Code per-session state
 /.claude/scheduled_tasks.lock
+
+# MERGE-TEMPLATE.md Step 0 copies REVIEW-STATE-TEMPLATE.md here as
+# REVIEW-STATE.md while an external pull request is being reviewed. It
+# is a working notebook for our future selves, not a deliverable.
+REVIEW-STATE.md

@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+
+"""Inventory what approving a fork's CI run would actually execute.
+
+This repository does not protect its runner pool with per-job fork
+guards, and that is a decision rather than an oversight.
+`docs/developer_guide/ci.md` states it: `fork-pr-contributor-approval`
+is `all_external_contributors` rather than first-time contributors only,
+and "that is what makes the static runner pool safe to use for jobs that
+execute repository content". The approval click is the security
+boundary.
+
+A boundary made of a human reading before clicking needs the reading to
+be possible. This script is that reading: for every job a
+`pull_request` event can reach, it prints the runner class, whether a
+fork guard makes the job skip, and -- from the table below rather than
+from a guess -- what the job runs out of the checkout. `MERGE-TEMPLATE.md`
+Step 7 is where it is used, and `tools/wave0-scan.sh` runs the base
+branch's copy of it against the pull request's workflows so that a fork
+cannot edit the table that describes its own job.
+
+So this is an inventory, not ryll's `check-fork-guards.py`. Asking
+"is every self-hosted job guarded?" here would report findings against
+twenty jobs the design deliberately leaves unguarded, and a check that
+cries wolf twenty times is one nobody reads. What it still enforces is
+the part that matters: every self-hosted job a fork can reach has to be
+*described* in EXPOSURE below. A pull request that adds a job, or moves
+one onto a self-hosted runner, has no entry and is reported -- which is
+the case a fork would create.
+
+The failure mode this closes is silence. A new self-hosted job reachable
+from a fork turns nothing red: it simply runs, and `can_enqueue`'s jq
+counts a skipped dependency as success. This script goes red instead.
+It is deliberately not itself the boundary -- a fork can edit this file
+in the same pull request that adds the job, which is why wave0-scan.sh
+substitutes the base branch's copy.
+
+Two limits on the guard match, both deliberate. It is a substring test
+on the whitespace-normalised `if:`, in either operand order, so an `if:`
+that ORs the guard with something permissive still reads as guarded --
+a bypass that needs write access and a deliberately odd expression,
+which is a far higher bar than the silence this closes. And the
+expression is read statically, so a guard built by an expression this
+cannot evaluate reads as absent, which is the safe direction.
+
+Run with `python3 -I` so that a module planted beside it in tools/
+cannot shadow the standard library or PyYAML from inside the check.
+
+Exit code: 0 the inventory was produced and every exposed job is
+described, 1 a job has no entry or a shape this cannot read.
+"""
+
+import glob
+import os
+import re
+import sys
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover - environment, not logic
+    sys.exit(
+        'fork-exposure: PyYAML is missing (Debian: python3-yaml).\n'
+        'Refusing to pass: a check that cannot read the workflows has '
+        'found nothing, which is not the same as there being nothing to '
+        'find.'
+    )
+
+GUARD = 'github.event.pull_request.head.repo.full_name == github.repository'
+# The same comparison written the other way round. `==` is symmetric, so
+# accepting both loosens nothing, and it saves a contributor guessing at
+# a failure caused only by operand order.
+GUARD_REVERSED = 'github.repository == github.event.pull_request.head.repo.full_name'
+
+# Every runner label the fleet's self-hosted pool answers to. GitHub does
+# not require the `self-hosted` label in `runs-on`: a runner is matched by
+# any subset of its labels, so `runs-on: [vm, debian-13, s]` reaches a
+# self-hosted runner perfectly well and must not read as GitHub-hosted.
+# .github/actionlint.yaml carries the same list for actionlint, and
+# check_label_drift() below fails when the two disagree rather than
+# reading actionlint's copy -- a pull request can edit actionlint.yaml,
+# and wave0-scan.sh runs the base branch's copy of this script against
+# the pull request's tree, so a label list taken from that tree would let
+# a fork exempt its own job by deleting a line.
+SELF_HOSTED_LABELS = frozenset({
+    'self-hosted',
+    'vm',
+    'static',
+    'persistent',
+    'claude-code',
+    'debian-13',
+    'debian-13-docker',
+    'ubuntu-22-04',
+    'ubuntu-24-04',
+    'xs',
+    's',
+    's-cloud',
+    's-cluster',
+    'm',
+    # The bound-job labels. A bound lane carries no plain vm, image or
+    # size label on purpose, so these are the only labels standing
+    # between such a job and reading as GitHub-hosted.
+    'bound-debian-13',
+    'bound-s',
+})
+
+# Levels of exposure, worst first. These are what the entries below
+# assert, and the ordering is what the summary sorts by.
+RUNS_PR_CODE = 'runs the branch\'s own code'
+READS_PR_CODE = 'reads the branch as data, runs none of it'
+NO_CHECKOUT = 'checks out nothing'
+ELSEWHERE = 'runs on another repository\'s runners'
+UNREACHABLE = 'not reachable from a pull_request event'
+
+ORDER = [RUNS_PR_CODE, READS_PR_CODE, ELSEWHERE, NO_CHECKOUT, UNREACHABLE]
+
+# Every self-hosted job a pull_request event can reach without a fork
+# guard, and what it does with the checkout. An entry is a statement
+# about the job that a reviewer can check against the job, so adding one
+# is a security decision and wants a reviewer who reads the job and not
+# only this file. A stale entry is a finding too -- see check_rot().
+EXPOSURE = {
+    # The sharpest lane in the repository, and ci.md says so. It builds
+    # its hook environment from the pull request head's own
+    # .pre-commit-config.yaml -- which is also one of its path triggers
+    # -- so the change under test chooses which third-party code gets
+    # installed and run, on a long-lived shared host with the fleet
+    # proxy and devpi reachable. Path-filtered to AGENTS.md, .claude/**,
+    # .pre-commit-config.yaml, tools/ci/pre-commit-requirements.txt and
+    # its own workflow, so a branch touching none of those never starts
+    # it.
+    ('agent-context.yml', 'skillsaw'): RUNS_PR_CODE,
+    # Runs tox -e flake8, tox -e mypy, tox -e py3 and five
+    # tools/ci-test-*.sh scripts, all out of the checkout. tox.ini
+    # chooses the dependency set and the command, .stestr.conf chooses
+    # which files are collected, and the test files are themselves
+    # arbitrary Python that runs. The broadest execution of branch code
+    # on the static pool, and the one a routine pull request starts.
+    ('functional-tests.yml', 'sanity_checks'): RUNS_PR_CODE,
+    # Runs tools/gitleaks-scan.sh from the checkout. The gitleaks binary
+    # is pinned and sha256-checked in the workflow, but the script that
+    # drives it is the branch's.
+    ('functional-tests.yml', 'credential_scan'): RUNS_PR_CODE,
+    # Builds the documentation site with mkdocs, reading the branch's
+    # mkdocs.yml and whatever plugins its requirements name.
+    ('docs-tests.yml', 'build-docs'): RUNS_PR_CODE,
+    # apt-installs a real MariaDB on an ephemeral vm runner and runs the
+    # branch's live test modules against it. Narrowly path-filtered on a
+    # pull request -- only when the diff touches what the live modules
+    # cover -- but that filter is in a file the branch can edit.
+    ('functional-tests.yml', 'schema_enum_widening'): RUNS_PR_CODE,
+    # Checks out shakenfist, but the formatters it runs come from a
+    # shakenfist/actions checkout rather than from the branch. Still
+    # path-filtered to its own workflow file, so the only pull request
+    # that starts it is one editing that file -- which is a control
+    # file, and read by eye for that reason.
+    ('code-formatting.yml', 'code-formatters'): READS_PR_CODE,
+    # Reads the branch's git history. The autobuild step is commented
+    # out and the Python extractor reads sources without executing them.
+    ('codeql-analysis.yml', 'analyze'): READS_PR_CODE,
+    # A git log read over the checkout.
+    ('functional-tests.yml', 'check_bot_commit'): READS_PR_CODE,
+    # Checks out, then reads the changed paths with dorny/paths-filter.
+    # Nothing from the checkout runs.
+    ('functional-tests.yml', 'check_paths'): READS_PR_CODE,
+    # The three gates run a jq expression over the needs context.
+    ('functional-tests.yml', 'can_see_status'): NO_CHECKOUT,
+    ('functional-tests.yml', 'can_enqueue'): NO_CHECKOUT,
+    ('functional-tests.yml', 'can_merge'): NO_CHECKOUT,
+    # Cross-repository reusable workflow calls. The runners are in the
+    # other repository, so the exemption is recorded rather than
+    # resolved: this script cannot read those files. automated_reviewer
+    # and the smoke-cluster lanes are guarded in shakenfist/actions, on
+    # the jobs that actually hold the runner, which is a stronger place
+    # for a guard than here because a pull request to this repository
+    # cannot edit it.
+    ('functional-tests.yml', 'automated_reviewer'): ELSEWHERE,
+    ('functional-tests.yml', 'issue_link_check'): ELSEWHERE,
+    ('functional-lanes.yml', 'debian_13_cluster'): ELSEWHERE,
+    ('functional-lanes.yml', 'ubuntu_2404_cluster'): ELSEWHERE,
+    ('functional-lanes.yml', 'guests'): ELSEWHERE,
+    ('functional-lanes.yml', 'debian_13_tier'): ELSEWHERE,
+    ('functional-lanes.yml', 'debian_13_single_machine'): ELSEWHERE,
+    ('functional-lanes.yml', 'ansible_modules_collection'): ELSEWHERE,
+    # Reachable only through a caller that a pull_request event cannot
+    # satisfy. functional-lanes.yml is called by functional_lanes, whose
+    # if: admits merge_group and workflow_dispatch only; test-drift-fix
+    # declares workflow_dispatch and workflow_call and is called from the
+    # issue_comment lanes, which shakenfist/actions' pr-bot-trigger gates
+    # on its `authorized` and `same-repo` outputs instead. Those gates
+    # are the second control in ci.md with no red light behind them, and
+    # nothing here checks them.
+    ('functional-lanes.yml', 'node_lifecycle_collection'): UNREACHABLE,
+    ('test-drift-fix.yml', 'test-and-fix'): UNREACHABLE,
+}
+
+
+def triggers(workflow):
+    """The event names a workflow is triggered by.
+
+    PyYAML reads YAML 1.1, where the bare key `on` is the boolean True,
+    so the mapping holds it under True rather than under 'on'.
+    """
+    spec = workflow.get('on', workflow.get(True))
+    if isinstance(spec, dict):
+        return set(spec)
+    if isinstance(spec, str):
+        return {spec}
+    if isinstance(spec, list):
+        return set(spec)
+    return set()
+
+
+def matrix_values(job, key):
+    """Every value a matrix key takes, across `include:` and the plain form."""
+    matrix = (job.get('strategy') or {}).get('matrix') or {}
+    values = []
+    plain = matrix.get(key)
+    if isinstance(plain, list):
+        values.extend(plain)
+    elif plain is not None:
+        values.append(plain)
+    for entry in matrix.get('include') or []:
+        if isinstance(entry, dict) and key in entry:
+            values.append(entry[key])
+    return values
+
+
+def runner_labels(job):
+    """The labels a job's `runs-on` resolves to, or None if it cannot be read.
+
+    None is a failure, not a pass: a `runs-on` this cannot resolve may be
+    self-hosted, and guessing in the permissive direction is how a check
+    of this kind comes to read nothing.
+    """
+    spec = job.get('runs-on')
+    if spec is None:
+        return None
+    if isinstance(spec, dict):
+        # The group/labels form. A runner group may hold self-hosted
+        # runners, and the group's membership is not in this repository,
+        # so `group:` with no labels to judge it by is unresolvable
+        # rather than GitHub-hosted.
+        labels = spec.get('labels') or []
+        if isinstance(labels, str):
+            labels = [labels]
+        if not labels:
+            return None
+        return list(labels)
+    # A work list rather than one pass over `runs-on`, so that a label
+    # reached by resolving a matrix reference goes through exactly the
+    # same rules as one written literally. A matrix value may itself be a
+    # list, and stringifying that list yields "['self-hosted'", "'vm'",
+    # ..., none of which match a label, so the job would have read as
+    # GitHub-hosted and been exempted in silence.
+    pending = list(spec) if isinstance(spec, list) else [spec]
+    labels = []
+    resolved_keys = set()
+    unresolvable = False
+    while pending:
+        item = pending.pop(0)
+        if isinstance(item, list):
+            pending.extend(item)
+            continue
+        if isinstance(item, dict) or item is None:
+            # The group/labels form nested inside a matrix value, or an
+            # empty list entry. Both are shapes this cannot read as a
+            # label, and unresolvable is a failure, not a pass.
+            return None
+        item = str(item)
+        reference = re.fullmatch(r'\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}', item.strip())
+        if reference:
+            key = reference.group(1)
+            if key in resolved_keys:
+                # A matrix key that resolves back to itself. GitHub does
+                # not accept it, and resolving it here would not
+                # terminate.
+                return None
+            resolved_keys.add(key)
+            resolved = matrix_values(job, key)
+            if not resolved:
+                return None
+            pending.extend(resolved)
+            continue
+        if '${{' in item:
+            # An expression this cannot evaluate, which is not the matrix
+            # reference handled above. A bound lane's per-job binding
+            # token is the live example:
+            # `bind-${{ github.run_id }}-${{ github.run_attempt }}-x`.
+            #
+            # GitHub ANDs the labels in `runs-on` -- a runner matches
+            # only if it carries all of them -- so an extra label can
+            # only narrow the set of runners that match. It can never
+            # move a job from a self-hosted runner to a GitHub-hosted
+            # one. So an unresolvable label beside a label this script
+            # does recognise as self-hosted changes nothing it decides,
+            # and bailing on the whole list there would read a
+            # self-hosted job as unresolvable.
+            #
+            # It is only unresolvable when nothing else in the list
+            # settles the question, which is what the check below the
+            # loop decides. Dropping it here rather than keeping it is
+            # deliberate: a label nobody can resolve must not be the
+            # thing that makes a job read as self-hosted either.
+            unresolvable = True
+            continue
+        labels.extend(item.split(','))
+    labels = [label.strip() for label in labels if label.strip()]
+    if unresolvable and not any(label in SELF_HOSTED_LABELS for label in labels):
+        # Either nothing resolved, or what resolved is GitHub-hosted as
+        # far as this script knows -- and an expression it cannot read
+        # may name a self-hosted label. Permissive is the direction this
+        # never takes.
+        return None
+    if not labels:
+        # `runs-on: []`, or one that resolves only to empty strings.
+        # GitHub matches no runner for it, so the job is broken rather
+        # than GitHub-hosted -- and reading it as GitHub-hosted is the
+        # permissive direction, which is the one this never takes.
+        return None
+    return labels
+
+
+def normalise(expression):
+    """Collapse whitespace, so a line break inside an expression still matches."""
+    return ' '.join(str(expression).split())
+
+
+def is_guarded(job):
+    """Whether a job's `if:` carries the fork guard, in either operand order."""
+    expression = normalise(job.get('if', ''))
+    return GUARD in expression or GUARD_REVERSED in expression
+
+
+def local_callee(uses):
+    """The workflow file a local `uses:` names, or None if it is not local.
+
+    GitHub accepts a called workflow in this repository only as a path
+    from the repository root, written `./.github/workflows/x.yml`.
+    """
+    if not uses.startswith('./'):
+        return None
+    return os.path.basename(uses.split('@', 1)[0])
+
+
+def check_label_drift(root):
+    """Findings for runner labels actionlint knows and this script does not.
+
+    The two lists are kept separately on purpose -- see
+    SELF_HOSTED_LABELS -- so the thing that stops them drifting apart has
+    to be a check. A label actionlint has been taught about but this
+    script has not is a job this script would read as GitHub-hosted,
+    which is the silent direction.
+    """
+    path = os.path.join(root, '.github', 'actionlint.yaml')
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8') as handle:
+        config = yaml.safe_load(handle)
+    if not isinstance(config, dict):
+        return ['.github/actionlint.yaml: not a mapping, so its runner labels cannot be read']
+    labels = ((config.get('self-hosted-runner') or {}).get('labels')) or []
+    unknown = sorted(set(labels) - SELF_HOSTED_LABELS)
+    if not unknown:
+        return []
+    return [
+        f'.github/actionlint.yaml names runner label(s) {unknown} that '
+        f'SELF_HOSTED_LABELS in tools/fork-exposure.py does not, so a job '
+        f'using one would read as GitHub-hosted; add them there too'
+    ]
+
+
+def check_rot(matched, present):
+    """Findings for EXPOSURE entries that no longer name a real job.
+
+    A dead entry describes nothing, so this is hygiene rather than a
+    hole -- but a table nobody is forced to prune stops reading like the
+    security decision it is, which is the same silence one level out.
+    Only enforced when at least one of the workflow files EXPOSURE names
+    is in the tree, so that a fixture tree this is pointed at is not
+    judged against a table that does not describe it.
+    """
+    if not {name for name, _ in EXPOSURE} & present:
+        return []
+    failures = []
+    for name, job_id in sorted(EXPOSURE):
+        if (name, job_id) in matched:
+            continue
+        if name not in present:
+            failures.append(
+                f'EXPOSURE entry ({name}, {job_id}) names a workflow file that '
+                f'is not in .github/workflows; remove it from '
+                f'tools/fork-exposure.py'
+            )
+        else:
+            failures.append(
+                f'EXPOSURE entry ({name}, {job_id}) matches no self-hosted job '
+                f'this check examined; the job was renamed, removed, guarded '
+                f'or is no longer self-hosted, so remove it from '
+                f'tools/fork-exposure.py'
+            )
+    return failures
+
+
+def main():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    paths = sorted(glob.glob(os.path.join(root, '.github', 'workflows', '*.yml')))
+    paths += sorted(glob.glob(os.path.join(root, '.github', 'workflows', '*.yaml')))
+    if not paths:
+        sys.exit('fork-exposure: no workflow files found; refusing to pass')
+
+    # Parsed up front rather than file by file, because a job's local
+    # `uses:` is only in scope if the file it names declares
+    # workflow_call, and that is read from the callee rather than from
+    # the caller.
+    parsed = {}
+    for path in paths:
+        with open(path, encoding='utf-8') as handle:
+            parsed[os.path.basename(path)] = yaml.safe_load(handle)
+
+    present = set(parsed)
+    callable_locally = {
+        callee for callee, workflow in parsed.items()
+        if isinstance(workflow, dict) and 'workflow_call' in triggers(workflow)
+    }
+    failures = check_label_drift(root)
+    matched = set()
+    guarded = []
+    inventory = []
+
+    for name in sorted(parsed):
+        workflow = parsed[name]
+        if not isinstance(workflow, dict):
+            failures.append(f'{name}: not a mapping, so its jobs cannot be read')
+            continue
+
+        events = triggers(workflow)
+        if 'pull_request_target' in events:
+            # pull_request_target runs with the base branch's secrets
+            # against the fork's code, and the fork-approval setting does
+            # not gate it the way it gates pull_request.
+            failures.append(
+                f'{name}: triggered by pull_request_target, which runs with '
+                f'this repository\'s secrets against the fork\'s code and is '
+                f'not covered by the fork-approval setting; use pull_request'
+            )
+        # workflow_call as well as pull_request: a pull_request workflow
+        # may call a local reusable workflow, and the called workflow's
+        # own jobs are where its runs-on lives. Reading every
+        # workflow_call workflow in the tree means a self-hosted job
+        # moved into one is still examined, without this script having to
+        # work out which callers reach it.
+        if not events & {'pull_request', 'workflow_call'}:
+            continue
+
+        for job_id, job in (workflow.get('jobs') or {}).items():
+            if not isinstance(job, dict):
+                failures.append(f'{name}: job {job_id} is not a mapping')
+                continue
+
+            uses = job.get('uses')
+            if uses is not None:
+                callee = local_callee(str(uses))
+                if callee is not None:
+                    if callee in callable_locally:
+                        # Checked directly: it is in this tree and
+                        # workflow_call is in scope above.
+                        continue
+                    if callee in present:
+                        failures.append(
+                            f'{name}: job {job_id} calls {uses}, which is in '
+                            f'.github/workflows but does not declare '
+                            f'workflow_call, so this check does not examine '
+                            f'its jobs (GitHub refuses the call too)'
+                        )
+                        continue
+                    failures.append(
+                        f'{name}: job {job_id} calls {uses}, which is not in '
+                        f'.github/workflows, so this check cannot tell what '
+                        f'runners it uses'
+                    )
+                    continue
+                # A cross-repository call. The runner is in the other
+                # repository, so the only honest readings are "guarded
+                # here" or "described in EXPOSURE".
+                if is_guarded(job):
+                    guarded.append((name, job_id, ['elsewhere']))
+                    continue
+                if (name, job_id) in EXPOSURE:
+                    matched.add((name, job_id))
+                    inventory.append((EXPOSURE[(name, job_id)], name, job_id, ['elsewhere']))
+                    continue
+                failures.append(
+                    f'{name}: job {job_id} calls the reusable workflow {uses} '
+                    f'in another repository on a pull request, and this check '
+                    f'cannot read its runs-on. Either carry the fork guard in '
+                    f'this job\'s if:, or describe it in EXPOSURE in '
+                    f'tools/fork-exposure.py naming where its guard is.'
+                )
+                continue
+
+            labels = runner_labels(job)
+            if labels is None:
+                failures.append(
+                    f'{name}: job {job_id} has a runs-on this check cannot '
+                    f'resolve ({job.get("runs-on")!r}), so it cannot tell '
+                    f'whether the job is self-hosted'
+                )
+                continue
+            if not SELF_HOSTED_LABELS.intersection(labels):
+                continue
+            if is_guarded(job):
+                guarded.append((name, job_id, labels))
+                continue
+            if (name, job_id) in EXPOSURE:
+                matched.add((name, job_id))
+                inventory.append((EXPOSURE[(name, job_id)], name, job_id, labels))
+                continue
+            failures.append(
+                f'{name}: job {job_id} runs on {labels} and a pull request can '
+                f'reach it, with no fork guard and no entry in EXPOSURE. '
+                f'Approving a fork\'s CI would start it, and nothing here says '
+                f'what it does with the checkout. Read the job, then either '
+                f'add the fork guard to its if: or describe it in EXPOSURE in '
+                f'tools/fork-exposure.py.'
+            )
+
+    failures += check_rot(matched, present)
+
+    if not inventory and not failures:
+        # Every job gone, or every one guarded, reads exactly like a tree
+        # whose exposure has been reviewed. It is not one.
+        failures.append(
+            'no self-hosted job reachable from a pull request was found at '
+            'all, so this check verified nothing'
+        )
+
+    print('What approving a fork\'s CI run would start, worst first.')
+    print('A fork\'s run waits for approval because '
+          'fork-pr-contributor-approval is all_external_contributors;')
+    print('that approval, not a per-job guard, is this repository\'s '
+          'boundary. See docs/developer_guide/ci.md.')
+    print()
+    for level in ORDER:
+        rows = sorted((n, j, lab) for lv, n, j, lab in inventory if lv == level)
+        if not rows:
+            continue
+        print(f'  {level}:')
+        for name, job_id, labels in rows:
+            print(f'    {name:28} {job_id:26} {",".join(labels)}')
+        print()
+    if guarded:
+        print('  fork-guarded, so a fork\'s pull request skips these:')
+        for name, job_id, labels in sorted(guarded):
+            print(f'    {name:28} {job_id:26} {",".join(labels)}')
+        print()
+
+    if failures:
+        print('fork-exposure: findings', file=sys.stderr)
+        for failure in failures:
+            print(f'  - {failure}', file=sys.stderr)
+        return 1
+
+    runs_code = sum(1 for lv, _, _, _ in inventory if lv == RUNS_PR_CODE)
+    print(f'fork-exposure: {len(inventory)} self-hosted job(s) a pull request '
+          f'can reach, {runs_code} of them running the branch\'s own code; '
+          f'{len(guarded)} fork-guarded; every one described.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
