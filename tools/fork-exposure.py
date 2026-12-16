@@ -119,6 +119,11 @@ CHECKOUT_COMMANDS = re.compile(
     r'|\bgit\s+stash\s+pop\b'
 )
 
+# Paths the codeql-analysis.yml entry's reasoning depends on
+# wave0-scan.sh continuing to report. See
+# check_control_path_coupling().
+COUPLED_BUILD_PATHS = ('**/setup.py', '**/requirements*.txt')
+
 SELF_HOSTED_LABELS = frozenset({
     'self-hosted',
     'vm',
@@ -192,22 +197,33 @@ EXPOSURE = {
     # that starts it is one editing that file -- which is a control
     # file, and read by eye for that reason.
     ('code-formatting.yml', 'code-formatters'): READS_PR_CODE,
-    # Reads the branch's sources without running them -- but by
-    # circumstance rather than by configuration, so the entry records
-    # what would change that. The Autobuild step is live (the commented
-    # block below it in the workflow is the manual-build fallback, not
-    # autobuild), and this job deliberately checks out the fork's own
-    # head commit with `git checkout HEAD^2` rather than the merge
-    # commit. In run 49883362089 the action was a no-op -- "None of the
-    # languages in this project require extra build steps" -- and the
-    # Python extractor then found no packaging root ("No directories
-    # containing root identifiers were found"), so it parsed and
-    # extracted and installed nothing. Both halves of that are
-    # properties of the tree: a root setup.py or requirements.txt gives
-    # the extractor a root to install from, and a compiled language
-    # gives the action something to build. Those paths are in
-    # wave0-scan.sh's BUILD_PATHS for that reason, so a branch adding
-    # one is reported rather than quietly promoting this job.
+    # Reads the branch's sources without running them, today, and the
+    # entry records what a branch would have to add to change that --
+    # because a branch can. The Autobuild step is live (the commented
+    # block beneath it in the workflow is the manual-build fallback,
+    # not autobuild), and this job deliberately checks out the fork's
+    # own head commit with `git checkout HEAD^2` rather than the merge
+    # commit, so what autobuild does is done to the fork's tree.
+    #
+    # Measured rather than reasoned, from run 49883362089 (CodeQL
+    # 2.27.7, Python extractor 7.2.1): the action is a no-op here --
+    # "None of the languages in this project require extra build
+    # steps" -- and the Python extractor then logs "No directories
+    # containing root identifiers were found" and installs nothing, no
+    # pip in 2,211 log lines. Note what that rules out: the tree has a
+    # root pyproject.toml, so pyproject.toml is not one of the root
+    # identifiers. setup.py, requirements.txt and Pipfile are, and this
+    # tree has none of them.
+    #
+    # So the honest finding is neither "autobuild runs the branch's
+    # code" nor "autobuild no-ops here". It is that nothing stops a
+    # fork making it run: adding a root setup.py or requirements.txt is
+    # one file, and it hands the extractor a root to install
+    # branch-chosen dependencies from, on a shared static host. That it
+    # stays inside the approval boundary is what makes it a reviewer's
+    # problem rather than a hole -- which is the whole posture, and why
+    # those paths are in wave0-scan.sh's BUILD_PATHS, so a branch
+    # adding one is on the control-file list before anyone clicks.
     ('codeql-analysis.yml', 'analyze'): READS_PR_CODE,
     # A git log read over the checkout.
     ('functional-tests.yml', 'check_bot_commit'): READS_PR_CODE,
@@ -471,6 +487,50 @@ def check_label_drift(root):
     ]
 
 
+def check_control_path_coupling(root):
+    """Fail when wave0-scan.sh stops reporting the paths an entry rests on.
+
+    The codeql-analysis.yml entry argues that a fork can turn autobuild
+    from a reader into a runner by adding one packaging file, and that
+    the control-file list is what puts that file in front of the
+    reviewer before the click. That argument holds only while
+    wave0-scan.sh still reports those paths -- and nothing over there
+    says anything depends on them, so beside pyproject.toml they read as
+    redundant and invite a tidy-up. Asserted rather than described,
+    because an audit whose verdict rests on another file's contents
+    should go red when that file changes under it. This proves the
+    globs are still listed, not that the list is complete: nothing here
+    knows what a later extractor will add to its root identifiers.
+    """
+    source_path = os.path.join(root, 'tools', 'wave0-scan.sh')
+    try:
+        with open(source_path, encoding='utf-8') as handle:
+            source = handle.read()
+    except OSError as error:
+        return [
+            f'tools/wave0-scan.sh could not be read ({error}), and the '
+            f'codeql-analysis.yml entry depends on what it reports'
+        ]
+
+    match = re.search(r'^BUILD_PATHS=\((.*?)^\)', source, re.M | re.S)
+    if match is None:
+        return [
+            'tools/wave0-scan.sh has no BUILD_PATHS array this check can '
+            'read, so it cannot tell whether a branch adding a packaging '
+            'root would be reported at all'
+        ]
+
+    listed = match.group(1)
+    return [
+        f'tools/wave0-scan.sh BUILD_PATHS no longer lists {glob}. The '
+        f'codeql-analysis.yml entry here argues that a fork can make CodeQL '
+        f'autobuild install branch-chosen dependencies by adding that path, '
+        f'and that the control-file list is what puts it in front of the '
+        f'reviewer before approval. Restore it, or rewrite the entry.'
+        for glob in COUPLED_BUILD_PATHS if glob not in listed
+    ]
+
+
 def check_rot(matched, present):
     """Findings for EXPOSURE entries that no longer name a real job.
 
@@ -525,6 +585,7 @@ def main():
         if isinstance(workflow, dict) and 'workflow_call' in triggers(workflow)
     }
     failures = check_label_drift(root)
+    failures += check_control_path_coupling(root)
     matched = set()
     target_jobs = set()
     guarded = []

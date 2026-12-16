@@ -123,6 +123,13 @@ CONTROL_PATHS=(
 # What a fork would edit to change what gets installed, packaged or
 # generated: the dependency sets, the wheel's contents, the gRPC
 # contract and the deployer collection's own dependency pins.
+# tools/fork-exposure.py's codeql-analysis.yml entry argues that a fork
+# can make CodeQL autobuild install dependencies of its own choosing by
+# adding a packaging root, and that this list is what puts such a file in
+# front of the reviewer before they approve CI. Its
+# check_control_path_coupling() fails when the setup.py and
+# requirements*.txt globs below go missing, so they are not redundant
+# beside pyproject.toml even though they read that way.
 BUILD_PATHS=(
     pyproject.toml MANIFEST.in
     ':(glob)**/requirements*.txt' ':(glob)**/setup.py' ':(glob)**/setup.cfg'
