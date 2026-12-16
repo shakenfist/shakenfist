@@ -182,28 +182,22 @@ must be read before anything is approved. There is no
 something: nothing runs until you decide, and then a great
 deal runs.
 
-Fetch the contributor's branch as a ref, and refresh
-`develop` at the same time — a stale `develop` silently
-narrows every diff and every scan below:
+Fetch the contributor's head into a local branch *without
+checking it out*, and refresh `develop` at the same time — a
+stale `develop` silently narrows every diff and every scan
+below:
 
 ```sh
-git fetch origin develop
-gh pr checkout <NN> --branch pr<NN>-review
+git fetch origin develop pull/<NN>/head:pr<NN>-review
 ```
 
-`gh pr checkout` resolves the fork, its branch and any
-rename. Checking the branch out runs none of its code; what
-must not happen is running anything *from* it, and opening
-the worktree in an editor that runs its `.vscode/` tasks, or
-in a shell where direnv loads its `.envrc`, counts. If `gh` is
-unavailable, add the fork as a remote and
-`git switch -c pr<NN>-review <remote>/<branch>`. One trap:
-if pre-commit is installed as a git hook, a `git commit` in
-this worktree — a pre-merge fix, say — runs the *branch's*
-`.pre-commit-config.yaml`, so commit with `--no-verify`
-until the control-file list below has been read.
+`pull/<NN>/head` resolves the fork, its branch and any rename.
+Nothing is checked out, so no installed `post-checkout` hook
+runs against the fork's tree, which is the exposure
+`wave0-scan.sh` guards itself against with its own detached
+worktrees and `core.hooksPath=/dev/null`.
 
-Then run the scanners, fetched from `develop` so it does not
+Run the scanners first, fetched from `develop` so it does not
 matter which branch is checked out:
 
 ```sh
@@ -225,6 +219,18 @@ The script prints the two by-eye lists before running
 anything, because they are the precondition for everything
 after Wave 0. Read every file on both lists before either
 approving CI or running anything locally.
+
+Only once Wave 0 has cleared, check the branch out, with the
+hooks off: `git -c core.hooksPath=/dev/null switch pr<NN>-review`
+(`gh pr checkout <NN>` is the same operation and runs your
+installed `post-checkout` hook, so prefer the former). Checking
+the branch out runs none of its code, but opening the worktree
+in an editor that runs its `.vscode/` tasks, or in a shell where
+direnv loads its `.envrc`, does. A `git commit` in this worktree
+— a pre-merge fix, say — runs the *branch's*
+`.pre-commit-config.yaml` if pre-commit is installed as a git
+hook, so commit with `--no-verify` until the control-file list
+above has been read.
 
 Three entries in `CONTROL_PATHS` are specific to this being
 a Python repository, and they matter more here than their

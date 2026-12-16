@@ -364,3 +364,13 @@ class ForkExposureTestCase(base.ShakenFistTestCase):
             self.assertTrue(checker.is_guarded({'if': expression}))
         self.assertFalse(checker.is_guarded({'if': 'always()'}))
         self.assertFalse(checker.is_guarded({}))
+
+    def test_real_tree_matches_exposure_table(self):
+        """The pre-commit hook gates only a commit made with hooks installed, so CI checks the real tree too."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        root = os.path.dirname(os.path.dirname(here))
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = checker.main(root)
+        self.assertEqual(0, rc, err.getvalue())
