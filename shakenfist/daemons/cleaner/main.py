@@ -44,9 +44,21 @@ REFETCH_RETRY_MAX = 3600
 def _observe_local_blobs_if_in_service():
     """Record this node's blob locations, unless the node is out of service.
 
-    sf-cluster drops the locations of a node in Node.INACTIVE_STATES on every
-    maintenance pass, so re-recording them from here would only make the two
-    fight, and could count the node toward replication while it is out.
+    What sf-cluster does with an inactive node's locations differs by state:
+    a deleted node's are dropped on every maintenance pass, so re-recording
+    them would only fight that; an errored node's are dropped once per error
+    episode, and only when the diagnosis names blobs, so re-recording would
+    resurrect what the cascade removed; a missing node's are not dropped at
+    all. The gate covers all three because maintain_blobs counts every
+    recorded location toward the replication delta whatever state the node is
+    in (Blob.request_replication() filters by state, maintain_blobs does not).
+
+    A node which cannot be read, such as one not yet registered on first
+    boot, is treated as in service: it must record the blobs on its disk, a
+    wrongly suppressed pass is silent, and a wrongly run one costs a fight
+    sf-cluster wins on its next pass. A failed read of the state itself
+    raises, losing this pass to _resilient_job; the next one is five minutes
+    away.
     """
     n = node.Node.from_db(config.NODE_NAME, suppress_failure_audit=True)
     if n and n.state.value in node.Node.INACTIVE_STATES:

@@ -156,6 +156,8 @@ def apply_result(node: Node, result: NodeHealthResult) -> bool:
     if current == Node.STATE_ERROR:
         return False
     if not Node.transition_permitted(current, Node.STATE_ERROR):
+        LOG.with_fields({'node': node.uuid, 'state': current}).debug(
+            'Not recording a failed health check, the node state does not permit error')
         return False
     node.add_event(
         EVENT_TYPE_HEALTH, result.reason,

@@ -175,16 +175,17 @@ command existed the daemons tried, failed, and crash looped the node instead
 (issue 5302), so a node on a version without it should be upgraded rather
 than repaired in place.
 
-The instances which were deleted with the node, and the blob locations which
-were dropped, do not come back. The node rejoins as a fresh target: the
-replicator refills it like any other node, and anything you wanted from those
-instances had to be snapshotted before the delete.
-
-While the node is out of service its cleaner does not re-record the blob
-files still on its disk, so that it does not fight sf-cluster's drop of those
-same locations on every maintenance pass. A disk which was *not* replaced
-therefore keeps its blobs invisible to the cluster until the node is returned
-to service, when the next five minute pass rediscovers them.
+The instances which were deleted with the node do not come back, and the
+blob locations which were dropped stay dropped for as long as the node is out
+of service: its cleaner does not re-record the blob files still on its disk,
+so that it does not fight sf-cluster's drop of those same locations. The node
+rejoins as a fresh target. A replaced disk therefore rejoins empty and the
+replicator refills it like any other node. A disk which was *not* replaced has
+its blobs rediscovered by the first five minute cleaner pass after the return
+to service, which may leave those blobs over-replicated, since the replicator
+will have refilled them elsewhere in the meantime, until the cluster prunes
+the extra copies. Anything you wanted from the deleted instances had to be
+snapshotted before the delete.
 
 Deleting the node also drains the work still queued to it and aborts the
 cluster operations that work belonged to — including the network operations
