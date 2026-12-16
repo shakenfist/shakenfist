@@ -44,7 +44,7 @@ set -euo pipefail
 PATTERN='[\x{202a}-\x{202e}\x{2066}-\x{2069}\x{200b}-\x{200f}\x{feff}]'
 
 if [ $# -eq 0 ]; then
-    mapfile -t FILES < <(git ls-files)
+    mapfile -d '' FILES < <(git ls-files -z)
 else
     FILES=("$@")
 fi
@@ -54,21 +54,27 @@ if [ ${#FILES[@]} -eq 0 ]; then
     exit 0
 fi
 
-# Filter to regular files that exist. Pre-commit may pass deleted
-# paths on commit-time, and git ls-files may include symlinks.
+# Scan regular files. A path that is neither a regular file nor a
+# directory (a submodule or the like) is reported and counted as
+# unscanned rather than dropped, because a path that cannot be opened has
+# not been shown to be clean.
 EXISTING=()
+UNSCANNED=0
 for f in "${FILES[@]}"; do
     if [ -f "$f" ]; then
         EXISTING+=("$f")
+    elif [ ! -d "$f" ]; then
+        echo "check-bidi: could not scan $f (not a regular file)" >&2
+        UNSCANNED=1
     fi
 done
 
 if [ ${#EXISTING[@]} -eq 0 ]; then
+    if [ "$UNSCANNED" -ne 0 ]; then exit 2; fi
     exit 0
 fi
 
 FOUND=0
-UNSCANNED=0
 # We run grep once per file so the error output names the file and
 # line. grep exits 1 on no match, 0 on match, 2 on error — we treat
 # match as a failure, no-match as success, and an error as neither: a

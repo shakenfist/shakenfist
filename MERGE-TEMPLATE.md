@@ -212,6 +212,8 @@ bash <(git show origin/develop:tools/wave0-scan.sh) pr<NN>-review
 | Unicode in metadata | `grep` over every commit's message and patch, merges included | the same codepoints in commit messages, removed lines, lines added then removed again, and merge resolutions |
 | Prompt-injection shapes | `grep` over the same history | "ignore previous instructions", "you are now", "new instructions:" |
 | Credential leaks | `gitleaks detect` over `develop..<branch>`, merges diffed against their first parent, inline `gitleaks:allow` NOT ignored at the pinned 8.16.0 (see the note below), at the release and with the `.gitleaks.toml` and `.gitleaksignore` `develop` pins | API keys, tokens, private keys |
+| Credential scanner still fires (positive control) | `gitleaks detect` over a planted fake key | a scanner that has gone blind and reports every branch clean |
+| No `gitleaks:allow` added by the branch | `grep` over the added lines | an inline allow comment that would silence a finding on a later scan |
 | Smuggled agent instructions | `skillsaw lint --no-custom-rules`, at the rev and with the configuration `develop` pins | malformed agent context, instructions aimed at an agent reading the repo |
 | What approving CI would run | `develop`'s `tools/fork-exposure.py` over the branch's `.github/workflows/` | a job the branch added, or whose guard it dropped, that approval would start on a self-hosted runner |
 

@@ -166,7 +166,7 @@ repos:
           at their links at all.
         entry: python3 tools/check-doc-anchors.py
         language: system
-        files: ^(docs/.*\.md|AGENTS\.md|ARCHITECTURE\.md|CLAUDE\.md|README\.md|MERGE-TEMPLATE\.md|REVIEW-STATE-TEMPLATE\.md)$
+        files: ^(docs/.*\.md|AGENTS\.md|ARCHITECTURE\.md|CLAUDE\.md|README\.md|MERGE-TEMPLATE\.md|REVIEW-STATE-TEMPLATE\.md|PUSH-AUDIT\.md|PLAN-TEMPLATE\.md)$
         pass_filenames: false
 
       - id: fork-exposure

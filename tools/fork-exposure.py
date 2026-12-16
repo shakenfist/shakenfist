@@ -43,10 +43,7 @@ dangerous is narrower than the trigger itself -- it is checking out the
 head and running something out of it, with this repository's secrets in
 reach and no approval gate in front. So a job under it is a finding iff
 it puts the fork's commit in the working tree, and its jobs are
-inventoried here like any other, because nothing gates them at all. A
-blanket refusal was the first rule here and it was wrong twice over: it
-reported a safe shape, and it made the lane unbuildable without an
-exemption, which would have cost more than the rule was worth.
+inventoried here like any other, because nothing gates them at all.
 It is deliberately not itself the boundary -- a fork can edit this file
 in the same pull request that adds the job, which is why wave0-scan.sh
 substitutes the base branch's copy.
@@ -88,10 +85,11 @@ except ImportError:  # pragma: no cover - environment, not logic
     )
 
 GUARD = 'github.event.pull_request.head.repo.full_name == github.repository'
-# The same comparison written the other way round. `==` is symmetric, so
-# accepting both loosens nothing, and it saves a contributor guessing at
-# a failure caused only by operand order.
-GUARD_REVERSED = 'github.repository == github.event.pull_request.head.repo.full_name'
+# The same comparison with the operands swapped; `==` is symmetric.
+GUARD_REVERSED = (
+    'github.repository == '
+    'github.event.pull_request.head.repo.full_name'
+)
 
 # Expressions and refs that name the fork's own commit rather than the
 # base branch, and so turn a pull_request_target job from a reader into
@@ -100,6 +98,7 @@ HEAD_TOKENS = (
     'github.event.pull_request.head.',
     'github.event.pull_request.merge_commit_sha',
     'github.event.pull_request.number',
+    'github.event.number',
     'github.head_ref',
     'refs/pull/',
     'FETCH_HEAD',
@@ -236,12 +235,12 @@ EXPOSURE = {
     # cannot edit it.
     ('functional-tests.yml', 'automated_reviewer'): ELSEWHERE,
     ('functional-tests.yml', 'issue_link_check'): ELSEWHERE,
-    ('functional-lanes.yml', 'debian_13_cluster'): ELSEWHERE,
-    ('functional-lanes.yml', 'ubuntu_2404_cluster'): ELSEWHERE,
-    ('functional-lanes.yml', 'guests'): ELSEWHERE,
-    ('functional-lanes.yml', 'debian_13_tier'): ELSEWHERE,
-    ('functional-lanes.yml', 'debian_13_single_machine'): ELSEWHERE,
-    ('functional-lanes.yml', 'ansible_modules_collection'): ELSEWHERE,
+    ('functional-lanes.yml', 'debian_13_cluster'): UNREACHABLE,
+    ('functional-lanes.yml', 'ubuntu_2404_cluster'): UNREACHABLE,
+    ('functional-lanes.yml', 'guests'): UNREACHABLE,
+    ('functional-lanes.yml', 'debian_13_tier'): UNREACHABLE,
+    ('functional-lanes.yml', 'debian_13_single_machine'): UNREACHABLE,
+    ('functional-lanes.yml', 'ansible_modules_collection'): UNREACHABLE,
     # Reachable only through a caller that a pull_request event cannot
     # satisfy. functional-lanes.yml is called by functional_lanes, whose
     # if: admits merge_group and workflow_dispatch only; test-drift-fix
@@ -328,7 +327,8 @@ def runner_labels(job):
             # label, and unresolvable is a failure, not a pass.
             return None
         item = str(item)
-        reference = re.fullmatch(r'\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}', item.strip())
+        reference = re.fullmatch(
+            r'\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}', item.strip())
         if reference:
             key = reference.group(1)
             if key in resolved_keys:
@@ -494,6 +494,10 @@ def check_control_path_coupling(root):
     should go red when that file changes under it. This proves the
     globs are still listed, not that the list is complete: nothing here
     knows what a later extractor will add to its root identifiers.
+
+    The pre-commit hook reads develop's wave0-scan.sh; a Wave 0 run
+    reads the branch's copy, so a finding there means the branch edited
+    the control-path list, which is itself worth reading.
     """
     source_path = os.path.join(root, 'tools', 'wave0-scan.sh')
     try:

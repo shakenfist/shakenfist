@@ -194,9 +194,18 @@ bidi_files() {
     # spaces pasted out of the Swagger UI's rendering of long paths, so
     # a tree-wide run reports those and nothing else. check-bidi.sh's
     # header comment holds the count and why it is not a hook.
+    # xargs -r runs nothing on an empty list and so reports success; a
+    # branch that changes no files is stated, not read as clean.
+    local first
+    first="$(cd "$WORK/pr" \
+        && git diff -z --name-only --diff-filter=ACMR "${BASE}...${HEAD_SHA}" | head -c 1)"
+    if [ -z "$first" ]; then
+        echo "no added or modified files to scan"
+        return 0
+    fi
     (cd "$WORK/pr" \
         && git diff -z --name-only --diff-filter=ACMR "${BASE}...${HEAD_SHA}" \
-        | xargs -0 -r bash "$WORK/base/tools/check-bidi.sh")
+        | xargs -0 bash "$WORK/base/tools/check-bidi.sh")
 }
 
 no_match() {
@@ -253,7 +262,7 @@ repos:
     rev: ${SKILLSAW_REV}
     hooks:
       - id: skillsaw
-        entry: skillsaw lint --no-custom-rules
+        args: [--no-custom-rules]
 EOF
 
 run_hook() {
