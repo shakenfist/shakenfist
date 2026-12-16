@@ -1133,7 +1133,7 @@ class NodeCommandsTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.client.ctl.config')
     @mock.patch('shakenfist.client.ctl.Node.from_db')
-    def test_return_node_to_service_from_missing(
+    def test_return_node_to_service_refuses_missing(
             self, mock_from_db, mock_config):
         from shakenfist.client.ctl import return_node_to_service
 
@@ -1143,8 +1143,8 @@ class NodeCommandsTestCase(base.ShakenFistTestCase):
         result = self.runner.invoke(
             return_node_to_service, ['--node-name', 'sf-3'])
 
-        self.assertEqual(result.exit_code, 0)
-        self.assertEqual('created', node._state)
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertEqual('missing', node._state)
 
     @mock.patch('shakenfist.client.ctl.config')
     @mock.patch('shakenfist.client.ctl.Node.from_db')
@@ -1196,8 +1196,8 @@ class NodeCommandsTestCase(base.ShakenFistTestCase):
     def test_clear_node_error_is_still_registered(self):
         """The former name keeps working, as the same command.
 
-        Operator runbooks, the cluster node-resource-health test and older
-        documentation all say clear-node-error.
+        Operator runbooks and published documentation outside this
+        repository say clear-node-error.
         """
         from shakenfist.client.ctl import cli
         from shakenfist.client.ctl import return_node_to_service

@@ -574,7 +574,7 @@ is the failure this way round.
 
 `error` and `deleted` return to `created` only through
 `Node.return_to_service()`, which `sf-ctl return-node-to-service` is the only
-caller of. That command also takes a `missing` node which will not check in.
+caller of. A `missing` node is not returned by it: sf-cluster owns that exit.
 
 ## Trusted Issuers
 

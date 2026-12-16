@@ -275,7 +275,7 @@ class NodeStateTableTestCase(base.ShakenFistTestCase):
 
 
 class NodeReturnToServiceTestCase(base.ShakenFistTestCase):
-    """return_to_service() is the only way out of error, deleted and missing.
+    """return_to_service() is the only way out of error and deleted.
 
     Before issue 5302 there was no way out of `deleted` at all: the state
     machine documented the transition and nothing implemented it, so a

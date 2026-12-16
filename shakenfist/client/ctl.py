@@ -510,9 +510,9 @@ def deregister_daemon(daemon: tuple[str, ...]) -> None:
 def return_node_to_service(node_name: Optional[str]) -> None:
     """Return a node an operator took out of service back to created.
 
-    Works from error, deleted and missing. None of those clear on their
-    own, which is deliberate in each case, so each waits for an operator
-    who has confirmed the node is fit:
+    Works from error and deleted. Neither clears on its own, which is
+    deliberate in each case, so each waits for an operator who has
+    confirmed the node is fit:
 
     \b
       error    a resource-health failure. A marginal disk must not flap
@@ -522,9 +522,11 @@ def return_node_to_service(node_name: Optional[str]) -> None:
       deleted  the node was deleted to mark its instances gone, which is
                how a node is taken out for repair. Returning it is the
                other half of that.
-      missing  the node stopped checking in. sf-cluster returns it on its
-               own once it checks in again, so this is only for a node
-               which will not.
+
+    A missing node is not returned by this: sf-cluster recovers it on its
+    own once it checks in, and re-marks it missing within one maintenance
+    pass if it does not. For a node that is gone for good, use
+    `sf-client node delete`.
 
     This returns only the node. Instances that were errored or deleted
     when the node failed stay terminal, for the operator to snapshot or
@@ -571,7 +573,7 @@ def stop(daemon: str) -> None:
 
         # If we were missing, we're not any more
         if n.state.value == Node.STATE_MISSING:
-            n.state = Node.STATE_DEGRADED  # type: ignore[misc]
+            n.set_lifecycle_state(Node.STATE_DEGRADED)
 
         n.set_daemon_state(daemon, Node.DAEMON_STATE_STOPPING)
     except exceptions.DatabaseUnavailable as e:

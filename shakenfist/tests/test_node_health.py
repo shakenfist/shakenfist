@@ -184,6 +184,12 @@ class ApplyResultTestCase(base.ShakenFistTestCase):
         self.assertTrue(node_health.apply_result(node, self._unhealthy()))
         self.assertEqual(Node.STATE_ERROR, node._state)
 
+    def test_deleted_node_is_not_errored(self):
+        node = _FakeNode(Node.STATE_DELETED)
+        self.assertFalse(node_health.apply_result(node, self._unhealthy()))
+        self.assertEqual(Node.STATE_DELETED, node._state)
+        self.assertEqual([], node.events)
+
     def test_already_error_node_is_untouched(self):
         node = _FakeNode(Node.STATE_ERROR)
         changed = node_health.apply_result(node, self._unhealthy())

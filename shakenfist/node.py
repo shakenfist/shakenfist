@@ -18,6 +18,7 @@ from shakenfist.constants import GiB
 from shakenfist.constants import NODE_ACTIVE_STATES
 from shakenfist.eventlog import add_event
 from shakenfist.exceptions import DatabaseUnavailable
+from shakenfist.exceptions import InvalidStateException
 from shakenfist.exceptions import NoSuchDaemon
 from shakenfist.exceptions import NoSuchDaemonState
 from shakenfist.schema.node_attributes import NodeAttributesData
@@ -312,12 +313,12 @@ class Node(dbo):
     # writing missing->created is how a node that comes back is recovered.
     LIFECYCLE_STICKY_STATES = {dbo.STATE_ERROR, dbo.STATE_DELETED}
 
-    # The node states an operator can return to service, and what that means
-    # for each. Every one of them is reached deliberately -- by a health probe,
-    # by the cluster daemon, or by an operator -- and none of them clear on
-    # their own, so returning from them is an operator action.
-    RETURN_TO_SERVICE_FROM = {
-        dbo.STATE_ERROR, dbo.STATE_DELETED, STATE_MISSING}
+    # The node states an operator returns to service. Each is reached
+    # deliberately and none clears on its own. `missing` is not one of them:
+    # sf-cluster re-marks a node that is not checking in as missing on its
+    # next pass, so a return would not stick, and one that is checking in is
+    # recovered by sf-cluster unaided.
+    RETURN_TO_SERVICE_FROM = {dbo.STATE_ERROR, dbo.STATE_DELETED}
 
     def __init__(self, data: NodeData) -> None:
         # Apply lazy upgrades to the immutable Pydantic model
@@ -723,16 +724,28 @@ class Node(dbo):
         # other write, and it runs from degraded alone.
         node_state = self.state.value
 
-        if node_state in self.RECONCILE_DEGRADED_FROM and degraded:
+        # The state was read above and another writer (an operator delete, a
+        # health probe erroring the node) can move it before the write. The
+        # daemon state row, which the caller cares about, is already written,
+        # so a reconcile that is no longer valid is dropped rather than
+        # raised into the daemon's start, where it would become a systemd
+        # restart loop.
+        try:
+            if node_state in self.RECONCILE_DEGRADED_FROM and degraded:
+                self.add_event(
+                    EVENT_TYPE_AUDIT,
+                    f'node is in {node_state} and a daemon is not running, '
+                    'so entering degraded state',
+                    extra={'degraded': degraded})
+                self.state = self.STATE_DEGRADED
+            elif node_state == self.STATE_DEGRADED and not degraded:
+                self.add_event(EVENT_TYPE_AUDIT, 'node is no longer degraded')
+                self.state = self.STATE_CREATED
+        except InvalidStateException:
             self.add_event(
                 EVENT_TYPE_AUDIT,
-                f'node is in {node_state} and a daemon is not running, '
-                'so entering degraded state',
-                extra={'degraded': degraded})
-            self.state = self.STATE_DEGRADED
-        elif node_state == self.STATE_DEGRADED and not degraded:
-            self.add_event(EVENT_TYPE_AUDIT, 'node is no longer degraded')
-            self.state = self.STATE_CREATED
+                'node state changed during the daemon state reconcile; '
+                'the reconcile was dropped')
 
     def set_lifecycle_state(self, target):
         """Set a node lifecycle state for the sentinel start/stop handshake,

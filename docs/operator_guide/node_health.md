@@ -176,7 +176,7 @@ instances gone. Putting it back is the same command as clearing an error:
 sf-ctl return-node-to-service --node-name <node>
 ```
 
-It works from `error`, `deleted` and `missing`, and refuses anything else.
+It works from `error` and `deleted`, and refuses anything else.
 There is no ordering requirement: the daemons on a `deleted` node start
 normally, and neither they nor the sentinel start handshake move the node, so
 it stays out of service until this command is run and no restart is needed
@@ -197,9 +197,16 @@ What comes back and what does not:
   aborted. Whatever wanted them notices the drift again and asks the node
   which now holds the role.
 
-A node that is `missing` rather than deleted usually needs nothing: once it
-checks in again sf-cluster returns it to `created` on its own. Use this
-command for one that will not check in again.
+A node that is `missing` rather than deleted needs nothing: once it checks in
+again sf-cluster returns it to `created` on its own. This command does not
+take a `missing` node, because sf-cluster would re-mark one that is not
+checking in as `missing` within one maintenance pass. For a node that is gone
+for good, use `sf-client node delete`.
+
+Returning a node while sf-cluster is part way through cleaning up after its
+delete can let the tail of that pass finish. It only removes instances and
+blob locations the delete had already doomed, so nothing is lost that was not
+already going.
 
 ## Configuration
 

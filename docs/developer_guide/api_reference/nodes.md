@@ -15,7 +15,11 @@ available to other users of Shaken Fist.
 Nodes cannot be created via the API, instead nodes are created by installing
 Shaken Fist on a machine and having that machine join a Shaken Fist cluster.
 However, you can delete a node via API and that will cause the machine to delete
-all the instances running and stop accepting new work.
+all the instances running and stop accepting new work. A deleted node is
+returned with `sf-ctl return-node-to-service`, which needs database access and
+so is not available through the API; the node comes back, but its instances do
+not. See [returning a repaired
+node](/operator_guide/node_health/#returning-a-repaired-node-to-service).
 
 ???+ tip "REST API calls"
 

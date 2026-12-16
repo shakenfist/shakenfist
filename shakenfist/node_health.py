@@ -126,7 +126,9 @@ def apply_result(node: Node, result: NodeHealthResult) -> bool:
 
     It never clears error (recovery is operator-only) and
     never touches created/degraded, which the daemon-state and heartbeat
-    logic own. Already-errored nodes are left untouched so the diagnosis is
+    logic own. A deleted node has no transition to error, so the probe leaves
+    it alone rather than raising inside the health thread. Already-errored
+    nodes are left untouched so the diagnosis is
     recorded once, not re-emitted every cycle. The health event is the durable
     record the cluster cascade reads for the affected object types (node
     attributes are a fixed typed schema, so a free-form record lives in the
