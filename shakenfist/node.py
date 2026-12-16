@@ -726,7 +726,7 @@ class Node(dbo):
         if node_state in self.RECONCILE_DEGRADED_FROM and degraded:
             self.add_event(
                 EVENT_TYPE_AUDIT,
-                'node is not stopping or stopped, but a daemon is not running '
+                f'node is in {node_state} and a daemon is not running, '
                 'so entering degraded state',
                 extra={'degraded': degraded})
             self.state = self.STATE_DEGRADED
@@ -806,10 +806,10 @@ class Node(dbo):
                 'which is not a state it is returned from')
             return False
 
+        self.state = self.STATE_CREATED
         self.add_event(
             EVENT_TYPE_AUDIT,
             f'operator returned node to service from {current}')
-        self.state = self.STATE_CREATED
         return True
 
     def get_daemon_state(self, daemon):

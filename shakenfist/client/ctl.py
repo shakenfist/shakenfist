@@ -514,7 +514,7 @@ def return_node_to_service(node_name: Optional[str]) -> None:
     own, which is deliberate in each case, so each waits for an operator
     who has confirmed the node is fit:
 
-    
+    \b
       error    a resource-health failure. A marginal disk must not flap
                the node in and out of service. If the failure persists,
                sf-resources re-errors the node within one check interval,
