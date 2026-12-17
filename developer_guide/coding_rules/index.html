@@ -17037,6 +17037,23 @@ or stopping. And a state which only an operator returns a node from
 <code>state_targets</code> said a node came back from <code>deleted</code> for years while nothing
 in the code or the CLI did it, so the recovery on sfcbr was a hand-written
 database write.</p>
+<p>Asking first only helps while the answer can be given. The tables are not
+uniform -- of the 87 entries, 72 are tuples, seven are a parenthesised bare
+string and eight are <code>None</code> for a state with no targets -- and
+<code>dict.get(key, default)</code> returns a <em>present</em> <code>None</code> rather than the default,
+so a <code>None</code> entry reached <code>to_state in None</code>: a <code>TypeError</code> raised inside the
+function written so a caller would not have to catch, at the caller written
+so it would not have to (issue 5313). It was latent only because all eight
+sit on <code>deleted</code>, where the undelete guard refuses before the table is read.</p>
+<p>So the direction, which the codebase had taken without anyone saying so: the
+reader normalises, and the tables stay as they are. A tuple is the house form
+for a new entry, but a bare string and a <code>None</code> both mean what they look
+like, because a fail-closed check must not turn on how somebody punctuated a
+row. That is why the alternative -- an audit requiring every entry to be a
+collection -- was declined: it makes the punctuation the thing being checked,
+where a reader which is total over the shapes the tables hold needs no audit
+at all. The test which replaces it asserts the totality itself, over every
+key of every table in the tree.</p>
 
 
 
