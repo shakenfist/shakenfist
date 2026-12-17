@@ -119,7 +119,7 @@ guards. See the VHD and VHDX notes in
 [chain-config.md](/components/instar/chain-config/#format-specific-notes) for the
 composing path being guarded.
 
-There are **260 cases**, in twenty-four groups. The prose below
+There are **285 cases**, in twenty-five groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, `EXPECTED_CASES` and the case count the script itself reports
@@ -154,7 +154,8 @@ total, so it is the figure to re-derive if two numbers disagree.
 | split sparse create | 4 |
 | split convert | 14 |
 | split measure | 6 |
-| **total** | **260** |
+| split check | 25 |
+| **total** | **285** |
 
 Forty-seven cover the writer. Twenty-four mutate a library crate
 (`create`, `vhd`, `vhdx`) and are caught by a Rust unit or round-trip
@@ -769,6 +770,41 @@ place of the two split arms. The guest is excluded from `cargo test
 --workspace`, so that case alone is judged through the real binary by
 `tests/test_measure_vmdk_split.py`: with the fallback a split target is
 measured as the wrong layout and reported with exit 0.
+
+There are **25 split check cases**, guarding the validation `check` does
+of a `twoGbMaxExtentSparse` or `twoGbMaxExtentFlat` descriptor, which
+covers every extent and not the first alone. Thirteen are host-side unit
+mutants and four more break the same host guards through the real binary.
+The host guards are the VMDK4 magic check in `read_sparse_extent_header`,
+its `read_exact` and the short-file message that depends on it, the
+regular-file test, the three arms that refuse an extent whose header was
+unusable or never arrived, the extent-not-found mapping and wording, and
+the truncation comparison in `layout_descriptor_extents`. That comparison
+has four mutants: removed, off by one, applied to the first extent only,
+and made against the raw file length instead of the length rounded up to
+a whole sector. The last is the one that matters, because it refuses a
+file one byte into the last metadata sector, which `qemu-img` opens.
+Eight break the guest walk in the `check` operation, which `cargo test
+--workspace` excludes, so they are judged through the real binary by
+`tests/test_check_vmdk_split.py`: walking the first extent only, not
+folding a later extent's errors into the result, and three that read
+the wrong place: dropping the base offset that places an extent's reads
+in the device, not passing it to the walk, and reading the first extent's
+header for every extent. The last two are judged by the sound-image test
+rather than a damage test on purpose: they make every later extent report
+errors, and a damage test that only asks for exit 2 is satisfied for the
+wrong reason (the damage tests still pass against both).
+
+The two bound mutants (the whole device instead of the extent's file, and
+the file length not rounded up to a sector) are each killed by a different
+test from the one that seems obvious: an entry damaged in the next-extent
+test is also a mismatch with the redundant grain table, so that test
+exits 2 without the bound.
+
+The eighth guest mutant guards the skip of a flat extent: only a descriptor led by a
+sparse extent reaches the walk, so the test rewrites a split-sparse image
+to name a flat extent second, and a walk that read that extent's payload
+as a header would report errors on a sound image.
 
 Most of the reader cases name a test in the `qcow2` crate and run it
 with the full input-format feature list, because the

@@ -733,8 +733,8 @@ this table whether it is merged.
 | 9. Streaming grain tables | [PLAN-multi-extent-vmdk-phase-09-grain-tables.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-09-grain-tables/) | Complete | 05455088 |
 | 10. Sparse create | [PLAN-multi-extent-vmdk-phase-10-sparse-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-10-sparse-create/) | Complete | 05484d88 |
 | 11. convert -O vmdk multi-extent | [PLAN-multi-extent-vmdk-phase-11-convert.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/) | Complete | 16abd783 |
-| 12. measure | [PLAN-multi-extent-vmdk-phase-12-measure.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-12-measure/) | In progress | |
-| 13. check and resize | PLAN-multi-extent-vmdk-phase-13-check-resize.md | Not started | |
+| 12. measure | [PLAN-multi-extent-vmdk-phase-12-measure.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-12-measure/) | Complete | 455e2e3f |
+| 13. check and resize | [PLAN-multi-extent-vmdk-phase-13-check-resize.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-13-check-resize/) | In progress | |
 | 14. Baselines across the version matrix | PLAN-multi-extent-vmdk-phase-14-baselines.md | Not started | |
 | 15. Integration tests | PLAN-multi-extent-vmdk-phase-15-integration.md | Not started | |
 | 16. Fuzzing | PLAN-multi-extent-vmdk-phase-16-fuzz.md | Not started | |
@@ -1089,10 +1089,27 @@ host refusals are also a chain rather than three gates, because the
 widen together.
 
 **13. check and resize.** `check` over instar's own multi-extent
-output, and a decision on `resize`: today it refuses every multi-extent
-subformat, and the honest options are to keep refusing with a better
-message or to support growing by appending extents. Must not widen
-#822's docs/behaviour mismatch.
+output, and a decision on `resize`. Phase 13's survey corrected this
+intent at source on every claim it made. `check` does not refuse these
+subformats: it accepts them and, for `twoGbMaxExtentSparse`, walks only
+the *first* extent, so a corrupt `gdOffset` or a truncation in a later
+extent is reported clean at exit 0 where `qemu-img check` refuses the
+image at exit 1 -- measured both ways. That false clean, not a refusal,
+is the defect. `qemu-img check` **does** support both split
+subformats, so this half is parity work, unlike phase 12; `qemu-img
+resize` supports **no** VMDK subformat at any pinned version, so the
+resize half has no oracle at all, which is what decides it. The resize
+refusal is also not per-subformat: one host site refuses every VMDK
+descriptor, `monolithicFlat` included, and the guest never sees a
+descriptor, so it is not the chain of refusals measure's was. `#822` is
+closed and its flat fix held, but its class -- documentation promising
+validation that does not happen -- is live again in
+`docs/check.md`'s sparse-led paragraph, and `docs/resize.md` names a
+refusal code no descriptor reaches and gives a plumbing reason phases 3
+and 6 retired. The phase needs no ABI change: `ChainExtent` already
+publishes each extent's `device_offset`, `file_length`, `virtual_span`
+and kind, so the walk and the length check are a loop and a comparison
+over data the guest already holds.
 
 **14. Baselines across the version matrix.** Generate and validate
 baselines for every new case across the pinned qemu versions, and check

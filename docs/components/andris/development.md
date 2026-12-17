@@ -361,11 +361,58 @@ does not age in two places.
 the script through `CLIENT_COST_ARGS`, as in
 `make client-cost CLIENT_COST_ARGS="--workload stream --duration 120"`.
 
-`scripts/client-cost.sh` and `scripts/e2e.sh` share their setup --
-`say`, `start`, `stop`, `wait_until`, the Xvfb, the sound server, the
-ticket, the `.vv` and the cleanup trap -- through
+### Measuring what a desktop costs
+
+`make desktop-cost` runs
+[`scripts/desktop-cost.sh`](https://github.com/shakenfist/andris/blob/develop/scripts/desktop-cost.sh),
+which measures what one desktop costs andris: the CPU of a session
+watching a still desktop, and the frame rate a scrolling full-screen
+terminal reaches. Like `client-cost` it is run by hand, never in CI,
+and on a machine with nothing else of consequence running. This rig
+needs that at least as much, and it checks rather than trusts: it
+samples how many cores are idle while each window is open and refuses
+the pass if the machine ran short, because a busy machine does not
+inflate andris's figure but starves it, so the window reads low. The
+least and the mean it saw sit beside every figure it prints.
+
+The still figure is a floor, not a cost, and the rig reports it as
+three terms: the scrub, which re-reads the whole desktop over its
+period whether or not anything changed; the sound capture, which runs
+for as long as a client's playback channel is open; and what is
+neither. The sound capture is normally the largest of the three. The
+scrub is priced by measuring at two scrub periods, and the sound
+capture only by a pass with `--no-audio`, which is why the default run
+makes three still passes rather than two.
+
+The scroll is measured at both frame caps, the 33 ms default and the
+20 ms minimum. At the default the frame rate is pinned by the cap, so
+the only question that pass can answer is whether the cap is being
+met; what the pipeline can carry is answered only by the shorter
+interval.
+
+It refuses rather than reports a figure it cannot stand behind: a pass
+fails if the client never reaches the desktop at the stated geometry or
+drops during the window, if andris's count of the frames it marked
+disagrees with ryll's count of the marks it received, if andris's own
+CPU figure disagrees with `/proc`, if the desktop was not still in a
+still pass, or if the machine had fewer than `--min-idle-cores` cores
+idle at any sample while a window was open. The idle count is the whole
+machine's, this run's own processes included, so `--min-idle-cores` assumes a
+machine with cores well in excess of what the rig itself uses. Every figure it prints
+carries its geometry, window, frame cap and scrub period. The rig runs
+on its own Xvfb and never touches the display it was started from.
+
+The measured figures live in [Performance](/components/andris/performance/). Options
+reach the script through `DESKTOP_COST_ARGS`, as in
+`make desktop-cost DESKTOP_COST_ARGS="--duration 120"`; `--help` lists
+them.
+
+`scripts/client-cost.sh`, `scripts/desktop-cost.sh` and `scripts/e2e.sh`
+share their setup -- `say`, `start`, `stop`, `wait_until`, `now_us`,
+`proc_cpu_us`, the Xvfb, the sound server, the ticket, the `.vv` and the
+cleanup trap -- through
 [`scripts/e2e-lib.sh`](https://github.com/shakenfist/andris/blob/develop/scripts/e2e-lib.sh),
-which both source. `scripts/e2e-xrdp.sh` and
+which all three source. `scripts/e2e-xrdp.sh` and
 `scripts/e2e-kerbside.sh` still carry copies of two of those helpers
 each.
 

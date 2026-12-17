@@ -320,7 +320,24 @@ instar recognises these VMDK input variants:
 
   The host also reads the first 79 bytes of each *sparse* extent,
   for the grain size `info` reports as the image's and the extent's
-  cluster size — a descriptor is text and declares none of its own.
+  cluster size -- a descriptor is text and declares none of its own
+  -- and for the length of metadata the header declares
+  (`overheadSectors`). Attaching the descriptor refuses, with exit 1
+  and the extent named, a sparse extent whose magic is not the VMDK4
+  magic, whose header cannot be read or parsed, whose grain size is
+  zero, or whose file is shorter than its metadata, which is the
+  open-time refusal `qemu-img` makes of the same files. The length
+  test compares whole sectors, so a file one byte into the last
+  metadata sector is accepted, as `qemu-img` does (measured: an
+  extent declaring 640 sectors is refused at 327,168 bytes and opens
+  at 327,169). A file longer than its metadata needs is never an
+  error. An extent file that is absent is reported as an extent
+  file, not a backing file. `info` still describes an image whose
+  sparse extent fails these tests, without a cluster size, and does
+  not refuse it; `qemu-img info` refuses the same file, because its
+  block layer opens the extents to describe them and instar resolves
+  a descriptor without attaching one. That difference is deliberate
+  here and is the only place these tests do not follow qemu-img.
   That is the one place chain discovery parses a binary format
   structure rather than descriptor text, so it is bounded on
   purpose (the in-place operations' header probes are the other
@@ -329,10 +346,12 @@ instar recognises these VMDK input variants:
   a fixed-size stack array, `read_exact` so a short file is a failure
   rather than a partial parse, the VMDK4 magic checked before anything
   is decoded, a parser that is safe Rust over a slice, and a result
-  that is only ever printed — never an offset or a length the host
-  computes with. Only a regular file is opened, and with `O_NONBLOCK`,
-  so a path the descriptor named cannot block the host.
-  `extent_cluster_size` in `src/vmm/src/chain.rs` is the whole of it.
+  that is only ever printed or compared with the file's length --
+  never an offset or a length the host lays anything out with. Only a
+  regular file is opened, and with `O_NONBLOCK`, so a path the
+  descriptor named cannot block the host.
+  `read_sparse_extent_header` in `src/vmm/src/chain.rs` is the whole
+  of it.
   The record of this as a deviation from "all format parsing runs
   inside the guest" is in
   [security-audits.md](/components/instar/security-audits/#standing-security-properties).
@@ -343,7 +362,10 @@ instar recognises these VMDK input variants:
   take no device slots of their own, so there is nothing between
   the two.
 
-`info`, `check`, `compare` and `convert` read all three. `map` and
+`info`, `check`, `compare` and `convert` read all three. `check`
+walks the grain metadata of every sparse extent, not only the first;
+what it validates, and what its report does not say, is in
+[check.md](/components/instar/check/#vmdk-validation). `map` and
 `measure` refuse every descriptor-driven source; see
 [map.md](/components/instar/map/#vmdk-multi-extent-sources-are-refused).
 

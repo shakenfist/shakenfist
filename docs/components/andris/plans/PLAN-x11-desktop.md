@@ -194,6 +194,11 @@ as each phase comes up.
 | 10. Packaging and dogfood soak | PLAN-x11-desktop-phase-10-packaging.md | Complete | andris `553ecfb` (#28), `c0617e9` (#29), `c36e87a` (#49) |
 | 11. Human review | PLAN-x11-desktop-phase-11-review.md | Complete | andris `568a43b` (#51); development `810ce4d` (#335) |
 | 12. Push audit | PLAN-x11-desktop-phase-12-push-audit.md | Complete | andris `3e60a74` (#95) |
+| 13. The two numbers | PLAN-x11-desktop-phase-13-measurement.md | Complete | andris: this pull request (#193); its merge commit is owed by a follow-up on `develop` |
+
+Phase 13 was not in the plan as written. It exists because the push
+audit closed with two of the success criteria never measured, and a
+plan does not close on criteria nobody tested.
 
 Rough sizing, as judgement rather than measurement: phases 0–5
 reach a usable LAN desktop in about three to four weeks; phases 6–9
@@ -379,8 +384,15 @@ Detail is in
   time, ack lag, and the ping round trip, which andris has logged at
   debug since phase 4.
 
-Headless ryll has no frame rate or byte counts that a test can read
-(ryll#512). So the 30 fps criterion is measured with ryll's GUI.
+Ryll's control socket reports the frame rate a test needs: protocol
+1.4 added a `stats` method whose `display.marks_received` is the count
+of `DISPLAY_MARK` messages, which is the same measure the GUI shows as
+FPS, so the difference between two polls over the time between them is
+that rate (R `ryll/docs/control-socket-protocol.md:853-882`). Phase 5
+recorded the opposite, which was true when it ran and was filed as
+ryll#512; that issue is closed. The 30 fps criterion is measured from
+`stats`, cross-checked against ryll's GUI and against andris's own
+count of the marks it sent.
 
 This is the phase that makes andris pleasant rather than merely
 working.
@@ -629,6 +641,52 @@ addition, the generated configuration exports, and phase 12's own
 plan file. So the audit saw the whole of the plan, and the `Merged`
 column is not missing a landing.
 
+### Phase 13: The two numbers
+
+The push audit found no blocking defect, and every one of its
+thirty-two findings is fixed, so what held this plan open at the close
+of phase 12 was not a bug: it was that two of its success criteria are
+quantitative and neither number had ever been produced. Andris uses
+under 2% of one core with a static screen, and a scrolling full-screen
+terminal sustains 30 frames per second -- both asserted since
+2026-10-08, both unmeasured until phase 13, and between them this
+plan's only quantitative claims about whether andris is good enough to
+replace RDP. The week's soak demonstrated the thing in practice and
+produced neither figure.
+
+Both figures now exist, and they did not come out the same way: the
+frame rate is met in the reworded form that phase 13's decision 4
+settled on the arithmetic of the frame cap, and the static-screen
+figure is missed, recorded as missed, and carried as
+[#192](https://github.com/shakenfist/andris/issues/192). *Success
+criteria* above has both, with the figures in
+[docs/performance.md](/components/andris/performance/).
+
+Phase 13 produces them, and does nothing else. Detail is in
+[PLAN-x11-desktop-phase-13-measurement.md](/components/andris/plans/PLAN-x11-desktop-phase-13-measurement/).
+In outline:
+
+- A rig, `scripts/desktop-cost.sh` behind `make desktop-cost`, that
+  measures both figures against its own Xvfb and refuses to report a
+  pass it cannot validate: andris's own count of the marks it sent
+  must agree with ryll's count of the marks it received, and andris's
+  own CPU figure with `/proc`.
+- An operator pass on the real rig -- ryll's GUI on the laptop, over
+  the LAN, against the xrdp session -- because that is what the
+  criteria say, and the rig's Xvfb is not that.
+- The figures written into `docs/performance.md`, with the success
+  criteria citing that page rather than carrying numbers a retired
+  plan would take with it.
+- The 30 fps criterion reworded. At the shipped `--frame-interval-ms`
+  default of 33 ms the cap *is* about 30 fps, so the criterion as
+  written could only ever be met within scheduling noise; phase 13
+  measures at both that default and the 20 ms minimum, and says which
+  question each answers.
+
+The phase measures and does not optimise. If a figure misses, it is
+recorded with an issue, and the plan's status becomes a judgement
+rather than an arithmetic result.
+
 ## Agent guidance
 
 ### Execution model
@@ -694,18 +752,48 @@ because the following statements will be true:
   kerbside. Holding this plan open on them would mean andris cannot
   close until a component in another repository proves itself.
 * With a static screen, andris uses under 2% of one core on
-  the development host. **Not measured.** The phase 10 soak recorded
-  2.5% of one core averaged over 165 hours of use *and* idle, and said
-  itself that this "is not the success criterion's static-screen
-  figure, which the soak did not measure". Nothing since measured it.
-  What this means for the plan's status is in *Items deferred from the
-  push audit*, which is the single authority on that.
-* Scrolling a full-screen terminal at the session's native size
-  sustains at least 30 frames per second on the LAN, as ryll's GUI
-  reports it: its FPS is the rate of `MARK` messages. **Not
-  measured.** The soak's figures are whole-session averages of 2.4 to
-  3.9 fps over seven days, which is what an idle desktop looks like
-  and says nothing about a scrolling peak.
+  the development host. **Measured in phase 13, and missed.** A
+  session watching a genuinely static desktop cost 2.56 to 3.05% of
+  one core at the session's native size, a median of 2.94 over six
+  120 s windows on a machine the rig checked was quiet; the operator
+  pass on the real laptop-to-xrdp path cost 4.77% on a desktop that
+  was unattended but, as its own metrics line showed, not static.
+  About nine tenths of it is the capture of a playback channel that
+  has never carried a sound, filed as
+  [#192](https://github.com/shakenfist/andris/issues/192). The
+  figures, their conditions and the rig that took them are in
+  [docs/performance.md](/components/andris/performance/), under *A still desktop,
+  and a scrolling one*.
+
+  This criterion is recorded as missed rather than reworded to fit
+  what was measured. Phase 13's decision 10 settled that before any
+  figure existed, and the operator's judgement at the close was to
+  land the plan with the miss recorded and the cause carried as its
+  own issue, rather than hold a thirteen-phase plan open on one audio
+  defect. The phase 10 soak's 2.5% of a core, averaged over 165 hours
+  of use *and* idle, was never this figure and said so itself.
+* Scrolling a full-screen terminal at the session's native size is
+  held by `--frame-interval-ms` rather than by andris, and clears 30
+  frames per second whenever the cap allows it, as ryll's GUI reports
+  it: its FPS is the rate of `MARK` messages. *Met in phase 13:* at
+  the shipped 33 ms cap, whose own ceiling is 30.3 fps, the client saw
+  28.86 to 29.30 fps across twelve rig runs and 29.3 fps on the LAN,
+  against the 28.9 to 29.3 andris's metrics line reported sending --
+  so the link delivered what the desktop produced. At the 20 ms
+  minimum the same scroll reached 47.1 to 47.5 fps at 1024x768 and
+  40.0 to 41.4 at 2212x1308, where the pipeline rather than the
+  interval becomes the limit, at about 40 fps and 72% of a core.
+
+  Until 2026-12-17 this criterion read ~~sustains at least 30 frames
+  per second~~. The shipped default frame cap is 33 ms, which is 30.3
+  fps, so "at least 30" could only ever be met inside scheduling
+  noise: the criterion was testing arithmetic rather than andris, and
+  at the default it is unmeetable in practice, which is what the
+  figures above show. It was reworded in phase 13 on the arithmetic of
+  the cap alone, before anything was measured (its decision 4), which
+  is why this is a criterion corrected rather than one bent to fit a
+  number. The soak's whole-session averages of 2.4 to 3.9 fps over
+  seven days were never a scrolling peak.
 * Copy and paste of text work in both directions, with RDP
   connected to the same session. Resizing the ryll window resizes
   the desktop on an X server that allows it; on xrdp the desktop
@@ -767,9 +855,13 @@ pull request closing #140 stopped it again once the last such client
 leaves. So the desktop's clipboard is read while a client is asking
 for it and at no other time, which is the property X1 said andris did
 not have.
-#13 itself stays open rather than closed with its findings: #122
-covers T1, T2 and T3 and six of the issue's own seven cases, leaving
-clipboard text that is not valid UTF-8 untested. #15 stays open and
+#13 is closed, on #122, which covers T1, T2 and T3 and six of the
+issue's own seven cases. The seventh -- clipboard text that is not
+valid UTF-8, which andris repairs rather than refuses
+(`platform/x11/clipboard.rs:253-258`) -- was tracked by nothing once
+the issue closed, and was tested only on the `utf8_string` path, by a
+single stray byte in `properties_decode_by_type`. Phase 13 covered the
+`text_plain` path and truncated sequences as well. #15 stays open and
 carries no numbered finding of its own -- the audit refined it with
 the named follow/serve seam, and `platform/x11/clipboard.rs` is still
 1,362 lines. One finding was resolved by judgement rather than by
@@ -808,12 +900,12 @@ code under andris's runbook. Phases 2, 3 and 7 have an audit to cite
 (ryll #477, #487 and #534, each recording wave 1 and its wave 2
 findings). **Phases 8 and 9 do not**: ryll #552, #554, #557 and #578
 carry no audit record in any pull request body or commit message. That
-is ryll's to resolve and is filed there as ryll#738.
+is ryll's to resolve, was filed there as ryll#738, and that issue is
+closed.
 
-Why this plan is not `Complete`. Of the three conditions recorded
-here, one is outstanding and two have been discharged. All three are
-kept, struck through as they are met, so that a reader can see what
-the status waited on.
+What the `Complete` status waited on. Three conditions were recorded
+and all three are now discharged. They are kept, struck through as they
+were met, so that a reader can see what the status waited on.
 
 1. ~~**Findings remain unresolved.**~~ Discharged.
    `PLAN-TEMPLATE.md`'s `plan-push-audit-phase` block and
@@ -822,13 +914,22 @@ the status waited on.
    fixed and none is declined; the last of them, X1, was fixed in the
    pull request closing #140, and until then filing it was tracking
    rather than resolution. This was a rule rather than a judgement,
-   and settled the status on its own while it stood; condition 2 below
-   is why the plan is still not `Complete` now that it has gone. The
+   and settled the status on its own while it stood. The
    first version of this paragraph named only the unmeasured criteria
    and called #87 "a third reason to hesitate", which read as optional
    weighing of something that was actually the governing condition.
-2. **Two success criteria are short.** The 2% idle CPU figure and the
-   30 fps scrolling figure were never measured. This condition read
+2. ~~**Two success criteria are short.**~~ Discharged in phase 13,
+   which measured both. The 30 fps figure is met in its reworded form,
+   the rewording resting on the arithmetic of the frame cap and
+   predating any measurement. The static-screen figure is **missed**
+   -- about three points of a core where the criterion asked for under
+   two, nine tenths of it capturing silence -- and is recorded as
+   missed, with
+   [#192](https://github.com/shakenfist/andris/issues/192) carrying
+   the cause. Both are written up in
+   [docs/performance.md](/components/andris/performance/). Closing the plan on a
+   recorded miss rather than holding it open was the operator's call,
+   which phase 13's decision 10 reserved for him. This condition read
    "three success criteria are short, not two" until 2026-11-28, the
    third being the daily connection for a week. That one is now met:
    the operator has connected ryll to andris directly over TLS for
@@ -847,10 +948,14 @@ the status waited on.
    row is exactly what never gets filled later, and #87 carried the
    instruction naming the carrier.
 
-The two unmeasured figures in condition 2 are this plan's only
-quantitative claims about whether andris is good enough to replace
-RDP for daily use, and the week's soak demonstrated the thing in
-practice without ever producing either number.
+The two figures in condition 2 are this plan's only quantitative
+claims about whether andris is good enough to replace RDP for daily
+use, and the week's soak demonstrated the thing in practice without
+ever producing either number. Phase 13 produced both: one met in its
+reworded form, one missed and recorded as missed. That a plan can
+close with a criterion recorded as missed is deliberate -- the
+alternative on offer was rewording the criterion to fit the number,
+which is the thing phase 13's decision 10 existed to prevent.
 
 ### Documentation index maintenance
 
@@ -859,12 +964,6 @@ file) and keep its status in step with the Execution table.
 
 ### Future work
 
-- **The ryll audit gap (ryll#738).** Phases 8 and 9 landed work in
-  ryll that this plan cites as audited there, and four of those
-  merges carry no audit record. It is filed as ryll#738 and is ryll's
-  to resolve, but it is tracked here too: if that issue is never
-  actioned, this plan's citation quietly stays empty, and nothing in
-  ryll will remind andris of it.
 - **Reading andris.** Phase 11 installed the review tracking, the
   reading guide and the prune bot, and then handed over: 127 of 136
   in-scope files have never been read, and the nine that carry marks

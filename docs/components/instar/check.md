@@ -137,13 +137,77 @@ such an image too (measured on qemu-img 10.0.13 against a flat extent
 truncated to a quarter of its declared span).
 
 A descriptor whose first extent is *sparse* -- twoGbMaxExtentSparse --
-is walked as before: its device starts with that extent's own VMDK4
-header, and the grain directory and tables behind it are validated as
-for monolithicSparse, exiting 0 when clean, as `qemu-img check` does.
-Only a descriptor that starts with a flat extent and names a sparse one
-later answers "does not support checks" and exits 63, now under the
-name `vmdk`: that later extent's grain metadata is not walked, which is
-part of the multi-extent VMDK work rather than of this.
+has every one of its sparse extents validated, not only the first.
+Its device is the extents laid end to end, each beginning with its own
+VMDK4 header, and the guest walks the grain directory and tables of
+each at that extent's own place in the device, exactly as it does for
+monolithicSparse. An offset inside an extent is bounded by that
+extent's file rounded up to a whole device sector, as a single-file
+image's is, so a grain-table entry more than one device sector past
+the end of an extent's file is an error rather than a read of the next. A flat
+extent in such a descriptor has nothing to walk and is skipped. Only a
+descriptor that starts with a flat extent and names a sparse one later
+answers "does not support checks" and exits 63, under the name `vmdk`;
+its sparse extents still get the header and length tests below, but
+their grain metadata is not walked.
+
+Two kinds of damage to an extent, and two exit codes:
+
+- Damage that `qemu-img` refuses when it opens the image is refused by
+  instar before the guest runs, at exit 1, with the extent named: a
+  broken VMDK4 magic, a header that cannot be read, a file shorter
+  than the metadata its own header declares, and an extent file that
+  is absent. The length test compares the file's length rounded up to
+  a whole sector with the declared metadata, which is qemu's own
+  boundary: an extent declaring 640 sectors of metadata is refused at
+  327,168 bytes and accepted at 327,169. A file longer than its
+  metadata needs is never an error. The test is made when the
+  descriptor is attached, so `convert`, `compare`, `dd` and `bench`
+  refuse the same files with the same message; `info` is the
+  documented exception.
+- Damage found by the grain walk -- a grain directory offset or entry
+  past the end of the extent, a grain-table entry past it, a
+  redundant-directory mismatch -- answers exit 2, in any extent.
+
+Instar and `qemu-img check` agree on detecting this damage but not
+always on the code it is reported with. `qemu-img check` never exits 2
+on a VMDK, at any version measured (6.0.0 to 10.2.0, 450 runs): it
+answers 1 for an open-time refusal and 1 for the one grain-level fault
+it finds, a grain-table entry past the end of the file. So the exit-1
+cases above match it code for code, and a grain-level fault in a
+split extent is exit 2 where `qemu-img check` answers 1, as it already
+is for the first extent and for monolithicSparse. Instar also finds
+more than `qemu-img check` does: an extent whose grain directory
+offset or entry points past the end of the file opens and checks clean
+under `qemu-img`, and is an error here. A sound image exits 0 under
+both.
+
+Two limits on what the report says about a descriptor of several
+sparse extents:
+
+- The allocation and fragmentation figures describe the **first**
+  extent only, not the whole descriptor. Only the errors found in
+  later extents are added to the result, so `64/32832 = 0.19%
+  allocated` is the first extent's count, and so is the image end
+  offset. `info --chain` has the same first-extent-only shape
+  ([#927](https://github.com/shakenfist/instar/issues/927)).
+- An error report says how many errors were found, and never which
+  extent holds them: "1 errors were found on the image" is the same
+  for damage in the first extent and the sixty-fourth, and the JSON
+  names no extent either. To find which, run `instar check` on each
+  extent file on its own.
+
+An extent cut off inside its grain data, with its metadata intact, is
+not an error at the default 64 KiB sector size, and `qemu-img check`
+agrees. At `--sector-size 512` or `4096` the walk can answer 2 for an
+extent written by `qemu-img`, as it can for a monolithicSparse image
+written by `qemu-img`, where `qemu-img check` answers 0.
+
+`instar info` is the exception to all of this: it still exits 0 and
+describes a descriptor whose sparse extent fails the open-time tests,
+where `qemu-img info` refuses it at exit 1. That is deliberate and is
+described in [vmdk/vmdk-extents.md](/components/instar/vmdk/vmdk-extents/#instar-support);
+`check` is the command that refuses.
 
 Under `--unsafe-quirks` a flat descriptor is detected as the raw
 payload its device holds, which is what that mode means everywhere

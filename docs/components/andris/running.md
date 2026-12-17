@@ -65,6 +65,7 @@ andris --ticket-file PATH [options]
 | `--metrics-address ADDR:PORT` | none | Serve Prometheus metrics on this address. Andris serves none without it. It must be a loopback address unless `--metrics-allow-remote` is given (see [Prometheus metrics](#prometheus-metrics)) |
 | `--metrics-allow-remote` | off | Let `--metrics-address` bind an address other than loopback. The exposition is unauthenticated, so this asserts that only a scraper can reach it |
 | `--frame-interval-ms MS` | `33` | The shortest time between two frames, a cap on the frame rate (33 is about 30 frames a second); at least 20. It is a cap, not a timer: see [What a client gets](#what-a-client-gets) |
+| `--scrub-period SECONDS` | `4` | How long the scrub takes to re-read the whole desktop, looking for changes the X server did not report, a sixteenth of it at a time; from 1 to 3600. A longer period costs less CPU and leaves a change damage missed unsent for longer; it is not the whole of what a still desktop costs (see [High CPU use](#high-cpu-use)) |
 | `--max-clients CLIENTS` | `3` | How many clients may hold the desktop at once, 1 or more; at that many, a new client evicts the longest-quiet one (see [Listeners, TLS and the loopback rule](#listeners-tls-and-the-loopback-rule)) |
 | `--client-timeout SECONDS` | `90` | The longest a session may go without andris receiving any message on any of its channels, a `PONG` included; `0` disables the deadline, and 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see [Listeners, TLS and the loopback rule](#listeners-tls-and-the-loopback-rule)) |
 | `--jpeg-quality QUALITY` | `85` | The JPEG quality, 1 to 100, for areas that look photographic; `0` never sends JPEG (see [What a client gets](#what-a-client-gets)) |
@@ -625,13 +626,15 @@ as a warning; the display channel closes after ten failed captures in a row,
 frame or scrub, or at once if the connection to the X display has gone.
 
 **The scrub.** The X server does not report every change, so andris
-also re-reads the whole desktop at least once every four seconds, one
-slice of whole tile rows every 250 ms. It compares each slice with
+also re-reads the whole desktop at least once every `--scrub-period`,
+one slice of whole tile rows every sixteenth of it: four seconds and
+250 ms at the default. It compares each slice with
 what it last sent, and any tile that differs is sent in the next frame as if it had
 been reported. A change damage missed therefore reaches the client
-within about four seconds. The scrub runs even on a still desktop,
+within about one period. The scrub runs even on a still desktop,
 where it sends nothing but still costs a slice's capture and
-comparison each tick (see [High CPU use](#high-cpu-use)). It
+comparison each tick, which is what a longer period buys back (see
+[High CPU use](#high-cpu-use)). It
 pauses while the client is behind (the ack window is full) and for a
 moment after a failed capture.
 
@@ -1305,10 +1308,17 @@ more than one session can have a stream. Read those in the log.
 
 ### High CPU use
 
-On a still desktop andris should use very little: no frames are
-captured, and the only work is the scrub's. If it uses more, or a busy
-desktop uses more than you expect, look at the [metrics](#the-session-summary)
-line and the startup log:
+On a still desktop -- one client watching, nothing changing, no input
+-- a session cost **about three points of one core** over six 120 s
+windows at each of two geometries, and about nine tenths of that was
+the capture of the desktop's audio rather than the scrub; with
+`--no-audio` the same session cost a third of a point. So
+`--scrub-period` is not the knob here: stretching it to a minute buys
+back about a tenth of the floor, and the audio capture is the rest.
+[Performance](/components/andris/performance/#a-still-desktop-and-a-scrolling-one)
+has the figures with their conditions. If andris uses more than that,
+or a busy desktop does, look at the [metrics](#the-session-summary) line and the
+startup log:
 
 - The startup log says how the screen is captured. `GetImage` means
   every pixel crosses the X socket, which costs far more than MIT-SHM;
@@ -1330,8 +1340,13 @@ line and the startup log:
   damage, so the scrub is doing real work; a `changed` figure that is
   low means damage reports are coarse and most of each capture is
   unchanged.
-- No metrics line at all means no frame or refresh was sent in the interval, so
-  any CPU use is the scrub's.
+- No metrics line at all means nothing was sent in the interval -- no
+  frame, refresh, stream frame or audio frame -- so no CPU went on
+  sending. What is left is the scrub and
+  any sound capture, and of the two the sound capture is usually the
+  larger: raising `--scrub-period` lowers only the scrub's share, at
+  the price of how long a change the X server did not report can go
+  unsent.
 
 For what to expect, and what each additional client adds, see
 [Performance](/components/andris/performance/).

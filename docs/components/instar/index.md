@@ -78,7 +78,7 @@ How instar's output relates to qemu-img's:
 
 | Document | Description |
 |----------|-------------|
-| [Security model](/components/instar/security/) | The threat model, format auto-detection, and the catalogue of image-handling CVEs |
+| [Security model](/components/instar/security/) | The threat model, format auto-detection, the host/fetcher process partition, and the catalogue of image-handling CVEs |
 | [Backing chains and the allowlist](/components/instar/chain-discovery/) | How backing files, external data files and VMDK extents are found and checked before anything is opened |
 | [Security audits](/components/instar/security-audits/) | Audit results, unsafe code review, and standing security properties |
 | [How platforms use qemu-img](/components/instar/platform-usage/) | How oVirt, Proxmox and OpenStack call qemu-img |
