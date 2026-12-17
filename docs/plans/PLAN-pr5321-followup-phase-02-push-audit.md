@@ -311,3 +311,159 @@ with that plan.
 In particular, back brief decision 3 before step 2e: it declines to spawn
 three of `PUSH-AUDIT.md`'s lenses, and if you think that is wrong, say so
 before writing the verdicts rather than after.
+
+## Execution notes
+
+Run on 2026-12-18, AEDT (+1100), over `7cb1e31fff^1..7cb1e31fff`.
+
+- **Decision 3 was put to Michael before step 2e, as the back brief
+  requires, and upheld.** 2a code quality, 2b test review and 2d security
+  were not spawned. Step 2c reported independently that nothing in range
+  makes a claim about authorisation or about what a refusal discloses,
+  so decision 3's condition for spawning the security lens after all was
+  not met: the two 400 strings reveal only the existence of an instance
+  or a network in a namespace the caller already administers.
+- **Steps 2c and 2d ran concurrently with 2b, not after it**, which
+  departs from the step plan's ordering. The plan serialises 2b because
+  `pre-commit`'s stash is repository-wide; 2c and 2d need only `develop`
+  and were run read-only in the primary clone, which is a different
+  checkout and so outside that stash. The constraint the ordering exists
+  for was respected; the ordering itself was not.
+- Wave 1 took 310s for `tox` (py3 130s, flake8 21s, cover 158s, coverage
+  73%) and 59s for `tox -edocs`. Every command exited 0 and the worktree
+  was left clean.
+- **The four step commit subjects collapsed into one.** The step plan
+  gives 2b, 2c, 2d and 2e a commit subject each, which suits an audit
+  whose steps write their reports into the plan file. These three read
+  steps changed no file -- they are measurements, and 2b was required
+  to leave the worktree clean -- so the record they feed is a single
+  piece of writing by the management session, and splitting it four
+  ways would invent a history that did not happen.
+- Step 2b queried the brief's "52 lines of prose" against
+  `git diff --stat`'s 353 insertions. Both are right and neither is a
+  finding: 52 added and 20 removed is the three guide pages
+  (`-- docs/developer_guide/`), and 353 is the whole range including the
+  299-line plan file, its index row and its `order.yml` entry. Confirmed
+  in the management session rather than taken from either report.
+
+## Findings
+
+Six, none blocking. Every claim phase 1 added to the three guide pages
+was verified against the code it describes, and none was found false.
+Three of the six are in range and three predate it.
+
+**In range, advisory.**
+
+1. **The five-resource sentence is now stated verbatim on two pages with
+   no link between them.** `coding_rules.md:424-430` and
+   `state_machine.md:424-435` both list "its vxlan, its network
+   namespace, its dnsmasq, its NAT rules and its IPAM reservations", and
+   `auth.py:484-488` and `constants.py:239-241` carry a four-item variant
+   without the network namespace. The four copies agree today, and
+   adding a resource would take four edits. The Namespaces section links
+   to `#networks`; the `coding_rules.md` paragraph does not. This is the
+   drift shape the plan exists to clean up, reproduced at a smaller
+   scale by the commit which cleaned it up.
+
+2. **"A namespace is only deleted once it is empty" is looser than the
+   handler.** `authentication.md:169-170`. The handler requires no
+   undeleted instance and no undeleted network; artifacts in the
+   namespace are deleted on the caller's behalf rather than refused
+   (`auth.py:512-515`), and keys, mapping rules, metadata and capacity
+   claims never block at all. The two sentences which follow scope it
+   correctly, so the imprecision is in the opening clause only.
+
+3. **"Still waiting for its interfaces to drain" is not always true of
+   `delete-wait`.** `coding_rules.md:428-429`, and
+   `state_machine.md:427-428` which predates the range. When the ten-step
+   drain budget `_DELETE_DRAIN_DELAYS` is exhausted
+   (`shakenfist/operations/net_op.py:247`), the handler raises
+   `InvalidStateForTask` and the *operation* goes to `STATE_ERROR`
+   (`shakenfist/operations/baseoperation.py:979`); nothing on that path
+   writes the network's own state, so the network stays `delete-wait`
+   while no longer waiting for anything. The sentence's load-bearing
+   point -- that such a network is not gone -- is unaffected.
+
+**Predating the range.** Recorded here, to be filed as issues rather
+than fixed as findings.
+
+4. **The Networks diagram omits the `error --> error` edge.**
+   `state_machine.md:450-456` against `state_targets` at
+   `shakenfist/network/network.py:85`, which permits it. This bears on
+   the range because the in-range prose's "may be retried" rests on that
+   edge, but the omission is a page-wide convention: no object type's
+   diagram draws its `error` self-loop, instances included.
+
+5. **The published API description states the refusal as one string
+   where the code returns two.** `shakenfist/external_api/auth.py:442`
+   declares `'You cannot delete a namespace with instances or
+   networks.'`, while the handler returns two distinct messages and
+   `authentication.md:171-176` now documents both. The guide links to
+   `openapi.shakenfist.com` for this endpoint, so a reader following the
+   link sees a string the API never returns.
+
+6. **The code calls it "the elected network node", and nothing elects
+   it.** Twelve non-test comments say so, including
+   `shakenfist/exceptions.py:29`, `shakenfist/network/network.py:777`,
+   `:815`, `:1058`, `shakenfist/network/bridged_vxlan_network.py:80`,
+   `:84`, `:100`, `:360`, `:732`, `shakenfist/external_api/network.py:687`
+   and `shakenfist/daemons/resources/main.py:649`, `:670`. Step 2d
+   established that the role is static configuration with no election and
+   no failover -- which the deploy code says outright
+   (`shakenfist/deploy/noderesourcehealthtests.py:240-242`) -- and
+   `state_machine.md` now says the same. So the page and the comments
+   state one fact two ways, which is this plan's own defect class, found
+   in code comments rather than in prose. No open issue covers it;
+   searched under three wordings.
+
+**Observed, out of range and not a finding.** `tox -edocs` reports one
+broken anchor at INFO level in
+`docs/plans/data/ci-cloud-sizing-baseline/README.md`, pointing at
+`ci_cloud_sizing.md#a-third-file-the-capacity-wait-trace---waits`. It is
+in no file this range touches.
+
+## Disposition
+
+| # | Finding | Grade | Disposition |
+|---|---------|-------|-------------|
+| 1 | Five-resource sentence duplicated across two pages | advisory | Fix in the follow-up pull request: link `coding_rules.md` to `state_machine.md#networks` rather than restate the list |
+| 2 | "only deleted once it is empty" overstates the rule | advisory | Fix in the follow-up pull request: say what actually blocks |
+| 3 | `delete-wait` prose assumes the drain is still running | advisory | Fix in the follow-up pull request, in both copies |
+| 4 | Networks diagram omits `error --> error` | predates | File as an issue. Page-wide, so it is a convention question for every diagram, not a one-line fix |
+| 5 | API description declares one refusal, code returns two | predates | File as an issue |
+| 6 | Code comments say "elected network node" | predates | File as an issue |
+
+Lens verdicts for the three not spawned, each with its evidence rather
+than its assertion:
+
+| Lens | Verdict | Evidence |
+|------|---------|----------|
+| 2a code quality | No surface | `git diff --name-only 7cb1e31fff^1 7cb1e31fff -- '*.py'` returns nothing. Every shared block the lens applies -- SQL pushdown, the three-layer database pattern, `source-file-size`, `plan-references-in-code` -- is scoped to code |
+| 2b test review | No surface | No behavioural change: 0 Python files, 0 new `def test_`. Both claims phase 1 documents were already pinned before it, by `test_auth.py`'s `AuthWithLingeringNetwork` and `test_namespace_network_teardown.py` |
+| 2d security | No surface | Step 2c found no claim in range about authorisation or about what a refusal discloses. The two documented 400s reveal only the existence of an instance or network in a namespace the caller already administers |
+
+Wave 1's five style greps and four of the wave 2 sweep commands are
+recorded as **vacuous**, not clean: each is scoped `-- '*.py'` over a
+range with no Python file in it. The one sweep command with something to
+report is the documentation-touched list, which named all six files.
+
+## Management checklist
+
+`PUSH-AUDIT.md:756-772`, item by item.
+
+- Wave 1 passed: `pre-commit`, `tox` and `tox -edocs` each exited 0, the
+  mermaid render is `ok` on all three files, and the style greps are
+  vacuous. Proto regeneration does not apply.
+- Wave 2 findings reviewed: six, graded above.
+- Blocking 2a/2b/2c findings fixed and re-verified: none to fix.
+- 2d findings assessed; critical and high fixed before push: no 2d
+  surface, so none of either.
+- Commit history clean: four commits, no fixups, no WIP subjects, no
+  accidental files.
+- Branch up to date with `develop`: cut from `7cb1e31fff`, which is
+  `develop`'s head.
+- Ready to push.
+
+Two items a documentation-only range makes vacuous rather than passed:
+the proto-stub check, and the security gate on critical and high
+findings.
