@@ -17438,7 +17438,7 @@ rather than trusting the pin.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Add a test to <code>scripts/tests/test_plan_documents.py</code> asserting that <code>fork-safe-check</code> parses as exactly one block at v1 and that its text names all four conditions by pinned phrases (not by whatever the block says today: 'the tool and its entry point come from the base branch', 'its configuration comes from the base branch', 'reads the branch as data', 'installs no dependency', agreed at the back brief with the "base branch" wording; flatten the block first with <code>' '.join(text.split())</code>, as <code>SharedBlocksReadmeExceptionTest</code> and <code>test_the_condition_is_the_one_the_block_states</code> do at <code>test_plan_documents.py:564</code> and <code>:584</code>, because a phrase wrapped at 70 columns straddles a line break), including that conditions 1 and 2 say "base branch" and not <code>develop</code>. Scope that negative assertion to the extracted numbered conditions, or assert the absence of the backticked token <code>`develop`</code>: the mandatory header names <code>shakenfist/development</code>, which contains the bare substring, so a whole-body <code>assertNotIn('develop', body)</code> fails on a correct block. It goes in that file and no other: <code>scripts/tests/test_hooks.py:360-400</code> fails any test class that names <code>templates/shared-blocks</code> or calls <code>load_canonical_block</code> / <code>SHARED_BLOCKS_DIR</code> while reading the real repository from outside the documents suite. Confirm <code>CanonicalSharedBlocksTest.test_real_canonical_blocks_parse</code> (<code>test_plan_documents.py:300-318</code>) still passes, since it iterates the directory and is what would actually fail on a bad marker. Then mutate the block once -- drop a condition -- and confirm your test fails, before restoring it with <code>git checkout -- templates/shared-blocks/fork-safe-check.md</code> and proving the restore with <code>git diff --exit-code</code> over that file.</td>
+<td>Add a test to <code>scripts/tests/test_plan_documents.py</code> asserting that <code>fork-safe-check</code> parses as exactly one block at v1 and that its text names all four conditions by pinned phrases (not by whatever the block says today: 'the tool and its entry point come from the base branch', 'its configuration comes from the base branch', 'reads the branch as data', 'installs no dependency', agreed at the back brief with the "base branch" wording; flatten the block first with <code>' '.join(text.split())</code>, as <code>SharedBlocksReadmeExceptionTest</code> and <code>test_the_condition_is_the_one_the_block_states</code> do at <code>test_plan_documents.py:564</code> and <code>:584</code>, because a phrase wrapped at 70 columns straddles a line break), including that conditions 1 and 2 say "base branch" and not <code>develop</code>. Scope that negative assertion to the extracted numbered conditions, or assert the absence of the backticked token <code>`develop`</code>: the mandatory header names <code>shakenfist/development</code>, which contains the bare substring, so a whole-body <code>assertNotIn('develop', body)</code> fails on a correct block. It goes in that file and no other: <code>scripts/tests/test_hooks.py:360-400</code> fails any test class that names <code>templates/shared-blocks</code> or calls <code>load_canonical_block</code> / <code>SHARED_BLOCKS_DIR</code> while reading the real repository from outside the documents suite. Confirm <code>CanonicalSharedBlocksTest.test_real_canonical_blocks_parse</code> (<code>test_plan_documents.py:300-318</code>) still passes, since it iterates the directory and is what would actually fail on a bad marker. Then mutate the block once -- drop a condition -- and confirm your test fails, before restoring it from a saved copy (never <code>git checkout</code>, which discards uncommitted work) and proving the restore with <code>git diff --exit-code</code> over that file.</td>
 </tr>
 </tbody>
 </table>
@@ -17522,6 +17522,65 @@ re-wording a proposal costs a sentence. The specific thing to put in
 front of the operator is the <em>Decisions</em> 1 choice -- "base branch"
 over <code>develop</code> -- together with the two source wordings side by side,
 so the portable spelling is agreed rather than assumed.</p>
+<p><strong>Execution notes</strong> (2026-12-18, AEDT).</p>
+<ul>
+<li>Back brief answered: conditions 1 and 2 say "the base branch", with
+  both source wordings put side by side; and this session may push and
+  open the pull request.</li>
+<li><em>Decisions</em> 2's re-pin did not fire. <code>PLAN-fork-guards.md</code> is
+  byte-unchanged since <code>82d2220</code> and <code>#### The rubric</code> has not landed,
+  so there is one pin to record rather than two.</li>
+<li>Steps ran 1a, then 1b, then 1c, strictly in sequence: all three
+  write to one worktree, and two of them run <code>pre-commit</code> over it.</li>
+<li>The branch is <code>merge-process-phase-01-fork-safe-check</code> rather than
+  the <code>-rubric</code> the planning pull requests used. That worktree was
+  removed once #584 merged, and the remote <code>-rubric</code> branch still
+  points at <code>0936bc6</code>, which is not an ancestor of <code>main</code>, so reusing
+  the name would have been refused as a non-fast-forward.</li>
+<li>Step 1c's row originally said to restore the mutated block with
+  <code>git checkout -- &lt;file&gt;</code>; the project requires a saved copy for any
+  test mutation, so the row now says that and the restore was proven
+  with <code>git diff --exit-code</code>.</li>
+<li>The block carries one sentence beyond what step 1a's row specified:
+  <code>stestr</code> and <code>pytest</code> never qualify, because running a test suite
+  executes the branch. It is <code>MERGE-TEMPLATE.md</code>'s, it is true of any
+  test runner, and it answers the question a reader most often
+  arrives with. <code>MERGE-TEMPLATE.md</code>'s <code>skillsaw</code> and Wave 0 sentences
+  beside it stayed out as one repository's.</li>
+<li>The block's flake8 sentence is this phase's own wording, added in
+  review: it says <code>flake8</code> meets condition 2 only with the base
+  branch's configuration (<code>--isolated</code> or <code>--config</code>), because
+  <code>[flake8:local-plugins]</code> executes branch code. Neither source says
+  so. The block stays at <code>v1</code>, since nothing embeds it yet, and its
+  test still pins version 1.</li>
+<li>Condition 3 keeps the <code>*data*</code> emphasis <code>MERGE-TEMPLATE.md</code> carries;
+  <code>PLAN-fork-guards.md:969</code> writes it unemphasised. The draft had
+  dropped it so that 1c's pinned phrase would match without
+  stripping asterisks; the test pins the asterisked form instead,
+  which is what <code>test_the_condition_is_the_one_the_block_states</code>
+  already does.</li>
+<li>Two claims in step 1b's draft were wrong and were corrected before
+  committing. It cited the existence-versus-safety sentence by a
+  quoted phrase that occurs nowhere in <code>PLAN-fork-guards.md</code>, which is
+  worse than a bare line number because it reads as checkable; the
+  anchor is now "Byte-identity carries only half". And it said the
+  audit does not look for an unrequired block, where <code>plan-shared-blocks</code>
+  does check the <em>version</em> of every block a live plan carries without
+  consulting a requirement list. It reads only indexed, non-terminal
+  plans, ignores fenced markers and never compares a plan copy's
+  body, so a copy in a plan is protected against a stale version and
+  not against drifted wording until phase 3. A copy in <code>PUSH-AUDIT.md</code>
+  or <code>PLAN-TEMPLATE.md</code> is already compared body and version, because
+  <code>push-audit</code> and <code>plan-template</code> validate every embedded block.</li>
+<li><code>scripts/audit-check.py</code>: 46 pass, 1 fail, 30 not-applicable both on
+  this branch and on <code>main</code> at <code>7cc7a8d</code>, <code>review-coverage</code> the only
+  failure in each, nothing in error. Run twice, once by the step and
+  once in the management session after the README changed.</li>
+<li>Mutation checks, both restored from a copy: dropping condition 4
+  fails <code>test_names_all_four_conditions</code> and the ordered-numbering
+  assertion; rewriting condition 1 to say <code>develop</code> fails two
+  assertions.</li>
+</ul>
 <h3 id="phase-2-extract-the-merge-process-blocks">Phase 2: extract the merge-process blocks<a class="headerlink" href="#phase-2-extract-the-merge-process-blocks" title="Permanent link">&para;</a></h3>
 <p>Unblocked. shakenfist/ryll, shakenfist/client-python-k3s and
 shakenfist/shakenfist all carry a landed copy, which is the condition
