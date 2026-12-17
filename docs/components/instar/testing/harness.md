@@ -710,6 +710,12 @@ new module is added here in the same change.
   QCOW2 snapshot detection, TestExtendedL2Subclusters for
   partial subcluster allocation with Normal/Zero/Unallocated
   states)
+- `tests/test_check_vmdk_split.py` - `check` and `resize` against a damaged
+  `twoGbMaxExtent` VMDK, one extent at a time: damage `qemu-img` refuses at
+  open exits 1 before the guest runs, damage found by the grain walk exits 2,
+  images `qemu-img` accepts stay exit 0, a sound image agrees with six pinned
+  `qemu-img check` builds, and `resize` refuses a descriptor with an
+  explanation while `monolithicSparse` still resizes
 - `tests/test_check_repair.py` - Tests for `check --repair`
   (leaks/all tiers repair the corrupt-fixture matrix to
   `qemu-img check`-clean with guest data preserved; the

@@ -1,6 +1,6 @@
 # HTTP input phase 7: operation scope and the refusal policy
 
-## Status: In progress
+## Status: Complete
 
 ## Planning effort
 

@@ -8,7 +8,9 @@ says which operations accept a URL, which arguments of them do not, and what
 you are told when you try. The transport itself -- how the fetch is
 sandboxed, which addresses are refused, what TLS trusts, what each failure
 says -- is in [the `info` guide](/components/instar/info/#an-http-or-https-input), and the wire
-protocol is in [fetch-protocol.md](/components/instar/crates/fetch-protocol/).
+protocol is in [fetch-protocol.md](/components/instar/crates/fetch-protocol/). Why the process
+that speaks to the server is kept apart from the one holding `/dev/kvm` is in
+[the host/fetcher partition](/components/instar/security/#the-hostfetcher-partition).
 
 **The rule is that instar reads from a URL and never writes to one.** An
 argument accepts a URL when its operation only reads the bytes behind it. An

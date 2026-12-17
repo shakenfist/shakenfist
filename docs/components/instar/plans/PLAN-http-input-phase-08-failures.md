@@ -1,6 +1,6 @@
 # HTTP input phase 8: failure semantics and UX
 
-## Status: In progress
+## Status: Complete
 
 ## Planning effort
 

@@ -466,10 +466,10 @@ Same shortcut and rationale as
 `qemu-img resize -f vpc|vmdk|vhdx ...` rejects with
 `qemu-img: Image format driver does not support resize` on
 every qemu-img version from 6.0.0 through 10.2.0 (which the
-matrix exercises). instar resizes all three, except a fixed or a
-differencing VHDX, which it refuses too (see
-[Future work](#future-work)). The baselines record qemu's rejection
-verbatim, both as documentation of the cross-tool gap and as a
+matrix exercises). instar resizes a monolithicSparse VMDK, a VPC and
+a VHDX. It refuses a fixed or a differencing VHDX, and every VMDK
+descriptor, as qemu-img does (see [Future work](#future-work)). The baselines
+record qemu's rejection verbatim, both as documentation of the cross-tool gap and as a
 tripwire for the day qemu adds support. With no qemu side to diff
 against, the `TestResizeConsistency` suite covers vmdk/vhd/vhdx via
 an `instar create → resize → info → check` round-trip rather than a
@@ -643,12 +643,21 @@ capacity.
  qemu-parity gap on `falloc`/`full` for qcow2 / vhdx / vmdk /
  vhd-dynamic. Each format needs a per-format walk-and-populate
  pass over its data region.
-- vmdk multi-extent subformats (`twoGbMaxExtentSparse`,
- `twoGbMaxExtentFlat`, `monolithicFlat`): currently rejected
- with `UnsupportedSubformat`. Resizing one means rewriting the
- descriptor and an extent file together, so the guest would need
- several output devices open at once, which resize does not do
- today.
+- vmdk descriptors (`twoGbMaxExtentSparse`, `twoGbMaxExtentFlat`,
+ `monolithicFlat`): refused on the host before the guest launches,
+ at exit 1, with `resize: instar cannot resize a VMDK descriptor in
+ place, and qemu-img cannot resize any VMDK subformat either. Use
+ 'instar convert' to write the image to a format that can be
+ resized, or 'instar create' an image of the size you want`. The
+ message does not name the subformat, because the refusal is made on
+ the detected format alone. This is declined rather than deferred:
+ `qemu-img resize` refuses every VMDK subformat at every version
+ measured (6.0.0 to 10.2.0), so growing a descriptor by appending
+ extents would have no reference implementation to be identical to,
+ and what a correct result is would have to be decided from scratch.
+ `monolithicSparse` is not a descriptor and still resizes. The
+ guest's `UnsupportedSubformat` is reached only by a VMDK4 file of
+ another subformat, such as `streamOptimized`.
 - Differencing VHD / VHDX as a resize target: both are refused
  (`ResizeResult::ERROR_UNSUPPORTED_SUBFORMAT`, "subformat does not
  support resize"), as qemu-img refuses a differencing VHDX. Growing a

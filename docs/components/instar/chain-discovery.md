@@ -262,6 +262,7 @@ What instar's `--chain` does differently:
 | Error | Cause | Resolution |
 |-------|-------|------------|
 | `Backing file not found` | Referenced file doesn't exist | Check path in image header |
+| `Extent file not found` | A VMDK descriptor names an extent file that doesn't exist | Restore the extent file beside the descriptor, or fix the extent line |
 | `Backing file outside allowed paths` | Path fails allowlist check | Add directory to `backing-path-allowlist` |
 | `Chain depth exceeds maximum` | Chain has too many levels | Increase `max-chain-depth` or investigate chain |
 | `Circular reference detected` | Chain loops back to itself | Fix the image chain |
