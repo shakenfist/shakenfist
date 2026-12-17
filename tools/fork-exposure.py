@@ -19,12 +19,21 @@ Step 7 is where it is used, and `tools/wave0-scan.sh` runs the base
 branch's copy of it against the pull request's workflows so that a fork
 cannot edit the table that describes its own job.
 
+The scope is what the approval click starts: `pull_request`,
+`pull_request_target` and `workflow_call`. The `issue_comment` bot
+lanes (pr-fix-tests, pr-re-review, pr-retest) can also be reached from a
+comment on a fork's pull request; shakenfist/actions' pr-bot-trigger
+gates them, and they are not measured here.
+
+Known gap: a reusable workflow called from a pull_request_target job is
+scanned for its `with:` inputs only; its own steps are not read as
+target jobs.
+
 So this is an inventory, not ryll's `check-fork-guards.py`. Asking
 "is every self-hosted job guarded?" here would report a finding against
 every job the design deliberately leaves unguarded, and a check that
-cries wolf that often is one nobody reads. The summary line is the one
-place the counts are stated. What it still enforces is
-the part that matters: every self-hosted job a fork can reach has to be
+cries wolf that often is one nobody reads. The summary line is where the
+counts are computed. What it still enforces is the part that matters: every self-hosted job a fork can reach has to be
 *described* in EXPOSURE below. A pull request that adds a job, or moves
 one onto a self-hosted runner, has no entry and is reported -- which is
 the case a fork would create.
@@ -426,12 +435,20 @@ def head_content(job):
         if 'actions/checkout' in normalise(step.get('uses') or ''):
             # No ref: at all is the safe default under this trigger:
             # GitHub checks out the base branch.
-            ref = normalise((step.get('with') or {}).get('ref', ''))
-            if tokens(ref):
-                reasons.append(
-                    f'checks out ref: {ref} in "{where}", which is the fork\'s '
-                    f'own commit rather than the base branch'
-                )
+            # Every with: and env: value is read, not ref: alone:
+            # repository: naming the fork puts its content in the tree
+            # with no ref at all.
+            for section in ('with', 'env'):
+                mapping = step.get(section)
+                if not isinstance(mapping, dict):
+                    continue
+                for key, value in mapping.items():
+                    if tokens(value):
+                        reasons.append(
+                            f'checks out with {section}: {key}: {normalise(value)} '
+                            f'in "{where}", which is the fork\'s own content '
+                            f'rather than the base branch'
+                        )
         run = normalise(step.get('run') or '')
         if run and CHECKOUT_COMMANDS.search(run):
             found = tokens(run)

@@ -27,7 +27,7 @@
 # eye before either. It then runs the scanners and summarises.
 #
 # Needs git, GNU grep (for -P) and xargs (for -r), pre-commit, curl,
-# sha256sum, python3 with PyYAML, and network access the first time
+# sha256sum, tar, ssh-keygen (openssh-client), python3 with PyYAML, and network access the first time
 # pre-commit builds the skillsaw environment and each time gitleaks is
 # downloaded; it checks for the tools before scanning, so a missing one
 # is a usage error rather than a finding. That means a Linux host.
@@ -82,6 +82,7 @@ cleanup() {
     git worktree remove --force "$WORK/base" >/dev/null 2>&1
     git worktree remove --force "$WORK/pr" >/dev/null 2>&1
     rm -rf "$WORK"
+    git worktree prune >/dev/null 2>&1
 }
 trap cleanup EXIT
 
@@ -194,8 +195,10 @@ bidi_files() {
     # spaces pasted out of the Swagger UI's rendering of long paths, so
     # a tree-wide run reports those and nothing else. check-bidi.sh's
     # header comment holds the count and why it is not a hook.
-    # xargs -r runs nothing on an empty list and so reports success; a
-    # branch that changes no files is stated, not read as clean.
+    # xargs -r runs nothing on an empty list and so reports success. A
+    # branch with nothing added or modified (pure deletions) is stated
+    # and passes: there is no file left to scan, and the history scan
+    # below still reads every patch.
     local first
     first="$(cd "$WORK/pr" \
         && git diff -z --name-only --diff-filter=ACMR "${BASE}...${HEAD_SHA}" | head -c 1)"
@@ -322,7 +325,7 @@ gitleaks_allow_added() {
     # harmless, and one next to a plausible credential is the thing this
     # exists to catch. grep exits 1 on no match, which is the clean case.
     local rc=0
-    LC_ALL=C.UTF-8 grep -anP '^\+.*gitleaks:allow' "$WORK/history" || rc=$?
+    LC_ALL=C.UTF-8 grep -anP '^[+ ]*\+.*gitleaks:allow' "$WORK/history" || rc=$?
     [ "$rc" -eq 1 ]
 }
 

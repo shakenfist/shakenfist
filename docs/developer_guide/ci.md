@@ -2168,8 +2168,8 @@ It matters most for `agent-context.yml`. That lane runs on
 proxy and devpi reachable -- and it builds its hook environment from
 the pull request head's own `.pre-commit-config.yaml`, which is also
 one of its triggers. So the set of third-party code it installs and
-runs is chosen by the change under test. It is the sharpest of five
-jobs that run the branch's own code on approval: `sanity_checks` runs
+runs is chosen by the change under test. It is the sharpest of the
+jobs (five at the time of writing) that run the branch's own code on approval: `sanity_checks` runs
 `tox` with the branch's `tox.ini`, `credential_scan` runs the branch's
 `tools/gitleaks-scan.sh`, `build-docs` runs mkdocs against the branch's
 `mkdocs.yml`, and `schema_enum_widening` runs the branch's live test

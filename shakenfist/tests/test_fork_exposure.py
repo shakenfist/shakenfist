@@ -198,6 +198,21 @@ class ForkExposureTestCase(base.ShakenFistTestCase):
         self.assertIn('pull_request_target', err)
         self.assertIn('fork\'s', err)
 
+    def test_target_job_checking_out_fork_repository_without_ref_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request_target
+            jobs:
+              scan:
+                runs-on: [self-hosted, vm]
+                steps:
+                  - uses: actions/checkout@v4
+                    with:
+                      repository: ${{ github.event.pull_request.head.repo.full_name }}
+        """})
+        rc, _, err = self._run(root, {('a.yml', 'scan'): checker.READS_PR_CODE})
+        self.assertEqual(1, rc)
+        self.assertIn('repository', err)
+
     def test_target_job_only_fetching_head_passes(self):
         root = self._tree({'a.yml': """
             on: pull_request_target

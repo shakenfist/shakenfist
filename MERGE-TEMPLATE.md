@@ -282,7 +282,8 @@ the contributor's tree, so `develop`'s configuration
 replaces theirs, and `--no-custom-rules` stops it importing
 any Python a configuration names. The script needs GNU
 `grep` (for `-P`), GNU `xargs` (for `-r`), `pre-commit`,
-`curl`, `sha256sum` and `python3` with PyYAML, so a Linux
+`curl`, `sha256sum`, `tar`, `ssh-keygen` (Debian:
+`openssh-client`) and `python3` with PyYAML, so a Linux
 host, and stops with an error, not a finding, when any is
 missing.
 
@@ -717,12 +718,18 @@ fork's run waits for approval because
 says in terms that this setting "is what makes the static
 runner pool safe to use for jobs that execute repository
 content". The approval is the control. Not the guards —
-five jobs carry one, and the rest do not, by design;
-`tools/fork-exposure.py`'s summary line is the one place the
-counts are stated.
+a few jobs carry one, and the rest do not, by design;
+`tools/fork-exposure.py`'s summary line is where the counts are
+computed, and any count written in this document is a snapshot.
+
+The inventory covers what the approval click starts. The
+`issue_comment` bot lanes (`pr-fix-tests.yml`, `pr-re-review.yml`,
+`pr-retest.yml`) can also be reached from a comment on a fork's
+pull request; they are gated by `shakenfist/actions`'
+`pr-bot-trigger` and are not measured by the script.
 
 `tools/fork-exposure.py`, which Wave 0 runs, prints what
-approval would start. As of this writing five jobs run the
+approval would start. At the time of writing five jobs run the
 branch's own code:
 
 | Job | Runner | What it runs from the checkout |

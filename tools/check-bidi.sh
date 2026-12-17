@@ -84,7 +84,7 @@ FOUND=0
 # codepoint.
 for f in "${EXISTING[@]}"; do
     rc=0
-    LC_ALL=C.UTF-8 grep -nPI "$PATTERN" -- "$f" || rc=$?
+    LC_ALL=C.UTF-8 grep -nPa "$PATTERN" -- "$f" || rc=$?
     case $rc in
         0)
             echo "check-bidi: suspicious Unicode codepoint in $f" >&2
