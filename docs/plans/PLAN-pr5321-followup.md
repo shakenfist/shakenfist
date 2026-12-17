@@ -196,12 +196,21 @@ namespace deletion or networks, so neither needs touching, and
 
 ## Open questions
 
-1. Items 2 and 3 overlap: a cross-reference may be most of what splitting
-   the paragraph amounts to. Whether they are one edit or two is a
-   judgement to make with the paragraph open, not now.
-2. Item 4 may belong to `PLAN-api-input-validation.md`'s error-contract
-   work rather than here, if that plan is going to restate every refusal
-   anyway. Check before writing a second description of the same 400.
+Both were answered with the paragraph open, in phase 1.
+
+1. ~~Items 2 and 3 overlap: a cross-reference may be most of what
+   splitting the paragraph amounts to.~~ **One edit.** The split falls out
+   of the cross-reference rather than being separate work: once the
+   Networks conclusion is replaced by a link to it, what is left divides
+   cleanly into the rule and who carries it out, which is the split item 3
+   asked for. Done in the same commit as items 1 and 6.
+2. ~~Item 4 may belong to `PLAN-api-input-validation.md`'s error-contract
+   work rather than here.~~ **It belongs here.** That plan is Complete, 9
+   of 9, and never touched `docs/developer_guide/api_reference/` at all:
+   its error contract is about parameter validation, where a malformed
+   value produces `400 <parameter>: <reason>`. These two refusals are
+   handler business rules about the state of other objects, not about the
+   request, so there is no second description of the same 400 to write.
 
 ## Execution
 
@@ -211,7 +220,7 @@ rather than placeholders.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Documentation fixes | - | Not started | — |
+| 1. Documentation fixes | - | Complete | — |
 | 2. Push audit | - | Not started | — |
 
 The `Merged` column records what put each phase on `develop`: the merge
