@@ -44,7 +44,19 @@ set -euo pipefail
 PATTERN='[\x{202a}-\x{202e}\x{2066}-\x{2069}\x{200b}-\x{200f}\x{feff}]'
 
 if [ $# -eq 0 ]; then
-    mapfile -d '' FILES < <(git ls-files -z)
+    # A process substitution would hide a git failure from set -e and
+    # read as an empty tree, so list into a file and check the status.
+    LISTING=$(mktemp)
+    trap 'rm -f "$LISTING"' EXIT
+    if ! git ls-files -z > "$LISTING"; then
+        echo 'check-bidi: git ls-files failed' >&2
+        exit 2
+    fi
+    mapfile -d '' FILES < "$LISTING"
+    if [ ${#FILES[@]} -eq 0 ]; then
+        echo 'check-bidi: git ls-files listed nothing' >&2
+        exit 2
+    fi
 else
     FILES=("$@")
 fi
@@ -79,9 +91,9 @@ FOUND=0
 # line. grep exits 1 on no match, 0 on match, 2 on error — we treat
 # match as a failure, no-match as success, and an error as neither: a
 # file grep could not read, or a pattern it could not compile, has not
-# been shown to be clean. -I skips binary files to avoid false
-# positives on fixture assets whose bytes happen to encode a bidi
-# codepoint.
+# been shown to be clean. -a reads binary files as text, so a fixture
+# asset whose bytes happen to encode a bidi codepoint is reported: read
+# such a hit, it is expected noise rather than an attack.
 for f in "${EXISTING[@]}"; do
     rc=0
     LC_ALL=C.UTF-8 grep -nPa "$PATTERN" -- "$f" || rc=$?

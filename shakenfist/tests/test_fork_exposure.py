@@ -239,6 +239,21 @@ class ForkExposureTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, rc)
         self.assertIn('in a run step', err)
 
+    def test_target_job_materialising_head_by_other_means_fails(self):
+        for cmd in ('git worktree add ../x FETCH_HEAD', 'git read-tree -u FETCH_HEAD',
+                    'git restore --source=FETCH_HEAD .', 'git diff HEAD FETCH_HEAD | git apply'):
+            root = self._tree({'a.yml': """
+                on: pull_request_target
+                jobs:
+                  scan:
+                    runs-on: [self-hosted, vm]
+                    steps:
+                      - run: %s
+            """ % cmd})
+            rc, _, err = self._run(root, {('a.yml', 'scan'): checker.READS_PR_CODE})
+            self.assertEqual(1, rc, cmd)
+            self.assertIn('in a run step', err, cmd)
+
     def test_target_job_recorded_as_running_pr_code_fails_even_when_clean(self):
         root = self._tree({'a.yml': """
             on: pull_request_target

@@ -123,6 +123,10 @@ CHECKOUT_COMMANDS = re.compile(
     r'\bgh\s+pr\s+checkout\b'
     r'|\bgit\s+(?:checkout|switch|merge|rebase|cherry-pick|reset)\b'
     r'|\bgit\s+stash\s+pop\b'
+    r'|\bgit\s+worktree\s+add\b'
+    r'|\bgit\s+read-tree\b'
+    r'|\bgit\s+restore\b'
+    r'|\bgit\s+(?:am|apply)\b'
 )
 
 # Paths the codeql-analysis.yml entry's reasoning depends on
@@ -536,12 +540,12 @@ def check_control_path_coupling(root):
 
     listed = match.group(1)
     return [
-        f'tools/wave0-scan.sh BUILD_PATHS no longer lists {glob}. The '
+        f'tools/wave0-scan.sh BUILD_PATHS no longer lists {pattern}. The '
         f'codeql-analysis.yml entry here argues that a fork can make CodeQL '
         f'autobuild install branch-chosen dependencies by adding that path, '
         f'and that the control-file list is what puts it in front of the '
         f'reviewer before approval. Restore it, or rewrite the entry.'
-        for glob in COUPLED_BUILD_PATHS if glob not in listed
+        for pattern in COUPLED_BUILD_PATHS if pattern not in listed
     ]
 
 
