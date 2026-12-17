@@ -3,6 +3,10 @@ site_url: https://shakenfist.com
 repo_url: https://github.com/shakenfist/shakenfist
 repo_name: shakenfist/shakenfist
 site_description: A minimal cloud aimed at small and edge deployments
+copyright: >-
+  Shaken Fist is a <a href="https://mach33labs.com/projects/shakenfist/">mach33labs</a> project.
+  For commercial support, contract development or sponsorship, see
+  <a href="https://mach33labs.com/work-with-us/">mach33labs.com</a>.
 
 theme:
   name: material
