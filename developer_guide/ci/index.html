@@ -17257,6 +17257,11 @@ exported to <code>.github/exported-config/</code> for version control and audit 
 <p>If the <code>export-repo-config</code> workflow creates a PR, it means GitHub UI settings
 have changed and should be reviewed.</p>
 <h2 id="credential-scanning">Credential scanning<a class="headerlink" href="#credential-scanning" title="Permanent link">&para;</a></h2>
+<p><code>tools/wave0-scan.sh</code> is the maintainer's pre-approval scan of an
+external contributor's branch (see <code>MERGE-TEMPLATE.md</code>). It runs
+<code>tools/gitleaks-scan.sh</code>'s approach over the contributor's commit range
+and <code>tools/fork-exposure.py</code>, which is also a pre-commit hook on any
+change to the workflows.</p>
 <p>The <code>credential_scan</code> job in <code>functional-tests.yml</code> runs
 <code>tools/gitleaks-scan.sh</code>, which scans every commit reachable from <code>HEAD</code>
 for leaked credentials. On a pull request that is the whole of <code>develop</code>
@@ -17794,11 +17799,17 @@ repository content.</p>
 proxy and devpi reachable -- and it builds its hook environment from
 the pull request head's own <code>.pre-commit-config.yaml</code>, which is also
 one of its triggers. So the set of third-party code it installs and
-runs is chosen by the change under test. Nothing else in this
-repository has that shape; every other PR-head job on the static pool
-runs code from a fixed configuration. The fork-approval setting is the
-control, so if it is ever relaxed this lane moves to an ephemeral <code>vm</code>
-runner rather than staying where it is.</p>
+runs is chosen by the change under test. It is the sharpest of the
+jobs (five at the time of writing) that run the branch's own code on approval: <code>sanity_checks</code> runs
+<code>tox</code> with the branch's <code>tox.ini</code>, <code>credential_scan</code> runs the branch's
+<code>tools/gitleaks-scan.sh</code>, <code>build-docs</code> runs mkdocs against the branch's
+<code>mkdocs.yml</code>, and <code>schema_enum_widening</code> runs the branch's live test
+modules on a <code>vm</code> runner. <code>agent-context.yml</code> stays the sharpest because
+it chooses which third-party code is <em>installed</em>, not merely which
+configuration is read. <code>tools/fork-exposure.py</code> regenerates the full
+inventory. The fork-approval setting is the control, so if it is ever
+relaxed this lane moves to an ephemeral <code>vm</code> runner rather than staying
+where it is.</p>
 <p><code>mermaid-lint.yml</code> executes <code>tools/mermaid-lint.sh</code> from the pull
 request head under the same rule, but on an ephemeral <code>vm</code> runner, and
 the container it starts gets <code>--network none</code>. It also refuses a fork's
