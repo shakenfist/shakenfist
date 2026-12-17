@@ -382,24 +382,34 @@ stateDiagram-v2
   deleted --> [*]
 ```
 
-A namespace may only be deleted once it holds no instances, and only an
-instance in state `deleted` counts as gone — an instance in `error` is a live
-row which merely failed at something. That matters more than it looks: an
-instance is reachable only through its namespace, so a namespace deleted over
-the top of one leaves a row with no namespace, no owner, and no sweep which
-would ever find it. An errored instance has to be deleted (which is permitted
-from `error`, and may be retried) before its namespace can be. As a backstop,
-`Namespace.hard_delete()` enqueues the delete of any instance which reaches it
-anyway, alongside the keys, mapping rules, trusts and capacity claims it
-sweeps. That delete is carried out by the instance's own node, so when the node
-is gone for good deleting the node is what clears the instance instead:
-sf-cluster's deleted-node sweep deletes every instance placed there which has
-not reached `deleted`, and does so twice in the one pass, because the first
-delete of an instance in a `*-error` state only takes it to `error` and there
-is nobody left to acknowledge the error to. Networks are held to the same
-rule: the delete handler only counts a network as gone once it is `deleted`,
-and the backstop in `Namespace.hard_delete()` enqueues, on the network node, the
-delete of any network which reaches it anyway (issue 4863).
+A namespace may only be deleted once it holds no instances and no networks,
+and only an object in state `deleted` counts as gone — one in `error` is a
+live row which merely failed at something. That matters more than it looks: an
+instance or a network is reachable only through its namespace, so a namespace
+deleted over the top of one leaves a row with no namespace, no owner, and no
+sweep which would ever find it. An errored object has to be deleted first
+(which is permitted from `error`, and may be retried) before its namespace can
+be. For a network the question has to be asked as "is this `deleted`?" rather
+than through `is_dead()`, which is true of `error` and `delete-wait` as well;
+[Networks](#networks) says why. As a backstop, `Namespace.hard_delete()`
+enqueues the delete of any instance or network which reaches it anyway,
+alongside the keys, mapping rules, trusts and capacity claims it sweeps
+(issues 4847 and 4863).
+
+Which node carries that delete out differs between the two, and so does what
+happens when that node is gone. An instance's delete is carried out by its own
+node, so when the node is gone for good deleting the node is what clears the
+instance instead: sf-cluster's deleted-node sweep deletes every instance placed
+there which has not reached `deleted`, and does so twice in the one pass,
+because the first delete of an instance in a `*-error` state only takes it to
+`error` and there is nobody left to acknowledge the error to. A network needs
+no equivalent sweep, because it is not placed on a node at all — its delete is
+enqueued to the network node's queue rather than to any particular node's, so
+the orphan the deleted-node sweep exists for cannot arise. What can happen
+instead is that no node is configured as the network node: the role is static
+configuration and nothing elects a replacement, so the enqueued delete is
+drained by nobody and the namespace goes on refusing its own delete until the
+role is filled again.
 
 ## Networks
 
@@ -484,8 +494,9 @@ stateDiagram-v2
 * `deleted`: the node was manually evacuated and removed. The `node` object is
   the only object type that is never hard deleted. Unlike every other object, a
   `node` can also be returned from `deleted` to `created`: you delete a node to
-  force the instances hosted on it to be marked as gone, then, once the hardware
-  is repaired, return the node to service with `sf-ctl
+  force the instances hosted on it to be marked as gone (instances only -- a
+  network is not hosted on a node; see [Namespaces](#namespaces)), then, once
+  the hardware is repaired, return the node to service with `sf-ctl
   return-node-to-service`. Nothing else makes that transition -- a daemon
   starting on a deleted node leaves it deleted, because the alternative is
   silently handing a decommissioned node back to the scheduler.
