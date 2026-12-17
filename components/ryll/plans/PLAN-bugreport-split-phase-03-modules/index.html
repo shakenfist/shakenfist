@@ -16873,7 +16873,7 @@ before the step runs rather than read from here.</p>
   longer than either of the two over 800.
 * <code>tools/source-size-baseline</code> contains no <code>ryll/src/bugreport.rs</code>
   entry and no <code>ryll/src/</code> entry that was not there before
-  (<code>git diff honest-stats-2026-11-29 -- tools/source-size-baseline</code>
+  (<code>git diff 01016f0f -- tools/source-size-baseline</code>
   shows one deletion and no addition), and
   <code>python3 tools/source-size-ratchet.py</code> exits 0.
 * <code>grep -rc '#\[allow(clippy::too_many_arguments)\]'
@@ -17209,7 +17209,7 @@ ratchet's never-raise property intact. Step 3e takes
 <code>bugreport/mod.rs</code> under the 1,500-line threshold and step 3g
 drops the entry, so the end state is still the one the
 <em>Definition of done</em> requires: one deletion against
-<code>honest-stats-2026-11-29</code> and no addition.</p>
+<code>01016f0f</code> and no addition.</p>
 <p><strong>Step 3e: decision 3's answer, in full.</strong> Carved with no
 attribute anywhere and the inner one deleted from
 <code>bugreport/mod.rs</code>, the slim lane named thirteen items in five
