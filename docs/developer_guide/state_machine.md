@@ -395,8 +395,8 @@ not reached `deleted`, and does so twice in the one pass, because the first
 delete of an instance in a `*-error` state only takes it to `error` and there
 is nobody left to acknowledge the error to. Networks are held to the same
 rule: the delete handler only counts a network as gone once it is `deleted`,
-and the backstop in `Namespace.hard_delete()` enqueues the deletion of any
-network which reaches it anyway, on the network node (issue 4863).
+and the backstop in `Namespace.hard_delete()` enqueues, on the network node, the
+delete of any network which reaches it anyway (issue 4863).
 
 ## Networks
 
