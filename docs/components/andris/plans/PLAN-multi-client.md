@@ -685,8 +685,13 @@ asked:
   `pipx install andris` has the behaviour that caused the incident.
   Filed as #116: a release, or a note in `docs/running.md`, so
   that the next person to install it does not debug what is
-  already fixed. **Closed.** Release 0.2.0 was cut on 2026-12-10
-  (`7ee97a4`), and it carries `42ef302`.
+  already fixed. **Open again.** Release 0.2.0 was cut on 2026-12-10
+  (`7ee97a4`) and carries `42ef302`, but it was never tagged or
+  published to PyPI, and the version bump was reverted (#196) so the
+  release can be proposed again from current `develop`. The newest
+  installable andris is still 0.1.0. Close this when a release
+  carrying the farewell reaches PyPI; 0.2.0 is unpublished, so the
+  next release may still take that number.
 
 ### Back brief
 
