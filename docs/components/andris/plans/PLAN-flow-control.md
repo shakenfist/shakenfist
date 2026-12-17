@@ -363,9 +363,14 @@ document that lives in kerbside. Phase plans are written with
 |-------|------|--------|--------|
 | 1. A baseline on the shaped link | PLAN-flow-control-phase-01-baseline.md | Complete | 67e76d5 |
 | 2. Pace on bytes, not messages | PLAN-flow-control-phase-02-pacing.md | Complete | 14305a2 |
-| 3. Heat from what the platform delivers | PLAN-flow-control-phase-03-heat.md | In progress | |
-| 4. Re-measure, and the spike's verdict | PLAN-flow-control-phase-04-remeasure.md | Not started | |
-| 5. Push audit | This file, below | Not started | |
+| 3. Heat from what the platform delivers | PLAN-flow-control-phase-03-heat.md | Complete | 545ace9 |
+| 4. Re-measure, and the spike's verdict | [PLAN-flow-control-phase-04-remeasure.md](/components/andris/plans/PLAN-flow-control-phase-04-remeasure/) | Complete | 7f30aa7 (#179), kerbside ea97a9f (#830) |
+| 5. Push audit | [PLAN-flow-control-phase-05-push-audit.md](/components/andris/plans/PLAN-flow-control-phase-05-push-audit/) | Complete | |
+
+The push audit records no `Merged` cell: it closes itself out in its
+own pull request, there being no later phase to do it. The plan
+itself is not `Complete` while the findings it raised are open; they
+land in a pull request of their own, which is what marks it.
 
 ### Phase 1: A baseline on the shaped link
 
@@ -549,11 +554,22 @@ pull request that lands this.
 ### Phase 4: Re-measure, and the spike's verdict
 
 Re-run the phase 1 cells at the new commit, with the flag from
-open question 8 both ways where that is cheap, and record the
-result in andris's `docs/performance/` and in kerbside's
+open question 8 both ways, and record the result in andris's
+`docs/performance/` and in kerbside's
 `docs/performance/dbus-display-spike.md`, which is where the
 verdict being tested lives. The kerbside change is a pull request
 against kerbside, opened from this plan and reviewed there.
+
+Two things about "both ways" that phase 4's planning established
+and this section originally had wrong. The flag turns phase 2 off
+and nothing else: phase 3's counting is unconditional, so
+budget-off still carries it, and what the comparison isolates is
+the budget against a phase-3 baseline rather than new against old.
+Recovering the pre-plan condition at all needs an older sha
+through `ANDRIS_REF`. And it cannot be done in one matrix run:
+`ANDRIS_ARGS` is read once per invocation and applies to every
+helper display in it, so both ways is two runs at roughly double
+the wall clock.
 
 The spike set the bar: the latency criterion passes if the helper
 is no longer worse than `streaming-video=off` in any cell. If it
@@ -579,10 +595,23 @@ kerbside pull request owes, beyond the verdict itself. In
   can see. Two repositories asserting opposite things about the
   same mechanism is worse than a stale figure, so this is the
   first thing the kerbside pull request should fix.
-- `:42`, `:165` and `:333` describe andris as paced on the socket,
-  which was never how it worked and is a different framing from
-  the message count it actually used. Worth correcting in the same
-  pass.
+- `:460` calls andris's pacing "socket pacing", which was never
+  how it worked and is a different framing from the message count
+  it actually used. Worth correcting in the same pass.
+
+  This entry originally named `:42`, `:165` and `:333`. Phase 4's
+  survey found none of the three is about andris -- `:42` is the
+  transcoder, `:165` compares the transcoder against the relay,
+  and `:333` is a recommendation made to the D-Bus spike -- and
+  found `:460`, which the list had missed.
+
+Phase 4's survey found three more stale statements, all in
+`dbus-display-spike.md` and all owed by the same pull request:
+`:42-45` and `:166-179`, which say heat is recorded on the frames
+andris sends and cite `heat.rs` at `440b782`, and `:181-189`,
+which says andris paces on an ACK window counted in messages. The
+first two are what phase 3 fixed and the third is what phase 2
+fixed.
 
 Nothing in ryll's docs states andris's ack window or its pacing,
 so ryll needs no change on this account.
@@ -592,12 +621,96 @@ merged, with the figures; andris's own page saying what changed,
 on what host, on what date; and the two `transcoding-spike.md`
 corrections above.
 
+**What the re-measurement found**, on 2026-12-16 at `9e09301`,
+recorded in full in
+[docs/performance/flow-control-baseline.md](/components/andris/performance/flow-control-baseline/):
+
+- **The latency criterion passes, so the verdict becomes go.** In
+  each of the five cells the spike's pass condition names, the
+  helper's pooled p50 beats `streaming-video=off` in the same cell
+  of the same run: 105.9 ms against 2072.8 at 80 ms / 10 Mbit
+  heavy, 108.5 against 369.4 at 80 ms / 5 Mbit busy, 104.3 against
+  4964.6 at 80 ms / 5 Mbit heavy, 192.2 against 836.0 at
+  150 ms / 2 Mbit busy, and 194.9 against no draw at all at
+  150 ms / 2 Mbit heavy. Four of those five had the helper losing
+  in October. The other two criteria are unchanged, so the verdict
+  is go, "narrowly" still belonging to reachable sources.
+- The three phase 1 control cells are unmoved: +1.2%, +6.6% and
+  -0.6%, each inside 10% or 5 ms.
+- The two changes compose rather than overlap. With the budget off
+  and heat counting still in place the helper still draws at
+  193 ms on the slowest cell, so phase 3 is what moves the median;
+  the budget is what bounds the backlog, cutting the ack lag five
+  to six times on the heavy slow cells and the worst keypress at
+  150 ms / 2 Mbit heavy from 2940 ms to 658 ms. Neither shows in
+  the other's figures.
+- The budget is no worse than the budget off in any cell, by at
+  most 3.9 ms and in the budget's favour, so open question 8 is
+  answered the first way: `--display-byte-budget` is removed and
+  the budget becomes unconditional.
+- A stream starts on every link now, every helper case creating
+  exactly one stream and sending zero bitmap draws. The spike's
+  warm-up worry is bounded rather than measured: the metrics
+  interval in which the stream was created carried 3 to 12 JPEG
+  draws across the five criterion cells, and some of those may
+  have followed the stream rather than preceded it.
+- Found and not fixed: `streaming-video=all` is now far the slower
+  of the two on the hardest cells, 7299 ms against the helper's
+  195. Nothing in this plan touched spice-server. It is under
+  *Future work*.
+
 ### Phase 5: Push audit
 
 `PUSH-AUDIT.md` over the accumulated diff of every phase that
 landed, against `develop`, per the `plan-push-audit-phase` block
 in `PLAN-TEMPLATE.md`. Each phase records its merge commit in the
 `Merged` column above as it lands.
+
+**The audit range, so it never has to be derived again.** Four
+landings, each a pull request whose merge commit has two parents, so
+each is read as `git diff <merge>^1 <merge>` and the simple form of
+the record applies throughout -- no direct landing, and no root
+commit needing the empty tree:
+
+| Phase | Merge | Pull request |
+|-------|-------|--------------|
+| 1 | `67e76d5` | #163 |
+| 2 | `14305a2` | #171 |
+| 3 | `545ace9` | #174 |
+| 4 | `7f30aa7` | #179 |
+
+Together they are 31 distinct paths, 7,588 insertions and 510
+deletions. A path appears once per landing that touched it, so the
+raw count of changed-file rows across the four is 61 rather than 31.
+
+The judgement agents were given patch files rather than a revision
+range, because by the time this phase runs its own branch holds
+nothing but the audit, and six slices partition the whole exactly:
+
+| Slice | Paths | Insertions | Deletions |
+|-------|-------|------------|-----------|
+| `andris/src/server` | 4 | 1,270 | 219 |
+| `andris/src/platform` | 4 | 789 | 48 |
+| the rest of `andris/src` | 2 | 39 | 29 |
+| `andris/tests` | 6 | 722 | 123 |
+| `tools` and the pre-commit config | 3 | 316 | 10 |
+| documentation outside `docs/plans` | 5 | 1,260 | 30 |
+| `docs/plans` (measured, not audited) | 7 | 3,192 | 51 |
+
+The partition was the first step's gate: the six patches carry 46 of
+the 61 rows and the plan files the remaining 15. Just over 2,100
+lines of the insertions are code and tests; the single largest
+document is the baseline page at 1,170, and the plan's own files are
+3,192 of the total, which is why they are measured and not audited.
+
+**Kerbside `ea97a9f` (#830) was audited in this phase**, not in the
+pull request that landed it. The shared block above asks for a phase
+landing in another repository to be audited there and cited here, and
+that did not happen when #830 merged, so there was no citation to
+make. Rather than declare the plan audited with a hole in it, this
+phase reviewed those two pages itself, documentation only, since the
+landing is two markdown files and kerbside's test suite has nothing
+to say about them.
 
 ## Agent guidance
 
@@ -672,6 +785,34 @@ because the following statements will be true:
   `logging::message_names`, so kerbside will accept it.
 * No code was translated from x11spice or spice-server.
 
+**Verdicts, recorded by the push audit on 2026-12-17.** Each was
+checked against the tree rather than against the phase reports that
+claimed it. Phase 4 reported these in its own session but never wrote
+a mark into this plan, which its definition of done had asked for and
+which is why the marks arrive here instead.
+
+| Criterion | Verdict | Evidence |
+|-----------|---------|----------|
+| pre-commit passes | Met | Wave 1, fourteen hooks, no failures or skips |
+| `make lint` and `make test` pass, cargo in Docker | Met | Wave 1, lint clean for the default build and the qemu feature; both test runs 18 ok suites, no failures, 832 tests under the feature |
+| Pacing denominated in bytes | Met | A 256 KiB budget on the display channel, where the cursor channel is still paced by message count alone -- which is the criterion's "no longer the same share", and has a test of its own |
+| Stream detection independent of send rate, proven by a test | Met | `changes_at_thirty_hertz_with_verdicts_at_four_hertz_stream` in the heat map, with a lossless negative control, plus an end-to-end test of a video streaming while frames go out slower than it changes |
+| The heat map's module doc no longer claims a slow desktop never streams | Met | No such text survives in `andris/src` |
+| The spike's cells re-measured at a known commit, host and date, recorded in both repositories | Met | The 2026-12-16 section of the baseline page, and the December table in kerbside's spike |
+| The verdict recorded either way | Met | Go, in both repositories |
+| The control cells no worse, or the regression argued | Met | Three controls, each inside ten per cent or five milliseconds |
+| #155 and #156 closed from the pull requests that fixed them | Met | Both closed as completed |
+| Every message type andris sends is named in ryll's `logging::message_names` | Met, untouched | The plan added no message type, so the invariant was not re-proved so much as left intact; the test that asserts it is phase 3's |
+| No code translated from x11spice or spice-server | Met | No reviewer of the four code slices found translated code |
+
+The management review checklist above is satisfied on the same
+evidence, with one item answered by this phase rather than by a
+measurement phase: the X11 backend is exercised by the test suite on
+both of wave 1's runs, but the rig itself drives qemu, so the X11
+path has no shaped-link figure. The audit records that as a gap in
+coverage rather than as a passed check -- see the lane finding under
+*Items deferred from the push audit*.
+
 ### Documentation index maintenance
 
 This plan has a row in the *Master plans* table of
@@ -710,8 +851,13 @@ measurement was the deliverable.
   alternates a small cursor frame with a large draw: the draw is
   admitted on the cursor frame's prediction, one frame's worth
   over budget. A running maximum or an exponential average would
-  reduce it. Premature until phase 4 has measured whether the
-  simple prediction costs anything.
+  reduce it. Phase 4 measured whether the simple prediction costs
+  anything and found nothing the rig can resolve: the budget on is
+  within 3.9 ms of the budget off in every cell, and the helper
+  stays within a few milliseconds of `streaming-video=all` at the
+  fast end. So this is no longer gated on a measurement, and it is
+  no longer urgent either -- it stays here as a known
+  imprecision rather than as a cost anyone has observed.
 - **Splitting `platform/damage.rs`.** Phase 3 left it at 1491
   lines against a 1500-line ratchet, so the next change to it has
   to split it first. The seam is visible already: the `Region` and
@@ -728,36 +874,223 @@ measurement was the deliverable.
   decides what reaches the client, because a diff that is wrong
   there leaves stale pixels on the screen with nothing to correct
   them, where the same bug in phase 3's design only mis-counts
-  heat. Worth revisiting once phase 4 has measured what the diff
-  costs and how often it fires.
+  heat. Phase 4's control cells say the diff costs nothing
+  measurable -- the three are within 10% or 5 ms of their phase 1
+  figures, with the diff running in all of them -- so what is left
+  to establish before narrowing capture is how often it fires and
+  whether its verdict is reliable enough to decide what reaches the
+  client.
 
-- **`stats.rs`'s dangling Prometheus comment.** `stats.rs:738`
-  says the per-channel byte counters it leaves out of the summary
-  are carried "by the Prometheus metrics". There is no Prometheus
-  code and no `/metrics` endpoint in `andris/src`. Phase 2's
-  survey found it and filed it as #172 rather than fixing it,
-  since the budget reads its bytes from the ack window and not
-  from the counters.
-- **#157, the JPEG fringe that is never repaired.** A sibling of
-  these two from the same umbrella (#62), and genuinely separate:
-  it is about the granularity at which an encoding is chosen, and
-  its fix is measured against a JPEG corpus rather than against a
-  shaped link.
-- **The first twenty frames.** Even with phase 3 landed, a stream
-  starts only after `HOT_FRAMES` frames, and on a 2 Mbit link
-  those frames go as JPEG. The spike flagged that it never
-  measured the warm-up; if phase 4's numbers still fail at
-  150 ms / 2 Mbit, this is the first place to look.
+- **`stats.rs`'s dangling Prometheus comment.** Done, outside this
+  plan. Phase 2's survey found the comment claiming the summary's
+  per-channel byte counters were "carried by the Prometheus
+  metrics" when andris had none, and filed it as #172 rather than
+  fixing it, since the budget reads its bytes from the ack window
+  and not from the counters. #172 was closed by giving andris the
+  metrics rather than by correcting the comment:
+  `--metrics-address` now serves them, and
+  [docs/running.md](/components/andris/running/) lists them.
+- **#157, the JPEG fringe, was fixed while this plan ran, and two
+  pages still say it was not.** It was a sibling of these two from
+  the same umbrella (#62) and genuinely separate: it was about the
+  granularity at which an encoding is chosen, and nothing in this
+  plan addressed it, since the byte budget decides when a frame
+  goes and not how its area is cut. The fix came from elsewhere.
+  `1ef26c4`, "Choose an encoding one tile at a time.", landed in
+  #167 on 2026-12-12 and replaced the whole-rectangle judgement
+  with a per-tile pass that cuts a rectangle into photographic and
+  other parts; #157 is closed, and what the new classifier costs is
+  #168, which is open. Phase 4 wrote this entry four days after
+  that landed, describing the defect as live, and wrote the same
+  claim into kerbside's `transcoding-spike.md`, which still says
+  andris classifies merged rectangles and lists the fringe as
+  open. Correcting kerbside is a finding of the push audit rather
+  than an edit here, because it is another repository.
+- **`streaming-video=all` on a starved link.** Phase 4 measured
+  spice-server's own streaming beside the helper and found it the
+  slower of the two by a wide margin on the hardest cells: 7299 ms
+  against the helper's 195 at 150 ms / 2 Mbit heavy, and a p95 of
+  681 ms and a worst sample of 1522 ms against 123 and 145 at
+  80 ms / 5 Mbit heavy. The helper is still a few milliseconds
+  behind it at the fast end, so what changed is the bottom end.
+  Nothing in this plan touched spice-server, so this is a property
+  of the two designs under a starved link rather than a regression
+  anywhere -- and why it degrades there is open, and is not
+  andris's to close.
+- **The fourth corner of the comparison.** Phase 1 measured
+  neither change, phase 4's run A both and its run B the byte
+  budget off with heat counting on. Budget on with heat counting
+  off is the corner nobody has run as a full matrix: phase 2
+  measured two of its cells at `22c9f8d` on 2026-12-13 and no
+  more. Phase 4's decision 4 left a third run unscheduled because
+  the comparison does not turn on it, which is still true; what it
+  would buy is a per-cell attribution between the two changes
+  rather than the aggregate one the counters give.
+- **The first twenty frames.** A stream starts only after
+  `HOT_FRAMES` changes, and the frames before it go as JPEG. The
+  spike flagged that it never measured the warm-up and named this
+  as the first place to look if the slow cells still failed; they
+  do not, so the trigger has not fired. The warm-up itself is
+  still not measured directly, only bounded: at 150 ms / 2 Mbit
+  the interval in which the stream was created carried 3 and 8
+  JPEG draws, which is an upper bound on it. Measuring it would
+  need a counter of what went before the stream started, which
+  nothing records.
 - **BBR on the dogfood path.** `proxy-backpressure.md` and
   `quic-transport-bench.md` both found Cubic costly under loss.
   That is a host and kerbside question, not an andris one.
 
+### Items deferred from the push audit
+
+The audit ran on 2026-12-17 over the range recorded in the phase 5
+section; the findings and the triage behind them are in
+[PLAN-flow-control-phase-05-push-audit.md](/components/andris/plans/PLAN-flow-control-phase-05-push-audit/).
+Twelve findings stand against the plan. None is a defect a user would
+see, and the two serious ones are both documentation that a phase
+made false and no later phase revisited -- which is the failure a
+push audit exists to catch and which nothing in wave 1 could have
+found.
+
+**To fix, in the findings pull request.** Ten of the twelve, all
+small:
+
+- `ARCHITECTURE.md`'s stream path and the reading guide's heat-map
+  entry, which still describe heat as counted from the frames the
+  display channel sends. Phase 3 moved that to the rate the platform
+  delivers damage and edited `ARCHITECTURE.md` for the byte budget
+  while leaving the sentence it had just falsified. These two are the
+  serious ones, because the plan's own success criteria claim the
+  send-rate dependence is gone.
+- The pacing subsection in `docs/running.md`, which was added inside
+  *Options* ahead of paragraphs about signal handling, the desktop
+  going away and options being checked together, so that all of them
+  now read as part of pacing.
+- The baseline page, on two counts: its phase 4 invocations cannot be
+  reproduced -- session scratch paths the page itself says were
+  reaped, an undefined guest variable, and a build reference that
+  predates the budget -- and its phase 4 prose contradicts its own
+  tables about which displays drew on the slowest heavy cell.
+- The snapshot field documenting a budget that can be switched off,
+  a state phase 4 abolished, where the recorder's doc beside it was
+  corrected and this one was missed.
+- The qemu framebuffer comment saying a whole screen is counted as
+  change by its caller, which its caller contradicts by resizing the
+  hub instead.
+- The byte budget's prediction, which a lossless refresh never
+  updates because `refresh` sends its draws without going through the
+  frame path that assigns it.
+- A test comment still distinguishing the budget's gate from the
+  message ceiling's "without one", and two test helpers whose window
+  parameter every remaining caller passes the same value.
+- The pre-commit hook this plan added, missing from the page that
+  enumerates them.
+
+**Declined, with the reason.** Three surfaces the reviewers raised
+and this plan does not accept as findings. The byte budget is not a
+hard bound on the backlog, because up to three messages of any size
+precede it and the real bound is the budget plus three draws: that is
+deliberate, is what keeps a frame larger than the whole budget
+sendable, and is already #169. A client can inflate the window-wait
+total by withholding acknowledgements and then sending one, which
+makes the figure coarse but not untrue, and the counter's own
+documentation says so. The display loop's gate reads are a snapshot
+that a message sent between the read and the wait can stale, which
+self-heals because that message re-earns the window.
+
+**Split, because only half belongs to this plan.** The ack window
+retires a window on any acknowledgement once the generation is
+synced, without checking that a window was sent. That is deliberate
+and documented, and the accounting is sound throughout -- saturating,
+in step, never out of range. What this plan owns is the consequence
+for its own evidence: a client that over-acknowledges switches both
+gates off and makes `server_drops` read zero in precisely the case
+where the channel is outrunning it, and `server_drops` is the counter
+this plan offers as proof that the tail is bounded. Counting or
+logging an acknowledgement that arrives with less than a window
+outstanding is the fix, and it changes no behaviour.
+
+**Coverage gaps that need a lane rather than a test.** The budget
+gate has no unit test -- nothing names the three methods that
+implement it, and "dropped rather than queued" is asserted by counter
+only, by a test that loops over several holds to hedge a metric race
+its own comment admits. A boundary test with a small budget is cheap
+and is in the fix list above. The two platform gaps are not: real
+XDamage events starting a stream is testable but only on the Xvfb
+lane, and the qemu shared-memory path is not exercisable on CI at all
+as built, since the feature compiles without a guest or a qemu
+process. Both are recorded here rather than fixed.
+
+**File length, where this plan spent its headroom.** The ratchet
+allows 1,500 lines and `tools/source-size-baseline` lists the four
+files permitted over it; none belongs to this plan. Two of the plan's
+own files now sit just under:
+
+- `andris/src/platform/damage.rs`, at 1,491 after this plan added
+  201, has nine lines of headroom. It wants splitting, which
+  *Future work* already says, and the audit confirms rather than
+  re-files it. The seam is exact: geometry -- the tile constant,
+  `Rectangle` and `Region` -- runs to where `Change` begins, and the
+  hub runs from there to the tests. That is roughly 436 lines against
+  317, and every line phase 3 added landed on the hub side, so the
+  hub half is the one that will keep growing. The one cost is that
+  three test helpers are shared across the cut.
+- `andris/src/server/channel.rs`, at 1,480 after this plan added 547
+  -- the largest source change in the plan -- has twenty lines of
+  headroom and was recorded nowhere until this audit. It also wants
+  splitting, and its seam is the flow control itself: `AckWindow`
+  and the implementation block for acknowledged opcodes, two
+  non-contiguous blocks of roughly 281 production lines that extract
+  cleanly as a child module, leaving framing, the common messages
+  and the channel context at about 525. It is also the one file every
+  phase of this plan touched.
+
+Neither is fixed here. Splitting a file this plan has just rewritten
+is a change to review on its own, not a rider on an audit, and the
+ratchet is not breached.
+
+**Predates the plan, so an issue rather than a finding.** A display
+channel parked waiting for an acknowledgement is never reaped, so a
+client that answers main-channel pings while withholding display
+acknowledgements freezes its own display and holds a session slot
+indefinitely. The reaping machinery is outside the audited slices and
+the behaviour is unchanged from before phase 2.
+
+**Kerbside's share**, which lands in that repository rather than
+this one. The JPEG fringe is called open on two pages rather than
+the one phase 4 knew about; `docs/index.md` still describes the
+helper as not productised yet, against the revised verdict; the
+spike's opening still says it argues from two sources without
+re-measuring; its cost row still reads "Passes" on October's figures
+under a heading that says December; and the JPEG warm-up figure is
+cited to a page that does not contain it. Most consequentially,
+`dbus-helper-measurements.md` does mislead a reader arriving from the
+"go" verdict, stating its ack-window claim in the present tense and
+as a cause while naming the measured commit only in its procedure --
+which means phase 4's judgement that the page could be left alone,
+recorded as a definition-of-done item passing on judgement, was
+wrong.
+
 ### Bugs fixed during this work
 
-None yet. This plan is formed from #155 and #156, both filed from
-the #62 umbrella on 2026-12-10 and both verified against the code
-before this plan was written. #157 was verified at the same time
-and is recorded under *Future work* rather than adopted here.
+This plan is formed from #155 and #156, both filed from the #62
+umbrella on 2026-12-10 and both verified against the code before this
+plan was written. Both are closed, from the pull requests that fixed
+them: #155 by phase 3 and #156 by phase 2.
+
+Beyond those two, the plan fixed nothing that had been filed as a
+bug, and the push audit found nothing that a user would have seen as
+one. What it did fix without a bug number is the thing phase 3 was
+built to establish: a link too slow to stream could never start the
+stream that would relieve it, because heat was counted once per frame
+andris managed to send and every gap at four frames a second exceeds
+the two-hundred-millisecond ceiling. Phase 2's byte gate had made
+that worse before phase 3 made it moot. It was a design defect this
+plan identified, measured and removed rather than an issue anyone had
+raised, and the measurement is in `docs/performance/`.
+
+#157 was verified at the same time as the other two and recorded
+under *Future work* rather than adopted. It has since been fixed
+elsewhere; see that entry.
 
 ### Back brief
 

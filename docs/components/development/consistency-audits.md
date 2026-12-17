@@ -95,7 +95,8 @@ all: the checkout brings the blobs at HEAD with it.
 Most checks read files out of the clone, several of them by asking
 `git` inside it what the index holds, and one by asking it what a file
 used to say. A few reach the network instead: they query the GitHub
-API through `gh`, or clone another repository to compare against. That
+API through `gh`, clone another repository to compare against, or
+fetch a public page over plain HTTP (`audit/web.py`). That
 set is `NETWORK_CHECKS` in `scripts/audit_snapshot.py`, which a test
 keeps in step with the code (see [Before and after a change to a
 check](#before-and-after-a-change-to-a-check)). Repository visibility
@@ -1026,6 +1027,10 @@ They are reported under their own heading and do not affect the exit
 code. Read the list there rather than from a copy on this page, which
 is how this paragraph once fell two checks behind.
 
+`mach33labs-homepage` and `mach33labs-package-urls` also read
+mach33labs.com's sitemap, which is not recordable yet: `run_all_checks()`
+takes a `web=` client so a harness can hold it still.
+
 The API checks among them could be compared exactly. Recording `gh`
 responses on the first run and replaying them on the second would
 remove anything outside the tree from the comparison.
@@ -1045,7 +1050,7 @@ keeps the list honest. It takes the schedule from `CHECKS` in
 `scripts/audit/registry.py`, and for each check follows its class
 body, its base classes and the helpers it calls under
 `scripts/audit/`, looking for the GitHub client (`_github()`,
-`repo.github`, `GhCli(`) or a `git clone`. It fails if the set it
+`repo.github`, `GhCli(`), the web client (`repo.web`) or a `git clone`. It fails if the set it
 derives differs from `NETWORK_CHECKS` in either direction, so a check
 that grows a GitHub call has to join the list, and one that loses its
 last call has to leave it.

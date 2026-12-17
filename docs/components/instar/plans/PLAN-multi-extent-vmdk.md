@@ -732,8 +732,8 @@ this table whether it is merged.
 | 8. VMM: extent lifecycle and safety | [PLAN-multi-extent-vmdk-phase-08-vmm.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-08-vmm/) | Complete | 12ec80d5 |
 | 9. Streaming grain tables | [PLAN-multi-extent-vmdk-phase-09-grain-tables.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-09-grain-tables/) | Complete | 05455088 |
 | 10. Sparse create | [PLAN-multi-extent-vmdk-phase-10-sparse-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-10-sparse-create/) | Complete | 05484d88 |
-| 11. convert -O vmdk multi-extent | [PLAN-multi-extent-vmdk-phase-11-convert.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/) | In progress | |
-| 12. measure | PLAN-multi-extent-vmdk-phase-12-measure.md | Not started | |
+| 11. convert -O vmdk multi-extent | [PLAN-multi-extent-vmdk-phase-11-convert.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/) | Complete | 16abd783 |
+| 12. measure | [PLAN-multi-extent-vmdk-phase-12-measure.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-12-measure/) | In progress | |
 | 13. check and resize | PLAN-multi-extent-vmdk-phase-13-check-resize.md | Not started | |
 | 14. Baselines across the version matrix | PLAN-multi-extent-vmdk-phase-14-baselines.md | Not started | |
 | 15. Integration tests | PLAN-multi-extent-vmdk-phase-15-integration.md | Not started | |
@@ -1065,10 +1065,28 @@ writes has a metadata region that is a whole number of 65536-byte
 sectors. The phase also settles #1067, the orphan-extent policy, since
 it is what makes orphans reachable.
 
-**12. measure.** `measure -O vmdk -o subformat=twoGbMaxExtent*`,
-against the phase 1 baselines. Note that 81 safe fixtures have no
-measure baselines at any version (#845); new fixtures must not quietly
-join them.
+**12. measure.** `measure -O vmdk -o subformat=twoGbMaxExtent*`.
+Phase 12's survey corrected this intent at source. It said "against the
+phase 1 baselines", and there are none: **qemu-img cannot measure VMDK
+at any version**, measured at 6.0.0, 10.0.7 and 10.2.0 and on the host's
+10.0.13, all answering `Block driver 'vmdk' does not support size
+measurement`. The pins hold no measure data at all, and the `measure`
+key in the pin helper selects which file to `stat` for the
+preallocation cases rather than running `qemu-img measure`. So this
+phase is not parity work: its oracle is instar's own `create` and
+`convert` output, which phases 10 and 11 proved byte-identical to
+qemu-img, used as a self-consistency check. The intent also pointed at
+the wrong hazard. #845's 81 baseline-less fixtures are *source*
+fixtures measured to raw and qcow2 targets; this phase adds *target*
+subformats, which have no baseline directory to join, so that warning
+belongs to phase 14, where new fixtures arrive. What the intent omitted
+is the one thing here that can report a wrong answer with exit 0: the
+guest maps any unrecognised subformat number to `monolithicSparse`
+through a `_ =>` arm, phase 10's shape exactly, and `create` already
+assigns the two split numbers on the same config byte. Measure's three
+host refusals are also a chain rather than three gates, because the
+`-o` override is applied after the `--subformat` match, so they have to
+widen together.
 
 **13. check and resize.** `check` over instar's own multi-extent
 output, and a decision on `resize`: today it refuses every multi-extent

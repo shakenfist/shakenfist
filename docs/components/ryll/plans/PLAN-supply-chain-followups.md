@@ -83,27 +83,41 @@ and the sections are not in numeric order.
 
 ### 2. `rsa` 0.9.10 Marvin timing attack (RUSTSEC-2023-0071)
 
-- **Ignore rationale:** no fixed version is available in
-  the ecosystem. The RustSec advisory has been open since
-  2023. The attack requires timing observation of RSA
-  operations performed by the ryll client; the attacker
-  would need to be on the same machine or have a
-  high-precision network timing side-channel.
-- **Attack surface:** whatever uses `rsa` in our tree —
-  likely TLS key operations or SPICE ticket decryption.
-  Needs confirmation via `cargo tree -i rsa`.
+- **Ignore rationale:** the attack recovers a private key
+  from many timed decryptions with that one key.
+  `generate_ticket_keypair` makes a fresh key for every
+  connection and decrypts exactly one ticket with it, so
+  no key is ever queried twice. The timing on offer is the
+  server's, not the client's: the server holds the private
+  key and does the decryption.
+- **Attack surface:** the only decryption performed by the
+  affected `rsa` 0.9.x is `shakenfist-spice-protocol`'s
+  `decrypt_password`, reached from `read_auth_ticket`; the
+  `ryll` crate declares `rsa` directly but no longer uses it.
+  No shipped ryll binary performs that decryption: it is the
+  server half of the handshake, whose consumer is the
+  kerbside proxy rewrite. The invariant above is a documented
+  contract on `generate_ticket_keypair`, not something this
+  tree enforces. The other `rsa` in the graph, a 0.10
+  release candidate, arrives through `picky`, `sspi` and
+  `winscard` behind the default-off `rdp` feature, the same
+  path and "not in a shipped artefact" argument as item 9.
 - **Action plan:**
-  1. Identify direct dependents via `cargo tree -i rsa`.
-  2. Check whether our usage performs RSA operations on
-     attacker-observable timing (SPICE ticket decrypt is
-     a plausible candidate).
-  3. If yes, consider constant-time RSA alternatives
-     (`rustls`'s crypto provider, `boring-rs`, etc.) or
-     switch the SPICE auth path to a non-RSA scheme.
-  4. Track the `rsa` crate for a fix — subscribe to the
-     RustSec advisory or the `rsa` crate releases.
-- **Remove ignore when:** a patched `rsa` version ships,
-  or we migrate off the `rsa` crate.
+  1. `rsa` 0.10.0 released on 2026-11-08 and fixes the
+     timing leak, but cannot be resolved: `picky` pins
+     `pkcs1 =0.8.0-rc.4`, in the same semver range as the
+     `pkcs1 ^0.8` that `rsa` 0.10 requires. It clears with
+     the same `ironrdp-connector` release as item 9, once
+     `picky` moves to `pkcs1` 0.8.0 final;
+     shakenfist/ryll#93 tracks it. Pinning our own `rsa`
+     to the rc already in the tree is rejected: the
+     prerelease would reach every consumer of the published
+     `shakenfist-spice-protocol`.
+  2. Keep the per-connection key invariant whatever
+     happens upstream; it, not the crate version, is what
+     makes the exposure negligible.
+- **Remove ignore when:** the `pkcs1` conflict clears and
+  `rsa` 0.10 resolves, or we migrate off the `rsa` crate.
 
 ### 3. `rustls-pemfile` 2.2.0 unmaintained (RUSTSEC-2025-0134)
 
@@ -280,8 +294,8 @@ the ignored list (or, better, gets fixed).
   `tests/webrtc_h264_smoke.rs`, and the second arrives
   through `shakenfist-spice-rdp` behind the default-off `rdp`
   feature, which release builds do not enable. That makes
-  this a weaker risk than items 2 and 3, which are in the
-  shipped TLS path.
+  this a weaker risk than item 3, which is in the shipped TLS
+  path.
 - **Action plan:**
   1. Move the renderer's `webrtc_h264_smoke` dev-dependency
      from `rtp` 0.17 onto `rtc::rtp`, which the webrtc 0.20

@@ -62,10 +62,11 @@ andris --ticket-file PATH [options]
 | `--tls-listen ADDR:PORT` | none | A TLS listener; needs `--tls-cert` and `--tls-key` |
 | `--tls-cert PATH` | none | The TLS certificate chain, as PEM, leaf first |
 | `--tls-key PATH` | none | The TLS private key, as PEM |
+| `--metrics-address ADDR:PORT` | none | Serve Prometheus metrics on this address. Andris serves none without it. It must be a loopback address unless `--metrics-allow-remote` is given (see [Prometheus metrics](#prometheus-metrics)) |
+| `--metrics-allow-remote` | off | Let `--metrics-address` bind an address other than loopback. The exposition is unauthenticated, so this asserts that only a scraper can reach it |
 | `--frame-interval-ms MS` | `33` | The shortest time between two frames, a cap on the frame rate (33 is about 30 frames a second); at least 20. It is a cap, not a timer: see [What a client gets](#what-a-client-gets) |
 | `--max-clients CLIENTS` | `3` | How many clients may hold the desktop at once, 1 or more; at that many, a new client evicts the longest-quiet one (see [Listeners, TLS and the loopback rule](#listeners-tls-and-the-loopback-rule)) |
 | `--client-timeout SECONDS` | `90` | The longest a session may go without andris receiving any message on any of its channels, a `PONG` included; `0` disables the deadline, and 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see [Listeners, TLS and the loopback rule](#listeners-tls-and-the-loopback-rule)) |
-| `--display-byte-budget BYTES` | `262144` (256 KiB) | The most the display channel lets build up on a client's link: before each frame, andris holds it back until the bytes it has sent that the client has not yet acknowledged, plus what the last frame cost, fit within this. `0` turns the budget off, so the channel is paced on a count of messages alone. It also sets the acknowledgement window the display channel asks for, 4 messages with a budget and 20 without; the cursor channel is unaffected (see [Pacing a slow link](#pacing-a-slow-link)) |
 | `--jpeg-quality QUALITY` | `85` | The JPEG quality, 1 to 100, for areas that look photographic; `0` never sends JPEG (see [What a client gets](#what-a-client-gets)) |
 | `--no-audio` | off | Capture no sound, and offer clients no playback channel (see [Audio](#audio)) |
 | `--audio-source NAME` | `@DEFAULT_MONITOR@` | The PulseAudio source to capture the desktop's sound from; used by `--platform x11`, and refused with `--no-audio` and with `--platform synthetic` |
@@ -90,19 +91,23 @@ window's worth, and andris stops sending once 41 are unacknowledged,
 whatever window it asked for. A count of messages says little about
 bytes, though: one frame can be many kilobytes, so on a slow link
 those messages can hold a backlog that takes seconds to drain, and
-everything the user does waits behind it. `--display-byte-budget` bounds that backlog in bytes, and counts
-every wait for room in the summary lines' `budget waits` (see
-[Metrics](#metrics)).
+everything the user does waits behind it. So the display channel also
+holds a byte budget of 256 KiB: before each frame, andris waits until
+the bytes it has sent that the client has not yet acknowledged, plus
+what the last frame cost, fit within it. A frame larger than the whole
+budget is still sent; the budget delays the frame after it. Every wait
+for room is counted in the summary lines' `budget waits` (see
+[Metrics](#the-session-summary)). None of this is configurable.
 
-The budget changes the acknowledgement window as well, which is why
-andris asks for a *smaller* window on a slow link where spice-server
-asks for a *larger* one. The two solve opposite problems.
+The budget is also why the display channel asks for an
+acknowledgement window of 4 messages where the cursor channel asks for
+20, and so why andris asks for a *smaller* window on a slow link where
+spice-server asks for a *larger* one. The two solve opposite problems.
 spice-server grows its window to cut down on acknowledgement traffic.
 Andris shrinks its window because how often the client reports is what
 bounds the backlog it can accumulate: the budget can only be checked
 against what the client has reported, so frequent reports keep the
-figure close to the truth. With `--display-byte-budget 0` andris asks
-for 20, as it did before the budget existed.
+figure close to the truth.
 
 SIGINT (Ctrl-C) and SIGTERM (what systemd and `kill` send) each shut
 andris down cleanly. It closes the client's connections, releases any
@@ -444,6 +449,10 @@ the [options](#options) table gives. Because
 SPICE sends the ticket over the connection, andris refuses to start
 with a `--listen` address that is not a loopback address (`127.0.0.0/8`
 or `::1`) unless a TLS listener is also configured.
+
+The [Prometheus metrics](#prometheus-metrics) endpoint is a listener of
+its own: it follows its own loopback rule (`--metrics-allow-remote`
+lifts it) and TLS does not apply to it.
 
 To serve beyond the local machine, add a TLS listener:
 
@@ -962,7 +971,7 @@ ending a video stream session=1 stream=0 why=it has been still
 The reasons are `it has been still`, `a changing area has outgrown it`,
 `the client cannot decode it` and `encoding failed`, with the error.
 At debug, the display channel also logs each client report and each
-bitrate change. The [metrics](#metrics) line counts streams.
+bitrate change. The [metrics](#the-session-summary) line counts streams.
 
 **Patents.** The H.264 encoder is Cisco's openh264, whose code is
 BSD-2-Clause. Andris builds it from source, as ryll does, and a build
@@ -1101,11 +1110,19 @@ the client again, and so on without end. Run the client elsewhere, or
 give it no sound server of its own. `make e2e` points ryll at an
 unreachable `PULSE_SERVER` for this reason.
 
-The [metrics](#metrics) line counts audio frames, their bitrate, how
+The [metrics](#the-session-summary) line counts audio frames, their bitrate, how
 long Opus took to encode them, how many were dropped, and how many
 times the stream started and stopped.
 
 ## Metrics
+
+Andris reports what it is doing two ways: a line in the log while a
+client is being served, and, if it is asked for one, a Prometheus
+endpoint. They do not carry the same figures -- the summary is what a
+person reads in a journal, and the endpoint is what a dashboard reads
+over time -- so where a figure appears is noted below.
+
+### The session summary
 
 While a client is receiving frames, andris logs one line at info every
 10 seconds, and one more when the session ends, for the whole session.
@@ -1159,13 +1176,12 @@ metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit
   with the interval for a rough share of the time, and read a total over
   the interval as two channels waiting at once rather than as an error.
 - `budget waits` is how many times the display channel held a frame back
-  because `--display-byte-budget` had no room for one of the last
-  frame's size, and `for` how many milliseconds in all. It is the byte
-  gate's cost where `window waits` is the message ceiling's, so the two
-  say which of them paces a link; it is 0 with
-  `--display-byte-budget 0`. One episode is one hold, charged to the
-  moment the budget made room, so an interval's total can exceed the
-  interval only because a hold straddles two of them.
+  because the byte budget had no room for one of the last frame's size,
+  and `for` how many milliseconds in all. It is the byte gate's cost
+  where `window waits` is the message ceiling's, so the two say which of
+  them paces a link. One episode is one hold, charged to the moment the
+  budget made room, so an interval's total can exceed the interval only
+  because a hold straddles two of them.
 - `stream target` is the live stream's target bitrate, or `-` with
   none. Many creations and destructions in one interval mean streams
   are flapping.
@@ -1190,11 +1206,108 @@ metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit
 
 A `-` means there was nothing to average in the interval.
 
+### Prometheus metrics
+
+With `--metrics-address`, andris serves the Prometheus text exposition
+on `/metrics` over plain HTTP, and 404s every other path:
+
+```
+andris --ticket-file ~/.config/andris/ticket --metrics-address 127.0.0.1:9187
+curl -s http://127.0.0.1:9187/metrics
+```
+
+Without the option andris opens no second port at all.
+
+The endpoint is unauthenticated, and what it exposes is worth reading
+before binding it anywhere. It names no secret -- no ticket, no
+clipboard text, no pixels, not even a session id -- but the counters
+say whether anyone is connected, whether the desktop is busy or idle,
+and whether video or sound is playing, at whatever resolution the
+reader cares to poll at. A reader scraping every few milliseconds gets
+an activity trace of the person at the keyboard rather than a
+dashboard sample. So:
+
+- Andris refuses an address that is not loopback unless
+  `--metrics-allow-remote` says the network it binds is one only a
+  scraper can reach. Prefer naming an interface explicitly over
+  `0.0.0.0`, which also binds VPN and container interfaces that appear
+  later.
+- On a host with more than one user account, loopback is not a
+  boundary: any local user can read it. Andris's threat model trusts
+  whoever holds the ticket, the X cookie or andris's own account, and
+  another account on the same machine is none of those.
+- A page in a browser on the desktop can reach a loopback port by
+  rebinding a hostname it controls, so a loopback bind is not proof
+  against a hostile web page either.
+- Where a fleet is scraped through `node_exporter` rather than
+  per-process, a loopback bind and a relay is the safer arrangement.
+
+The endpoint serves eight connections at once, gives each 30 seconds
+to send its request and 60 in all; a ninth is closed rather than
+queued, so a client that opens connections and never reads can hold
+the desktop's file descriptors only for a minute at a time. Andris
+closes each connection after answering, so a scraper reconnects for
+every scrape.
+
+Andris is one process per X display -- `andris@10.service` exports
+`:10` -- so each instance needs an address of its own. `andris.env` is
+read by every instance of the unit, so the address cannot go there on
+a host running more than one: put it in a drop-in for that instance
+(`systemctl --user edit andris@10`), as
+[Running andris alongside xrdp](/components/andris/xrdp/) describes for local changes
+to the unit.
+
+Every metric is a process-wide total, counted since andris started and
+across every session it has served, and is present from the first
+scrape with a value of zero. None is labelled by session: a session id
+is random and a desktop sees many, so a label of one would grow the
+series set without bound, and the per-session figures are in the
+summary above.
+
+With more than one client each session counts its own frames, draws and
+bytes, so a rate over `andris_frames_total`, `andris_draws_total` or
+`andris_channel_bytes_total` is work sent to clients, not the desktop's
+frame rate. Divide by `andris_sessions_live` for a per-client figure.
+
+| Metric | Type | Meaning |
+|--------|------|---------|
+| `andris_frames_total` | counter | Frames sent for damage the platform reported |
+| `andris_refreshes_total` | counter | Lossless refreshes of areas previously sent as JPEG |
+| `andris_draws_total{encoding}` | counter | Draws sent, by encoding: `lz4`, `bitmap` or `jpeg` |
+| `andris_draw_bytes_total{encoding}` | counter | Bytes of draw bodies sent, by encoding |
+| `andris_channel_bytes_total{channel}` | counter | Bytes written to clients, by channel: `main`, `display`, `inputs`, `cursor` or `playback` |
+| `andris_streams_created_total` | counter | Video streams started for a photographic area |
+| `andris_streams_destroyed_total` | counter | Video streams ended |
+| `andris_stream_frames_total` | counter | Video stream frames sent |
+| `andris_stream_bytes_total` | counter | Bytes of video stream frames sent |
+| `andris_stream_server_drops_total` | counter | Stream frames dropped before being sent |
+| `andris_audio_frames_total` | counter | Audio frames sent to clients |
+| `andris_audio_drops_total` | counter | Audio frames dropped because the playback channel fell behind |
+| `andris_audio_starts_total` | counter | Times the playback stream started after silence |
+| `andris_audio_stops_total` | counter | Times the playback stream stopped for silence |
+| `andris_sessions_total` | counter | Sessions begun since andris started |
+| `andris_sessions_live` | gauge | Sessions holding the desktop right now |
+| `andris_process_cpu_seconds_total` | counter | CPU andris has used, user and system. Read from `/proc` in 10 ms ticks, so an idle andris reports no movement at all |
+| `andris_process_resident_memory_bytes` | gauge | Andris's resident memory |
+
+The per-encoding and per-channel byte counters are the figures the
+session summary leaves out: it gives display and playback bytes as
+rates, and six more numbers would not earn their width in a log line.
+They are here instead.
+
+Three of the summary's figures are deliberately absent. The timings
+(`capture`, `encode`, `ack lag`, `ping`, the waits) are means over a
+session, which do not add up across sessions and would want histograms
+rather than counters to be worth scraping; `scrub tiles` and `changed`
+are diagnostics for one desktop's damage reporting; and
+`stream target` is the live stream's aim, which has no meaning once
+more than one session can have a stream. Read those in the log.
+
 ### High CPU use
 
 On a still desktop andris should use very little: no frames are
 captured, and the only work is the scrub's. If it uses more, or a busy
-desktop uses more than you expect, look at the [metrics](#metrics)
+desktop uses more than you expect, look at the [metrics](#the-session-summary)
 line and the startup log:
 
 - The startup log says how the screen is captured. `GetImage` means

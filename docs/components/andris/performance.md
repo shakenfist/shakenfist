@@ -32,8 +32,8 @@ could remove from andris's blocking thread pool, and a looser upper
 bound on the CPU it could save. Do not read it as a CPU saving.
 
 The process CPU figure (`process cpu`, in the [metrics
-line](/components/andris/running/#metrics)) is real CPU: andris reads its own `utime`
-and `stime` from `/proc/self/stat`. In every pass the rig reads the
+line](/components/andris/running/#the-session-summary)) is real CPU: andris reads its own
+`utime` and `stime` from `/proc/self/stat`. In every pass the rig reads the
 same two fields for the same process from outside and fails the pass
 if the two disagree. That is a check on the interval arithmetic and
 on which process was measured, not an independent source, since both
@@ -263,8 +263,8 @@ The rig never touches a display it did not start: `DISPLAY`,
   above: several points a client at modest rates, tens at 25 frames a
   second over a large area.
 * **Measure your own desktop.** The `fps`, `display`, `process cpu`
-  and `clients` fields on the [metrics line](/components/andris/running/#metrics) give
-  you the same numbers from the live process. Compare a quiet minute
+  and `clients` fields on the
+  [metrics line](/components/andris/running/#the-session-summary) give you the same numbers from the live process. Compare a quiet minute
   with a busy one, and divide the CPU difference between a busy minute
   with one client and with several.
 * **The cap is a safety limit, not a tuning knob.** The default of 3

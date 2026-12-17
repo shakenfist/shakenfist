@@ -780,6 +780,11 @@ new module is added here in the same change.
 - `tests/test_measure.py` - Integration tests for `instar measure`: `--size`
   mode, `-o` options, the cross-version baseline matrix, registered
   divergences (`KNOWN_SOURCE_SCANNER_DIVERGENCES`) and a convert round trip
+- `tests/test_measure_vmdk_split.py` - `measure -O vmdk` for the two
+  `twoGbMaxExtent` subformats against what `create` and `convert` actually
+  write, there being no `qemu-img measure` answer for VMDK at any version:
+  the predicted extent bytes exactly, the total as an upper bound, and the
+  overshoot as the descriptor bound less the descriptor written
 - `tests/test_oslo_crossval.py` - Cross-validation against oslo.utils
   format_inspector (format detection, safety checks, virtual size).
   Skips if oslo.utils is not installed.

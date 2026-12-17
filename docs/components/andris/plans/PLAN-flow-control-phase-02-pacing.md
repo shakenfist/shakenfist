@@ -33,8 +33,8 @@ In scope:
 - **A ceiling on unacknowledged messages that no longer moves
   with the window**, so that shrinking the window does not tighten
   pacing as a side effect. Decision 7.
-- **A flag**, so phase 4 can measure old against new on one rig
-  run. Decision 9.
+- **A flag**, so phase 4 can measure old against new on a rig
+  run of its own. Decision 9.
 - **The two interactions the master plan asks be settled
   explicitly**: `lossy.rs`'s postponement of repairs, and
   `stream.rs`'s server-drop signal. Decision 10.
@@ -364,10 +364,19 @@ it should move, and the flag is how phase 4 finds out.
 Open question 8, confirmed. `--display-byte-budget BYTES` on
 `Args` in `andris/src/config.rs`, defaulting to 256 KiB, with `0`
 meaning off: window 20, ceiling 41, no byte gate, which is
-`develop`'s behaviour exactly. Phase 4 measures old against new
-in one matrix run, and phase 4 decides whether the flag stays. A
+`develop`'s behaviour exactly. Phase 4 measures old against new,
+and phase 4 decides whether the flag stays. A
 flag that outlives its measurement is debt, and that sentence
 belongs in phase 4's scope, not in a comment here.
+
+This decision said originally that phase 4 would do that in one
+matrix run. Phase 4's planning found it cannot: `ANDRIS_ARGS` is
+read once per invocation of the rig and applies to every helper
+display in it, so the two configurations are two runs. The
+comparison is also narrower than this decision assumed, because
+phase 3 shipped with no flag of its own: budget-off still counts
+change at the platform's rate, so what the flag isolates is this
+phase's budget and not the pair.
 
 The window follows the flag rather than being its own knob: with
 the budget off there is no reason to ask for 4, and with it on

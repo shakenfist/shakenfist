@@ -219,9 +219,10 @@ Guides for working on Kerbside itself:
   helper CPU and memory, and image quality
 
 - [A SPICE helper on qemu's D-Bus display: the spike's verdict](/components/kerbside/performance/dbus-display-spike/) -
-  Why a D-Bus helper is not being productised yet, why the slow-link
-  latency that decided it is andris's rather than qemu's, which sources
-  could attach one, and what would change the answer
+  Why a D-Bus helper is worth productising, on a December 2026
+  re-measurement that turned an October no-go; why the slow-link latency
+  that decided the first verdict was andris's rather than qemu's, which
+  sources could attach a helper, and what remains to be done
 
 - [spice-server patches on a shaped link](/components/kerbside/performance/spice-server-patches/) -
   Which codec the streaming pages really used, the connect crash in every

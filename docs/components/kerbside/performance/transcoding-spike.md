@@ -317,9 +317,12 @@ Two findings flow back the other way, to andris:
   2026 re-measurement found the display channel waiting on the budget
   and never on the window -- zero window waits in all sixteen helper
   cases, against one to twelve budget waits each.
-- The JPEG fringe is andris's behaviour too. Andris classifies merged
-  rectangles of 64-pixel tiles, so text in a tile that moving content
-  only partly covers goes as JPEG. The plan's risk that andris's
+- The JPEG fringe is andris's behaviour too. When this was measured
+  andris classified merged rectangles of 64-pixel tiles, so text in a
+  tile that moving content only partly covers went as JPEG, and so did
+  text in a tile of its own that shared a rectangle with it. At
+  `1ef26c4` andris judges one tile at a time and cuts the rectangle so
+  that no draw mixes the kinds, which leaves only the first of those. The plan's risk that andris's
   thresholds, tuned on X11 desktops, would not suit a guest's console
   text showed only there; text elsewhere stayed exact.
 
@@ -473,6 +476,7 @@ Nothing here has been filed.
 - **Andris: socket pacing.** **Done**, at `9e09301`, as the 256 KiB
   byte budget described above.
 - **Andris: the JPEG fringe** at the edges of moving content, as
-  described above. Stays open.
+  described above. Narrower at `1ef26c4`, and open now only for text
+  that shares a tile with moving content.
 - **remote-viewer's black display** on a switch to transcode was not
   explained. It matters only if switching is ever revisited.
