@@ -408,7 +408,7 @@ duplication" -- which is the symptom, not the fix.
 |-------|------|--------|--------|
 | 1. Relocate the renderer's tests | [PLAN-bugreport-split-phase-01-renderer-tests.md](/components/ryll/plans/PLAN-bugreport-split-phase-01-renderer-tests/) | Complete | `297da90` |
 | 2. Collapse the duplication | [PLAN-bugreport-split-phase-02-dedup.md](/components/ryll/plans/PLAN-bugreport-split-phase-02-dedup/) | Complete | `c0aedd8` |
-| 3. Three modules | [PLAN-bugreport-split-phase-03-modules.md](/components/ryll/plans/PLAN-bugreport-split-phase-03-modules/) | In progress | |
+| 3. Three modules | [PLAN-bugreport-split-phase-03-modules.md](/components/ryll/plans/PLAN-bugreport-split-phase-03-modules/) | Complete | `97593d1` |
 | 4. `ReportSources` | PLAN-bugreport-split-phase-04-sources.md | Not started | |
 | 5. Crate-root helpers | PLAN-bugreport-split-phase-05-helpers.md | Not started | |
 | 6. Push audit | This file, below | Not started | |
