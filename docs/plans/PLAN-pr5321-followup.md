@@ -214,14 +214,15 @@ Both were answered with the paragraph open, in phase 1.
 
 ## Execution
 
-The work is one documentation commit plus the audit, and it is small
+The work is the documentation commits plus the audit, and it is small
 enough not to want phases of its own. Both rows below are real work
-rather than placeholders.
+rather than placeholders. Phase 1 landed as three documentation
+commits rather than the one this preamble first predicted.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Documentation fixes | - | Complete | — |
-| 2. Push audit | - | Not started | — |
+| 1. Documentation fixes | - | Complete | 7cb1e31fff (#5328) |
+| 2. Push audit | [PLAN-pr5321-followup-phase-02-push-audit.md](PLAN-pr5321-followup-phase-02-push-audit.md) | Complete | — |
 
 The `Merged` column records what put each phase on `develop`: the merge
 commit of its pull request, or an explicit `first..last` range where the
@@ -248,15 +249,42 @@ Definition of done:
 
 ### Phase 2: push audit
 
-Runs `PUSH-AUDIT.md` over the accumulated diff of phase 1 against
-`develop`, one pass per recorded merge rather than over a union of the
-ranges. Findings land as their own pull request, and this plan is not
+Runs `PUSH-AUDIT.md` over phase 1's merge range,
+`7cb1e31fff^1..7cb1e31fff`, one pass per recorded merge rather than
+over a union of the ranges. The range comes from the `Merged` column
+and not from `develop...HEAD`, which is empty once a phase has merged
+and would read nothing while reporting clean. Findings land as their own pull request, and this plan is not
 complete until each is resolved or declined in writing here. If the audit
 finds nothing, that is recorded in one sentence.
 
 The audit is cheap for a documentation-only plan and most of its lenses
 will not apply. Each one still gets a verdict or a sentence saying why it
 does not, rather than being skipped silently.
+
+#### Audit of phase 1
+
+Ran 2026-12-18 over `7cb1e31fff^1..7cb1e31fff`. Nothing blocking: every
+claim phase 1 added to the three guide pages was checked against the code
+it describes and none was false, including the one it inferred from
+absence -- nothing elects a replacement network node, so a network delete
+enqueued with the role unfilled sits undrained and the namespace goes on
+refusing its own delete. Six advisory findings, three in range and three
+predating it, are graded and disposed of in the phase plan. The three in
+range are prose imprecisions rather than wrong claims: a five-resource
+sentence now restated on two pages instead of linked, an opening clause
+which says a namespace must be "empty" where the handler counts only
+instances and networks, and a sentence which assumes a `delete-wait`
+network is still draining when an exhausted drain budget leaves it in
+that state and waiting for nothing. They land as a follow-up pull
+request, which records this phase's merge commit.
+
+The audit also recorded what it did not do. Three of `PUSH-AUDIT.md`'s
+four wave 2 lenses were not spawned, because the range holds no code for
+them to read, and each carries a verdict with that evidence instead;
+wave 1's five style greps are recorded as vacuous rather than clean, for
+the same reason. The one mechanical gap worth keeping is that wave 1's
+`tox` never builds the documentation, so a documentation-only range is
+the one case where wave 1 omits the check which reads what changed.
 
 ## Future work
 
