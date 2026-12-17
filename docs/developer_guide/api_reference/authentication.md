@@ -169,6 +169,16 @@ namespace, which is used for administrative tasks.
 
     The call does not return anything.
 
+    A namespace is only deleted once it is empty. If it still holds an
+    instance the call answers `400 you cannot delete a namespace with
+    instances`, and if it still holds a network, `400 you cannot delete a
+    namespace with networks`. Both count an object as gone only in state
+    `deleted` -- an instance or network in `error` is a live row which
+    merely failed at something, and has to be deleted in its own right
+    first, which is permitted from `error` and may be retried. See
+    [the state machine](../state_machine.md#namespaces) for why the rule is
+    drawn there.
+
 ??? example "Python API client: get details of a single namespace"
 
     ```python
