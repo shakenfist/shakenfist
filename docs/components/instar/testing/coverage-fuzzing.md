@@ -13,7 +13,7 @@ differential fuzzing cannot reach.
 
 ### Fuzz targets
 
-45 targets across the parser, planner and protocol crates, organized
+47 targets across the parser, planner and protocol crates, organized
 in `src/fuzz/`:
 
 | Target | Crate | Type |
@@ -63,6 +63,8 @@ in `src/fuzz/`:
 | `fuzz_qcow2_write` | qcow2-write | Sim harness |
 | `fuzz_qcow2_write_growth` | qcow2-write | Buffer-based |
 | `fuzz_chain_compose` | qcow2 | CallTable (multi-device) |
+| `fuzz_fetch_url` | instar (VMM) | Buffer-based |
+| `fuzz_fetch_address` | instar (VMM) | Buffer-based |
 
 **Buffer-based** targets call parser functions that take `&[u8]`
 directly (e.g. `QcowHeader::parse(data)`). **CallTable** targets
@@ -190,6 +192,44 @@ invariants rather than the absence of a panic:
 4. A device behind the child never overrides a byte the child holds,
    checked by comparing the composed read against the same span read
    as the child alone.
+
+`fuzz_fetch_url` and `fuzz_fetch_address` are the only targets that
+cover code in the privileged process rather than in a parser crate, and
+the only ones that reach their subject by including its source with
+`#[path]`: the VMM is a binary crate with no library target, so there is
+nothing for the fuzz crate to depend on, and a copy of either module
+would be a test of the copy. Both are in the fast tier.
+
+`fuzz_fetch_url` feeds arbitrary text to the `http`/`https` URL parser
+under both schemes and asserts what the parse hands the fetcher, which
+composes no part of a request itself: the request target is in origin
+form and within the protocol's bound, the host is lowercased, within 255
+bytes and carries none of the URL syntax that surrounded it, every
+string is printable ASCII so nothing can end a request line or start a
+header, the `Host` header spells the host and port as a second statement
+of the rule agrees it should, the canonical URL the parse prints parses
+back to the same target, and a query is replaced by the redaction marker
+in both the redacted URL and the `Debug` form.
+
+`fuzz_fetch_address` classifies arbitrary addresses in both families
+against the deny list applied after resolution and before any
+connection. Its property is not the absence of a panic but that an
+address the classifier accepts is never in a denied class, checked
+against a second statement of the same registry written as prefix
+arithmetic over the address as one integer where the module works from
+octets, segments and the standard library's predicates; the
+disagreement is a crash in either direction, so a mask that widened is
+caught as well as one that narrowed. Because sixteen random bytes never
+land in the IPv4-in-IPv6 embeddings or the tunnel ranges — the half of
+the list an attacker's answer reaches when nothing in the IPv4 half sees
+the address — each of those prefixes is also filled with the fuzzer's
+own host bits. The target also asserts that the loopback escape hatch
+forgives loopback and nothing else, and that a refusal never repeats the
+address a resolver chose. It reads the escape hatch from the
+environment, as the shipped path does, and never sets it: the variable
+is process-global, so a target whose property depended on its value
+would be a target that asserted less when the shell that started it had
+set it.
 
 ### Running locally
 

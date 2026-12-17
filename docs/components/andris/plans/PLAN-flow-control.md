@@ -365,12 +365,14 @@ document that lives in kerbside. Phase plans are written with
 | 2. Pace on bytes, not messages | PLAN-flow-control-phase-02-pacing.md | Complete | 14305a2 |
 | 3. Heat from what the platform delivers | PLAN-flow-control-phase-03-heat.md | Complete | 545ace9 |
 | 4. Re-measure, and the spike's verdict | [PLAN-flow-control-phase-04-remeasure.md](/components/andris/plans/PLAN-flow-control-phase-04-remeasure/) | Complete | 7f30aa7 (#179), kerbside ea97a9f (#830) |
-| 5. Push audit | [PLAN-flow-control-phase-05-push-audit.md](/components/andris/plans/PLAN-flow-control-phase-05-push-audit/) | Complete | |
+| 5. Push audit | [PLAN-flow-control-phase-05-push-audit.md](/components/andris/plans/PLAN-flow-control-phase-05-push-audit/) | Complete | 9abe5c8 (#188); findings 76490ec (#189), kerbside 2854e4e (#831) |
 
-The push audit records no `Merged` cell: it closes itself out in its
-own pull request, there being no later phase to do it. The plan
-itself is not `Complete` while the findings it raised are open; they
-land in a pull request of their own, which is what marks it.
+The push audit records no `Merged` cell in the table above: it closes
+itself out in its own pull request, there being no later phase to do
+it. For the record, it landed as `9abe5c8` (#188), and this pull
+request -- the one that resolves its findings -- is the first thing
+able to say so. Its own landing, and kerbside's, are recorded in the
+`Merged` cell above by the change that marked this plan `Complete`.
 
 ### Phase 1: A baseline on the shaped link
 
@@ -821,6 +823,25 @@ is linked from that row as it is written, and the status column
 reaches `Complete` when every phase has, including the push audit
 and every finding it raises.
 
+**Complete as of 2026-12-17.** Every phase is, the audit landed as
+`9abe5c8` (#188), and both sets of findings it raised have landed:
+andris's as `76490ec` (#189) and kerbside's as `2854e4e`
+(shakenfist/kerbside#831). The condition above counts every finding
+the audit raises and not only the ones in this repository, which is
+why the status waited on a second repository's pull request, and why
+this record is written in a third change rather than in either of
+them -- no pull request can record its own merge commit.
+
+One of the six kerbside findings was not fixed, and not declined
+either: the audit reported the JPEG warm-up figure as cited to a page
+that does not contain it, and it did not reproduce. The twenty-frame
+threshold is cited to andris's heat map at the measured commit,
+`dbus-helper-measurements.md` does state it, and every outbound link
+and in-page anchor on the spike resolves. It is recorded there as not
+sustained. That is the second of this audit's own findings to fail
+verification, after a convention scan reported phase citations that
+were an artefact of the brief it was given.
+
 This plan creates `docs/performance/` in andris, which did not
 exist before. `docs/index.md` gains its entry in phase 1, not at
 the end: a measurement nobody can find is a measurement that gets
@@ -951,8 +972,8 @@ made false and no later phase revisited -- which is the failure a
 push audit exists to catch and which nothing in wave 1 could have
 found.
 
-**To fix, in the findings pull request.** Ten of the twelve, all
-small:
+**Fixed, in the pull request that followed the audit.** Ten of the
+twelve, all small, each listed here with what was done:
 
 - `ARCHITECTURE.md`'s stream path and the reading guide's heat-map
   entry, which still describe heat as counted from the frames the
@@ -985,6 +1006,34 @@ small:
 - The pre-commit hook this plan added, missing from the page that
   enumerates them.
 
+What was done for each: `ARCHITECTURE.md` and the reading guide now
+say the change times are the platform's and the frame supplies only
+the verdict, and the reading guide says why counting frames could not
+work at four frames a second; the pacing subsection moved to the end
+of *Options*, so the signal-handling and exit-code material sits back
+under its own heading and the deep link still resolves; the baseline
+page's runbook no longer pins one run's sha as though it were the one
+to build, defines the guest path it had always used undefined, and
+says plainly that the recorded result directories were session
+scratch and are gone; its phase 4 prose now says the helper is the
+only display that draws *usefully* on the hardest cell, naming
+spice-server's 7299 ms against the helper's 195, and a ratio
+described as "roughly double" reads as what it is; the snapshot field
+documents the channel the budget paces rather than a budget that can
+be switched off; the qemu comment says the caller resizes the hub;
+`refresh` now measures what it put on the wire, so a lossless refresh
+sizes the next frame instead of leaving a stale prediction; the test
+comment drops the branch that no longer exists, and the two helpers
+that existed only to vary a window are collapsed into one; and the
+development page lists the hook this plan added.
+
+The budget gate also gained the boundary test it lacked. It runs a
+display channel with a budget smaller than a single tile, which no
+default-budget test can distinguish from a gate that merely notices
+large frames, and it was mutation-checked: with the comparison
+against the budget replaced by one that always passes, the test
+fails.
+
 **Declined, with the reason.** Three surfaces the reviewers raised
 and this plan does not accept as findings. The byte budget is not a
 hard bound on the backlog, because up to three messages of any size
@@ -997,7 +1046,7 @@ documentation says so. The display loop's gate reads are a snapshot
 that a message sent between the read and the wait can stale, which
 self-heals because that message re-earns the window.
 
-**Split, because only half belongs to this plan.** The ack window
+**Split, and the half that belongs here is done.** The ack window
 retires a window on any acknowledgement once the generation is
 synced, without checking that a window was sent. That is deliberate
 and documented, and the accounting is sound throughout -- saturating,
@@ -1005,9 +1054,10 @@ in step, never out of range. What this plan owns is the consequence
 for its own evidence: a client that over-acknowledges switches both
 gates off and makes `server_drops` read zero in precisely the case
 where the channel is outrunning it, and `server_drops` is the counter
-this plan offers as proof that the tail is bounded. Counting or
-logging an acknowledgement that arrives with less than a window
-outstanding is the fix, and it changes no behaviour.
+this plan offers as proof that the tail is bounded. An acknowledgement
+that arrives with less than a window outstanding is now logged, which
+changes no behaviour and gives an operator reading a suspiciously
+clean session something to see.
 
 **Coverage gaps that need a lane rather than a test.** The budget
 gate has no unit test -- nothing names the three methods that
@@ -1021,9 +1071,11 @@ as built, since the feature compiles without a guest or a qemu
 process. Both are recorded here rather than fixed.
 
 **File length, where this plan spent its headroom.** The ratchet
-allows 1,500 lines and `tools/source-size-baseline` lists the four
-files permitted over it; none belongs to this plan. Two of the plan's
-own files now sit just under:
+allows 1,500 lines. No file this plan changed is over it, though
+`andris/src/config.rs` has since been, at 1,528: the metrics work put
+it there on 2026-12-17, after this audit, and `tools/source-size-baseline`
+now lists five files rather than four. Two of the plan's own files sit
+just under:
 
 - `andris/src/platform/damage.rs`, at 1,491 after this plan added
   201, has nine lines of headroom. It wants splitting, which
@@ -1034,9 +1086,13 @@ own files now sit just under:
   317, and every line phase 3 added landed on the hub side, so the
   hub half is the one that will keep growing. The one cost is that
   three test helpers are shared across the cut.
-- `andris/src/server/channel.rs`, at 1,480 after this plan added 547
-  -- the largest source change in the plan -- has twenty lines of
-  headroom and was recorded nowhere until this audit. It also wants
+- `andris/src/server/channel.rs`, after this plan added 547 lines --
+  the largest source change in the plan -- was recorded nowhere until
+  this audit. It stood at 1,480 when the audit measured it and at
+  1,497 once the findings pull request had added a comment to the
+  acknowledgement path and trimmed elsewhere to pay for it: three
+  lines of headroom, which is the clearest argument the audit's own
+  figures can make for the split. It also wants
   splitting, and its seam is the flow control itself: `AckWindow`
   and the implementation block for acknowledged opcodes, two
   non-contiguous blocks of roughly 281 production lines that extract
@@ -1046,7 +1102,9 @@ own files now sit just under:
 
 Neither is fixed here. Splitting a file this plan has just rewritten
 is a change to review on its own, not a rider on an audit, and the
-ratchet is not breached.
+ratchet is not breached. The figures above are as at 2026-12-17; the
+one in *Future work* for `damage.rs` is the entry that will outlive
+this plan.
 
 **Predates the plan, so an issue rather than a finding.** A display
 channel parked waiting for an acknowledgement is never reaped, so a

@@ -84,31 +84,6 @@ are logged only at `debug`, since the first is usually their cause.
 When another client takes a session over, that line's `replaced_by`
 field says so instead, and no channel is named.
 
-### Pacing a slow link
-
-A client acknowledges the display channel's messages in batches of a
-window's worth, and andris stops sending once 41 are unacknowledged,
-whatever window it asked for. A count of messages says little about
-bytes, though: one frame can be many kilobytes, so on a slow link
-those messages can hold a backlog that takes seconds to drain, and
-everything the user does waits behind it. So the display channel also
-holds a byte budget of 256 KiB: before each frame, andris waits until
-the bytes it has sent that the client has not yet acknowledged, plus
-what the last frame cost, fit within it. A frame larger than the whole
-budget is still sent; the budget delays the frame after it. Every wait
-for room is counted in the summary lines' `budget waits` (see
-[Metrics](#the-session-summary)). None of this is configurable.
-
-The budget is also why the display channel asks for an
-acknowledgement window of 4 messages where the cursor channel asks for
-20, and so why andris asks for a *smaller* window on a slow link where
-spice-server asks for a *larger* one. The two solve opposite problems.
-spice-server grows its window to cut down on acknowledgement traffic.
-Andris shrinks its window because how often the client reports is what
-bounds the backlog it can accumulate: the budget can only be checked
-against what the client has reported, so frequent reports keep the
-figure close to the truth.
-
 SIGINT (Ctrl-C) and SIGTERM (what systemd and `kill` send) each shut
 andris down cleanly. It closes the client's connections, releases any
 key or mouse button the client still held, and waits up to five
@@ -137,6 +112,31 @@ So andris exits with one of three statuses:
 Status 2 means a person has to change something before andris can
 start; the systemd unit in [xrdp.md](/components/andris/xrdp/) does not restart after
 it.
+
+### Pacing a slow link
+
+A client acknowledges the display channel's messages in batches of a
+window's worth, and andris stops sending once 41 are unacknowledged,
+whatever window it asked for. A count of messages says little about
+bytes, though: one frame can be many kilobytes, so on a slow link
+those messages can hold a backlog that takes seconds to drain, and
+everything the user does waits behind it. So the display channel also
+holds a byte budget of 256 KiB: before each frame, andris waits until
+the bytes it has sent that the client has not yet acknowledged, plus
+what the last frame cost, fit within it. A frame larger than the whole
+budget is still sent; the budget delays the frame after it. Every wait
+for room is counted in the summary lines' `budget waits` (see
+[Metrics](#the-session-summary)). None of this is configurable.
+
+The budget is also why the display channel asks for an
+acknowledgement window of 4 messages where the cursor channel asks for
+20, and so why andris asks for a *smaller* window on a slow link where
+spice-server asks for a *larger* one. The two solve opposite problems.
+spice-server grows its window to cut down on acknowledgement traffic.
+Andris shrinks its window because how often the client reports is what
+bounds the backlog it can accumulate: the budget can only be checked
+against what the client has reported, so frequent reports keep the
+figure close to the truth.
 
 ## Exporting an X display
 

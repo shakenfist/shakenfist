@@ -442,9 +442,15 @@ display loop reads it on every wake.
 
 ### `andris/src/server/updates/heat.rs`
 
-The heat map: per tile, the recent frames that changed it and whether
-each went out photographic. A tile is hot after `HOT_FRAMES` changes
-within `HOT_WINDOW` with no gap over `HOT_MAX_GAP`; candidates are
+The heat map: per tile, the recent changes to it and whether each went
+out photographic. The changes are the platform's, recorded as the damage
+hub delivers them rather than once per frame andris sends -- at four
+frames a second every gap would exceed `HOT_MAX_GAP`, so counting frames
+meant a link too slow to stream could never start the stream that would
+relieve it. A frame settles the photographic verdict on the change it
+carries; `record_change` takes the change and `record` the verdict. A
+tile is hot after `HOT_FRAMES` changes within `HOT_WINDOW` with no gap
+over `HOT_MAX_GAP`; candidates are
 4-connected clusters of hot tiles at least two tiles each way, at least
 `MIN_PHOTOGRAPHIC_PERCENT` photographic. Look at that last test: it is
 what keeps a scrolling terminal from becoming a video, and it means a
