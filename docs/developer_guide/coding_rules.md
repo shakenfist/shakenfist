@@ -1691,3 +1691,32 @@ collection -- was declined: it makes the punctuation the thing being checked,
 where a reader which is total over the shapes the tables hold needs no audit
 at all. The test which replaces it asserts the totality itself, over every
 key of every table in the tree.
+
+## A claim name is configuration, not a literal
+
+The per-request summary line read the caller's identity out of a decoded
+JWT as `dt.get('identity')`. The identity is minted by
+`create_access_token(identity=...)`, which files it under the claim named
+by `JWT_IDENTITY_CLAIM` -- a Flask-JWT-Extended default, `identity` in its
+3.x series and `sub` from 4.x. So the read was correct the day it was
+written in 2021, and stopped being correct in July 2022 when the pin moved
+to 4.4.3. Nothing in the tree had to change for it to break, and nothing
+failed when it did: `identity` was simply `None` on every request for four
+years, which is indistinguishable from an unauthenticated one.
+
+Two things kept it invisible. The reader sat inside a bare
+`except Exception: pass`, so no arm existed that could have said "there is
+a token here and I cannot read it". And the field has exactly one
+consumer, a human reading the log, so a null read as "this caller had no
+credential" rather than as a defect -- it was eventually found by a plan
+whose measurement wanted caller attribution and could not get it
+(issue 5312).
+
+So read the name from the configuration the writer used --
+`flask.current_app.config['JWT_IDENTITY_CLAIM']` -- rather than restating
+it, and keep the mint and the read in one module so a reviewer can see
+both halves at once. The general form is wider than JWTs: a dependency's
+*defaulted* configuration value is not a constant, and hardcoding today's
+default is a bet that the dependency will never change its mind. Where the
+literal cannot be avoided, the test that pins it has to drive the real
+dependency rather than a fixture that agrees with you.

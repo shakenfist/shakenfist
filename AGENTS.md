@@ -77,6 +77,7 @@ metrics. The headlines:
 - `makedirs(exist_ok=True)` is not an existence check.
 - A state reconcile runs from an allowlist.
 - A key which is present is not a value which is there.
+- A claim name is configuration, not a literal.
 
 ## Things that will bite you
 

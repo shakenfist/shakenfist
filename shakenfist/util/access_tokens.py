@@ -2,9 +2,14 @@ import datetime
 from typing import Optional
 from typing import TYPE_CHECKING
 
+import flask
 from flask_jwt_extended import create_access_token
+from flask_jwt_extended import decode_token
 from flask_jwt_extended import get_jwt_identity
+from flask_jwt_extended.exceptions import JWTExtendedException
+from jwt.exceptions import PyJWTError
 from pydantic import SecretStr
+from shakenfist_utilities import logs  # noreorder
 
 from shakenfist.config import config
 from shakenfist.constants import EVENT_TYPE_AUDIT
@@ -13,6 +18,9 @@ from shakenfist.external_api import scopes as api_scopes
 
 if TYPE_CHECKING:
     from shakenfist.namespace import Namespace
+
+
+LOG, _ = logs.setup(__name__)
 
 
 def create_token(
@@ -70,6 +78,43 @@ def create_token(
         'token_type': 'Bearer',
         'expires_in': duration * 60
     }
+
+
+def identity_from_request() -> Optional[str]:
+    """The identity on this request's token, where one can be read.
+
+    This is the reader for the request log, which runs before
+    require_jwt() and on public routes too, so get_jwt_identity() --
+    which needs a verified token already in the request context -- is
+    not available to it. A request with no token, or one carrying a
+    token nothing can read, legitimately has no identity.
+
+    The claim name is read from the configuration create_token() minted
+    under rather than named here. flask_jwt_extended filed the identity
+    under 'identity' in its 3.x series and under 'sub' from 4.x, so the
+    hardcoded read this replaces was correct when written and named
+    nobody from the 4.4.3 upgrade onwards (issue 5312).
+    """
+    auth = flask.request.headers.get('Authorization')
+    if not auth:
+        return None
+
+    try:
+        claims = decode_token(auth.split(' ')[1])
+    except (IndexError, RuntimeError, PyJWTError, JWTExtendedException) as e:
+        # Refusing an unreadable token is require_jwt()'s job, not this
+        # function's, but it must not look like a request which presented
+        # nothing: a bare 'except Exception: pass' is why issue 5312 read
+        # as unauthenticated traffic for four years. The arm names what
+        # the body raises -- a header with no second word, a token which
+        # will not decode or verify, and an application with no JWT
+        # manager -- and a token lacking the configured identity claim
+        # arrives here as well, because decode_token() requires it.
+        LOG.with_fields({'error': str(e)}).debug(
+            'Could not read an identity from the presented token')
+        return None
+
+    return claims.get(flask.current_app.config['JWT_IDENTITY_CLAIM'])
 
 
 def parse_jwt_identity() -> list[str]:
