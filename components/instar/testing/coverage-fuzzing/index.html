@@ -4141,6 +4141,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A merge process for external contributions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
@@ -15896,7 +15924,7 @@ mock <code>CallTable</code> backed by fuzzer input provides the I/O layer,
 allowing libFuzzer to explore malformed input space that differential
 differential fuzzing cannot reach.</p>
 <h3 id="fuzz-targets">Fuzz targets<a class="headerlink" href="#fuzz-targets" title="Permanent link">&para;</a></h3>
-<p>45 targets across the parser, planner and protocol crates, organized
+<p>47 targets across the parser, planner and protocol crates, organized
 in <code>src/fuzz/</code>:</p>
 <table>
 <thead>
@@ -16132,6 +16160,16 @@ in <code>src/fuzz/</code>:</p>
 <td>qcow2</td>
 <td>CallTable (multi-device)</td>
 </tr>
+<tr>
+<td><code>fuzz_fetch_url</code></td>
+<td>instar (VMM)</td>
+<td>Buffer-based</td>
+</tr>
+<tr>
+<td><code>fuzz_fetch_address</code></td>
+<td>instar (VMM)</td>
+<td>Buffer-based</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Buffer-based</strong> targets call parser functions that take <code>&amp;[u8]</code>
@@ -16253,6 +16291,41 @@ invariants rather than the absence of a panic:</p>
    checked by comparing the composed read against the same span read
    as the child alone.</li>
 </ol>
+<p><code>fuzz_fetch_url</code> and <code>fuzz_fetch_address</code> are the only targets that
+cover code in the privileged process rather than in a parser crate, and
+the only ones that reach their subject by including its source with
+<code>#[path]</code>: the VMM is a binary crate with no library target, so there is
+nothing for the fuzz crate to depend on, and a copy of either module
+would be a test of the copy. Both are in the fast tier.</p>
+<p><code>fuzz_fetch_url</code> feeds arbitrary text to the <code>http</code>/<code>https</code> URL parser
+under both schemes and asserts what the parse hands the fetcher, which
+composes no part of a request itself: the request target is in origin
+form and within the protocol's bound, the host is lowercased, within 255
+bytes and carries none of the URL syntax that surrounded it, every
+string is printable ASCII so nothing can end a request line or start a
+header, the <code>Host</code> header spells the host and port as a second statement
+of the rule agrees it should, the canonical URL the parse prints parses
+back to the same target, and a query is replaced by the redaction marker
+in both the redacted URL and the <code>Debug</code> form.</p>
+<p><code>fuzz_fetch_address</code> classifies arbitrary addresses in both families
+against the deny list applied after resolution and before any
+connection. Its property is not the absence of a panic but that an
+address the classifier accepts is never in a denied class, checked
+against a second statement of the same registry written as prefix
+arithmetic over the address as one integer where the module works from
+octets, segments and the standard library's predicates; the
+disagreement is a crash in either direction, so a mask that widened is
+caught as well as one that narrowed. Because sixteen random bytes never
+land in the IPv4-in-IPv6 embeddings or the tunnel ranges — the half of
+the list an attacker's answer reaches when nothing in the IPv4 half sees
+the address — each of those prefixes is also filled with the fuzzer's
+own host bits. The target also asserts that the loopback escape hatch
+forgives loopback and nothing else, and that a refusal never repeats the
+address a resolver chose. It reads the escape hatch from the
+environment, as the shipped path does, and never sets it: the variable
+is process-global, so a target whose property depended on its value
+would be a target that asserted less when the shell that started it had
+set it.</p>
 <h3 id="running-locally">Running locally<a class="headerlink" href="#running-locally" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Inside the instar-build container:</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>src/fuzz

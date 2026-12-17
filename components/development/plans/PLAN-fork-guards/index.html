@@ -4145,6 +4145,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../PLAN-merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A merge process for external contributions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
@@ -17152,17 +17180,20 @@ repository that has written nothing, which is five repositories on the
 day it lands. An earlier draft called that milder than the lane case,
 because the remedy is a paragraph each repository can write
 immediately rather than work it cannot do. That was written before the
-lane case had been counted: one of the 23 fully-scoped repositories has
-a <code>MERGE-TEMPLATE.md</code> today -- <code>ryll</code>, 27,586 bytes -- so an
-absence-shaped lane criterion fails 22 of 23 on the day it lands.
+lane case had been counted: two of the 23 fully-scoped repositories
+have a <code>MERGE-TEMPLATE.md</code> today -- <code>ryll</code> at 27,586 bytes, and
+<code>client-python-k3s</code> at 32,176 bytes, which landed as <code>fbaf39edc</code> on
+2026-12-16 while this plan was being written, the same commit as its
+fork-approval paragraph above. That sizes the merge-process half of an
+absence-shaped criterion at 21 of 23 failing on the day it lands; the
+lane half fails all 23, since no repository has a fork-safe lane yet.
 Five is milder than that in volume, but it is the same failure shape,
 which is why the sequencing rule above is a rule rather than a
-preference. The shape is the same either
-way: phase 3 lands after <code>ryll</code> and
+preference. In both cases phase 3 lands after <code>ryll</code> and
 <code>shakenfist</code>'s existing statements have been pointed at as the worked
-examples, so a repository opening the issue has something to copy. In
-both cases the criterion fires on non-adoption, never on the absence of
-something to adopt.</p>
+examples, so a repository opening the issue has something to copy, and
+the criterion fires on non-adoption, never on the absence of something
+to adopt.</p>
 <h3 id="phase-1-per-lane-verdicts">Phase 1: per-lane verdicts<a class="headerlink" href="#phase-1-per-lane-verdicts" title="Permanent link">&para;</a></h3>
 <p>Planning effort: <strong>high</strong>. The phase turns on three design decisions --
 where the lane inventory comes from, what a verdict is, and where the
@@ -17679,8 +17710,9 @@ signal at all. A criterion that forbids the trigger forbids the lane,
 and the lane is what the fleet is short of. This rule was settled with
 the session writing that repository's MERGE-TEMPLATE process, so that
 the two criteria cannot disagree about the same job; it is stated here
-because phase 3 is where it gets implemented, and it has landed there
-as <code>f01a470e46</code> on <code>merge-template</code>.</p>
+because phase 3 is where it gets implemented, and it is proposed there
+as <code>f01a470e46</code> on the unmerged <code>merge-template</code> branch in
+<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/shakenfist/issues/5311" title="GitHub Issue: shakenfist/shakenfist #5311">shakenfist#5311</a>.</p>
 <p>The matcher is theirs, and this criterion should be identical to it
 rather than merely compatible. A <code>pull_request_target</code> job checks out
 the fork's own commit if either an <code>actions/checkout</code> step has a <code>ref:</code>
@@ -17735,15 +17767,14 @@ that a fact has a dependency. Neither states that the fact is still
 true, and nothing cheap does.</p>
 <h3 id="phase-4-the-inventory-template">Phase 4: the inventory template<a class="headerlink" href="#phase-4-the-inventory-template" title="Permanent link">&para;</a></h3>
 <p>The per-repository half, and it takes its shape from
-<code>tools/fork-exposure.py</code> (571 lines), which is <strong>staged in the index</strong>,
-not untracked, in <code>shakenfist/shakenfist</code>'s <code>merge-template</code> worktree,
-alongside <code>tools/wave0-scan.sh</code> and <code>MERGE-TEMPLATE.md</code>. Read it before
-writing anything here. An earlier draft attributed it to
+<code>tools/fork-exposure.py</code> (571 lines), which is proposed in
+<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/shakenfist/issues/5311" title="GitHub Issue: shakenfist/shakenfist #5311">shakenfist#5311</a> (branch <code>merge-template</code>, open) alongside
+<code>tools/wave0-scan.sh</code> and <code>MERGE-TEMPLATE.md</code>. Read it there before
+writing anything here, and cite the pull request rather than a local
+path, which will not survive. An earlier draft attributed it to
 <code>shakenfist/shakenfist#5306</code>; that pull request is "state: make every
 state_targets value a collection of states" on branch
-<code>state-targets-collections</code> and is not the work, and there is no
-<code>merge-template</code> pull request, so the provenance is unrecorded rather
-than wrong-but-close.</p>
+<code>state-targets-collections</code> and is not the work.</p>
 <p>It is an inventory rather than a guard audit. For every job a
 <code>pull_request</code> event can reach it prints the runner class, whether a
 guard makes the job skip, and what the job does with the checkout --
@@ -17756,19 +17787,14 @@ a self-hosted runner, has none and is reported -- the case a fork would
 create. <code>wave0-scan.sh:384-388</code> copies the base branch's
 <code>tools/fork-exposure.py</code> into the pull request tree and runs it, so a
 fork cannot edit the entry that describes its own job. Two caveats a
-reader of this plan's earlier draft needs: it has <strong>no committed
-tests</strong>, confirmed with its author -- the four mutation cases were
-manual fixtures driven by a script that mutates the tree, runs the
-check and restores it, reproducible but never committed -- so phase 4
-writes the tests rather than inheriting them. Lift the case shapes from
-the five that now cover its <code>pull_request_target</code> rule: a data-only
-<code>pull_request_target</code> lane with no <code>EXPOSURE</code> entry, failing on
-accounting alone; the same lane with an entry, passing; a lane with
-<code>ref: ${{ github.event.pull_request.head.sha }}</code>, failing on the head
-finding; a data-only lane carrying a <code>RUNS_PR_CODE</code> entry, failing on
-the table disagreeing with the job; and <code>gh pr checkout</code> in a <code>run:</code>
-step, failing. Copy the drivers out of that session's scratch rather
-than citing the path, which will not survive. And
+reader of this plan's earlier draft needs: it now has committed tests,
+<code>shakenfist/tests/test_fork_exposure.py</code> in the same pull request, which
+cover its <code>pull_request_target</code> rule -- a data-only lane with and
+without an <code>EXPOSURE</code> entry, a head checkout, a <code>RUNS_PR_CODE</code> entry
+that disagrees with the job, and a checkout in a <code>run:</code> step -- so
+phase 4 lifts the case shapes from there rather than writing them
+afresh, and copies them rather than citing a branch that may be
+rewritten. And
 its <code>SELF_HOSTED_LABELS</code> is not ryll's: it adds <code>persistent</code>,
 <code>ubuntu-22-04</code>, <code>ubuntu-24-04</code>, <code>s-cloud</code>, <code>s-cluster</code> and <code>bound-s</code>
 and drops <code>xl</code>, <code>l</code>, <code>bound-l</code> and <code>bound-debian-13-docker</code>, so as it

@@ -4462,6 +4462,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A merge process for external contributions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
@@ -16281,28 +16309,6 @@ reason in its <code>closed_first</code> field. The channels that close after it
 are logged only at <code>debug</code>, since the first is usually their cause.
 When another client takes a session over, that line's <code>replaced_by</code>
 field says so instead, and no channel is named.</p>
-<h3 id="pacing-a-slow-link">Pacing a slow link<a class="headerlink" href="#pacing-a-slow-link" title="Permanent link">&para;</a></h3>
-<p>A client acknowledges the display channel's messages in batches of a
-window's worth, and andris stops sending once 41 are unacknowledged,
-whatever window it asked for. A count of messages says little about
-bytes, though: one frame can be many kilobytes, so on a slow link
-those messages can hold a backlog that takes seconds to drain, and
-everything the user does waits behind it. So the display channel also
-holds a byte budget of 256 KiB: before each frame, andris waits until
-the bytes it has sent that the client has not yet acknowledged, plus
-what the last frame cost, fit within it. A frame larger than the whole
-budget is still sent; the budget delays the frame after it. Every wait
-for room is counted in the summary lines' <code>budget waits</code> (see
-<a href="#the-session-summary">Metrics</a>). None of this is configurable.</p>
-<p>The budget is also why the display channel asks for an
-acknowledgement window of 4 messages where the cursor channel asks for
-20, and so why andris asks for a <em>smaller</em> window on a slow link where
-spice-server asks for a <em>larger</em> one. The two solve opposite problems.
-spice-server grows its window to cut down on acknowledgement traffic.
-Andris shrinks its window because how often the client reports is what
-bounds the backlog it can accumulate: the budget can only be checked
-against what the client has reported, so frequent reports keep the
-figure close to the truth.</p>
 <p>SIGINT (Ctrl-C) and SIGTERM (what systemd and <code>kill</code> send) each shut
 andris down cleanly. It closes the client's connections, releases any
 key or mouse button the client still held, and waits up to five
@@ -16343,6 +16349,28 @@ together: give all or none.</p>
 <p>Status 2 means a person has to change something before andris can
 start; the systemd unit in <a href="/components/andris/xrdp/">xrdp.md</a> does not restart after
 it.</p>
+<h3 id="pacing-a-slow-link">Pacing a slow link<a class="headerlink" href="#pacing-a-slow-link" title="Permanent link">&para;</a></h3>
+<p>A client acknowledges the display channel's messages in batches of a
+window's worth, and andris stops sending once 41 are unacknowledged,
+whatever window it asked for. A count of messages says little about
+bytes, though: one frame can be many kilobytes, so on a slow link
+those messages can hold a backlog that takes seconds to drain, and
+everything the user does waits behind it. So the display channel also
+holds a byte budget of 256 KiB: before each frame, andris waits until
+the bytes it has sent that the client has not yet acknowledged, plus
+what the last frame cost, fit within it. A frame larger than the whole
+budget is still sent; the budget delays the frame after it. Every wait
+for room is counted in the summary lines' <code>budget waits</code> (see
+<a href="#the-session-summary">Metrics</a>). None of this is configurable.</p>
+<p>The budget is also why the display channel asks for an
+acknowledgement window of 4 messages where the cursor channel asks for
+20, and so why andris asks for a <em>smaller</em> window on a slow link where
+spice-server asks for a <em>larger</em> one. The two solve opposite problems.
+spice-server grows its window to cut down on acknowledgement traffic.
+Andris shrinks its window because how often the client reports is what
+bounds the backlog it can accumulate: the budget can only be checked
+against what the client has reported, so frequent reports keep the
+figure close to the truth.</p>
 <h2 id="exporting-an-x-display">Exporting an X display<a class="headerlink" href="#exporting-an-x-display" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="o">(</span><span class="nb">umask</span><span class="w"> </span><span class="m">077</span><span class="p">;</span><span class="w"> </span>head<span class="w"> </span>-c<span class="w"> </span><span class="m">24</span><span class="w"> </span>/dev/urandom<span class="w"> </span><span class="p">|</span><span class="w"> </span>base64<span class="w"> </span>&gt;<span class="w"> </span>ticket<span class="o">)</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">DISPLAY</span><span class="o">=</span>:10<span class="w"> </span><span class="nv">XAUTHORITY</span><span class="o">=</span><span class="nv">$HOME</span>/.Xauthority<span class="w"> </span><span class="se">\</span>

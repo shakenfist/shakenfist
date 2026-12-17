@@ -5483,6 +5483,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A merge process for external contributions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
@@ -18540,9 +18568,15 @@ only the tiles it covers wholly. <code>mark()</code> and <code>make_due()</code>
 stream's hooks. <code>next_due</code> is kept current by every mutator, because the
 display loop reads it on every wake.</p>
 <h3 id="andrissrcserverupdatesheatrs"><code>andris/src/server/updates/heat.rs</code><a class="headerlink" href="#andrissrcserverupdatesheatrs" title="Permanent link">&para;</a></h3>
-<p>The heat map: per tile, the recent frames that changed it and whether
-each went out photographic. A tile is hot after <code>HOT_FRAMES</code> changes
-within <code>HOT_WINDOW</code> with no gap over <code>HOT_MAX_GAP</code>; candidates are
+<p>The heat map: per tile, the recent changes to it and whether each went
+out photographic. The changes are the platform's, recorded as the damage
+hub delivers them rather than once per frame andris sends -- at four
+frames a second every gap would exceed <code>HOT_MAX_GAP</code>, so counting frames
+meant a link too slow to stream could never start the stream that would
+relieve it. A frame settles the photographic verdict on the change it
+carries; <code>record_change</code> takes the change and <code>record</code> the verdict. A
+tile is hot after <code>HOT_FRAMES</code> changes within <code>HOT_WINDOW</code> with no gap
+over <code>HOT_MAX_GAP</code>; candidates are
 4-connected clusters of hot tiles at least two tiles each way, at least
 <code>MIN_PHOTOGRAPHIC_PERCENT</code> photographic. Look at that last test: it is
 what keeps a scrolling terminal from becoming a video, and it means a

@@ -4450,6 +4450,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A merge process for external contributions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
@@ -16705,6 +16733,14 @@ hooks are:</p>
   which runs <code>tools/release-version.sh check</code> against fixture
   <code>Cargo.toml</code> and <code>Cargo.lock</code> files. It runs only when one of the
   two scripts changes.</li>
+<li><strong>The session parser's fixtures</strong>,
+  <a href="https://github.com/shakenfist/andris/blob/develop/tools/test-parse-andris-session.sh"><code>tools/test-parse-andris-session.sh</code></a>,
+  which runs
+  <a href="https://github.com/shakenfist/andris/blob/develop/tools/parse-andris-session.py"><code>tools/parse-andris-session.py</code></a>
+  over fixture sessions. It runs when either script changes and also
+  when <code>docs/running.md</code> or <code>andris/src/server/stats.rs</code> does, so that
+  the parser and the counters it reads fail together rather than the
+  parser drifting from the summary line it parses.</li>
 <li><strong>The docker build retry wrapper</strong>,
   <a href="https://github.com/shakenfist/andris/blob/develop/scripts/test-docker-build-retry.sh"><code>scripts/test-docker-build-retry.sh</code></a>,
   which runs

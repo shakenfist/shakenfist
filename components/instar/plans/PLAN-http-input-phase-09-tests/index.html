@@ -4135,6 +4135,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A merge process for external contributions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
@@ -15713,6 +15741,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#future-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Future work
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#execution-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Execution notes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#back-brief" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15903,15 +15953,19 @@ rlimits say, that <code>Seccomp</code> and <code>NoNewPrivs</code> are set -- no
 attempts something the policy forbids and asserts it was stopped. So:</p>
 <ul>
 <li>the deny-all Landlock ruleset is never shown to deny a path;</li>
-<li>the eleven-syscall allowlist is never shown to kill on a twelfth;</li>
+<li>the syscall allowlist is never shown to kill on a call outside it;</li>
 <li><code>RLIMIT_NPROC 0</code> is never shown to prevent a fork.</li>
 </ul>
 <p>Each of those is a claim this plan's security argument rests on, and each
 is asserted from the policy's description rather than from its behaviour.
 A policy that was accidentally permissive -- a filter installed in the
 wrong order, a ruleset whose handled-access mask dropped a bit, an
-allowlist with one entry too many -- would pass every test in the tree
-today.</p>
+allowlist with one entry too many -- would pass every test in those two
+places today.</p>
+<p><strong>The generalisation from those two places to the tree was wrong, and
+this paragraph said it anyway.</strong> <code>src/fetch/src/confine/tests.rs</code> has
+asserted denial since phase 4, and the grep above never looked there.
+See the execution notes for what that leaves as genuinely new.</p>
 <h3 id="the-only-new-untrusted-parse-in-the-privileged-process-is-false">"The only new untrusted parse in the privileged process" is false<a class="headerlink" href="#the-only-new-untrusted-parse-in-the-privileged-process-is-false" title="Permanent link">&para;</a></h3>
 <p>The master plan's justification for the framing-parser fuzz target says it
 is the only new untrusted parse on the privileged side. Two others are:</p>
@@ -15996,12 +16050,12 @@ driven by a purpose-built helper binary.</strong> Four shapes were considered.</
   of the partition. The sandbox's value is that this binary contains no
   such path.</li>
 <li><em>Fork inside the test harness and apply the policy in the child.</em>
-  Tempting, because <code>Policy::apply</code> (<code>src/fetch/src/confine.rs:672</code>) is
-  right there. Declined: the test harness is multi-threaded, and
+  Tempting, because <code>Confinement::apply</code> (<code>src/fetch/src/confine.rs:672</code>)
+  is right there. Declined: the test harness is multi-threaded, and
   <code>apply</code> allocates and takes locks, which is precisely what a forked
   child of a threaded process may not do. It would work until it
   deadlocked on someone else's machine.</li>
-<li><strong>Chosen:</strong> a second <code>[[bin]]</code> in the <code>instar-fetch</code> package that
+<li><strong>Chosen:</strong> a purpose-built helper binary that
   includes the real <code>confine</code> module, applies the policy named in its
   argv, attempts the one forbidden operation named in its argv, and
   exits. The driving integration test spawns it with
@@ -16013,6 +16067,14 @@ driven by a purpose-built helper binary.</strong> Four shapes were considered.</
   single-threaded process that reached it by <code>exec</code> exactly as the
   fetcher does.</li>
 </ul>
+<p>The operator was asked at the back brief whether the helper should be
+  a second <code>[[bin]]</code> in <code>instar-fetch</code>, as this decision first said, or
+  a crate of its own, and chose a crate: a binary whose purpose is to
+  violate the sandbox does not belong in the untrusted half's package,
+  which is the same argument that declined the hidden-flag option above.
+  It is <code>src/crates/confine-probe/</code>. Nothing else in this decision
+  changed; the rejected three stay rejected, though see the execution
+  notes on the fork.</p>
 <p><strong>3. The helper is always built, never feature-gated.</strong> A
 <code>required-features</code> gate would mean <code>make test-rust</code> had to pass the
 feature, and a test that needs a flag to run is a test that silently does
@@ -16036,7 +16098,7 @@ exists is the reason it has none.</p>
 position rather than an omission.</strong> They read attacker-chosen bytes,
 which sounds like the strongest case in the tree for a fuzz target. The
 reason they are out of scope is the partition: they run with a deny-all
-Landlock ruleset, an eleven-syscall allowlist holding no <code>socket</code>,
+Landlock ruleset, a syscall allowlist holding no <code>socket</code>,
 <code>connect</code> or <code>open</code>, <code>RLIMIT_NPROC 0</code>, and none of the user's authority.
 A memory-safety bug there buys an attacker a process that can already
 only read bytes they sent. Fuzzing them is cheap and worth doing; it is
@@ -16087,7 +16149,7 @@ ticket against work in the same pull request.</p>
 <td>high</td>
 <td>opus</td>
 <td>none</td>
-<td><strong>Prove the confinement denies what it claims to deny.</strong> Read decision 2 of this plan before starting; its shape is chosen and the three rejected alternatives are rejected for reasons, so do not substitute one of them. Today every confinement test runs in the false-positive direction: <code>src/fetch/tests/end_to_end.rs:740</code> proves a confined fetcher serves every byte and exits zero, <code>:766</code> proves it can refuse a protocol request without being killed, and the four tests at <code>src/vmm/src/fetch/mod.rs:893,944,970,998</code> assert policy <em>state</em> read out of <code>/proc/&lt;pid&gt;/{fd,limits,status}</code>. Nothing asserts that the policy stops anything: greps for <code>EACCES</code>, <code>SIGSYS</code> and <code>EPERM</code> across <code>src/fetch/tests/</code> and <code>src/vmm/src/fetch/mod.rs</code> find no such assertion. Add a second <code>[[bin]]</code> to the <code>instar-fetch</code> package -- the package is a binary crate with no <code>[lib]</code>, so share the policy by <code>#[path = "../confine.rs"] mod confine;</code> or equivalent, never by copying it; a test against a copied policy is a test of the copy. The helper takes the layer list in the form <code>Policy::parse</code> accepts (<code>src/fetch/src/confine.rs:634</code>, and see <code>layers_instar_would_name</code> at <code>end_to_end.rs:642</code> for how a test picks layers the running kernel actually has), applies it with <code>Policy::apply</code> (<code>:672</code>), then attempts exactly one forbidden operation named by its second argument and exits. Cover at least: an <code>openat</code> of a path that exists and is readable without the policy, expecting Landlock to refuse it; a syscall outside the eleven-entry allowlist, expecting <code>SECCOMP_RET_KILL_PROCESS</code>; and a <code>fork</code>, expecting <code>RLIMIT_NPROC 0</code> to refuse it. Pick the out-of-allowlist syscall by reading the allowlist rather than guessing, and choose one with no side effect if it were permitted. The driving test goes in <code>src/fetch/tests/</code> and spawns the helper with <code>env!("CARGO_BIN_EXE_&lt;name&gt;")</code>, the pattern at <code>end_to_end.rs:186</code> and <code>remote_source.rs:248</code>; it asserts on the wait status -- killed by <code>SIGSYS</code> for the syscall case, a non-zero exit carrying <code>EACCES</code> for the path case -- and the failure message must name which layer was expected to stop what, so a future reader of a red CI log knows which claim broke. Gate the tests on <code>INSTAR_REQUIRE_LANDLOCK</code> / <code>INSTAR_REQUIRE_SECCOMP</code> the way <code>src/fetch/tests/remote_source.rs:313,815</code> already do, so a kernel without the feature fails rather than skips. Per decision 3 the helper is <strong>not</strong> feature-gated: verify, by reading the packaging manifests and saying what you read, that a test-only binary in this package is not shipped -- do not assume it, because these manifests have been wrong about a source tree before. <strong>Report the results as measurements</strong>, including any attempt the policy did <em>not</em> stop: a surprise here is the most valuable thing this phase can produce and must not be smoothed over into a passing test. Commit subject: "Prove the fetcher's sandbox refuses what it must."</td>
+<td><strong>Prove the confinement denies what it claims to deny.</strong> Read decision 2 of this plan before starting; its shape is chosen and the three rejected alternatives are rejected for reasons, so do not substitute one of them. Today every confinement test runs in the false-positive direction: <code>src/fetch/tests/end_to_end.rs:740</code> proves a confined fetcher serves every byte and exits zero, <code>:766</code> proves it can refuse a protocol request without being killed, and the four tests at <code>src/vmm/src/fetch/mod.rs:893,944,970,998</code> assert policy <em>state</em> read out of <code>/proc/&lt;pid&gt;/{fd,limits,status}</code>. Nothing asserts that the policy stops anything: greps for <code>EACCES</code>, <code>SIGSYS</code> and <code>EPERM</code> across <code>src/fetch/tests/</code> and <code>src/vmm/src/fetch/mod.rs</code> find no such assertion. Add the helper as its own workspace crate -- <code>instar-fetch</code> is a binary crate with no <code>[lib]</code>, so share the policy by <code>#[path = ".../fetch/src/confine.rs"] mod confine;</code> or equivalent, never by copying it; a test against a copied policy is a test of the copy. The helper takes the layer list in the form <code>Confinement::parse</code> accepts (<code>src/fetch/src/confine.rs:634</code>, and see <code>layers_instar_would_name</code> at <code>end_to_end.rs:642</code> for how a test picks layers the running kernel actually has), applies it with <code>Confinement::apply</code> (<code>:672</code>), then attempts exactly one forbidden operation named by its second argument and exits. Cover at least: an <code>openat</code> of a path that exists and is readable without the policy, expecting Landlock to refuse it; a syscall on neither of the backend's two lists, expecting <code>SECCOMP_RET_KILL_PROCESS</code>; and a <code>fork</code>, expecting <code>RLIMIT_NPROC 0</code> to refuse it. Pick the out-of-allowlist syscall by reading the allowlist rather than guessing, and choose one with no side effect if it were permitted. The driving test goes in <code>src/fetch/tests/</code> and spawns the helper with <code>env!("CARGO_BIN_EXE_&lt;name&gt;")</code>, the pattern at <code>end_to_end.rs:186</code> and <code>remote_source.rs:248</code>; it asserts on the wait status -- killed by <code>SIGSYS</code> for the syscall case, a non-zero exit carrying <code>EACCES</code> for the path case -- and the failure message must name which layer was expected to stop what, so a future reader of a red CI log knows which claim broke. Gate the tests on <code>INSTAR_REQUIRE_LANDLOCK</code> / <code>INSTAR_REQUIRE_SECCOMP</code> the way <code>src/fetch/tests/remote_source.rs:313,815</code> already do, so a kernel without the feature fails rather than skips. Per decision 3 the helper is <strong>not</strong> feature-gated: verify, by reading the packaging manifests and saying what you read, that a test-only binary in this package is not shipped -- do not assume it, because these manifests have been wrong about a source tree before. <strong>Report the results as measurements</strong>, including any attempt the policy did <em>not</em> stop: a surprise here is the most valuable thing this phase can produce and must not be smoothed over into a passing test. Commit subject: "Prove the fetcher's sandbox refuses what it must."</td>
 </tr>
 <tr>
 <td>9b</td>
@@ -16191,7 +16253,7 @@ depend on 9a's result.</p>
 <li>A test attempts a <code>fork</code> and asserts <code>RLIMIT_NPROC 0</code> refused it.</li>
 <li>The policy the helper applies is the shipped source. Falsifiable:
    <code>grep</code> finds exactly one definition of each policy constant and one
-   <code>Policy::apply</code> in <code>src/fetch/</code>, and the helper's source contains
+   <code>Confinement::apply</code> in <code>src/fetch/</code>, and the helper's source contains
    neither a copy of <code>confine.rs</code> nor a redefinition of a layer name.</li>
 <li>The denial tests fail, rather than skip, on a kernel that has the
    feature: <code>INSTAR_REQUIRE_LANDLOCK=1 INSTAR_REQUIRE_SECCOMP=1</code> is set
@@ -16249,6 +16311,134 @@ depend on 9a's result.</p>
     style reference, which the <code>docs-line-references</code> pre-commit hook
     forbids.</li>
 </ol>
+<h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Fuzz the fetcher-side header parsers.</strong> <code>src/fetch/src/remote/headers.rs</code>
+  parses <code>Content-Range</code>, <code>ETag</code> and <code>Last-Modified</code> from bytes the server
+  chooses, and has no fuzz target. This phase left them unfuzzed on the
+  ground that a bug there is cheap while the sandbox holds, and then measured
+  whether it holds: Landlock refused an <code>openat</code> of a readable path with
+  <code>errno=13</code>, seccomp killed a call outside the allowlist with signal 31 for
+  both backends, and <code>RLIMIT_NPROC 0</code> refused a fork with <code>errno=11</code>, on kernel
+  6.12.121+deb13-amd64, each with a control that succeeded with the layer
+  removed and a test that failed, naming the layer, when the layer was removed.
+  So the sandbox was measured to hold, and that is what keeps a bug in those
+  parsers cheap: a memory-safety bug buys a process that can read only the
+  bytes the attacker sent and cannot open a path, make a descriptor or fork.
+  The ranking stands, and the target is still worth writing because it is
+  cheap. The condition that reverses the ranking is a denial test going red or
+  a layer becoming unavailable on a supported kernel, and in either case the
+  parsers move from "worth doing one day" to "do before the next release".</li>
+</ul>
+<h2 id="execution-notes">Execution notes<a class="headerlink" href="#execution-notes" title="Permanent link">&para;</a></h2>
+<p>Implemented 2026-12-16 and 2026-12-17 AEDT, on branch
+<code>http-input-phase-09-tests</code> cut from <code>develop</code> at <code>90796e3b</code>.</p>
+<p><em>The back brief's answers.</em> The operator chose a <strong>separate test-only
+crate</strong> for the helper rather than a second <code>[[bin]]</code> in <code>instar-fetch</code>,
+which supersedes decision 2's chosen shape and is corrected there. The
+consequence is mechanical and worth stating: the crate is
+<code>src/crates/confine-probe/</code>, a workspace member in <code>src/Cargo.toml</code> with
+<code>publish = false</code>, and its binary carries <code>test = false</code>, because
+building it under <code>cfg(test)</code> would compile the <code>mod tests</code> that
+<code>confine.rs</code> ends with, which resolves beside the policy and needs
+<code>instar-fetch</code>'s dev-dependencies. The driving test spawns it through
+<code>env!("CARGO_BIN_EXE_confine-probe")</code>. The operator also chose to
+convert the <code>subTest</code> loops in this phase rather than defer them, and
+granted this phase permission to push and open the pull request.</p>
+<p><em>Step order.</em> 9a first. 9b ran alongside 9c, and 9d after 9c, because
+the plan's claim that 9c and 9d may run in parallel is wrong: both write
+<code>tests/test_info_http.py</code>. 9e ran last and alone, as the plan requires,
+since decision 5 makes its Future work entry depend on 9a's result.</p>
+<p><em>Facts corrected at source, in this phase's plan and the master plan's
+phase 9 section.</em></p>
+<ul>
+<li>The allowlist is not eleven. It is per backend, measured plus a
+  margin: <code>FILE_SOURCE_MEASURED</code> (11) with <code>FILE_SOURCE_MARGIN</code> (10) is
+  21 calls for <code>Backend::File</code>, and <code>HTTP_SOURCE_MEASURED</code> (15) with
+  <code>HTTP_SOURCE_MARGIN</code> (10) is 25 for <code>Backend::Remote</code>.</li>
+<li>The type is <code>Confinement</code>, with <code>parse</code> and <code>apply</code>, not <code>Policy</code>.</li>
+<li>This phase's central premise was partly false. The survey behind it
+  grepped only <code>src/fetch/tests/</code> and <code>src/vmm/src/fetch/mod.rs</code>, and
+  missed <code>src/fetch/src/confine/tests.rs</code>, which has asserted denial
+  since phase 4. Its
+  <code>the_syscall_policy_kills_every_call_that_reaches_past_what_it_was_handed</code>
+  loops both backends over <code>socket</code>, <code>socketpair</code>, <code>connect</code>, <code>bind</code>,
+  <code>openat</code> and a legacy <code>open</code>, asserting <code>Ended::Killed(libc::SIGSYS)</code>,
+  with <code>without_the_syscall_policy_every_one_of_those_calls_succeeds</code> as
+  its control; a Landlock denial is asserted as <code>EACCES</code>; and
+  <code>a_call_made_through_another_abi_is_killed_whatever_its_number</code>
+  covers i386 and x32. <strong>This phase did not write the first denial
+  test.</strong> What it added is a denial test for <code>RLIMIT_NPROC 0</code> refusing a
+  fork, which existed nowhere -- <code>grep -rn RLIMIT_NPROC src/</code> finds only
+  the fetcher's <code>spawn.rs</code> and the new test -- and denial of all three
+  layers proved in the single-threaded <code>exec</code>'d process the fetcher
+  actually is.</li>
+<li>Decision 2 declined "fork inside the test harness" as liable to
+  deadlock. That is the shape <code>confine/tests.rs</code> has used successfully
+  for two phases. The <code>exec</code>'d helper is still the better evidence,
+  because it removes the caveat rather than managing it, but the reason
+  given for declining the alternative was wrong.</li>
+</ul>
+<p><em>Criterion 10, which turned out to be about a premise rather than a
+message.</em> The criterion as written passes: <code>compare</code> names the I/O
+error, and "no result received" is absent. What is disproved is the
+surrounding claim that the generic arm was reachable and wanted fixing.
+It is reached only when no result arrives at all; a flagged result
+returns the failure that names the side and the offset first. A
+<code>compare</code> whose source fails after eight good reads exits 4 with
+"compare: reading the first image, <url, query redacted>, failed at
+virtual offset 24117248 (0x1700000); the images were not compared".
+Step 9c swept N = 1 to 30 across four failure modes without reaching the
+generic arm, and the management session reproduced that independently.
+Phase 8's comment on <code>input_read_failure_error</code> already said as much. No
+message changed and <code>src/vmm/</code> is untouched by this phase. The generic
+sentence that remains belongs to <code>check</code>, is issue #1041, and needs a
+guest change.</p>
+<p><em>A defect the review found and fixed.</em> Step 9c moved the fixture's
+behaviour lookup onto the handler instance but left <code>do_HEAD</code> reading
+the class default, so a <code>HEAD</code> would answer with <code>BEHAVIOUR_CORRECT</code>
+whatever the server was built with, and under keep-alive would inherit
+the previous <code>GET</code>'s behaviour. instar issues no <code>HEAD</code>, so nothing was
+red, but the fixture is shared. The management session fixed it and 9c's
+own <code>test_a_head_does_not_consume_an_entry</code> pins the semantics. 9c also
+left the new module out of <code>docs/testing/harness.md</code>, which the
+<code>test-module-list</code> hook catches; the entry is the management session's.
+The commit subject the step table gives 9b is fifty-one characters and
+the hook enforces fifty, so it landed one word shorter.</p>
+<p><em>The one change to shipped code, and it is one line.</em> Sharing the policy
+by <code>#[path]</code> turned out to need <code>src/fetch/src/confine.rs</code> to spell its
+own test module's path. <code>rustfmt</code> follows the include and then resolves
+the child <code>mod tests;</code> against the directory the <code>#[path]</code> string points
+into, without pushing the module's own name onto it, so <code>make lint</code> died
+with "failed to resolve mod <code>tests</code>:
+.../crates/confine-probe/src/../../../fetch/src/tests.rs does not
+exist". The declaration is now <code>#[path = "confine/tests.rs"]</code>, which
+resolves to the same file it always did for the fetcher's own build and
+to the right one for any includer. The alternative was to include the
+policy with <code>include!</code>, which <code>rustfmt</code> does not follow; that hides the
+problem at one includer instead of removing it, and it would have made
+the probe's view of the policy a macro expansion rather than a module.</p>
+<p><em>Verification.</em> Measurements for the denial tests were taken on kernel
+6.12.121+deb13-amd64: an <code>openat</code> of a readable path succeeds with no
+layers and fails <code>errno=13</code> under Landlock; <code>getpid</code> succeeds with no
+layers and is killed by signal 31 under seccomp, for both backends; a
+<code>fork</code> succeeds with no layers and fails <code>errno=11</code> under
+<code>RLIMIT_NPROC 0</code>. Removing each layer in turn made its test fail with a
+message naming the layer. <code>INSTAR_REQUIRE_LANDLOCK=1
+INSTAR_REQUIRE_SECCOMP=1 make test-rust</code> ran the whole workspace to 3836
+passed, 0 failed, 3 ignored, the three ignored being pre-existing
+doc-tests in <code>shared/src/lib.rs</code>; <code>tests/denials.rs</code> reported 3 of 3.
+<code>fuzz_fetch_url</code> ran 2,896,195 iterations in 121 s and
+<code>fuzz_fetch_address</code> 5,226,829, both clean, each falsified by a
+deliberately wrong entry in the target's own oracle.
+<code>tools/ci/check-fuzz-targets.sh</code> reports 47 targets agreeing across
+<code>fuzz_targets/</code>, <code>src/fuzz/Cargo.toml</code> and the nightly workflow, with
+both new targets in the fast tier. Every <code>stestr</code> run was classified
+with <code>tools/ci/check-stestr-run.sh</code>.</p>
+<p><em>Attribution.</em> 9a and 9b ran on Claude Opus 5 at high effort, and 9c, 9d
+and 9e on Claude Sonnet 5.5 at medium effort, as the step table
+specifies. The corrections above, the <code>do_HEAD</code> fix, the <code>confine.rs</code>
+path and these notes are the management session's, on Claude Opus 5.</p>
 <h2 id="back-brief">Back brief<a class="headerlink" href="#back-brief" title="Permanent link">&para;</a></h2>
 <p>Before any step runs, back brief the operator on the understanding of
 this plan. Two points need an answer first, because both are cheap to

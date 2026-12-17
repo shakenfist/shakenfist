@@ -4141,6 +4141,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A merge process for external contributions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
@@ -16060,6 +16088,11 @@ tests to skipping on every run, which is the state #813 found them in. This is t
 strikes for the libvhdi oracle, <code>INSTAR_REQUIRE_LIBYAL</code> for the
 fuzzer's, and <code>INSTAR_REQUIRE_STRACE</code> for the latency injection in
 <code>TestSlowHostRead</code> (below).</p>
+<p><code>INSTAR_REQUIRE_UNPRIVILEGED</code> strikes it for the process-limit denial in
+<code>src/crates/confine-probe/tests/denials.rs</code>: the kernel does not enforce
+<code>RLIMIT_NPROC</code> against root or a process holding <code>CAP_SYS_RESOURCE</code> or
+<code>CAP_SYS_ADMIN</code>, so a privileged harness skips that test unless the variable
+is set.</p>
 <p><code>INSTAR_REQUIRE_LANDLOCK</code> and <code>INSTAR_REQUIRE_SECCOMP</code> strike it for the
 fetcher's sandbox. A fetcher is only told to apply a layer the running kernel
 provides, so on a kernel with no Landlock, or none that can kill a process for
@@ -16199,8 +16232,12 @@ it serves one local file by byte range on a loopback port the kernel chooses,
 counts every request it answers, records the <code>If-Range</code> of each ranged GET,
 and can be told to misbehave -- to ignore the range, to change its validator
 once the probe has been answered, to offer no validator at all, to stop a
-body part-way through, to redirect, to answer <code>404</code> or <code>403</code>, and to say
-nothing until a deadline has passed. <code>RangeServer.over_tls</code> mints a throwaway
+body part-way through or stall in the middle of one, to answer <code>416</code>, to send
+a <code>Content-Range</code> that disagrees with its <code>Content-Length</code>, to redirect, to
+answer <code>404</code> or <code>403</code>, and to say nothing until a deadline has passed.
+Behaviour can vary per request: a <code>sequence=</code> of behaviours is consumed one
+per GET, the last entry repeats, and <code>HEAD</code> consumes none.
+<code>RangeServer.over_tls</code> mints a throwaway
 CA and a leaf for <code>127.0.0.1</code> with <code>cryptography</code>, which
 <code>tests/requirements.txt</code> already declares, so the TLS path needs no <code>openssl</code>
 binary and no public trust store.</p>
@@ -16668,6 +16705,12 @@ new module is added here in the same change.</p>
   above</li>
 <li><code>tests/test_helpers.py</code> - Unit tests for the pure-Python helpers in
   <code>tests/helpers/</code>, which touch neither the binary nor the test data</li>
+<li><code>tests/test_http_faults.py</code> - A remote read that fails partway through
+  rather than at its start, driven by the behaviour sequence
+  <code>tests/helpers/range_server.py</code> consumes one entry per request: a
+  416, a <code>Content-Range</code> that contradicts itself, a stall mid-body, and
+  <code>compare</code> naming the side and the virtual offset of the read that
+  failed</li>
 <li><code>tests/test_info_chain_sizes.py</code> - <code>info --chain</code> reports a VMDK
   descriptor's allocation as the whole image's, as qemu-img does</li>
 <li><code>tests/test_info_http.py</code> - <code>info</code> over <code>http://</code> and <code>https://</code>, with the
