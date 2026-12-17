@@ -119,7 +119,7 @@ guards. See the VHD and VHDX notes in
 [chain-config.md](/components/instar/chain-config/#format-specific-notes) for the
 composing path being guarded.
 
-There are **254 cases**, in twenty-three groups. The prose below
+There are **260 cases**, in twenty-four groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, `EXPECTED_CASES` and the case count the script itself reports
@@ -153,7 +153,8 @@ total, so it is the figure to re-derive if two numbers disagree.
 | multi-extent output, host side | 24 |
 | split sparse create | 4 |
 | split convert | 14 |
-| **total** | **254** |
+| split measure | 6 |
+| **total** | **260** |
 
 Forty-seven cover the writer. Twenty-four mutate a library crate
 (`create`, `vhd`, `vhdx`) and are caught by a Rust unit or round-trip
@@ -755,6 +756,19 @@ the pinned bytes, and a guest that writes an all-zero grain instead of
 skipping it. A writer that populated every entry reads back correctly and
 differs from qemu-img only in bytes, so the byte comparison is the one
 that matters.
+
+There are **6 split measure cases**, guarding the arithmetic behind
+`measure -O vmdk` for `twoGbMaxExtentFlat` and `twoGbMaxExtentSparse`.
+Five break a term in the `measure` crate and name that crate's own unit
+test: the short tail extent being charged a full extent's overhead (the
+2049 MiB case), the count of full extents, the descriptor bound's
+per-extent coefficient (lowered to 16, which is below what the pinned
+11-extent descriptor needs), and the flat extent count and span. The
+sixth restores the guest's old `_ => MonolithicSparse` fallback in
+place of the two split arms. The guest is excluded from `cargo test
+--workspace`, so that case alone is judged through the real binary by
+`tests/test_measure_vmdk_split.py`: with the fallback a split target is
+measured as the wrong layout and reported with exit 0.
 
 Most of the reader cases name a test in the `qcow2` crate and run it
 with the full input-format feature list, because the

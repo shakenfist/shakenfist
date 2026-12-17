@@ -49,7 +49,8 @@ events on the root window and reports each rectangle to a `DamageHub`
 (`platform/damage.rs`), which rounds it out to 64x64 tiles in every
 subscriber's pending `Region`. The display channel (`server/display.rs`)
 holds one `DamageSubscription`. When damage is pending, the frame
-interval has passed and the ack window (`server/channel.rs`) has room,
+interval has passed, the ack window (`server/channel.rs`) has room and
+the byte budget has room for a frame of the last one's size,
 it takes the damage and asks the platform to capture those tiles, on the
 blocking pool. The capture thread (`platform/x11/capture.rs`) reads them
 with MIT-SHM (`platform/x11/shm.rs`) or `GetImage`. The update encoder
@@ -305,6 +306,19 @@ Mostly bookkeeping. Look at how the compiler keeps it complete:
 until it is handled. `Reporter` produces the interval line that
 `docs/running.md` explains field by field.
 
+### `andris/src/server/metrics.rs`
+
+The process-wide Prometheus counters and the `/metrics` endpoint. Look
+at `Metrics`: every metric is a field of one struct behind a single
+`LazyLock`, so touching any of them registers all of them and the
+exposition carries every series from the first scrape rather than only
+the ones something has incremented. Look at why these are the
+process's and not a sum over live sessions: a session's totals leave
+with it, so summing would make every counter fall when a session ends,
+which a scraper reads as a restart. `encoding_slot()` and
+`channel_slot()` match without a wildcard, as `stats.rs`'s own do, so a
+new encoding or channel needs a label here before it compiles.
+
 ## Simple channels
 
 Two channels that are small enough to read whole, and the scancode
@@ -355,7 +369,8 @@ happen, then the update pipeline for what is sent.
 
 The frame loop. Its module comment is the specification; read it first.
 Look at the flow control in `run()`: a frame starts only when damage is
-pending, the frame interval has passed, and the ack window has room.
+pending, the frame interval has passed, the ack window has room, and the byte
+budget has room for a frame of the last one's size.
 Otherwise the loop waits for exactly the thing that would unblock it,
 and never for damage it already knows is pending, which would spin.
 Every branch of its `select!` must be cancel-safe, and `next_incoming()`

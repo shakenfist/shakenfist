@@ -321,8 +321,8 @@ So a run names the path it measures, with `--workload`:
   `--video 320x240` is there for that.
 
 Each pass then, before it samples anything: waits for andris to report
-in its own [metrics](/components/andris/running/#metrics) line that exactly N sessions
-are live, and fails if the count never settles there, since ryll opens
+in its own [metrics](/components/andris/running/#the-session-summary) line that exactly N
+sessions are live, and fails if the count never settles there, since ryll opens
 two connections per reconnect attempt and counting ryll processes is
 not counting sessions; waits for every session to show the mode's path
 for a whole interval; and discards a `--warmup`, so that no interval
@@ -862,8 +862,9 @@ described in
 The files in scope are listed in `.vscode/review-scope.toml`, and
 `REVIEWS.md` is generated from the review state, never edited by hand.
 
-`./tools/review-tracking.sh next` offers the next file to read in the
-order of [the reading guide](/components/andris/reading-guide/), which says what each
-file is for and what to look at. Review sessions land as pull requests
+`./tools/review-tracking.sh next` offers the next unreviewed in-scope
+file: the top-level documents first, then source and tests in path
+order. [The reading guide](/components/andris/reading-guide/) says what each file is for
+and what to look at. Review sessions land as pull requests
 from a `reviews` branch. The `review-coverage` audit keeps an issue
 open while five or more in-scope files need review.

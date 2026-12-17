@@ -13,7 +13,16 @@ The proxy relays both in exactly the same way. It uses the shaped-link rig,
 the guest, the keypress-to-draw metric and the image-quality scoring of
 [the transcoding measurements](/components/kerbside/performance/transcoding-measurements/), with the same
 link profiles, so the tables line up with that page's. Measured on
-2026-10-29.
+2026-10-29, against andris `440b782`.
+
+**Andris has changed since, in ways this page's conclusions turn on.**
+Everything below describes `440b782`. Andris now counts stream heat
+from the platform's changes rather than from the frames it managed to
+send, and paces the display channel by a byte budget rather than by a
+count of unacknowledged messages, so the reason given here for the
+slow-link failures no longer applies to it. The cells were re-measured
+at the later andris; see
+[the spike's verdict](/components/kerbside/performance/dbus-display-spike/#the-december-2026-re-measurement).
 
 ## Summary
 
@@ -25,9 +34,10 @@ link profiles, so the tables line up with that page's. Measured on
   it was 5 to 6 times faster than `streaming-video=off`: 43 against
   250 ms at 20 ms / 50 Mbit and 98 against 462 ms at 80 ms / 50 Mbit.
 - **Where andris does not stream, the helper is the slowest of the three.**
-  andris sends a moving area as H.264 only after 20 frames of change within
-  2 s, and on the slower links its ACK window held it below that rate, so
-  it sent the activity as JPEG tiles that filled the link. At
+  At `440b782` andris sent a moving area as H.264 only after 20 frames of
+  change within 2 s, counted from the frames it managed to send, so on the
+  slower links its ACK window held it below that rate and it sent the
+  activity as JPEG tiles that filled the link. At
   80 ms / 10 Mbit heavy its p50 was 3492 ms, against 2039 ms with streaming
   off and 113 ms with `all`. At 80 ms / 5 Mbit it was 3263 ms (busy) and
   6931 ms (heavy), against 371 and 4952 ms with streaming off. At

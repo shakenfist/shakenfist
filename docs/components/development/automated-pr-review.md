@@ -265,6 +265,11 @@ The automation requires self-hosted runners with:
 - `jq` for JSON processing
 - Python 3 with `jsonschema` package for validation
 
+`.github/workflows/check-responder-environment.yml` is dispatched by hand to
+check a runner against most of this list. Its assertions live in
+`llm-setup`'s `bin/check-responder-environment` (the operator's private
+GitLab repository), so the two are kept in step by hand.
+
 ## Not Reviewing The Bot's Own Commits
 
 The shared `pr-auto-review.yml` detects whether the last commit was made by the

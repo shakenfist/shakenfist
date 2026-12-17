@@ -9,21 +9,24 @@ D-Bus display and sends keyboard and mouse back to it. That platform
 landed in andris behind its non-default `qemu` cargo feature, as
 shakenfist/andris#56.
 
-This page gives the recommendation and argues it from two sources,
-without re-measuring anything:
+This page gives the recommendation and argues it from three sources:
 
 - [a SPICE helper on qemu's D-Bus display, on a shaped link](/components/kerbside/performance/dbus-helper-measurements/),
   which compares the helper with qemu's own spice-server through
-  Kerbside's proxy;
+  Kerbside's proxy, measured on 2026-10-29;
 - a runtime trace of qemu's D-Bus display, taken while the helper's
   picture half was built, whose numbers are given
-  [below](#what-qemus-d-bus-display-delivered).
+  [below](#what-qemus-d-bus-display-delivered);
+- a re-measurement of the cells the first verdict turned on, run on
+  2026-12-16 against a later andris, whose figures are
+  [below](#the-december-2026-re-measurement). This page was written on
+  2026-10-29 with a no-go verdict and re-measured nothing; that is no
+  longer true of it, and the re-measurement is what turned the verdict.
 
 [Transcoding the display channel: the spike's verdict](/components/kerbside/performance/transcoding-spike/)
 is the previous spike on the same rig, and argued that this one need
-not wait for it. Written on 2026-10-29, with a no-go verdict; the
-verdict was revised to go on 2026-12-16, after the cells it turned on
-were measured again at a later andris.
+not wait for it. Its own verdict is still no-go: the transcoder was a
+different question and nothing here revisits it.
 
 ## Verdict: go, on the December re-measurement
 
@@ -33,7 +36,7 @@ criteria, set before the measurements, and go needed all three:
 | Criterion | What go needed | Result |
 |---|---|---|
 | Latency | Level with or better than the better of `streaming-video=off` and `=all` in most cells, and never worse than `streaming-video=off` | **Passes, on the December figures.** Faster than streaming off in all eight re-measured cells, and level with or better than the better configuration in 6 of them; the other two are 7.7 ms and 5.3 ms behind `streaming-video=all`. On October's figures it failed, worse than streaming off in 4 of 14 cells |
-| Cost | Host CPU within a factor of two of in-qemu SPICE, idle and with heavy activity | **Passes.** At most 1.27 times the cheaper spice-server configuration |
+| Cost | Host CPU within a factor of two of in-qemu SPICE, idle and with heavy activity | **Passes, on October's figures**, which the December run did not re-measure. At most 1.27 times the cheaper spice-server configuration |
 | Reachable sources | At least one Kerbside source can attach a helper without upstream work in another project | **Passes, narrowly.** Shaken Fist could, with work only in Shaken Fist and andris; Nova and oVirt cannot |
 
 **This page read no-go until 2026-12-16, and the no-go was right on
@@ -496,8 +499,13 @@ control work rather than from a ticket, and are marked so below.
   recorded in the heat map independently of the send path.
 - **Andris: socket pacing, and the JPEG fringe.** The pacing half is
   **done**, at `9e09301`, as a 256 KiB byte budget that drops a stream
-  frame it has no room for rather than queueing it. The JPEG fringe
-  stays open.
+  frame it has no room for rather than queueing it. The fringe is
+  **narrower**, at `1ef26c4`: andris judges content one 64-pixel tile at
+  a time and cuts a rectangle so that no draw mixes the two kinds, so
+  text in a tile of its own is no longer carried into a neighbouring
+  JPEG. What stays open is text that shares a tile with moving content,
+  since a tile is judged whole; shakenfist/andris#168 tracks measuring
+  the classifier and what its extra compression pass costs.
 - **Andris: a lag watchdog for the qemu platform,** which re-registers
   the listener when it falls behind, before a stall grows qemu.
 - **Andris: a descriptor or bus-address attach mode,** so that a helper

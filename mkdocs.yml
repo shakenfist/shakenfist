@@ -155,6 +155,7 @@ nav:
                 - "Audit: Human review scope completeness": components/development/audits/review-scope-completeness.md
                 - "Audit: Imports satisfied only by a transitive pin": components/development/audits/undeclared-direct-dependency.md
                 - "Audit: Links out of docs/ are absolute": components/development/audits/docs-external-links.md
+                - "Audit: Links to mach33labs.com": components/development/audits/mach33labs-links.md
                 - "Audit: LLM context linting": components/development/audits/llm-context-lint.md
                 - "Audit: LLM context linting in pre-commit and CI": components/development/audits/llm-context-lint-ci.md
                 - "Audit: LLM tooling": components/development/audits/llm-tooling.md
@@ -205,7 +206,9 @@ nav:
                 - "Bot bypass identity": components/development/plans/PLAN-bot-bypass-identity.md
                 - "Comment discipline": components/development/plans/PLAN-comment-discipline.md
                 - "Consistency audits v2": components/development/plans/PLAN-consistency-audits-v2.md
+                - "Contributor review posture": components/development/plans/PLAN-contributor-review-posture.md
                 - "External audit targets": components/development/plans/PLAN-external-audit-targets.md
+                - "Fork guards across the audited fleet": components/development/plans/PLAN-fork-guards.md
                 - "Plan references in code": components/development/plans/PLAN-plan-references-in-code.md
                 - "Plan retirement": components/development/plans/PLAN-plan-retirement.md
                 - "Plan: a ratchet on source size": components/development/plans/PLAN-size-ratchet.md
