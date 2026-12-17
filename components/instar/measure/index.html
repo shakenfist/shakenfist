@@ -2826,6 +2826,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4253,6 +4281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4261,6 +4317,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -15962,18 +16046,53 @@ values are overridden by matching <code>-o</code> keys when both are specified.<
 - <code>backing_file</code>, <code>backing_fmt</code>, <code>data_file</code>, <code>data_file_raw</code>, <code>encrypt.*</code></p>
 <h3 id="vmdk">vmdk<a class="headerlink" href="#vmdk" title="Permanent link">&para;</a></h3>
 <p>Honoured:
-- <code>subformat</code> (monolithicSparse|streamOptimized|monolithicFlat), <code>grain_size</code>
+- <code>subformat</code> (monolithicSparse|streamOptimized|monolithicFlat|
+  twoGbMaxExtentFlat|twoGbMaxExtentSparse), <code>grain_size</code>; also accepted
+  as <code>--subformat</code>
 - <code>preallocation</code> (off|falloc|full) — accepted for vmdk, vpc and vhdx
   alike, and the answer is the one <code>off</code> gives. <code>preallocation=metadata</code>
   is refused (<code>measure: preallocation=metadata is not supported for
   FORMAT</code>), through <code>-o</code> and through <code>--preallocation</code>. qemu-img refuses
   metadata preallocation for these formats when it creates them
   (<code>handle_aiocb_truncate()</code> in qemu 7.0.0's <code>block/file-posix.c</code>), and
-  measure predicts what instar's own writer produces. qemu-img cannot
-  measure these formats at all, so there is no qemu-img answer to compare
-  with.</p>
+  measure predicts what instar's own writer produces.</p>
+<p>The answer is the sum of every file the subformat writes, descriptor
+included. That is not new with the split subformats: <code>monolithicFlat</code> is
+a descriptor plus one extent and has always been measured as the sum of
+both. For a layout of up to 65 files (a descriptor and at most 64
+extents) it needs saying. For a 1 GiB image, <code>twoGbMaxExtentFlat</code> gives a
+required size of 1,073,742,464 bytes, which is also its fully allocated
+size, and an empty <code>twoGbMaxExtentSparse</code> gives 197,248; at 5 GiB they
+are 5,368,710,016 and 852,864.</p>
+<p>The descriptor's contribution is an upper bound, not a length, and the
+bound grows with the extent count: <code>512 + 128 * extent_count</code> bytes. This
+looks like a bug and is not. <code>measure</code> is never given an output path, and
+every extent line in a split descriptor names a file derived from that
+path, so the exact length cannot be known when the prediction is made. A
+bound that is too large makes <code>required</code> safe; one that is too small
+makes it a lie. The bound holds for output names up to roughly 95
+characters of stem (an extent line is about 31 bytes plus the stem
+against the 128 allowed); <code>create</code> does not limit the length, so a longer
+name makes the descriptor term short by the excess, a few bytes per
+extent. The real descriptors are 349 bytes for a one-extent flat
+image and 418 for a three-extent one (351 and 420 for the sparse
+siblings, <code>twoGbMaxExtentSparse</code> being two characters longer than
+<code>twoGbMaxExtentFlat</code>), against bounds of 640 and 896.</p>
+<p>qemu-img cannot measure these formats at all, so there is no qemu-img
+answer to compare with: <code>qemu-img measure -O vmdk</code> answers <code>Block driver
+'vmdk' does not support size measurement</code> and exits 1 at every version
+(measured at 6.0.0, 10.0.7, 10.2.0 and 10.0.13). For the split
+subformats the figures are instead checked against what instar's own
+<code>create</code> and <code>convert</code> write, which match qemu-img's structure and extent
+lengths across the eighty pinned builds and its bytes against the host
+build; <code>tests/test_measure_vmdk_split.py</code> does the checking.</p>
 <p>Accepted but no size effect:
-- <code>adapter_type</code>, <code>hwversion</code>, <code>toolsversion</code>, <code>zeroed_grain</code></p>
+- <code>adapter_type</code>, <code>hwversion</code>, <code>toolsversion</code>, <code>zeroed_grain</code>
+- <code>grain_size</code> for the two flat subformats, which have no grains (<code>create</code>
+  refuses it there)</p>
+<p>The split subformats are predicted for any size, including above the 64
+extents (128 GiB) that instar's <code>create</code> and <code>convert</code> refuse; qemu-img
+has no such limit and the arithmetic is the same.</p>
 <h3 id="vpc-vhd">vpc (VHD)<a class="headerlink" href="#vpc-vhd" title="Permanent link">&para;</a></h3>
 <p>Honoured:
 - <code>subformat</code> (dynamic|fixed)</p>
@@ -16065,7 +16184,10 @@ instar's parser scanners are simpler than qemu-img's:</p>
   <code>measure: VMDK descriptor source images are not yet supported (use
   convert -f / qemu-img instead)</code>. <code>qemu-img measure</code> reads these images,
   so it is the workaround. The refusal is policy rather than inability:
-  <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read the same images. See
+  <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read the same images. The
+  asymmetry is deliberate for now: instar can write a split VMDK, and
+  measure one as a target, that it still refuses to measure as a source
+  (issue #1110). See
   <a href="/components/instar/map/#vmdk-multi-extent-sources-are-refused">map.md</a>.
 - <strong>VMDK multi-extent source layouts</strong>: instar's extent map propagation
   differs from qemu-img for some non-trivial layouts.</p>

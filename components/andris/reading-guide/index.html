@@ -1391,6 +1391,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#andrissrcservermetricsrs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        andris/src/server/metrics.rs
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4157,6 +4168,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -5584,6 +5623,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -5592,6 +5659,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -17016,6 +17111,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#andrissrcservermetricsrs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        andris/src/server/metrics.rs
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -18110,7 +18216,8 @@ events on the root window and reports each rectangle to a <code>DamageHub</code>
 (<code>platform/damage.rs</code>), which rounds it out to 64x64 tiles in every
 subscriber's pending <code>Region</code>. The display channel (<code>server/display.rs</code>)
 holds one <code>DamageSubscription</code>. When damage is pending, the frame
-interval has passed and the ack window (<code>server/channel.rs</code>) has room,
+interval has passed, the ack window (<code>server/channel.rs</code>) has room and
+the byte budget has room for a frame of the last one's size,
 it takes the damage and asks the platform to capture those tiles, on the
 blocking pool. The capture thread (<code>platform/x11/capture.rs</code>) reads them
 with MIT-SHM (<code>platform/x11/shm.rs</code>) or <code>GetImage</code>. The update encoder
@@ -18320,6 +18427,17 @@ Mostly bookkeeping. Look at how the compiler keeps it complete:
 <code>since!</code> macro names every field, so a new counter fails to compile
 until it is handled. <code>Reporter</code> produces the interval line that
 <code>docs/running.md</code> explains field by field.</p>
+<h3 id="andrissrcservermetricsrs"><code>andris/src/server/metrics.rs</code><a class="headerlink" href="#andrissrcservermetricsrs" title="Permanent link">&para;</a></h3>
+<p>The process-wide Prometheus counters and the <code>/metrics</code> endpoint. Look
+at <code>Metrics</code>: every metric is a field of one struct behind a single
+<code>LazyLock</code>, so touching any of them registers all of them and the
+exposition carries every series from the first scrape rather than only
+the ones something has incremented. Look at why these are the
+process's and not a sum over live sessions: a session's totals leave
+with it, so summing would make every counter fall when a session ends,
+which a scraper reads as a restart. <code>encoding_slot()</code> and
+<code>channel_slot()</code> match without a wildcard, as <code>stats.rs</code>'s own do, so a
+new encoding or channel needs a label here before it compiles.</p>
 <h2 id="simple-channels">Simple channels<a class="headerlink" href="#simple-channels" title="Permanent link">&para;</a></h2>
 <p>Two channels that are small enough to read whole, and the scancode
 decoder.</p>
@@ -18359,7 +18477,8 @@ happen, then the update pipeline for what is sent.</p>
 <h3 id="andrissrcserverdisplayrs"><code>andris/src/server/display.rs</code><a class="headerlink" href="#andrissrcserverdisplayrs" title="Permanent link">&para;</a></h3>
 <p>The frame loop. Its module comment is the specification; read it first.
 Look at the flow control in <code>run()</code>: a frame starts only when damage is
-pending, the frame interval has passed, and the ack window has room.
+pending, the frame interval has passed, the ack window has room, and the byte
+budget has room for a frame of the last one's size.
 Otherwise the loop waits for exactly the thing that would unblock it,
 and never for damage it already knows is pending, which would spin.
 Every branch of its <code>select!</code> must be cancel-safe, and <code>next_incoming()</code>

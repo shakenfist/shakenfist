@@ -101,6 +101,14 @@
          <lastmod>2026-12-17</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control-phase-04-remeasure/</loc>
+         <lastmod>2026-12-17</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control-phase-05-push-audit/</loc>
+         <lastmod>2026-12-17</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control/</loc>
          <lastmod>2026-12-17</lastmod>
     </url>
@@ -381,6 +389,10 @@
          <lastmod>2026-12-17</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/development/audits/mach33labs-links/</loc>
+         <lastmod>2026-12-17</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/development/audits/merge-group-cancellation/</loc>
          <lastmod>2026-12-17</lastmod>
     </url>
@@ -597,7 +609,15 @@
          <lastmod>2026-12-17</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/development/plans/PLAN-contributor-review-posture/</loc>
+         <lastmod>2026-12-17</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/development/plans/PLAN-external-audit-targets/</loc>
+         <lastmod>2026-12-17</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/development/plans/PLAN-fork-guards/</loc>
          <lastmod>2026-12-17</lastmod>
     </url>
     <url>
@@ -1110,6 +1130,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/</loc>
+         <lastmod>2026-12-17</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-12-measure/</loc>
          <lastmod>2026-12-17</lastmod>
     </url>
     <url>

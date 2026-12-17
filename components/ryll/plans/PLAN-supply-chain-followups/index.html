@@ -2826,6 +2826,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4253,6 +4281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4261,6 +4317,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -15959,27 +16043,41 @@ and the sections are not in numeric order.</p>
 <h2 id="tracked-debt-ignored-advisories">Tracked debt: ignored advisories<a class="headerlink" href="#tracked-debt-ignored-advisories" title="Permanent link">&para;</a></h2>
 <h3 id="2-rsa-0910-marvin-timing-attack-rustsec-2023-0071">2. <code>rsa</code> 0.9.10 Marvin timing attack (RUSTSEC-2023-0071)<a class="headerlink" href="#2-rsa-0910-marvin-timing-attack-rustsec-2023-0071" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Ignore rationale:</strong> no fixed version is available in
-  the ecosystem. The RustSec advisory has been open since</li>
-<li>The attack requires timing observation of RSA
-  operations performed by the ryll client; the attacker
-  would need to be on the same machine or have a
-  high-precision network timing side-channel.</li>
-<li><strong>Attack surface:</strong> whatever uses <code>rsa</code> in our tree —
-  likely TLS key operations or SPICE ticket decryption.
-  Needs confirmation via <code>cargo tree -i rsa</code>.</li>
+<li><strong>Ignore rationale:</strong> the attack recovers a private key
+  from many timed decryptions with that one key.
+  <code>generate_ticket_keypair</code> makes a fresh key for every
+  connection and decrypts exactly one ticket with it, so
+  no key is ever queried twice. The timing on offer is the
+  server's, not the client's: the server holds the private
+  key and does the decryption.</li>
+<li><strong>Attack surface:</strong> the only decryption performed by the
+  affected <code>rsa</code> 0.9.x is <code>shakenfist-spice-protocol</code>'s
+  <code>decrypt_password</code>, reached from <code>read_auth_ticket</code>; the
+  <code>ryll</code> crate declares <code>rsa</code> directly but no longer uses it.
+  No shipped ryll binary performs that decryption: it is the
+  server half of the handshake, whose consumer is the
+  kerbside proxy rewrite. The invariant above is a documented
+  contract on <code>generate_ticket_keypair</code>, not something this
+  tree enforces. The other <code>rsa</code> in the graph, a 0.10
+  release candidate, arrives through <code>picky</code>, <code>sspi</code> and
+  <code>winscard</code> behind the default-off <code>rdp</code> feature, the same
+  path and "not in a shipped artefact" argument as item 9.</li>
 <li><strong>Action plan:</strong></li>
-<li>Identify direct dependents via <code>cargo tree -i rsa</code>.</li>
-<li>Check whether our usage performs RSA operations on
-     attacker-observable timing (SPICE ticket decrypt is
-     a plausible candidate).</li>
-<li>If yes, consider constant-time RSA alternatives
-     (<code>rustls</code>'s crypto provider, <code>boring-rs</code>, etc.) or
-     switch the SPICE auth path to a non-RSA scheme.</li>
-<li>Track the <code>rsa</code> crate for a fix — subscribe to the
-     RustSec advisory or the <code>rsa</code> crate releases.</li>
-<li><strong>Remove ignore when:</strong> a patched <code>rsa</code> version ships,
-  or we migrate off the <code>rsa</code> crate.</li>
+<li><code>rsa</code> 0.10.0 released on 2026-11-08 and fixes the
+     timing leak, but cannot be resolved: <code>picky</code> pins
+     <code>pkcs1 =0.8.0-rc.4</code>, in the same semver range as the
+     <code>pkcs1 ^0.8</code> that <code>rsa</code> 0.10 requires. It clears with
+     the same <code>ironrdp-connector</code> release as item 9, once
+     <code>picky</code> moves to <code>pkcs1</code> 0.8.0 final;
+     <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/93" title="GitHub Issue: shakenfist/ryll #93">ryll#93</a> tracks it. Pinning our own <code>rsa</code>
+     to the rc already in the tree is rejected: the
+     prerelease would reach every consumer of the published
+     <code>shakenfist-spice-protocol</code>.</li>
+<li>Keep the per-connection key invariant whatever
+     happens upstream; it, not the crate version, is what
+     makes the exposure negligible.</li>
+<li><strong>Remove ignore when:</strong> the <code>pkcs1</code> conflict clears and
+  <code>rsa</code> 0.10 resolves, or we migrate off the <code>rsa</code> crate.</li>
 </ul>
 <h3 id="3-rustls-pemfile-220-unmaintained-rustsec-2025-0134">3. <code>rustls-pemfile</code> 2.2.0 unmaintained (RUSTSEC-2025-0134)<a class="headerlink" href="#3-rustls-pemfile-220-unmaintained-rustsec-2025-0134" title="Permanent link">&para;</a></h3>
 <ul>
@@ -16154,8 +16252,8 @@ the ignored list (or, better, gets fixed).</p>
   <code>tests/webrtc_h264_smoke.rs</code>, and the second arrives
   through <code>shakenfist-spice-rdp</code> behind the default-off <code>rdp</code>
   feature, which release builds do not enable. That makes
-  this a weaker risk than items 2 and 3, which are in the
-  shipped TLS path.</li>
+  this a weaker risk than item 3, which is in the shipped TLS
+  path.</li>
 <li><strong>Action plan:</strong></li>
 <li>Move the renderer's <code>webrtc_h264_smoke</code> dev-dependency
      from <code>rtp</code> 0.17 onto <code>rtc::rtp</code>, which the webrtc 0.20

@@ -2826,6 +2826,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4253,6 +4281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4261,6 +4317,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -16503,13 +16587,13 @@ this table whether it is merged.</p>
 <tr>
 <td>11. convert -O vmdk multi-extent</td>
 <td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/">PLAN-multi-extent-vmdk-phase-11-convert.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>16abd783</td>
 </tr>
 <tr>
 <td>12. measure</td>
-<td>PLAN-multi-extent-vmdk-phase-12-measure.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-12-measure/">PLAN-multi-extent-vmdk-phase-12-measure.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16849,10 +16933,28 @@ qemu-img has no grain-size option for VMDK and so every extent it
 writes has a metadata region that is a whole number of 65536-byte
 sectors. The phase also settles #1067, the orphan-extent policy, since
 it is what makes orphans reachable.</p>
-<p><strong>12. measure.</strong> <code>measure -O vmdk -o subformat=twoGbMaxExtent*</code>,
-against the phase 1 baselines. Note that 81 safe fixtures have no
-measure baselines at any version (#845); new fixtures must not quietly
-join them.</p>
+<p><strong>12. measure.</strong> <code>measure -O vmdk -o subformat=twoGbMaxExtent*</code>.
+Phase 12's survey corrected this intent at source. It said "against the
+phase 1 baselines", and there are none: <strong>qemu-img cannot measure VMDK
+at any version</strong>, measured at 6.0.0, 10.0.7 and 10.2.0 and on the host's
+10.0.13, all answering <code>Block driver 'vmdk' does not support size
+measurement</code>. The pins hold no measure data at all, and the <code>measure</code>
+key in the pin helper selects which file to <code>stat</code> for the
+preallocation cases rather than running <code>qemu-img measure</code>. So this
+phase is not parity work: its oracle is instar's own <code>create</code> and
+<code>convert</code> output, which phases 10 and 11 proved byte-identical to
+qemu-img, used as a self-consistency check. The intent also pointed at
+the wrong hazard. #845's 81 baseline-less fixtures are <em>source</em>
+fixtures measured to raw and qcow2 targets; this phase adds <em>target</em>
+subformats, which have no baseline directory to join, so that warning
+belongs to phase 14, where new fixtures arrive. What the intent omitted
+is the one thing here that can report a wrong answer with exit 0: the
+guest maps any unrecognised subformat number to <code>monolithicSparse</code>
+through a <code>_ =&gt;</code> arm, phase 10's shape exactly, and <code>create</code> already
+assigns the two split numbers on the same config byte. Measure's three
+host refusals are also a chain rather than three gates, because the
+<code>-o</code> override is applied after the <code>--subformat</code> match, so they have to
+widen together.</p>
 <p><strong>13. check and resize.</strong> <code>check</code> over instar's own multi-extent
 output, and a decision on <code>resize</code>: today it refuses every multi-extent
 subformat, and the honest options are to keep refusing with a better

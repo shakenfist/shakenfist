@@ -2826,6 +2826,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4253,6 +4281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4261,6 +4317,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -17129,12 +17213,12 @@ above.</p>
 <tr>
 <td>vmdk (twoGbMaxExtentFlat)</td>
 <td>Supported</td>
-<td>Multi-extent flat descriptors with multiple flat extent files. The descriptor and all its extents are attached as one virtio-block device, with the extent boundaries carried in the chain config's extent table; reads are dispatched to the extent covering the offset. A descriptor may name at most 64 extents (<code>MAX_CHAIN_EXTENTS</code>); that bound is instar's own, qemu-img has none, and a larger descriptor is refused with a message naming it. See <a href="/components/instar/chain-config/">chain-config.md</a>.</td>
+<td>Multi-extent flat descriptors with multiple flat extent files. The descriptor and all its extents are attached as one virtio-block device, with the extent boundaries carried in the chain config's extent table; reads are dispatched to the extent covering the offset. A descriptor may name at most 64 extents (<code>MAX_CHAIN_EXTENTS</code>); that bound is instar's own, qemu-img has none, and a larger descriptor is refused with a message naming it. <code>measure</code> predicts this subformat as an output target (<code>-O vmdk -o subformat=twoGbMaxExtentFlat</code>) but refuses a descriptor as a source (#1110), and <code>map</code> refuses it as a source too. See <a href="/components/instar/chain-config/">chain-config.md</a>.</td>
 </tr>
 <tr>
 <td>vmdk (twoGbMaxExtentSparse)</td>
-<td>Supported for <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code>; <code>map</code> and <code>measure</code> refuse</td>
-<td>Multi-extent descriptors whose extents are themselves sparse VMDKs, attached the same way as <code>twoGbMaxExtentFlat</code> (one device, extents named by the chain config's extent table, at most 64 per descriptor). <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read the five registered fixtures (<code>vmdk-split-sparse-2049m</code>, <code>-5g</code>, <code>-5g-boundary</code>, <code>-33g</code> and the real-world 26-extent <code>osboxes-vmdk-split-sparse</code>); <code>info</code> agrees with qemu-img 10.2.0, including the virtual size the descriptor declares, the image's cluster size and each extent child's length. <code>convert -O raw</code> writes the size the descriptor declares -- exactly 2049 MiB for the 2049 MiB image, whose last extent holds 2048 sectors -- and <code>qemu-img compare</code> from the pinned build reads the descriptor itself and finds the output identical, for the four custom fixtures and the 26-extent one; <code>instar compare</code> of a descriptor against qemu's own conversion agrees too. The 131072 bytes of <code>0xAB</code> that <code>-5g-boundary</code> straddles its first extent's edge with read back whole, with zeros either side, so a read crosses an extent rather than stopping at the edge or repeating it (<code>tests/test_convert_split_sparse.py</code>). Compressed sparse extents and extents whose header capacity differs from the span the descriptor declares are refused, as are the other three shapes <code>docs/quirks.md</code> lists. <code>map</code> and <code>measure</code> refuse every VMDK descriptor, flat or sparse, naming the descriptor rather than a subformat.</td>
+<td>Supported for <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code>, and for <code>measure</code> as an output target; <code>map</code> and <code>measure</code> refuse it as a source</td>
+<td>Multi-extent descriptors whose extents are themselves sparse VMDKs, attached the same way as <code>twoGbMaxExtentFlat</code> (one device, extents named by the chain config's extent table, at most 64 per descriptor). <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read the five registered fixtures (<code>vmdk-split-sparse-2049m</code>, <code>-5g</code>, <code>-5g-boundary</code>, <code>-33g</code> and the real-world 26-extent <code>osboxes-vmdk-split-sparse</code>); <code>info</code> agrees with qemu-img 10.2.0, including the virtual size the descriptor declares, the image's cluster size and each extent child's length. <code>convert -O raw</code> writes the size the descriptor declares -- exactly 2049 MiB for the 2049 MiB image, whose last extent holds 2048 sectors -- and <code>qemu-img compare</code> from the pinned build reads the descriptor itself and finds the output identical, for the four custom fixtures and the 26-extent one; <code>instar compare</code> of a descriptor against qemu's own conversion agrees too. The 131072 bytes of <code>0xAB</code> that <code>-5g-boundary</code> straddles its first extent's edge with read back whole, with zeros either side, so a read crosses an extent rather than stopping at the edge or repeating it (<code>tests/test_convert_split_sparse.py</code>). Compressed sparse extents and extents whose header capacity differs from the span the descriptor declares are refused, as are the other three shapes <code>docs/quirks.md</code> lists. <code>map</code> and <code>measure</code> refuse every VMDK descriptor, flat or sparse, as a source, naming the descriptor rather than a subformat, even though <code>measure</code> predicts this subformat as an output target (#1110).</td>
 </tr>
 <tr>
 <td>vhd (fixed)</td>

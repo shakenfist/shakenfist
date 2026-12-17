@@ -2826,6 +2826,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4253,6 +4281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4261,6 +4317,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -15877,21 +15961,24 @@ with a qemu platform that takes picture, damage and cursor from the
 D-Bus display and sends keyboard and mouse back to it. That platform
 landed in andris behind its non-default <code>qemu</code> cargo feature, as
 <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/andris/issues/56" title="GitHub Issue: shakenfist/andris #56">andris#56</a>.</p>
-<p>This page gives the recommendation and argues it from two sources,
-without re-measuring anything:</p>
+<p>This page gives the recommendation and argues it from three sources:</p>
 <ul>
 <li><a href="/components/kerbside/performance/dbus-helper-measurements/">a SPICE helper on qemu's D-Bus display, on a shaped link</a>,
   which compares the helper with qemu's own spice-server through
-  Kerbside's proxy;</li>
+  Kerbside's proxy, measured on 2026-10-29;</li>
 <li>a runtime trace of qemu's D-Bus display, taken while the helper's
   picture half was built, whose numbers are given
-  <a href="#what-qemus-d-bus-display-delivered">below</a>.</li>
+  <a href="#what-qemus-d-bus-display-delivered">below</a>;</li>
+<li>a re-measurement of the cells the first verdict turned on, run on
+  2026-12-16 against a later andris, whose figures are
+  <a href="#the-december-2026-re-measurement">below</a>. This page was written on
+  2026-10-29 with a no-go verdict and re-measured nothing; that is no
+  longer true of it, and the re-measurement is what turned the verdict.</li>
 </ul>
 <p><a href="/components/kerbside/performance/transcoding-spike/">Transcoding the display channel: the spike's verdict</a>
 is the previous spike on the same rig, and argued that this one need
-not wait for it. Written on 2026-10-29, with a no-go verdict; the
-verdict was revised to go on 2026-12-16, after the cells it turned on
-were measured again at a later andris.</p>
+not wait for it. Its own verdict is still no-go: the transcoder was a
+different question and nothing here revisits it.</p>
 <h2 id="verdict-go-on-the-december-re-measurement">Verdict: go, on the December re-measurement<a class="headerlink" href="#verdict-go-on-the-december-re-measurement" title="Permanent link">&para;</a></h2>
 <p><strong>A D-Bus helper is worth productising.</strong> The verdict rests on three
 criteria, set before the measurements, and go needed all three:</p>
@@ -15912,7 +15999,7 @@ criteria, set before the measurements, and go needed all three:</p>
 <tr>
 <td>Cost</td>
 <td>Host CPU within a factor of two of in-qemu SPICE, idle and with heavy activity</td>
-<td><strong>Passes.</strong> At most 1.27 times the cheaper spice-server configuration</td>
+<td><strong>Passes, on October's figures</strong>, which the December run did not re-measure. At most 1.27 times the cheaper spice-server configuration</td>
 </tr>
 <tr>
 <td>Reachable sources</td>
@@ -16708,8 +16795,13 @@ control work rather than from a ticket, and are marked so below.</p>
   recorded in the heat map independently of the send path.</li>
 <li><strong>Andris: socket pacing, and the JPEG fringe.</strong> The pacing half is
   <strong>done</strong>, at <code>9e09301</code>, as a 256 KiB byte budget that drops a stream
-  frame it has no room for rather than queueing it. The JPEG fringe
-  stays open.</li>
+  frame it has no room for rather than queueing it. The fringe is
+  <strong>narrower</strong>, at <code>1ef26c4</code>: andris judges content one 64-pixel tile at
+  a time and cuts a rectangle so that no draw mixes the two kinds, so
+  text in a tile of its own is no longer carried into a neighbouring
+  JPEG. What stays open is text that shares a tile with moving content,
+  since a tile is judged whole; <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/andris/issues/168" title="GitHub Issue: shakenfist/andris #168">andris#168</a> tracks measuring
+  the classifier and what its extra compression pass costs.</li>
 <li><strong>Andris: a lag watchdog for the qemu platform,</strong> which re-registers
   the listener when it falls behind, before a stall grows qemu.</li>
 <li><strong>Andris: a descriptor or bus-address attach mode,</strong> so that a helper

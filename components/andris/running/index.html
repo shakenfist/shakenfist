@@ -1388,6 +1388,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-session-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The session summary
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prometheus-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prometheus metrics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#high-cpu-use" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3125,6 +3147,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4552,6 +4602,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4560,6 +4638,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -15925,6 +16031,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-session-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The session summary
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prometheus-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prometheus metrics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#high-cpu-use" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16092,6 +16220,16 @@ first build also compiles it even though andris only encodes images
 <td>The TLS private key, as PEM</td>
 </tr>
 <tr>
+<td><code>--metrics-address ADDR:PORT</code></td>
+<td>none</td>
+<td>Serve Prometheus metrics on this address. Andris serves none without it. It must be a loopback address unless <code>--metrics-allow-remote</code> is given (see <a href="#prometheus-metrics">Prometheus metrics</a>)</td>
+</tr>
+<tr>
+<td><code>--metrics-allow-remote</code></td>
+<td>off</td>
+<td>Let <code>--metrics-address</code> bind an address other than loopback. The exposition is unauthenticated, so this asserts that only a scraper can reach it</td>
+</tr>
+<tr>
 <td><code>--frame-interval-ms MS</code></td>
 <td><code>33</code></td>
 <td>The shortest time between two frames, a cap on the frame rate (33 is about 30 frames a second); at least 20. It is a cap, not a timer: see <a href="#what-a-client-gets">What a client gets</a></td>
@@ -16105,11 +16243,6 @@ first build also compiles it even though andris only encodes images
 <td><code>--client-timeout SECONDS</code></td>
 <td><code>90</code></td>
 <td>The longest a session may go without andris receiving any message on any of its channels, a <code>PONG</code> included; <code>0</code> disables the deadline, and 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see <a href="#listeners-tls-and-the-loopback-rule">Listeners, TLS and the loopback rule</a>)</td>
-</tr>
-<tr>
-<td><code>--display-byte-budget BYTES</code></td>
-<td><code>262144</code> (256 KiB)</td>
-<td>The most the display channel lets build up on a client's link: before each frame, andris holds it back until the bytes it has sent that the client has not yet acknowledged, plus what the last frame cost, fit within this. <code>0</code> turns the budget off, so the channel is paced on a count of messages alone. It also sets the acknowledgement window the display channel asks for, 4 messages with a budget and 20 without; the cursor channel is unaffected (see <a href="#pacing-a-slow-link">Pacing a slow link</a>)</td>
 </tr>
 <tr>
 <td><code>--jpeg-quality QUALITY</code></td>
@@ -16154,18 +16287,22 @@ window's worth, and andris stops sending once 41 are unacknowledged,
 whatever window it asked for. A count of messages says little about
 bytes, though: one frame can be many kilobytes, so on a slow link
 those messages can hold a backlog that takes seconds to drain, and
-everything the user does waits behind it. <code>--display-byte-budget</code> bounds that backlog in bytes, and counts
-every wait for room in the summary lines' <code>budget waits</code> (see
-<a href="#metrics">Metrics</a>).</p>
-<p>The budget changes the acknowledgement window as well, which is why
-andris asks for a <em>smaller</em> window on a slow link where spice-server
-asks for a <em>larger</em> one. The two solve opposite problems.
+everything the user does waits behind it. So the display channel also
+holds a byte budget of 256 KiB: before each frame, andris waits until
+the bytes it has sent that the client has not yet acknowledged, plus
+what the last frame cost, fit within it. A frame larger than the whole
+budget is still sent; the budget delays the frame after it. Every wait
+for room is counted in the summary lines' <code>budget waits</code> (see
+<a href="#the-session-summary">Metrics</a>). None of this is configurable.</p>
+<p>The budget is also why the display channel asks for an
+acknowledgement window of 4 messages where the cursor channel asks for
+20, and so why andris asks for a <em>smaller</em> window on a slow link where
+spice-server asks for a <em>larger</em> one. The two solve opposite problems.
 spice-server grows its window to cut down on acknowledgement traffic.
 Andris shrinks its window because how often the client reports is what
 bounds the backlog it can accumulate: the budget can only be checked
 against what the client has reported, so frequent reports keep the
-figure close to the truth. With <code>--display-byte-budget 0</code> andris asks
-for 20, as it did before the budget existed.</p>
+figure close to the truth.</p>
 <p>SIGINT (Ctrl-C) and SIGTERM (what systemd and <code>kill</code> send) each shut
 andris down cleanly. It closes the client's connections, releases any
 key or mouse button the client still held, and waits up to five
@@ -16475,6 +16612,9 @@ the <a href="#options">options</a> table gives. Because
 SPICE sends the ticket over the connection, andris refuses to start
 with a <code>--listen</code> address that is not a loopback address (<code>127.0.0.0/8</code>
 or <code>::1</code>) unless a TLS listener is also configured.</p>
+<p>The <a href="#prometheus-metrics">Prometheus metrics</a> endpoint is a listener of
+its own: it follows its own loopback rule (<code>--metrics-allow-remote</code>
+lifts it) and TLS does not apply to it.</p>
 <p>To serve beyond the local machine, add a TLS listener:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>target/release/andris<span class="w"> </span>--ticket-file<span class="w"> </span>ticket<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span>--listen<span class="w"> </span><span class="m">127</span>.0.0.1:5900<span class="w"> </span><span class="se">\</span>
@@ -16963,7 +17103,7 @@ bitrate it aims for, and when it ends, with why:</p>
 <p>The reasons are <code>it has been still</code>, <code>a changing area has outgrown it</code>,
 <code>the client cannot decode it</code> and <code>encoding failed</code>, with the error.
 At debug, the display channel also logs each client report and each
-bitrate change. The <a href="#metrics">metrics</a> line counts streams.</p>
+bitrate change. The <a href="#the-session-summary">metrics</a> line counts streams.</p>
 <p><strong>Patents.</strong> The H.264 encoder is Cisco's openh264, whose code is
 BSD-2-Clause. Andris builds it from source, as ryll does, and a build
 from source carries none of Cisco's patent licence, which covers only
@@ -17084,10 +17224,16 @@ plays the sound back into the sink andris records, which sends it to
 the client again, and so on without end. Run the client elsewhere, or
 give it no sound server of its own. <code>make e2e</code> points ryll at an
 unreachable <code>PULSE_SERVER</code> for this reason.</p>
-<p>The <a href="#metrics">metrics</a> line counts audio frames, their bitrate, how
+<p>The <a href="#the-session-summary">metrics</a> line counts audio frames, their bitrate, how
 long Opus took to encode them, how many were dropped, and how many
 times the stream started and stopped.</p>
 <h2 id="metrics">Metrics<a class="headerlink" href="#metrics" title="Permanent link">&para;</a></h2>
+<p>Andris reports what it is doing two ways: a line in the log while a
+client is being served, and, if it is asked for one, a Prometheus
+endpoint. They do not carry the same figures -- the summary is what a
+person reads in a journal, and the endpoint is what a dashboard reads
+over time -- so where a figure appears is noted below.</p>
+<h3 id="the-session-summary">The session summary<a class="headerlink" href="#the-session-summary" title="Permanent link">&para;</a></h3>
 <p>While a client is receiving frames, andris logs one line at info every
 10 seconds, and one more when the session ends, for the whole session.
 Nothing is logged for an interval in which no frame, refresh, stream
@@ -17138,13 +17284,12 @@ frame or audio frame was sent, so an idle desktop is silent. A line reads:</p>
   with the interval for a rough share of the time, and read a total over
   the interval as two channels waiting at once rather than as an error.</li>
 <li><code>budget waits</code> is how many times the display channel held a frame back
-  because <code>--display-byte-budget</code> had no room for one of the last
-  frame's size, and <code>for</code> how many milliseconds in all. It is the byte
-  gate's cost where <code>window waits</code> is the message ceiling's, so the two
-  say which of them paces a link; it is 0 with
-  <code>--display-byte-budget 0</code>. One episode is one hold, charged to the
-  moment the budget made room, so an interval's total can exceed the
-  interval only because a hold straddles two of them.</li>
+  because the byte budget had no room for one of the last frame's size,
+  and <code>for</code> how many milliseconds in all. It is the byte gate's cost
+  where <code>window waits</code> is the message ceiling's, so the two say which of
+  them paces a link. One episode is one hold, charged to the moment the
+  budget made room, so an interval's total can exceed the interval only
+  because a hold straddles two of them.</li>
 <li><code>stream target</code> is the live stream's target bitrate, or <code>-</code> with
   none. Many creations and destructions in one interval mean streams
   are flapping.</li>
@@ -17168,10 +17313,176 @@ frame or audio frame was sent, so an idle desktop is silent. A line reads:</p>
   On a session's last line that includes the session that is ending.</li>
 </ul>
 <p>A <code>-</code> means there was nothing to average in the interval.</p>
+<h3 id="prometheus-metrics">Prometheus metrics<a class="headerlink" href="#prometheus-metrics" title="Permanent link">&para;</a></h3>
+<p>With <code>--metrics-address</code>, andris serves the Prometheus text exposition
+on <code>/metrics</code> over plain HTTP, and 404s every other path:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>andris --ticket-file ~/.config/andris/ticket --metrics-address 127.0.0.1:9187
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>curl -s http://127.0.0.1:9187/metrics
+</code></pre></div>
+<p>Without the option andris opens no second port at all.</p>
+<p>The endpoint is unauthenticated, and what it exposes is worth reading
+before binding it anywhere. It names no secret -- no ticket, no
+clipboard text, no pixels, not even a session id -- but the counters
+say whether anyone is connected, whether the desktop is busy or idle,
+and whether video or sound is playing, at whatever resolution the
+reader cares to poll at. A reader scraping every few milliseconds gets
+an activity trace of the person at the keyboard rather than a
+dashboard sample. So:</p>
+<ul>
+<li>Andris refuses an address that is not loopback unless
+  <code>--metrics-allow-remote</code> says the network it binds is one only a
+  scraper can reach. Prefer naming an interface explicitly over
+  <code>0.0.0.0</code>, which also binds VPN and container interfaces that appear
+  later.</li>
+<li>On a host with more than one user account, loopback is not a
+  boundary: any local user can read it. Andris's threat model trusts
+  whoever holds the ticket, the X cookie or andris's own account, and
+  another account on the same machine is none of those.</li>
+<li>A page in a browser on the desktop can reach a loopback port by
+  rebinding a hostname it controls, so a loopback bind is not proof
+  against a hostile web page either.</li>
+<li>Where a fleet is scraped through <code>node_exporter</code> rather than
+  per-process, a loopback bind and a relay is the safer arrangement.</li>
+</ul>
+<p>The endpoint serves eight connections at once, gives each 30 seconds
+to send its request and 60 in all; a ninth is closed rather than
+queued, so a client that opens connections and never reads can hold
+the desktop's file descriptors only for a minute at a time. Andris
+closes each connection after answering, so a scraper reconnects for
+every scrape.</p>
+<p>Andris is one process per X display -- <code>andris@10.service</code> exports
+<code>:10</code> -- so each instance needs an address of its own. <code>andris.env</code> is
+read by every instance of the unit, so the address cannot go there on
+a host running more than one: put it in a drop-in for that instance
+(<code>systemctl --user edit andris@10</code>), as
+<a href="/components/andris/xrdp/">Running andris alongside xrdp</a> describes for local changes
+to the unit.</p>
+<p>Every metric is a process-wide total, counted since andris started and
+across every session it has served, and is present from the first
+scrape with a value of zero. None is labelled by session: a session id
+is random and a desktop sees many, so a label of one would grow the
+series set without bound, and the per-session figures are in the
+summary above.</p>
+<p>With more than one client each session counts its own frames, draws and
+bytes, so a rate over <code>andris_frames_total</code>, <code>andris_draws_total</code> or
+<code>andris_channel_bytes_total</code> is work sent to clients, not the desktop's
+frame rate. Divide by <code>andris_sessions_live</code> for a per-client figure.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>andris_frames_total</code></td>
+<td>counter</td>
+<td>Frames sent for damage the platform reported</td>
+</tr>
+<tr>
+<td><code>andris_refreshes_total</code></td>
+<td>counter</td>
+<td>Lossless refreshes of areas previously sent as JPEG</td>
+</tr>
+<tr>
+<td><code>andris_draws_total{encoding}</code></td>
+<td>counter</td>
+<td>Draws sent, by encoding: <code>lz4</code>, <code>bitmap</code> or <code>jpeg</code></td>
+</tr>
+<tr>
+<td><code>andris_draw_bytes_total{encoding}</code></td>
+<td>counter</td>
+<td>Bytes of draw bodies sent, by encoding</td>
+</tr>
+<tr>
+<td><code>andris_channel_bytes_total{channel}</code></td>
+<td>counter</td>
+<td>Bytes written to clients, by channel: <code>main</code>, <code>display</code>, <code>inputs</code>, <code>cursor</code> or <code>playback</code></td>
+</tr>
+<tr>
+<td><code>andris_streams_created_total</code></td>
+<td>counter</td>
+<td>Video streams started for a photographic area</td>
+</tr>
+<tr>
+<td><code>andris_streams_destroyed_total</code></td>
+<td>counter</td>
+<td>Video streams ended</td>
+</tr>
+<tr>
+<td><code>andris_stream_frames_total</code></td>
+<td>counter</td>
+<td>Video stream frames sent</td>
+</tr>
+<tr>
+<td><code>andris_stream_bytes_total</code></td>
+<td>counter</td>
+<td>Bytes of video stream frames sent</td>
+</tr>
+<tr>
+<td><code>andris_stream_server_drops_total</code></td>
+<td>counter</td>
+<td>Stream frames dropped before being sent</td>
+</tr>
+<tr>
+<td><code>andris_audio_frames_total</code></td>
+<td>counter</td>
+<td>Audio frames sent to clients</td>
+</tr>
+<tr>
+<td><code>andris_audio_drops_total</code></td>
+<td>counter</td>
+<td>Audio frames dropped because the playback channel fell behind</td>
+</tr>
+<tr>
+<td><code>andris_audio_starts_total</code></td>
+<td>counter</td>
+<td>Times the playback stream started after silence</td>
+</tr>
+<tr>
+<td><code>andris_audio_stops_total</code></td>
+<td>counter</td>
+<td>Times the playback stream stopped for silence</td>
+</tr>
+<tr>
+<td><code>andris_sessions_total</code></td>
+<td>counter</td>
+<td>Sessions begun since andris started</td>
+</tr>
+<tr>
+<td><code>andris_sessions_live</code></td>
+<td>gauge</td>
+<td>Sessions holding the desktop right now</td>
+</tr>
+<tr>
+<td><code>andris_process_cpu_seconds_total</code></td>
+<td>counter</td>
+<td>CPU andris has used, user and system. Read from <code>/proc</code> in 10 ms ticks, so an idle andris reports no movement at all</td>
+</tr>
+<tr>
+<td><code>andris_process_resident_memory_bytes</code></td>
+<td>gauge</td>
+<td>Andris's resident memory</td>
+</tr>
+</tbody>
+</table>
+<p>The per-encoding and per-channel byte counters are the figures the
+session summary leaves out: it gives display and playback bytes as
+rates, and six more numbers would not earn their width in a log line.
+They are here instead.</p>
+<p>Three of the summary's figures are deliberately absent. The timings
+(<code>capture</code>, <code>encode</code>, <code>ack lag</code>, <code>ping</code>, the waits) are means over a
+session, which do not add up across sessions and would want histograms
+rather than counters to be worth scraping; <code>scrub tiles</code> and <code>changed</code>
+are diagnostics for one desktop's damage reporting; and
+<code>stream target</code> is the live stream's aim, which has no meaning once
+more than one session can have a stream. Read those in the log.</p>
 <h3 id="high-cpu-use">High CPU use<a class="headerlink" href="#high-cpu-use" title="Permanent link">&para;</a></h3>
 <p>On a still desktop andris should use very little: no frames are
 captured, and the only work is the scrub's. If it uses more, or a busy
-desktop uses more than you expect, look at the <a href="#metrics">metrics</a>
+desktop uses more than you expect, look at the <a href="#the-session-summary">metrics</a>
 line and the startup log:</p>
 <ul>
 <li>The startup log says how the screen is captured. <code>GetImage</code> means
@@ -17208,14 +17519,14 @@ Earlier releases also lack the agent reassembly that the clipboard
 needs.</p>
 <p>Ryll's <code>--direct</code> option has no password, so a ticket needs a
 virt-viewer <code>.vv</code> file. Write one:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">[virt-viewer]</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="na">type</span><span class="o">=</span><span class="s">spice</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="na">host</span><span class="o">=</span><span class="s">127.0.0.1</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="na">port</span><span class="o">=</span><span class="s">5900</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="na">password</span><span class="o">=</span><span class="s">a-secret</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="k">[virt-viewer]</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="na">type</span><span class="o">=</span><span class="s">spice</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="na">host</span><span class="o">=</span><span class="s">127.0.0.1</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="na">port</span><span class="o">=</span><span class="s">5900</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="na">password</span><span class="o">=</span><span class="s">a-secret</span>
 </code></pre></div>
 <p>and open it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>ryll<span class="w"> </span>--file<span class="w"> </span>andris.vv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>ryll<span class="w"> </span>--file<span class="w"> </span>andris.vv
 </code></pre></div>
 <p><code>password</code> is the contents of the ticket file. The file holds the
 ticket, so keep it private (<code>chmod 600</code>). Ryll's documentation covers
@@ -17252,15 +17563,15 @@ map to andris's options like this:</p>
 </tr>
 </tbody>
 </table>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">andris</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">static</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nt">consoles</span><span class="p">:</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uuid</span><span class="p">:</span><span class="w"> </span><span class="s">"6f4e2c1a-0000-0000-0000-0000000000a1"</span>
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">      </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"xrdp-desktop"</span>
-<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="w">      </span><span class="nt">hypervisor</span><span class="p">:</span><span class="w"> </span><span class="s">"localhost"</span>
-<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">      </span><span class="nt">hypervisor_ip</span><span class="p">:</span><span class="w"> </span><span class="s">"127.0.0.1"</span>
-<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="w">      </span><span class="nt">insecure_port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5900</span>
-<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="w">      </span><span class="nt">ticket</span><span class="p">:</span><span class="w"> </span><span class="s">"a-secret"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">andris</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">static</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="nt">consoles</span><span class="p">:</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uuid</span><span class="p">:</span><span class="w"> </span><span class="s">"6f4e2c1a-0000-0000-0000-0000000000a1"</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">      </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"xrdp-desktop"</span>
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="w">      </span><span class="nt">hypervisor</span><span class="p">:</span><span class="w"> </span><span class="s">"localhost"</span>
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="w">      </span><span class="nt">hypervisor_ip</span><span class="p">:</span><span class="w"> </span><span class="s">"127.0.0.1"</span>
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="w">      </span><span class="nt">insecure_port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5900</span>
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="w">      </span><span class="nt">ticket</span><span class="p">:</span><span class="w"> </span><span class="s">"a-secret"</span>
 </code></pre></div>
 <p>Kerbside's own documentation covers the source and its
 other fields, and warns that the static source is not intended for
@@ -17314,40 +17625,40 @@ host's network, so the recipe publishes it on loopback.</p>
    <code>~/.config/andris/andris.env</code>, and restart the instance (here
    <code>andris@10</code>):</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="nv">ANDRIS_ARGS</span><span class="o">=</span>--listen<span class="w"> </span><span class="m">127</span>.0.0.1:5910
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nv">ANDRIS_ARGS</span><span class="o">=</span>--listen<span class="w"> </span><span class="m">127</span>.0.0.1:5910
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span>restart<span class="w"> </span>andris@10
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span>restart<span class="w"> </span>andris@10
 </code></pre></div>
 <ol>
 <li><strong>Fetch kerbside's demo at v0.7.0</strong>, the release the andris tests
    run against:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>git<span class="w"> </span>clone<span class="w"> </span>--branch<span class="w"> </span>v0.7.0<span class="w"> </span>--depth<span class="w"> </span><span class="m">1</span><span class="w"> </span>https://github.com/shakenfist/kerbside
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="nb">cd</span><span class="w"> </span>kerbside/demo
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>git<span class="w"> </span>clone<span class="w"> </span>--branch<span class="w"> </span>v0.7.0<span class="w"> </span>--depth<span class="w"> </span><span class="m">1</span><span class="w"> </span>https://github.com/shakenfist/kerbside
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="nb">cd</span><span class="w"> </span>kerbside/demo
 </code></pre></div>
 <ol>
 <li><strong>Write a source for andris</strong>, with the ticket from the ticket
    file, and a copy of the entrypoint that binds gunicorn to
    loopback:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="o">(</span><span class="nb">umask</span><span class="w"> </span><span class="m">077</span><span class="p">;</span><span class="w"> </span>cat<span class="w"> </span>&gt;<span class="w"> </span>sources-andris.yaml<span class="w"> </span><span class="s">&lt;&lt;YAML</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="s">- source: andris</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="s">  type: static</span>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="s">  consoles:</span>
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="s">    - uuid: "6f4e2c1a-0000-0000-0000-0000000000a1"</span>
-<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="s">      name: "xrdp-desktop"</span>
-<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="s">      hypervisor: "localhost"</span>
-<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="s">      hypervisor_ip: "127.0.0.1"</span>
-<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="s">      insecure_port: 5910</span>
-<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="s">      ticket: "$(cat ~/.config/andris/ticket)"</span>
-<a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a><span class="s">YAML</span>
-<a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a><span class="o">)</span>
-<a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a>sed<span class="w"> </span><span class="s1">'s/0\.0\.0\.0:\${API_PORT}/127.0.0.1:${API_PORT}/'</span><span class="w"> </span>entrypoint.sh<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a><span class="w">    </span>&gt;<span class="w"> </span>entrypoint-loopback.sh
-<a id="__codelineno-19-15" name="__codelineno-19-15" href="#__codelineno-19-15"></a>chmod<span class="w"> </span>+x<span class="w"> </span>entrypoint-loopback.sh
-<a id="__codelineno-19-16" name="__codelineno-19-16" href="#__codelineno-19-16"></a>grep<span class="w"> </span>-q<span class="w"> </span><span class="s1">'127\.0\.0\.1:\${API_PORT}'</span><span class="w"> </span>entrypoint-loopback.sh<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-19-17" name="__codelineno-19-17" href="#__codelineno-19-17"></a><span class="w">    </span><span class="o">&amp;&amp;</span><span class="w"> </span>!<span class="w"> </span>grep<span class="w"> </span>-q<span class="w"> </span><span class="s1">'0\.0\.0\.0'</span><span class="w"> </span>entrypoint-loopback.sh<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-19-18" name="__codelineno-19-18" href="#__codelineno-19-18"></a><span class="w">    </span><span class="o">||</span><span class="w"> </span><span class="o">{</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s1">'entrypoint-loopback.sh still binds 0.0.0.0: stop'</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span><span class="p">;</span><span class="w"> </span>false<span class="p">;</span><span class="w"> </span><span class="o">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="o">(</span><span class="nb">umask</span><span class="w"> </span><span class="m">077</span><span class="p">;</span><span class="w"> </span>cat<span class="w"> </span>&gt;<span class="w"> </span>sources-andris.yaml<span class="w"> </span><span class="s">&lt;&lt;YAML</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="s">- source: andris</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="s">  type: static</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="s">  consoles:</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="s">    - uuid: "6f4e2c1a-0000-0000-0000-0000000000a1"</span>
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="s">      name: "xrdp-desktop"</span>
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="s">      hypervisor: "localhost"</span>
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="s">      hypervisor_ip: "127.0.0.1"</span>
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="s">      insecure_port: 5910</span>
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="s">      ticket: "$(cat ~/.config/andris/ticket)"</span>
+<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a><span class="s">YAML</span>
+<a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a><span class="o">)</span>
+<a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a>sed<span class="w"> </span><span class="s1">'s/0\.0\.0\.0:\${API_PORT}/127.0.0.1:${API_PORT}/'</span><span class="w"> </span>entrypoint.sh<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-20-14" name="__codelineno-20-14" href="#__codelineno-20-14"></a><span class="w">    </span>&gt;<span class="w"> </span>entrypoint-loopback.sh
+<a id="__codelineno-20-15" name="__codelineno-20-15" href="#__codelineno-20-15"></a>chmod<span class="w"> </span>+x<span class="w"> </span>entrypoint-loopback.sh
+<a id="__codelineno-20-16" name="__codelineno-20-16" href="#__codelineno-20-16"></a>grep<span class="w"> </span>-q<span class="w"> </span><span class="s1">'127\.0\.0\.1:\${API_PORT}'</span><span class="w"> </span>entrypoint-loopback.sh<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-20-17" name="__codelineno-20-17" href="#__codelineno-20-17"></a><span class="w">    </span><span class="o">&amp;&amp;</span><span class="w"> </span>!<span class="w"> </span>grep<span class="w"> </span>-q<span class="w"> </span><span class="s1">'0\.0\.0\.0'</span><span class="w"> </span>entrypoint-loopback.sh<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-20-18" name="__codelineno-20-18" href="#__codelineno-20-18"></a><span class="w">    </span><span class="o">||</span><span class="w"> </span><span class="o">{</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s1">'entrypoint-loopback.sh still binds 0.0.0.0: stop'</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span><span class="p">;</span><span class="w"> </span>false<span class="p">;</span><span class="w"> </span><span class="o">}</span>
 </code></pre></div>
 <p>The check matters: if a later kerbside changes that line, <code>sed</code>
    matches nothing, and under host networking the copy would put
@@ -17356,20 +17667,20 @@ host's network, so the recipe publishes it on loopback.</p>
 <li><strong>Write a compose override</strong>, <code>compose.host.yml</code>, beside the
    demo's <code>docker-compose.yml</code>:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="nt">services</span><span class="p">:</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="nt">db</span><span class="p">:</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">    </span><span class="nt">ports</span><span class="p">:</span>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">'127.0.0.1:3306:3306'</span>
-<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>
-<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="w">  </span><span class="nt">kerbside</span><span class="p">:</span>
-<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="w">    </span><span class="nt">network_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">host</span>
-<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="w">    </span><span class="nt">ports</span><span class="p">:</span><span class="w"> </span><span class="kt">!reset</span><span class="w"> </span><span class="p p-Indicator">[]</span>
-<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
-<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="w">      </span><span class="nt">KERBSIDE_SQL_URL</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mysql://kerbside:kerbside@127.0.0.1/kerbside</span>
-<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a><span class="w">      </span><span class="nt">KERBSIDE_VDI_ADDRESS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">127.0.0.1</span>
-<a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a><span class="w">    </span><span class="nt">volumes</span><span class="p">:</span>
-<a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./sources-andris.yaml:/etc/kerbside/sources.yaml:ro</span>
-<a id="__codelineno-20-14" name="__codelineno-20-14" href="#__codelineno-20-14"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./entrypoint-loopback.sh:/usr/local/bin/kerbside-demo-entrypoint:ro</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="nt">services</span><span class="p">:</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="nt">db</span><span class="p">:</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">    </span><span class="nt">ports</span><span class="p">:</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">'127.0.0.1:3306:3306'</span>
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="w">  </span><span class="nt">kerbside</span><span class="p">:</span>
+<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="w">    </span><span class="nt">network_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">host</span>
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="w">    </span><span class="nt">ports</span><span class="p">:</span><span class="w"> </span><span class="kt">!reset</span><span class="w"> </span><span class="p p-Indicator">[]</span>
+<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="w">      </span><span class="nt">KERBSIDE_SQL_URL</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mysql://kerbside:kerbside@127.0.0.1/kerbside</span>
+<a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a><span class="w">      </span><span class="nt">KERBSIDE_VDI_ADDRESS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">127.0.0.1</span>
+<a id="__codelineno-21-12" name="__codelineno-21-12" href="#__codelineno-21-12"></a><span class="w">    </span><span class="nt">volumes</span><span class="p">:</span>
+<a id="__codelineno-21-13" name="__codelineno-21-13" href="#__codelineno-21-13"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./sources-andris.yaml:/etc/kerbside/sources.yaml:ro</span>
+<a id="__codelineno-21-14" name="__codelineno-21-14" href="#__codelineno-21-14"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./entrypoint-loopback.sh:/usr/local/bin/kerbside-demo-entrypoint:ro</span>
 </code></pre></div>
 <p>The demo's <code>spice-target</code> container still starts, and nothing uses
    it. Kerbside's own <code>KERBSIDE_PUBLIC_FQDN</code>, <code>127.0.0.1</code>, is already
@@ -17380,11 +17691,11 @@ host's network, so the recipe publishes it on loopback.</p>
    it too. Pin the kerbside release the image installs to the tag you
    fetched:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">COMPOSE_FILE</span><span class="o">=</span>docker-compose.yml:compose.host.yml
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="nv">KERBSIDE_SOURCE</span><span class="o">=</span><span class="nv">kerbside</span><span class="o">==</span><span class="m">0</span>.7.0<span class="w"> </span>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>ss<span class="w"> </span>-Hltn<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">'$4 ~ /:(5900|5901|13002|3306|5910)$/ { print }</span>
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="s1">    $4 ~ /:(5900|5901|13002|3306|5910)$/ &amp;&amp; $4 !~ /^127\.0\.0\.1:/ { bad = 1 }</span>
-<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="s1">    END { if (bad) { print "a port above is not on loopback: stop"; exit 1 } }'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">COMPOSE_FILE</span><span class="o">=</span>docker-compose.yml:compose.host.yml
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="nv">KERBSIDE_SOURCE</span><span class="o">=</span><span class="nv">kerbside</span><span class="o">==</span><span class="m">0</span>.7.0<span class="w"> </span>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>ss<span class="w"> </span>-Hltn<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">'$4 ~ /:(5900|5901|13002|3306|5910)$/ { print }</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="s1">    $4 ~ /:(5900|5901|13002|3306|5910)$/ &amp;&amp; $4 !~ /^127\.0\.0\.1:/ { bad = 1 }</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="s1">    END { if (bad) { print "a port above is not on loopback: stop"; exit 1 } }'</span>
 </code></pre></div>
 <p>It lists the stack's listening sockets, and fails if any of them
    is bound to an address other than <code>127.0.0.1</code>. Stop if it does.</p>
@@ -17392,7 +17703,7 @@ host's network, so the recipe publishes it on loopback.</p>
 <li><strong>Fetch a <code>.vv</code> file.</strong> The script waits for the stack, mints a
    token and writes <code>demo-console.vv</code>:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>./get-console.sh
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>./get-console.sh
 </code></pre></div>
 <p>The file holds a token that works for five minutes, so connect
    soon, and ryll deletes it once it has read it.</p>
@@ -17402,9 +17713,9 @@ host's network, so the recipe publishes it on loopback.</p>
    <code>127.0.0.1</code>, and the certificate kerbside's demo issues for it,
    are right:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>ssh<span class="w"> </span>-L<span class="w"> </span><span class="m">5900</span>:127.0.0.1:5900<span class="w"> </span>-L<span class="w"> </span><span class="m">5901</span>:127.0.0.1:5901<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">    </span>-L<span class="w"> </span><span class="m">13002</span>:127.0.0.1:13002<span class="w"> </span>host
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>ryll<span class="w"> </span>--file<span class="w"> </span>demo-console.vv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>ssh<span class="w"> </span>-L<span class="w"> </span><span class="m">5900</span>:127.0.0.1:5900<span class="w"> </span>-L<span class="w"> </span><span class="m">5901</span>:127.0.0.1:5901<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="w">    </span>-L<span class="w"> </span><span class="m">13002</span>:127.0.0.1:13002<span class="w"> </span>host
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>ryll<span class="w"> </span>--file<span class="w"> </span>demo-console.vv
 </code></pre></div>
 <p>Port 13002 is the web UI, which you cannot log into; ryll needs
    only 5900, and a spice-gtk client such as <code>remote-viewer</code> 5901

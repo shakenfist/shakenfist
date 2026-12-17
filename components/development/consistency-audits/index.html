@@ -2997,6 +2997,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4424,6 +4452,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4432,6 +4488,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -15841,7 +15925,8 @@ all: the checkout brings the blobs at HEAD with it.</p>
 <p>Most checks read files out of the clone, several of them by asking
 <code>git</code> inside it what the index holds, and one by asking it what a file
 used to say. A few reach the network instead: they query the GitHub
-API through <code>gh</code>, or clone another repository to compare against. That
+API through <code>gh</code>, clone another repository to compare against, or
+fetch a public page over plain HTTP (<code>audit/web.py</code>). That
 set is <code>NETWORK_CHECKS</code> in <code>scripts/audit_snapshot.py</code>, which a test
 keeps in step with the code (see <a href="#before-and-after-a-change-to-a-check">Before and after a change to a
 check</a>). Repository visibility
@@ -16701,6 +16786,9 @@ repository in the organisation -- rather than because the code did.
 They are reported under their own heading and do not affect the exit
 code. Read the list there rather than from a copy on this page, which
 is how this paragraph once fell two checks behind.</p>
+<p><code>mach33labs-homepage</code> and <code>mach33labs-package-urls</code> also read
+mach33labs.com's sitemap, which is not recordable yet: <code>run_all_checks()</code>
+takes a <code>web=</code> client so a harness can hold it still.</p>
 <p>The API checks among them could be compared exactly. Recording <code>gh</code>
 responses on the first run and replaying them on the second would
 remove anything outside the tree from the comparison.
@@ -16719,7 +16807,7 @@ keeps the list honest. It takes the schedule from <code>CHECKS</code> in
 <code>scripts/audit/registry.py</code>, and for each check follows its class
 body, its base classes and the helpers it calls under
 <code>scripts/audit/</code>, looking for the GitHub client (<code>_github()</code>,
-<code>repo.github</code>, <code>GhCli(</code>) or a <code>git clone</code>. It fails if the set it
+<code>repo.github</code>, <code>GhCli(</code>), the web client (<code>repo.web</code>) or a <code>git clone</code>. It fails if the set it
 derives differs from <code>NETWORK_CHECKS</code> in either direction, so a check
 that grows a GitHub call has to join the list, and one that loses its
 last call has to leave it.</p>

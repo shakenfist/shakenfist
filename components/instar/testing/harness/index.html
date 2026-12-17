@@ -2826,6 +2826,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4253,6 +4281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4261,6 +4317,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -16603,6 +16687,11 @@ new module is added here in the same change.</p>
 <li><code>tests/test_measure.py</code> - Integration tests for <code>instar measure</code>: <code>--size</code>
   mode, <code>-o</code> options, the cross-version baseline matrix, registered
   divergences (<code>KNOWN_SOURCE_SCANNER_DIVERGENCES</code>) and a convert round trip</li>
+<li><code>tests/test_measure_vmdk_split.py</code> - <code>measure -O vmdk</code> for the two
+  <code>twoGbMaxExtent</code> subformats against what <code>create</code> and <code>convert</code> actually
+  write, there being no <code>qemu-img measure</code> answer for VMDK at any version:
+  the predicted extent bytes exactly, the total as an upper bound, and the
+  overshoot as the descriptor bound less the descriptor written</li>
 <li><code>tests/test_oslo_crossval.py</code> - Cross-validation against oslo.utils
   format_inspector (format detection, safety checks, virtual size).
   Skips if oslo.utils is not installed.</li>

@@ -3135,6 +3135,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4562,6 +4590,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4570,6 +4626,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -16313,8 +16397,8 @@ catches it when the warm-up is not enough.</p>
   <code>--video 320x240</code> is there for that.</li>
 </ul>
 <p>Each pass then, before it samples anything: waits for andris to report
-in its own <a href="/components/andris/running/#metrics">metrics</a> line that exactly N sessions
-are live, and fails if the count never settles there, since ryll opens
+in its own <a href="/components/andris/running/#the-session-summary">metrics</a> line that exactly N
+sessions are live, and fails if the count never settles there, since ryll opens
 two connections per reconnect attempt and counting ryll processes is
 not counting sessions; waits for every session to show the mode's path
 for a whole interval; and discards a <code>--warmup</code>, so that no interval
@@ -16875,9 +16959,10 @@ described in
 <a href="https://github.com/shakenfist/development/blob/main/docs/code-review-tracking.md">development's code-review-tracking.md</a>.
 The files in scope are listed in <code>.vscode/review-scope.toml</code>, and
 <code>REVIEWS.md</code> is generated from the review state, never edited by hand.</p>
-<p><code>./tools/review-tracking.sh next</code> offers the next file to read in the
-order of <a href="/components/andris/reading-guide/">the reading guide</a>, which says what each
-file is for and what to look at. Review sessions land as pull requests
+<p><code>./tools/review-tracking.sh next</code> offers the next unreviewed in-scope
+file: the top-level documents first, then source and tests in path
+order. <a href="/components/andris/reading-guide/">The reading guide</a> says what each file is for
+and what to look at. Review sessions land as pull requests
 from a <code>reviews</code> branch. The <code>review-coverage</code> audit keeps an issue
 open while five or more in-scope files need review.</p>
 

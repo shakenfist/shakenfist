@@ -2826,6 +2826,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4253,6 +4281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4261,6 +4317,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -15708,7 +15792,7 @@ deliberately broken emitter is not guarding what its name says it
 guards. See the VHD and VHDX notes in
 <a href="/components/instar/chain-config/#format-specific-notes">chain-config.md</a> for the
 composing path being guarded.</p>
-<p>There are <strong>254 cases</strong>, in twenty-three groups. The prose below
+<p>There are <strong>260 cases</strong>, in twenty-four groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, <code>EXPECTED_CASES</code> and the case count the script itself reports
@@ -15817,8 +15901,12 @@ total, so it is the figure to re-derive if two numbers disagree.</p>
 <td style="text-align: right;">14</td>
 </tr>
 <tr>
+<td>split measure</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
 <td><strong>total</strong></td>
-<td style="text-align: right;"><strong>254</strong></td>
+<td style="text-align: right;"><strong>260</strong></td>
 </tr>
 </tbody>
 </table>
@@ -16382,6 +16470,18 @@ the pinned bytes, and a guest that writes an all-zero grain instead of
 skipping it. A writer that populated every entry reads back correctly and
 differs from qemu-img only in bytes, so the byte comparison is the one
 that matters.</p>
+<p>There are <strong>6 split measure cases</strong>, guarding the arithmetic behind
+<code>measure -O vmdk</code> for <code>twoGbMaxExtentFlat</code> and <code>twoGbMaxExtentSparse</code>.
+Five break a term in the <code>measure</code> crate and name that crate's own unit
+test: the short tail extent being charged a full extent's overhead (the
+2049 MiB case), the count of full extents, the descriptor bound's
+per-extent coefficient (lowered to 16, which is below what the pinned
+11-extent descriptor needs), and the flat extent count and span. The
+sixth restores the guest's old <code>_ =&gt; MonolithicSparse</code> fallback in
+place of the two split arms. The guest is excluded from <code>cargo test
+--workspace</code>, so that case alone is judged through the real binary by
+<code>tests/test_measure_vmdk_split.py</code>: with the fallback a split target is
+measured as the wrong layout and reported with exit 0.</p>
 <p>Most of the reader cases name a test in the <code>qcow2</code> crate and run it
 with the full input-format feature list, because the
 arms are behind <code>vhd-input</code> and <code>vhdx-input</code> and a run without those

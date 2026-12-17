@@ -3002,6 +3002,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/mach33labs-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Links to mach33labs.com
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
@@ -4429,6 +4457,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor review posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
@@ -4437,6 +4493,34 @@
     
   
     External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fork guards across the audited fleet
   
 
     
@@ -15783,9 +15867,9 @@ whole process's CPU, 5.4% of a core. A ceiling computed from capture
 time is therefore an upper bound on the wall time a shared capture
 could remove from andris's blocking thread pool, and a looser upper
 bound on the CPU it could save. Do not read it as a CPU saving.</p>
-<p>The process CPU figure (<code>process cpu</code>, in the <a href="/components/andris/running/#metrics">metrics
-line</a>) is real CPU: andris reads its own <code>utime</code>
-and <code>stime</code> from <code>/proc/self/stat</code>. In every pass the rig reads the
+<p>The process CPU figure (<code>process cpu</code>, in the <a href="/components/andris/running/#the-session-summary">metrics
+line</a>) is real CPU: andris reads its own
+<code>utime</code> and <code>stime</code> from <code>/proc/self/stat</code>. In every pass the rig reads the
 same two fields for the same process from outside and fails the pass
 if the two disagree. That is a check on the interval arithmetic and
 on which process was measured, not an independent source, since both
@@ -16207,8 +16291,8 @@ is). It is wall time, as described above.</p>
   above: several points a client at modest rates, tens at 25 frames a
   second over a large area.</li>
 <li><strong>Measure your own desktop.</strong> The <code>fps</code>, <code>display</code>, <code>process cpu</code>
-  and <code>clients</code> fields on the <a href="/components/andris/running/#metrics">metrics line</a> give
-  you the same numbers from the live process. Compare a quiet minute
+  and <code>clients</code> fields on the
+  <a href="/components/andris/running/#the-session-summary">metrics line</a> give you the same numbers from the live process. Compare a quiet minute
   with a busy one, and divide the CPU difference between a busy minute
   with one client and with several.</li>
 <li><strong>The cap is a safety limit, not a tuning knob.</strong> The default of 3
