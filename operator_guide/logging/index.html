@@ -16249,20 +16249,34 @@ metrics endpoint:</p>
 stream:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>API request handled
 </code></pre></div>
-<p>It carries <code>request-id</code>, <code>identity</code> (the namespace and key name
-from the presented token, where there was one), <code>method</code>, <code>path</code>,
-<code>route</code> (the endpoint template, so traffic aggregates by endpoint
-rather than by concrete path), <code>status</code> and <code>duration</code> in seconds.
-That is enough to answer who asked for what, what they got and how
-long it took:</p>
+<p>It carries <code>request-id</code>, <code>identity</code> (the namespace uuid and key
+name from the presented token, where there was one), <code>method</code>,
+<code>path</code>, <code>route</code> (the endpoint template, so traffic aggregates by
+endpoint rather than by concrete path), <code>status</code> and <code>duration</code> in
+seconds. That is enough to answer who asked for what, what they got
+and how long it took:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>{job="shakenfist", daemon="sf-api"} | json
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>  | message="API request handled" | duration &gt; 1
 </code></pre></div>
+<p><code>identity</code> is the only field in the shipped stream which attributes
+API load to a credential, so it is what answers "which key is
+making all these requests":</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>sum by (identity) (
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>  count_over_time({job="shakenfist", daemon="sf-api"} | json
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    | message="API request handled" [1h]))
+</code></pre></div>
+<p>A request which presented no token logs a null <code>identity</code>, which is
+every unauthenticated route and every anonymous caller. A request
+which presented a token <code>sf-api</code> could not read logs a null there
+too, but also leaves a <code>Could not read an identity from the
+presented token</code> line in the node's journal naming the reason — so
+the two cases can be told apart, which they could not before
+version 0.8.</p>
 <p>The detail — full request headers, arguments and parsed body, the
 response body, and the echoes of the three per-request audit events
 — is logged at <code>DEBUG</code>, so it stays in the node's journal and is
 not shipped. Read it on the node:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>sf-api<span class="w"> </span>--no-pager<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s1">'&lt;request-id&gt;'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>sf-api<span class="w"> </span>--no-pager<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s1">'&lt;request-id&gt;'</span>
 </code></pre></div>
 <p>This is deliberate. Those four lines per request — three event
 echoes and the parsed line — were about a third of one production
@@ -16444,7 +16458,7 @@ a checksum, which is what makes them greppable in a way a random
 string is not. The format is described in the
 <a href="../../user_guide/authentication/">user guide</a>.</p>
 <p>To check a cluster once, ask Loki for anything of that shape:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>{job="shakenfist"} |~ `sfk_[A-Za-z0-9]{38}`
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>{job="shakenfist"} |~ `sfk_[A-Za-z0-9]{38}`
 </code></pre></div>
 <p>The pattern is in backticks, which LogQL treats as a raw string.
 Double quotes also work for this particular pattern, but they
@@ -16464,7 +16478,7 @@ never fires, which is indistinguishable from having nothing to
 report.</p>
 <p>On a cluster which is not shipping to Loki, the same check
 against the local journal on each node is:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>journalctl<span class="w"> </span>-u<span class="w"> </span><span class="s1">'sf-*'</span><span class="w"> </span>--no-pager<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">'sfk_[A-Za-z0-9]{38}'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>journalctl<span class="w"> </span>-u<span class="w"> </span><span class="s1">'sf-*'</span><span class="w"> </span>--no-pager<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">'sfk_[A-Za-z0-9]{38}'</span>
 </code></pre></div>
 <p>That is per-node and only covers the journal's retention, which
 is why it is the fallback rather than the recommendation.</p>

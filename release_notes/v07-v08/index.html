@@ -16938,6 +16938,13 @@ operations</a>.</p>
   power-state update.</li>
 <li>Unhandled exceptions are recorded to <code>/srv/shakenfist/exceptions/</code>. See
   <a href="/operator_guide/exception_tracking/">exception tracking</a>.</li>
+<li>The <code>API request handled</code> summary line now names the credential a request
+  arrived on. Its <code>identity</code> field read a JWT claim which this cluster has
+  not minted since the Flask-JWT-Extended 4.x upgrade changed the claim's
+  default name, so the field was null on every request; it now carries
+  <code>&lt;namespace-uuid&gt;:&lt;keyname&gt;</code>, which is the only route from the shipped log
+  stream to the key responsible for a burst of API load. See <a href="/operator_guide/logging/#what-one-api-request-logs">the logging
+  guide</a>.</li>
 <li>REST API request traces are logged through the event mechanism, and an
   event is now recorded against every object it affects rather than an
   arbitrary single one.</li>
