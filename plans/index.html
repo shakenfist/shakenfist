@@ -16113,6 +16113,13 @@ maintained document, so it may state things a later phase overturned.</p>
 <td>Proposed</td>
 <td>—</td>
 </tr>
+<tr>
+<td>2026-12-17</td>
+<td><a href="PLAN-pr5321-followup/">Follow-up to PR #5321</a></td>
+<td>External contributor FranprzDev corrected four lines of stale prose in <code>state_machine.md</code> which claimed networks were not yet held to the namespace delete rule; both halves had been false since 2026-11-09, because <code>c8163997dd</code> rewrote the page's Networks section and left its Namespaces paragraph asserting the opposite, so the page contradicted itself in one file for five weeks and an external contributor found it before we did. Nothing in the pull request was merge-blocking and both of its claims are already covered by tests, so this plan is the editorial work around the sentence rather than any fix to it: the page is still silent on what happens to a network when the network node is deleted (nothing, and nothing needs to — a network has no node placement, which is the fact the page does not state), the rule is now stated twice with the reasoning attached to only one of them, and the reusable half of #4863 — do not ask <code>is_dead()</code> whether an object is gone — is recorded nowhere a rule is looked for. A prose checker for documentation citing a closed issue is declined on measurement: 74 citations do that deliberately as provenance, and the defect was a fix updating one section and not the cross-reference it had just falsified, which no cheap check sees</td>
+<td>In progress</td>
+<td>1 of 2</td>
+</tr>
 </tbody>
 </table>
 

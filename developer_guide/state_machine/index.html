@@ -16235,24 +16235,33 @@ still a <code>created</code> object. See
   [*] --&gt; created
   created --&gt; deleted
   deleted --&gt; [*]</code></pre>
-<p>A namespace may only be deleted once it holds no instances, and only an
-instance in state <code>deleted</code> counts as gone — an instance in <code>error</code> is a live
-row which merely failed at something. That matters more than it looks: an
-instance is reachable only through its namespace, so a namespace deleted over
-the top of one leaves a row with no namespace, no owner, and no sweep which
-would ever find it. An errored instance has to be deleted (which is permitted
-from <code>error</code>, and may be retried) before its namespace can be. As a backstop,
-<code>Namespace.hard_delete()</code> enqueues the delete of any instance which reaches it
-anyway, alongside the keys, mapping rules, trusts and capacity claims it
-sweeps. That delete is carried out by the instance's own node, so when the node
-is gone for good deleting the node is what clears the instance instead:
-sf-cluster's deleted-node sweep deletes every instance placed there which has
-not reached <code>deleted</code>, and does so twice in the one pass, because the first
-delete of an instance in a <code>*-error</code> state only takes it to <code>error</code> and there
-is nobody left to acknowledge the error to. Networks are held to the same
-rule: the delete handler only counts a network as gone once it is <code>deleted</code>,
-and the backstop in <code>Namespace.hard_delete()</code> enqueues, on the network node, the
-delete of any network which reaches it anyway (issue 4863).</p>
+<p>A namespace may only be deleted once it holds no instances and no networks,
+and only an object in state <code>deleted</code> counts as gone — one in <code>error</code> is a
+live row which merely failed at something. That matters more than it looks: an
+instance or a network is reachable only through its namespace, so a namespace
+deleted over the top of one leaves a row with no namespace, no owner, and no
+sweep which would ever find it. An errored object has to be deleted first
+(which is permitted from <code>error</code>, and may be retried) before its namespace can
+be. For a network the question has to be asked as "is this <code>deleted</code>?" rather
+than through <code>is_dead()</code>, which is true of <code>error</code> and <code>delete-wait</code> as well;
+<a href="#networks">Networks</a> says why. As a backstop, <code>Namespace.hard_delete()</code>
+enqueues the delete of any instance or network which reaches it anyway,
+alongside the keys, mapping rules, trusts and capacity claims it sweeps
+(issues 4847 and 4863).</p>
+<p>Which node carries that delete out differs between the two, and so does what
+happens when that node is gone. An instance's delete is carried out by its own
+node, so when the node is gone for good deleting the node is what clears the
+instance instead: sf-cluster's deleted-node sweep deletes every instance placed
+there which has not reached <code>deleted</code>, and does so twice in the one pass,
+because the first delete of an instance in a <code>*-error</code> state only takes it to
+<code>error</code> and there is nobody left to acknowledge the error to. A network needs
+no equivalent sweep, because it is not placed on a node at all — its delete is
+enqueued to the network node's queue rather than to any particular node's, so
+the orphan the deleted-node sweep exists for cannot arise. What can happen
+instead is that no node is configured as the network node: the role is static
+configuration and nothing elects a replacement, so the enqueued delete is
+drained by nobody and the namespace goes on refusing its own delete until the
+role is filled again.</p>
 <h2 id="networks">Networks<a class="headerlink" href="#networks" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>initial</code>: first state for a network. A UUID has been allocated, database entry
@@ -16327,8 +16336,9 @@ underscores in some state names due to limitations in the diagram renderer):</p>
 <li><code>deleted</code>: the node was manually evacuated and removed. The <code>node</code> object is
   the only object type that is never hard deleted. Unlike every other object, a
   <code>node</code> can also be returned from <code>deleted</code> to <code>created</code>: you delete a node to
-  force the instances hosted on it to be marked as gone, then, once the hardware
-  is repaired, return the node to service with <code>sf-ctl
+  force the instances hosted on it to be marked as gone (instances only -- a
+  network is not hosted on a node; see <a href="#namespaces">Namespaces</a>), then, once
+  the hardware is repaired, return the node to service with <code>sf-ctl
   return-node-to-service</code>. Nothing else makes that transition -- a daemon
   starting on a deleted node leaves it deleted, because the alternative is
   silently handing a decommissioned node back to the scheduler.</li>
