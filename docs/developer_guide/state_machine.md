@@ -396,10 +396,10 @@ is gone for good deleting the node is what clears the instance instead:
 sf-cluster's deleted-node sweep deletes every instance placed there which has
 not reached `deleted`, and does so twice in the one pass, because the first
 delete of an instance in a `*-error` state only takes it to `error` and there
-is nobody left to acknowledge the error to. Networks are not yet held to the
-same rule: the delete handler still
-counts an errored or delete-waiting network as gone, and the backstop does
-not sweep networks (issue 4863).
+is nobody left to acknowledge the error to. Networks are held to the same
+rule: the delete handler only counts a network as gone once it is `deleted`,
+and the backstop in `Namespace.hard_delete()` enqueues, on the network node, the
+delete of any network which reaches it anyway (issue 4863).
 
 ## Networks
 
