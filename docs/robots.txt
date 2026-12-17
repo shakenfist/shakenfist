@@ -1,3 +1,5 @@
+# mkdocs copies this to the site root, as it does CNAME, and publish-website.yml deploys it.
+# The empty Disallow is a deliberate blanket allow, including the plans and audits.
 User-agent: *
 Disallow:
 
