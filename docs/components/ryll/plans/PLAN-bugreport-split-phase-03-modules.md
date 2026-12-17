@@ -869,7 +869,7 @@ Also in this commit:
   longer than either of the two over 800.
 * `tools/source-size-baseline` contains no `ryll/src/bugreport.rs`
   entry and no `ryll/src/` entry that was not there before
-  (`git diff honest-stats-2026-11-29 -- tools/source-size-baseline`
+  (`git diff 01016f0f -- tools/source-size-baseline`
   shows one deletion and no addition), and
   `python3 tools/source-size-ratchet.py` exits 0.
 * `grep -rc '#\[allow(clippy::too_many_arguments)\]'
@@ -1228,7 +1228,7 @@ ratchet's never-raise property intact. Step 3e takes
 `bugreport/mod.rs` under the 1,500-line threshold and step 3g
 drops the entry, so the end state is still the one the
 *Definition of done* requires: one deletion against
-`honest-stats-2026-11-29` and no addition.
+`01016f0f` and no addition.
 
 **Step 3e: decision 3's answer, in full.** Carved with no
 attribute anywhere and the inner one deleted from

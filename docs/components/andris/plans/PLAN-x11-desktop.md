@@ -194,7 +194,7 @@ as each phase comes up.
 | 10. Packaging and dogfood soak | PLAN-x11-desktop-phase-10-packaging.md | Complete | andris `553ecfb` (#28), `c0617e9` (#29), `c36e87a` (#49) |
 | 11. Human review | PLAN-x11-desktop-phase-11-review.md | Complete | andris `568a43b` (#51); development `810ce4d` (#335) |
 | 12. Push audit | PLAN-x11-desktop-phase-12-push-audit.md | Complete | andris `3e60a74` (#95) |
-| 13. The two numbers | PLAN-x11-desktop-phase-13-measurement.md | Complete | andris: this pull request (#193); its merge commit is owed by a follow-up on `develop` |
+| 13. The two numbers | PLAN-x11-desktop-phase-13-measurement.md | Complete | andris `c73c8d1` (#193) |
 
 Phase 13 was not in the plan as written. It exists because the push
 audit closed with two of the success criteria never measured, and a
