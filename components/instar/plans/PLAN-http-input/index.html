@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -16046,8 +16046,12 @@ give it -- and both say so in their own text.</p>
 <p><em>The asymmetry that decides it.</em> The payload is bytes already
    assumed hostile, so copying them costs only cycles. Control
    structures are not hostile-tolerant. Pay the copy, give the
-   fetcher one socket and no shared memory, and <code>docs/security.md</code>
-   can state that the partition is total.</p>
+   fetcher one socket and no shared memory. Phase 10's survey
+   measured the limit of that claim: the fetcher still holds four
+   descriptors across the <code>exec</code> and receives the connected network
+   socket afterwards, so <code>docs/security.md</code> states what it holds --
+   one socket to one pinned address, and no other capability that
+   matters -- rather than calling the partition total.</p>
 <p><em>What is worth borrowing.</em> The model: capacity discovered at
    init, offset-addressed reads, a typed status rather than a bare
    errno, an explicit flush -- and, from the used ring,
@@ -16427,13 +16431,13 @@ there is a confined process to put it in.</p>
 <tr>
 <td>9. Tests and fuzzing</td>
 <td><a href="/components/instar/plans/PLAN-http-input-phase-09-tests/">PLAN-http-input-phase-09-tests.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>98c5a483</td>
 </tr>
 <tr>
 <td>10. Documentation and threat model</td>
-<td>PLAN-http-input-phase-10-docs.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-http-input-phase-10-docs/">PLAN-http-input-phase-10-docs.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -17253,10 +17257,21 @@ in <code>src/fetch/src/confine/tests.rs</code> unless stated.</p>
 <p><strong>10. Documentation and threat model.</strong> <code>docs/remote-input.md</code>, which
 phase 7 created once nine more operations accepted a URL and there was
 a cross-cutting fact with nowhere to live, so phase 10 extends it
-rather than writing it; the partition section of <code>docs/security.md</code>
-including what it does not cover, <code>ARCHITECTURE.md</code>'s component inventory -- a second process
-is a change in the shape of the system -- and the README's
-documentation links.</p>
+rather than writing it; a new partition section in <code>docs/security.md</code>,
+which has none -- the file's three process-model headings are the
+threat model, the KVM sandbox and parser containment, every occurrence
+of "partition" in it is an MBR or GPT partition table, and the string
+<code>instar-fetch</code> does not appear at all -- including what the partition
+does not cover, and repairing the sentence that today tells a reader
+<code>remote-input.md</code> describes the second confined process, which it does
+not; a row for remote input in <code>ARCHITECTURE.md</code>'s <em>Where the detail
+lives</em> table, that file having no component inventory to extend and
+already describing the fetcher since phase 7, so the change in the
+shape of the system this expected has landed; the README's <code>## Security</code>
+section, which names only the KVM sandbox where there are now two
+containment boundaries; and a standing security property for the
+partition in <code>docs/security-audits.md</code>, whose list has one for the KVM
+sandbox and none for the process split.</p>
 <p><strong>11. Chain fetcher reuse.</strong> Split out of phase 7 on 2026-12-10, and
 placed here rather than inserted at 8 for two reasons. Phases 8, 9 and
 10 are referred to by number in this plan and in four landed phase
@@ -18076,6 +18091,26 @@ chosen to defer to here, so that we do not forget them.</p>
   first user guide is not this plan's work, which is why it is here
   rather than done.</p>
 </li>
+<li><strong>The fetcher has no bound on memory or processor time.</strong> Three
+  resource limits are set on it before the <code>exec</code> -- no new process, no
+  core dump, and a small descriptor ceiling -- and neither address
+  space nor CPU time is among them, so a fetcher that a hostile server
+  has taken over can consume as much of both as the machine will give
+  it. Phase 10's audit surfaced this while checking the claim that a
+  compromised fetcher can do nothing but return bytes; the threat model
+  now names it alongside the absent whole-operation deadline, which is
+  documentation rather than a fix. Whether to set either limit is a
+  judgement about what a legitimate fetcher needs at peak, which wants
+  measuring rather than guessing, and the readahead cache's own bound
+  is the obvious starting point.</li>
+<li><strong>Nothing reads a remote fetcher's descriptor set.</strong> The test that
+  reads <code>/proc/&lt;pid&gt;/fd</code> of a live fetcher and asserts the whole set
+  rather than the absence of one descriptor covers the file backend
+  only. A remote fetcher receives its connection over the socket after
+  the <code>exec</code>, so its descriptor set at steady state is a different set
+  and is asserted nowhere. Phase 10 found this while deciding what the
+  threat model may claim, and the section is written to claim only what
+  the file-backed read-back supports.</li>
 </ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <p>This section should list any bugs we encounter during development

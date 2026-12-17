@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -16644,6 +16644,12 @@ new module is added here in the same change.</p>
   QCOW2 snapshot detection, TestExtendedL2Subclusters for
   partial subcluster allocation with Normal/Zero/Unallocated
   states)</li>
+<li><code>tests/test_check_vmdk_split.py</code> - <code>check</code> and <code>resize</code> against a damaged
+  <code>twoGbMaxExtent</code> VMDK, one extent at a time: damage <code>qemu-img</code> refuses at
+  open exits 1 before the guest runs, damage found by the grain walk exits 2,
+  images <code>qemu-img</code> accepts stay exit 0, a sound image agrees with six pinned
+  <code>qemu-img check</code> builds, and <code>resize</code> refuses a descriptor with an
+  explanation while <code>monolithicSparse</code> still resizes</li>
 <li><code>tests/test_check_repair.py</code> - Tests for <code>check --repair</code>
   (leaks/all tiers repair the corrupt-fixture matrix to
   <code>qemu-img check</code>-clean with guest data preserved; the

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -16662,10 +16662,10 @@ Same shortcut and rationale as
 <p><code>qemu-img resize -f vpc|vmdk|vhdx ...</code> rejects with
 <code>qemu-img: Image format driver does not support resize</code> on
 every qemu-img version from 6.0.0 through 10.2.0 (which the
-matrix exercises). instar resizes all three, except a fixed or a
-differencing VHDX, which it refuses too (see
-<a href="#future-work">Future work</a>). The baselines record qemu's rejection
-verbatim, both as documentation of the cross-tool gap and as a
+matrix exercises). instar resizes a monolithicSparse VMDK, a VPC and
+a VHDX. It refuses a fixed or a differencing VHDX, and every VMDK
+descriptor, as qemu-img does (see <a href="#future-work">Future work</a>). The baselines
+record qemu's rejection verbatim, both as documentation of the cross-tool gap and as a
 tripwire for the day qemu adds support. With no qemu side to diff
 against, the <code>TestResizeConsistency</code> suite covers vmdk/vhd/vhdx via
 an <code>instar create → resize → info → check</code> round-trip rather than a
@@ -16816,12 +16816,21 @@ capacity.</p>
  qemu-parity gap on <code>falloc</code>/<code>full</code> for qcow2 / vhdx / vmdk /
  vhd-dynamic. Each format needs a per-format walk-and-populate
  pass over its data region.</li>
-<li>vmdk multi-extent subformats (<code>twoGbMaxExtentSparse</code>,
- <code>twoGbMaxExtentFlat</code>, <code>monolithicFlat</code>): currently rejected
- with <code>UnsupportedSubformat</code>. Resizing one means rewriting the
- descriptor and an extent file together, so the guest would need
- several output devices open at once, which resize does not do
- today.</li>
+<li>vmdk descriptors (<code>twoGbMaxExtentSparse</code>, <code>twoGbMaxExtentFlat</code>,
+ <code>monolithicFlat</code>): refused on the host before the guest launches,
+ at exit 1, with <code>resize: instar cannot resize a VMDK descriptor in
+ place, and qemu-img cannot resize any VMDK subformat either. Use
+ 'instar convert' to write the image to a format that can be
+ resized, or 'instar create' an image of the size you want</code>. The
+ message does not name the subformat, because the refusal is made on
+ the detected format alone. This is declined rather than deferred:
+ <code>qemu-img resize</code> refuses every VMDK subformat at every version
+ measured (6.0.0 to 10.2.0), so growing a descriptor by appending
+ extents would have no reference implementation to be identical to,
+ and what a correct result is would have to be decided from scratch.
+ <code>monolithicSparse</code> is not a descriptor and still resizes. The
+ guest's <code>UnsupportedSubformat</code> is reached only by a VMDK4 file of
+ another subformat, such as <code>streamOptimized</code>.</li>
 <li>Differencing VHD / VHDX as a resize target: both are refused
  (<code>ResizeResult::ERROR_UNSUPPORTED_SUBFORMAT</code>, "subformat does not
  support resize"), as qemu-img refuses a differencing VHDX. Growing a

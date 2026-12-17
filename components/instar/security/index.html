@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5927,6 +5927,17 @@
     <span class="md-ellipsis">
       
         Parser vulnerability containment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-hostfetcher-partition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The host/fetcher partition
       
     </span>
   </a>
@@ -16257,6 +16268,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-hostfetcher-partition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The host/fetcher partition
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -16867,6 +16889,9 @@ National Vulnerability Database record.</p>
 <h2 id="table-of-contents">Table of Contents<a class="headerlink" href="#table-of-contents" title="Permanent link">&para;</a></h2>
 <ol>
 <li><a href="#threat-model">Threat model</a></li>
+<li><a href="#the-kvm-sandbox">The KVM sandbox</a></li>
+<li><a href="#parser-vulnerability-containment">Parser vulnerability containment</a></li>
+<li><a href="#the-hostfetcher-partition">The host/fetcher partition</a></li>
 <li><a href="#format-auto-detection">Format auto-detection</a></li>
 <li><a href="#disclosed-vulnerabilities">Disclosed vulnerabilities</a></li>
 <li><a href="#cross-platform-qemu-img-vulnerabilities">Cross-Platform qemu-img Vulnerabilities</a></li>
@@ -16889,8 +16914,9 @@ starts are listed in
 <a href="https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#security-model">ARCHITECTURE.md</a>.
 A path an image names is opened only after it passes the backing path
 allowlist (<a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a>). An
-input read over the network adds a second confined process, described in
-<a href="/components/instar/remote-input/">remote-input.md</a>.</p>
+input read over the network adds a second confined process, whose
+boundary and what it does and does not guarantee are described in
+<a href="#the-hostfetcher-partition">The host/fetcher partition</a>.</p>
 <h3 id="the-kvm-sandbox">The KVM sandbox<a class="headerlink" href="#the-kvm-sandbox" title="Permanent link">&para;</a></h3>
 <pre class="mermaid"><code>flowchart LR
     subgraph host["Host system"]
@@ -16929,6 +16955,120 @@ input read over the network adds a second confined process, described in
    host terminates it via timeout and reports an error.</p>
 </li>
 </ol>
+<h3 id="the-hostfetcher-partition">The host/fetcher partition<a class="headerlink" href="#the-hostfetcher-partition" title="Permanent link">&para;</a></h3>
+<p>An input given as a URL is read by two processes, not one. The privileged
+process is instar itself: it holds <code>/dev/kvm</code> and the files the user named,
+it resolves the host name, screens every address the name resolves to, pins
+one and connects to it. The fetcher, <code>instar-fetch</code>, is a separate executable
+the privileged process starts, and it is the one that speaks HTTP and TLS to
+the server. It is assumed hostile from the first byte it reads, because what
+it reads is chosen by a server instar does not control. It never holds
+<code>/dev/kvm</code>: the privileged process starts it before it opens that device, so
+there is no descriptor for the fetcher to inherit.</p>
+<p>What crosses between them is one <code>AF_UNIX</code> / <code>SOCK_SEQPACKET</code> socket, and
+nothing else: no shared memory, no path both can open, no serialisation
+library. The protocol on it is a fixed-layout, offset-addressed byte
+protocol. The privileged side asks for a length of bytes at an offset, and
+the fetcher answers with a fixed-size header followed by opaque bytes; a
+failure is a number from a closed set, never text the server chose. The
+messages and their bounds are in
+<a href="/components/instar/crates/fetch-protocol/#wire-format">fetch-protocol.md</a>.</p>
+<p>The boundary is described by what the fetcher holds, and it is not empty. A
+fetcher holds its standard descriptors, which are <code>/dev/null</code> or stderr
+rather than the user's stdout, and its end of the host socket. For a remote
+input it then receives one more over that socket: the connected network
+socket the privileged side dialled after screening the address and pinning
+it. That connected socket, to one address, is the only capability the
+fetcher has that matters. The descriptors it is started with and the way
+they are placed are in the
+<a href="/components/instar/crates/fetch-protocol/#lifecycle">Lifecycle section of fetch-protocol.md</a>.</p>
+<p>From that follows what a fetcher cannot do. It cannot resolve a name, so
+a server cannot steer it, or DNS rebinding steer the run, to a different
+host. It cannot open a path, and so cannot read a trust store, a
+configuration file, or any of the user's files beyond the one it was handed
+-- for an input named as a <code>file://</code> URL that is the input itself, opened
+by the privileged side and passed in. It cannot make a second connection or
+dial any address: a replacement connection to the same pinned address is a
+request to the privileged side, which makes it or refuses. It cannot create
+a process, and it cannot make a system call its backend's policy does not
+list, which ends the process; that list is the calls the backend was
+measured making plus a small margin of calls it never made. Each of these
+that a kernel layer enforces holds only where the running kernel provides
+that layer; on a kernel that does not, the fetcher runs without it and
+<code>--verbose</code> says so. How each layer works, and what each backend's policy
+lists, is in the
+<a href="/components/instar/crates/fetch-protocol/#lifecycle">Lifecycle section of fetch-protocol.md</a>.
+The address classes the privileged side refuses to dial are in
+<a href="/components/instar/info/#which-addresses-instar-will-not-dial">info.md</a>, and what it refuses
+in the URL itself is in
+<a href="/components/instar/info/#what-is-refused-in-the-url-itself">info.md</a>.</p>
+<p>None of this makes a compromised fetcher harmless, and the design does not
+need it to. A fetcher that a hostile server has taken over can return
+different bytes than the server holds, report a different size, refuse to
+answer or answer slowly. That degrades to the attacker controlling the
+image, which is the assumption instar already makes about every input:
+the bytes go to the guest, which parses them as hostile and is confined
+for that reason
+(see <a href="#parser-vulnerability-containment">Parser vulnerability containment</a>).
+So the partition is cheap, because all it has to do is confine a
+compromised fetcher to being a source of image bytes. It does not have to
+make those bytes trustworthy. A fetcher that stalls is bounded by the
+privileged side's deadlines, which are in
+<a href="/components/instar/remote-input/#deadlines-and-retries">remote-input.md</a>. This is an
+argument and not a test, and it is worth being plain about that: no test
+can hold a property of the form "nothing worse than this can happen". What
+the denial tests below supply is the premise it needs, that bytes are the
+only thing a compromised fetcher can reach the rest of the system with.
+Two residues are worth naming, because "nothing but bytes" is not quite
+true. Under <code>--verbose</code> the fetcher's standard error is the user's
+terminal rather than <code>/dev/null</code>, so it can write what it likes there,
+terminal escape sequences included; and it chooses its own exit status.
+Neither reaches an image or a file, but a threat model that claimed
+"nothing but bytes" without saying so would be overclaiming.</p>
+<p>The claims differ in how well they are evidenced, and a reader citing this
+page should know which is which. Some are demonstrated by a test that
+performs the forbidden act and watches it fail, with a control showing the
+same act succeeds when the layer is not applied: opening a path is denied
+while a descriptor the fetcher was handed keeps reading; a system call off
+the allowlist ends the process with <code>SIGSYS</code>, for each backend; <code>socket</code>,
+<code>socketpair</code>, <code>connect</code> and <code>bind</code> each end the same way, so the fetcher's
+network access is exactly the descriptor it was passed; and a fork is
+refused by a process limit the privileged side sets on it between the
+fork and the exec, which is the only point at which it can be set. That
+last one holds only for an unprivileged fetcher, because the kernel
+exempts root and the <code>CAP_SYS_RESOURCE</code> and <code>CAP_SYS_ADMIN</code> capabilities
+from that limit, and the test that shows it skips on a privileged harness
+unless it is told it must not. A privileged fetcher is still stopped from
+creating a process by the allowlist, which holds no such call, but it is
+the allowlist and not the limit doing it.
+Others rest on state read back from <code>/proc</code>, which shows a policy is in
+force and not what the policy prevents: the set of descriptors a live
+fetcher holds, the lowered resource limits, the installed filter and
+<code>no_new_privs</code>. And some rest on the absence of code, which no test can
+demonstrate. That the fetcher is started before <code>/dev/kvm</code> is opened is an
+ordering the code keeps and the descriptor read-back is consistent with, but
+nothing asserts the ordering itself. That a hostile response header cannot
+reach the privileged process is an argument of the same kind: that process
+never parses an HTTP response, so there is no parser for a header to
+exploit, and every message it does parse from the fetcher is a fixed-size
+header, carrying bytes it does not interpret where it carries any. The
+same holds for the privileged binary gaining no HTTP, TLS or
+async-runtime dependency. These
+are among the strongest claims here, because an absent parser cannot be
+exploited, but they are strong by construction and not by measurement.</p>
+<p>The partition does not cover three things. There is no deadline on a whole
+operation, no cap on the bytes or requests a run may use, and no limit on
+the memory or processor time the fetcher itself may consume, so a server
+that answers every block slowly but correctly is indistinguishable from a
+slow disk; the limits that do exist are in
+<a href="/components/instar/remote-input/#deadlines-and-retries">remote-input.md</a>. A pin detects a
+change to the source only as well as the validator it was given: instar
+refuses a source with no strong entity tag and no modification date, and a
+source pinned by date can be rewritten inside that date's one-second
+resolution without anything noticing (see
+<a href="/components/instar/info/#known-limitation-a-source-pinned-by-its-modification-date-has-one-second-resolution">info.md</a>).
+And the partition says nothing about what the guest does with the bytes,
+which is the previous section's subject.</p>
 <h2 id="format-auto-detection">Format auto-detection<a class="headerlink" href="#format-auto-detection" title="Permanent link">&para;</a></h2>
 <p>instar detects an image's format from its contents by default. This
 section explains why that is safe in instar's design, given the risks of

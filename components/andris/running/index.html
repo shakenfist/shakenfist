@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -16263,6 +16263,11 @@ first build also compiles it even though andris only encodes images
 <td>The shortest time between two frames, a cap on the frame rate (33 is about 30 frames a second); at least 20. It is a cap, not a timer: see <a href="#what-a-client-gets">What a client gets</a></td>
 </tr>
 <tr>
+<td><code>--scrub-period SECONDS</code></td>
+<td><code>4</code></td>
+<td>How long the scrub takes to re-read the whole desktop, looking for changes the X server did not report, a sixteenth of it at a time; from 1 to 3600. A longer period costs less CPU and leaves a change damage missed unsent for longer; it is not the whole of what a still desktop costs (see <a href="#high-cpu-use">High CPU use</a>)</td>
+</tr>
+<tr>
 <td><code>--max-clients CLIENTS</code></td>
 <td><code>3</code></td>
 <td>How many clients may hold the desktop at once, 1 or more; at that many, a new client evicts the longest-quiet one (see <a href="#listeners-tls-and-the-loopback-rule">Listeners, TLS and the loopback rule</a>)</td>
@@ -16819,13 +16824,15 @@ as one can while the desktop is being resized, is retried and logged
 as a warning; the display channel closes after ten failed captures in a row,
 frame or scrub, or at once if the connection to the X display has gone.</p>
 <p><strong>The scrub.</strong> The X server does not report every change, so andris
-also re-reads the whole desktop at least once every four seconds, one
-slice of whole tile rows every 250 ms. It compares each slice with
+also re-reads the whole desktop at least once every <code>--scrub-period</code>,
+one slice of whole tile rows every sixteenth of it: four seconds and
+250 ms at the default. It compares each slice with
 what it last sent, and any tile that differs is sent in the next frame as if it had
 been reported. A change damage missed therefore reaches the client
-within about four seconds. The scrub runs even on a still desktop,
+within about one period. The scrub runs even on a still desktop,
 where it sends nothing but still costs a slice's capture and
-comparison each tick (see <a href="#high-cpu-use">High CPU use</a>). It
+comparison each tick, which is what a longer period buys back (see
+<a href="#high-cpu-use">High CPU use</a>). It
 pauses while the client is behind (the ack window is full) and for a
 moment after a failed capture.</p>
 <p><strong>JPEG.</strong> Andris sends JPEG, at <code>--jpeg-quality</code>,
@@ -17508,10 +17515,17 @@ are diagnostics for one desktop's damage reporting; and
 <code>stream target</code> is the live stream's aim, which has no meaning once
 more than one session can have a stream. Read those in the log.</p>
 <h3 id="high-cpu-use">High CPU use<a class="headerlink" href="#high-cpu-use" title="Permanent link">&para;</a></h3>
-<p>On a still desktop andris should use very little: no frames are
-captured, and the only work is the scrub's. If it uses more, or a busy
-desktop uses more than you expect, look at the <a href="#the-session-summary">metrics</a>
-line and the startup log:</p>
+<p>On a still desktop -- one client watching, nothing changing, no input
+-- a session cost <strong>about three points of one core</strong> over six 120 s
+windows at each of two geometries, and about nine tenths of that was
+the capture of the desktop's audio rather than the scrub; with
+<code>--no-audio</code> the same session cost a third of a point. So
+<code>--scrub-period</code> is not the knob here: stretching it to a minute buys
+back about a tenth of the floor, and the audio capture is the rest.
+<a href="/components/andris/performance/#a-still-desktop-and-a-scrolling-one">Performance</a>
+has the figures with their conditions. If andris uses more than that,
+or a busy desktop does, look at the <a href="#the-session-summary">metrics</a> line and the
+startup log:</p>
 <ul>
 <li>The startup log says how the screen is captured. <code>GetImage</code> means
   every pixel crosses the X socket, which costs far more than MIT-SHM;
@@ -17533,8 +17547,13 @@ line and the startup log:</p>
   damage, so the scrub is doing real work; a <code>changed</code> figure that is
   low means damage reports are coarse and most of each capture is
   unchanged.</li>
-<li>No metrics line at all means no frame or refresh was sent in the interval, so
-  any CPU use is the scrub's.</li>
+<li>No metrics line at all means nothing was sent in the interval -- no
+  frame, refresh, stream frame or audio frame -- so no CPU went on
+  sending. What is left is the scrub and
+  any sound capture, and of the two the sound capture is usually the
+  larger: raising <code>--scrub-period</code> lowers only the scrub's share, at
+  the price of how long a change the X server did not report can go
+  unsent.</li>
 </ul>
 <p>For what to expect, and what each additional client adds, see
 <a href="/components/andris/performance/">Performance</a>.</p>

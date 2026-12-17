@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -15775,7 +15775,9 @@ says which operations accept a URL, which arguments of them do not, and what
 you are told when you try. The transport itself -- how the fetch is
 sandboxed, which addresses are refused, what TLS trusts, what each failure
 says -- is in <a href="/components/instar/info/#an-http-or-https-input">the <code>info</code> guide</a>, and the wire
-protocol is in <a href="/components/instar/crates/fetch-protocol/">fetch-protocol.md</a>.</p>
+protocol is in <a href="/components/instar/crates/fetch-protocol/">fetch-protocol.md</a>. Why the process
+that speaks to the server is kept apart from the one holding <code>/dev/kvm</code> is in
+<a href="/components/instar/security/#the-hostfetcher-partition">the host/fetcher partition</a>.</p>
 <p><strong>The rule is that instar reads from a URL and never writes to one.</strong> An
 argument accepts a URL when its operation only reads the bytes behind it. An
 argument is refused when the operation would write to what it names, whether

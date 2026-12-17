@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -17267,11 +17267,12 @@ have already been rejected by the scratch memory bounds check.</p>
    itself (at most 8 KiB, <code>MAX_DESCRIPTOR_BYTES</code>), parsed to resolve
    and validate the extent paths before anything is attached; and
    the first 79 bytes of each sparse extent, parsed for the grain
-   size <code>info</code> reports as a cluster size. Both are bounded by
+   size <code>info</code> reports as a cluster size and for the metadata length
+   the extent's file must be at least as long as. Both are bounded by
    construction -- fixed-size buffers, magic checked before
    decoding, safe-Rust parsers over slices, and results that are
-   reported rather than used to compute a host-side offset or
-   length. See
+   reported or compared with a file's length to refuse a damaged
+   image, never used to compute a host-side offset or length. See
    <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>. The
    second is the pre-launch probes of <code>rebase</code>, <code>resize</code>, <code>amend</code>
    and <code>bitmap</code>, which parse the image's header (and for a VHDX its
@@ -17282,6 +17283,16 @@ have already been rejected by the scratch memory bounds check.</p>
    <a href="https://github.com/shakenfist/instar/issues/1085">#1085</a>.
    Everything a command reads <em>through</em> an image still parses in the
    guest.</p>
+</li>
+<li>
+<p><strong>Host/fetcher partition:</strong> A URL input is read by two processes.
+   The host resolves, screens and pins the address and connects;
+   the fetcher, <code>instar-fetch</code>, speaks HTTP and TLS to the server
+   over that one connected socket and is treated as hostile. It is
+   started before <code>/dev/kvm</code> is opened, so it inherits no handle to
+   it, and it reaches the host only through a length-checked
+   <code>SOCK_SEQPACKET</code> protocol. See
+   <a href="/components/instar/security/#the-hostfetcher-partition">the partition</a>.</p>
 </li>
 <li>
 <p><strong>Rust memory safety:</strong> The codebase is written in Rust with

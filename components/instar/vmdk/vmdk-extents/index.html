@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -16713,7 +16713,24 @@ descriptor file is the only descriptor text a split image contains.</p>
 </ul>
 <p>The host also reads the first 79 bytes of each <em>sparse</em> extent,
   for the grain size <code>info</code> reports as the image's and the extent's
-  cluster size — a descriptor is text and declares none of its own.
+  cluster size -- a descriptor is text and declares none of its own
+  -- and for the length of metadata the header declares
+  (<code>overheadSectors</code>). Attaching the descriptor refuses, with exit 1
+  and the extent named, a sparse extent whose magic is not the VMDK4
+  magic, whose header cannot be read or parsed, whose grain size is
+  zero, or whose file is shorter than its metadata, which is the
+  open-time refusal <code>qemu-img</code> makes of the same files. The length
+  test compares whole sectors, so a file one byte into the last
+  metadata sector is accepted, as <code>qemu-img</code> does (measured: an
+  extent declaring 640 sectors is refused at 327,168 bytes and opens
+  at 327,169). A file longer than its metadata needs is never an
+  error. An extent file that is absent is reported as an extent
+  file, not a backing file. <code>info</code> still describes an image whose
+  sparse extent fails these tests, without a cluster size, and does
+  not refuse it; <code>qemu-img info</code> refuses the same file, because its
+  block layer opens the extents to describe them and instar resolves
+  a descriptor without attaching one. That difference is deliberate
+  here and is the only place these tests do not follow qemu-img.
   That is the one place chain discovery parses a binary format
   structure rather than descriptor text, so it is bounded on
   purpose (the in-place operations' header probes are the other
@@ -16722,10 +16739,12 @@ descriptor file is the only descriptor text a split image contains.</p>
   a fixed-size stack array, <code>read_exact</code> so a short file is a failure
   rather than a partial parse, the VMDK4 magic checked before anything
   is decoded, a parser that is safe Rust over a slice, and a result
-  that is only ever printed — never an offset or a length the host
-  computes with. Only a regular file is opened, and with <code>O_NONBLOCK</code>,
-  so a path the descriptor named cannot block the host.
-  <code>extent_cluster_size</code> in <code>src/vmm/src/chain.rs</code> is the whole of it.
+  that is only ever printed or compared with the file's length --
+  never an offset or a length the host lays anything out with. Only a
+  regular file is opened, and with <code>O_NONBLOCK</code>, so a path the
+  descriptor named cannot block the host.
+  <code>read_sparse_extent_header</code> in <code>src/vmm/src/chain.rs</code> is the whole
+  of it.
   The record of this as a deviation from "all format parsing runs
   inside the guest" is in
   <a href="/components/instar/security-audits/#standing-security-properties">security-audits.md</a>.
@@ -16735,7 +16754,10 @@ descriptor file is the only descriptor text a split image contains.</p>
   parent, whose device follows the descriptor's own. The extents
   take no device slots of their own, so there is nothing between
   the two.</p>
-<p><code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read all three. <code>map</code> and
+<p><code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read all three. <code>check</code>
+walks the grain metadata of every sparse extent, not only the first;
+what it validates, and what its report does not say, is in
+<a href="/components/instar/check/#vmdk-validation">check.md</a>. <code>map</code> and
 <code>measure</code> refuse every descriptor-driven source; see
 <a href="/components/instar/map/#vmdk-multi-extent-sources-are-refused">map.md</a>.</p>
 <h2 id="writing-a-multi-extent-vmdk">Writing a multi-extent VMDK<a class="headerlink" href="#writing-a-multi-extent-vmdk" title="Permanent link">&para;</a></h2>

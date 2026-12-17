@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -76,7 +76,7 @@
     
       <link rel="stylesheet" href="../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1141,6 +1141,17 @@
     <span class="md-ellipsis">
       
         Measuring what a client costs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measuring-what-a-desktop-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measuring what a desktop costs
       
     </span>
   </a>
@@ -15919,6 +15930,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#measuring-what-a-desktop-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measuring what a desktop costs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-xrdp-test-bed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16459,11 +16481,52 @@ does not age in two places.</p>
 <code>--video</code> change what is measured; <code>--help</code> lists them. Options reach
 the script through <code>CLIENT_COST_ARGS</code>, as in
 <code>make client-cost CLIENT_COST_ARGS="--workload stream --duration 120"</code>.</p>
-<p><code>scripts/client-cost.sh</code> and <code>scripts/e2e.sh</code> share their setup --
-<code>say</code>, <code>start</code>, <code>stop</code>, <code>wait_until</code>, the Xvfb, the sound server, the
-ticket, the <code>.vv</code> and the cleanup trap -- through
+<h3 id="measuring-what-a-desktop-costs">Measuring what a desktop costs<a class="headerlink" href="#measuring-what-a-desktop-costs" title="Permanent link">&para;</a></h3>
+<p><code>make desktop-cost</code> runs
+<a href="https://github.com/shakenfist/andris/blob/develop/scripts/desktop-cost.sh"><code>scripts/desktop-cost.sh</code></a>,
+which measures what one desktop costs andris: the CPU of a session
+watching a still desktop, and the frame rate a scrolling full-screen
+terminal reaches. Like <code>client-cost</code> it is run by hand, never in CI,
+and on a machine with nothing else of consequence running. This rig
+needs that at least as much, and it checks rather than trusts: it
+samples how many cores are idle while each window is open and refuses
+the pass if the machine ran short, because a busy machine does not
+inflate andris's figure but starves it, so the window reads low. The
+least and the mean it saw sit beside every figure it prints.</p>
+<p>The still figure is a floor, not a cost, and the rig reports it as
+three terms: the scrub, which re-reads the whole desktop over its
+period whether or not anything changed; the sound capture, which runs
+for as long as a client's playback channel is open; and what is
+neither. The sound capture is normally the largest of the three. The
+scrub is priced by measuring at two scrub periods, and the sound
+capture only by a pass with <code>--no-audio</code>, which is why the default run
+makes three still passes rather than two.</p>
+<p>The scroll is measured at both frame caps, the 33 ms default and the
+20 ms minimum. At the default the frame rate is pinned by the cap, so
+the only question that pass can answer is whether the cap is being
+met; what the pipeline can carry is answered only by the shorter
+interval.</p>
+<p>It refuses rather than reports a figure it cannot stand behind: a pass
+fails if the client never reaches the desktop at the stated geometry or
+drops during the window, if andris's count of the frames it marked
+disagrees with ryll's count of the marks it received, if andris's own
+CPU figure disagrees with <code>/proc</code>, if the desktop was not still in a
+still pass, or if the machine had fewer than <code>--min-idle-cores</code> cores
+idle at any sample while a window was open. The idle count is the whole
+machine's, this run's own processes included, so <code>--min-idle-cores</code> assumes a
+machine with cores well in excess of what the rig itself uses. Every figure it prints
+carries its geometry, window, frame cap and scrub period. The rig runs
+on its own Xvfb and never touches the display it was started from.</p>
+<p>The measured figures live in <a href="/components/andris/performance/">Performance</a>. Options
+reach the script through <code>DESKTOP_COST_ARGS</code>, as in
+<code>make desktop-cost DESKTOP_COST_ARGS="--duration 120"</code>; <code>--help</code> lists
+them.</p>
+<p><code>scripts/client-cost.sh</code>, <code>scripts/desktop-cost.sh</code> and <code>scripts/e2e.sh</code>
+share their setup -- <code>say</code>, <code>start</code>, <code>stop</code>, <code>wait_until</code>, <code>now_us</code>,
+<code>proc_cpu_us</code>, the Xvfb, the sound server, the ticket, the <code>.vv</code> and the
+cleanup trap -- through
 <a href="https://github.com/shakenfist/andris/blob/develop/scripts/e2e-lib.sh"><code>scripts/e2e-lib.sh</code></a>,
-which both source. <code>scripts/e2e-xrdp.sh</code> and
+which all three source. <code>scripts/e2e-xrdp.sh</code> and
 <code>scripts/e2e-kerbside.sh</code> still carry copies of two of those helpers
 each.</p>
 <h3 id="the-xrdp-test-bed">The xrdp test bed<a class="headerlink" href="#the-xrdp-test-bed" title="Permanent link">&para;</a></h3>
