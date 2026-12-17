@@ -100,6 +100,14 @@ GUARD_REVERSED = (
     'github.event.pull_request.head.repo.full_name'
 )
 
+# A `github.event_name` comparison against a literal, which is the only
+# kind of expression arm_cannot_fire() is willing to decide.
+EVENT_NAME_TEST = re.compile(r"github\.event_name\s*(==|!=)\s*'([^']*)'")
+
+# What a name's last character looks like, so a bracket following one
+# can be read as a function call's rather than as grouping.
+IDENTIFIER_TAIL = re.compile(r'[A-Za-z0-9_.\]]$')
+
 # Expressions and refs that name the fork's own commit rather than the
 # base branch, and so turn a pull_request_target job from a reader into
 # a runner.
@@ -399,10 +407,131 @@ def normalise(expression):
     return ' '.join(str(expression).split())
 
 
-def is_guarded(job):
-    """Whether a job's `if:` carries the fork guard, in either operand order."""
+def tokenise(text):
+    """Split an `if:` into its operands and the `&&`, `||` and brackets.
+
+    A bracket directly after a name belongs to a function call, as in
+    always(), and stays inside the operand; only a bracket that groups
+    becomes a token. Getting that wrong desynchronises the parser, which
+    then reads a guarded job as exposed.
+    """
+    tokens = []
+    operand = ''
+    index = 0
+
+    def flush():
+        nonlocal operand
+        if operand.strip():
+            tokens.append(operand.strip())
+        operand = ''
+
+    while index < len(text):
+        pair = text[index:index + 2]
+        if pair in ('&&', '||'):
+            flush()
+            tokens.append(pair)
+            index += 2
+            continue
+        char = text[index]
+        if char == '(' and not IDENTIFIER_TAIL.search(operand.rstrip()):
+            flush()
+            tokens.append('(')
+            index += 1
+            continue
+        if char == ')' and operand.count('(') <= operand.count(')'):
+            flush()
+            tokens.append(')')
+            index += 1
+            continue
+        operand += char
+        index += 1
+
+    flush()
+    return tokens
+
+
+def event_name_value(operand, event_name):
+    """What a lone `github.event_name` comparison is worth for event_name.
+
+    None when the operand is anything else, including a comparison with
+    other text beside it, which this declines to read rather than guess.
+    """
+    tests = EVENT_NAME_TEST.findall(operand)
+    if len(tests) != 1 or EVENT_NAME_TEST.sub('', operand).strip():
+        return None
+    operator, value = tests[0]
+    return value == event_name if operator == '==' else value != event_name
+
+
+def runs_without_guard(expression, event_name):
+    """Whether an `if:` can still be true while the fork guard is false.
+
+    The expression is read as a boolean tree over `&&`, `||` and
+    parentheses, then evaluated with the fork guard false, every
+    `github.event_name` comparison decided against event_name, and every
+    other operand true. That last assignment is the most permissive one,
+    so an operand this cannot read can only ever make a job look
+    exposed, never guarded.
+    """
+    tokens = tokenise(expression.replace('${{', ' ').replace('}}', ' '))
+    position = 0
+
+    def parse_expression():
+        nonlocal position
+        value = parse_term()
+        while position < len(tokens) and tokens[position] == '||':
+            position += 1
+            # Both sides are parsed before being combined: `or` would
+            # otherwise short-circuit and leave the parser mid-expression.
+            value = parse_term() or value
+        return value
+
+    def parse_term():
+        nonlocal position
+        value = parse_factor()
+        while position < len(tokens) and tokens[position] == '&&':
+            position += 1
+            value = parse_factor() and value
+        return value
+
+    def parse_factor():
+        nonlocal position
+        if position < len(tokens) and tokens[position] == '(':
+            position += 1
+            value = parse_expression()
+            if position < len(tokens) and tokens[position] == ')':
+                position += 1
+            return value
+        operand = tokens[position] if position < len(tokens) else ''
+        position += 1
+        if GUARD in operand or GUARD_REVERSED in operand:
+            return False
+        decided = event_name_value(operand, event_name)
+        return True if decided is None else decided
+
+    if not tokens:
+        # No `if:` at all: the job always runs.
+        return True
+    return parse_expression()
+
+
+def is_guarded(job, event_name=None):
+    """Whether a job's `if:` carries the fork guard, for the event named.
+
+    Carrying the guard somewhere is not enough: `A || <guard>` runs
+    whenever A holds, fork or not. Under pull_request_target this
+    repository's idiomatic `github.event_name != 'pull_request' ||
+    <guard>` is exactly that case, because github.event_name is
+    'pull_request_target' there, so that arm is true for a fork and the
+    guard never decides. Under pull_request the same expression is a
+    real guard, since the arm is then false. The answer depends on the
+    event, so a caller passes the most dangerous one its workflow
+    declares.
+    """
     expression = normalise(job.get('if', ''))
-    return GUARD in expression or GUARD_REVERSED in expression
+    if GUARD not in expression and GUARD_REVERSED not in expression:
+        return False
+    return not runs_without_guard(expression, event_name)
 
 
 def head_content(job):
@@ -618,6 +747,11 @@ def main(root=None):
 
         events = triggers(workflow)
         target = 'pull_request_target' in events
+        # Judge every guard in this workflow under the most dangerous
+        # trigger it declares. pull_request_target runs with this
+        # repository's secrets and no approval gate, so a guard that
+        # only holds under pull_request is no guard at all there.
+        judged_event = 'pull_request_target' if target else 'pull_request'
         # workflow_call as well as pull_request: a pull_request workflow
         # may call a local reusable workflow, and the called workflow's
         # own jobs are where its runs-on lives. Reading every
@@ -637,7 +771,7 @@ def main(root=None):
                 # A guarded job under this trigger runs for same-repository
                 # pull requests only, so its checkout is trusted content
                 # and the scan below would report a shape that is fine.
-                if not is_guarded(job):
+                if not is_guarded(job, judged_event):
                     for reason in head_content(job):
                         failures.append(
                             f'{name}: job {job_id} is triggered by '
@@ -675,7 +809,7 @@ def main(root=None):
                 # A cross-repository call. The runner is in the other
                 # repository, so the only honest readings are "guarded
                 # here" or "described in EXPOSURE".
-                if is_guarded(job):
+                if is_guarded(job, judged_event):
                     guarded.append((name, job_id, ['elsewhere'], normalise(job.get('if', ''))))
                     continue
                 if (name, job_id) in EXPOSURE:
@@ -701,7 +835,7 @@ def main(root=None):
                 continue
             if not SELF_HOSTED_LABELS.intersection(labels):
                 continue
-            if is_guarded(job):
+            if is_guarded(job, judged_event):
                 guarded.append((name, job_id, labels, normalise(job.get('if', ''))))
                 continue
             if (name, job_id) in EXPOSURE:

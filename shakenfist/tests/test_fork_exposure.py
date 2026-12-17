@@ -198,6 +198,50 @@ class ForkExposureTestCase(base.ShakenFistTestCase):
         self.assertIn('pull_request_target', err)
         self.assertIn('fork\'s', err)
 
+    def test_target_job_with_or_form_guard_and_head_checkout_fails(self):
+        # The guard is real under pull_request and useless here: on a
+        # pull_request_target event github.event_name is
+        # 'pull_request_target', so the first arm is true for a fork and
+        # the job runs. Reading it as guarded skipped the step scan, the
+        # RUNS_PR_CODE cross-check and the EXPOSURE requirement at once,
+        # on the one trigger with no approval gate in front of it.
+        root = self._tree({'a.yml': f"""
+            on: pull_request_target
+            jobs:
+              scan:
+                if: github.event_name != 'pull_request' || {GUARD}
+                runs-on: [self-hosted, vm]
+                steps:
+                  - uses: actions/checkout@v4
+                    with:
+                      ref: ${{{{ github.event.pull_request.head.sha }}}}
+        """})
+        rc, _, err = self._run(root, {('a.yml', 'scan'): checker.READS_PR_CODE})
+        self.assertEqual(1, rc)
+        self.assertIn('pull_request_target', err)
+
+    def test_or_form_guard_holds_under_pull_request_only(self):
+        job = {'if': f"github.event_name != 'pull_request' || {GUARD}"}
+        self.assertTrue(checker.is_guarded(job, 'pull_request'))
+        self.assertFalse(checker.is_guarded(job, 'pull_request_target'))
+        # A guard standing on its own works under either trigger, because
+        # github.event.pull_request is populated for both.
+        bare = {'if': GUARD}
+        self.assertTrue(checker.is_guarded(bare, 'pull_request'))
+        self.assertTrue(checker.is_guarded(bare, 'pull_request_target'))
+        # An operand this cannot decide is read as able to fire.
+        opaque = {'if': f'inputs.force || {GUARD}'}
+        self.assertFalse(checker.is_guarded(opaque, 'pull_request_target'))
+        # The shape this repository actually writes: the disjunction is
+        # parenthesised and ANDed into a larger expression, so reading it
+        # by splitting on || cuts through the bracket and sees neither
+        # arm whole.
+        real = {'if': (
+            "${{ always() && needs.a.outputs.b == 'true' && "
+            f"(github.event_name != 'pull_request' || {GUARD}) }}}}")}
+        self.assertTrue(checker.is_guarded(real, 'pull_request'))
+        self.assertFalse(checker.is_guarded(real, 'pull_request_target'))
+
     def test_target_job_checking_out_fork_repository_without_ref_fails(self):
         root = self._tree({'a.yml': """
             on: pull_request_target
