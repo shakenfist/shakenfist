@@ -214,13 +214,14 @@ Both were answered with the paragraph open, in phase 1.
 
 ## Execution
 
-The work is one documentation commit plus the audit, and it is small
+The work is the documentation commits plus the audit, and it is small
 enough not to want phases of its own. Both rows below are real work
-rather than placeholders.
+rather than placeholders. Phase 1 landed as three documentation
+commits rather than the one this preamble first predicted.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Documentation fixes | - | Complete | — |
+| 1. Documentation fixes | - | Complete | 7cb1e31fff (#5328) |
 | 2. Push audit | - | Not started | — |
 
 The `Merged` column records what put each phase on `develop`: the merge
