@@ -1,0 +1,1299 @@
+# A merge process for external contributions
+
+## Prompt
+
+Before responding to questions or discussion points in this
+document, explore this repository thoroughly. Read the relevant
+files and ground your answers in what they actually say. Do not
+speculate about the repository when you could read it instead.
+Flag any uncertainty explicitly rather than guessing.
+
+There is no application code here. The artifacts are the audit
+specifications in `docs/audits/`, the tooling in `scripts/` that
+measures them, the templates in `templates/` that the rest of the
+fleet copies, and the workflows that run all of it every week
+against every Shaken Fist repository.
+
+Consult `AGENTS.md` for the conventions and the invariants that
+are not visible in the code, and `ARCHITECTURE.md` for the shape
+of the system. `docs/consistency-audits.md` is the reference for
+what a run does, how to add a criterion, how to bring a
+repository into scope, and how to test a change before it reaches
+the fleet -- read it before changing anything under `scripts/` or
+`docs/audits/`. `docs/code-review-tracking.md` covers the review
+tooling, and `PUSH-AUDIT.md` is the pre-push review runbook that
+every plan's final phase runs.
+
+Two things make planning here different from planning in a
+repository that holds a product, and both should shape any plan
+written from this template:
+
+* **The blast radius is other people's repositories.** The weekly
+  workflow files and closes GitHub issues fleet-wide. A change
+  that is merely wrong does not produce a red build; it produces
+  issues in ten repositories, or silently closes ones that should
+  have stayed open. Always pass `--dry-run` when running
+  `audit-manage-issues.py` by hand.
+* **This repository is in its own audit matrix.** A standard we
+  exempt ourselves from is a standard we stop noticing the cost
+  of. A change to a criterion is a change we are measured against
+  on the next run, so a plan should say how many repositories --
+  including this one -- it newly fails.
+
+<!-- shared-block: plan-file-conventions v3 -->
+Plan file conventions (shared block; do not edit -- the canonical
+copy lives in shakenfist/development at
+`templates/shared-blocks/plan-file-conventions.md`):
+
+- All planning documents live in `docs/plans/`.
+- A phase is planned in detail either in a file of its own or as a
+  prose section of the master plan. Both are allowed, and a
+  repository that prefers sections says so once, in a paragraph
+  above the table in `docs/plans/index.md`, rather than in every
+  plan. A phase file is named for its master plan, sits in the same
+  directory as it, and appends `-phase-NN-descriptive` before the
+  `.md` extension.
+- Either way the master plan tracks every phase, in order, in one
+  table under its Execution section. `Merged` is last, and the push
+  audit is the last row, for the reasons given in
+  `plan-push-audit-phase`. The `Plan` column names the phase file,
+  so it is present with phase files and absent with sections --
+  there is no file to name:
+
+  | Phase | Plan | Status | Merged |
+  |-------|------|--------|--------|
+  | 1. Schema migration | PLAN-thing-phase-01-schema.md | Not started | |
+  | 2. Public API | PLAN-thing-phase-02-api.md | Not started | |
+  | 3. Push audit | - | Not started | |
+
+  Or, where the phases are sections and there is no file to name:
+
+  | Phase | Status | Merged |
+  |-------|--------|--------|
+  | 1. Schema migration | Not started | |
+  | 2. Public API | Not started | |
+  | 3. Push audit | Not started | |
+
+  A plan that tracks its phases in prose alone, with no table,
+  records each landing as the `Merged:` line in that phase's own
+  section, which is the form `plan-push-audit-phase` describes.
+  Where `plan-phase-landing` says `Merged` cell, that line is the
+  cell.
+
+- One commit per logical change, and at minimum one commit per
+  phase. Unrelated changes are not batched into a single commit.
+  Each commit is self-contained: it builds, passes tests, and has
+  a message explaining what changed and why.
+<!-- shared-block-end -->
+
+**In this repository.** Plans here keep their phases as sections
+inside the master plan rather than as separate phase files, and
+the Execution table's `Plan` column is dropped accordingly;
+`docs/plans/index.md` says so. The shared convention above is the
+fleet default, and a plan large enough to want phase files should
+use them rather than argue with the block.
+
+## Situation
+
+### What happened, and how often it happens
+
+On 2026-12-16 one external contributor, `FranprzDev`, opened five
+pull requests across four repositories in fourteen hours.
+
+| Opened (UTC) | Pull request | Outcome |
+|---|---|---|
+| 06:02 | shakenfist/shakenfist#5306 | self-closed 14:21 |
+| 06:47 | shakenfist/client-python#488 | self-closed 09:54, **zero comments** |
+| 08:55 | shakenfist/client-python-k3s#194 | self-closed 14:45 |
+| 09:50 | shakenfist/actions#323 | self-closed 09:54, **zero comments** |
+| 19:39 | shakenfist/client-python-k3s#196 | open |
+
+That is one contributor meeting four of this organisation's
+repositories in a morning, withdrawing from all four within hours
+and returning to one of them that evening. Two of the four were
+never commented on by anybody and still have not been read.
+
+Set against the organisation's whole history, measured over every
+pull request in `org:shakenfist` not authored by one of the six
+organisation members or by the `renovate`, `dependabot`,
+`github-actions` or `claude` apps:
+
+| Outcome | Count |
+|---|---|
+| Merged | 28 |
+| Closed by the contributor | 8 |
+| Closed by `mikalstill` | 6 |
+| Open | 1 |
+| **Total external pull requests, ever** | **43** |
+
+So the fleet's record is 65% merged, and a contributor withdrawing
+their own work was a once-a-year event -- shakenfist#1553 in 2022,
+kerbside#2 in 2024, ryll#14 in April 2026, ryll#727 in November
+2026 -- until 2026-12-16, when it happened four times in fourteen
+hours. Four of the eight self-closures in this organisation's
+history are that one day.
+
+The second measurement is the one that says why. Three external
+pull requests have ever been closed without a single comment of any
+kind: shakenfist#1553 in 2022, and client-python#488 and actions#323
+on 2026-12-16. Every other closure, self or maintainer, got at least
+one comment. What was unusual about that morning was not the
+closing. It was the silence.
+
+`closed_by` has to come from the issues endpoint. The pulls
+endpoint returns `null` for it on every pull request, merged or
+not, which reads as "nobody closed any of them".
+
+### What the contributor was looking at
+
+shakenfist/shakenfist#5306 is the case the process was written
+after: opened 06:02, CI approved at 10:10 by an operator who had
+not read it and took it for an automated fix, closed by its author
+at 14:21 having never received a check result.
+
+The page a fork's pull request shows before approval was measured
+on shakenfist/client-python-k3s#196 at `b00b9c18`: `check-runs`
+`total_count` is **0** -- the checks box is empty rather than
+pending -- and the three workflow runs that exist each report
+`status=completed` with `conclusion=action_required`. With
+`pr-auto-review.yml` refusing forks from the inside as well, no bot
+comments either. The page is indistinguishable from one where
+nothing is configured and nobody is coming, which is both why a
+stranger's pull request reads as one of ours and why its author
+concludes nobody is looking.
+
+That measurement also sets a trap for any tooling that reads run
+state: `status` says `completed`, so only `conclusion` carries the
+meaning. A posture inferred from run state reads `completed`,
+concludes there is no approval gate, and calls a gated repository
+unguarded -- failing in the unsafe direction.
+`PLAN-fork-guards.md` (landed in development#575, merge commit `49cdb71`) carries that as a prohibition; the merge
+template carries it as advice to the operator.
+
+### Where the fleet receives contributions
+
+Eight of the 23 fully in-scope repositories have ever received an
+external pull request:
+
+| Repository | External pull requests, ever |
+|---|---|
+| shakenfist | 15 |
+| ryll | 9 |
+| kerbside | 3 |
+| kerbside-patches | 3 |
+| client-python | 2 |
+| client-python-k3s | 2 |
+| actions | 1 |
+| agent-python | 1 |
+
+Fifteen have received none. The excluded repositories `deploy` (4)
+and `ostrich` (3) have history too, which is worth knowing because
+"excluded from the audit" and "never visited by a stranger" are
+not the same list.
+
+All 23 in-scope repositories are public, so any of them can receive
+one tomorrow. Fork counts, which are the nearest standing proxy:
+shakenfist 14, ryll 5, client-python 4, kerbside 3,
+kerbside-patches 2, one each for actions, agent-python,
+client-python-k3s and occystrap, and zero for the remaining
+fourteen.
+
+The 43-count above excludes authors by name. That is fine for a
+measurement taken once, and wrong for a criterion: the list drifts
+the day the organisation gains a member. A criterion has to decide
+"outside contribution" from provenance -- `head.repo.full_name !=
+base.repo.full_name` -- which is the same test the approval gate
+itself uses and needs no author list. The two will not agree
+exactly, because members work from forks too, and phase 3's first
+measurement is by how much.
+
+### What exists to audit
+
+**Two** of the 23 carry a `MERGE-TEMPLATE.md` today:
+
+| Repository | Lines | Bytes | How it got there |
+|---|---|---|---|
+| shakenfist/ryll | 655 | 27,586 | the original |
+| shakenfist/client-python-k3s | 714 | 32,176 | #195, merged 2026-12-16T20:52:45Z |
+
+shakenfist/shakenfist#5311 would be the third, at 940 lines, and is
+open and unreviewed at the time of writing. So a criterion asserting
+the file's presence across the in-scope matrix would fail 21 of 23 on
+the day it landed, and **the two-landed-adopter condition this plan's
+extraction waits on is already met.** Phase 2 is not blocked.
+
+This was measured wrong first, and the error is worth recording
+because it is the one this plan's own tooling could make. A survey
+run on 2026-12-17 reported client-python-k3s as having no
+`MERGE-TEMPLATE.md`, and a `gh pr view 195` in the same session
+reported #195 open, hours after it had merged. Both were single
+unqualified reads -- `contents` with no `?ref=`, and `pr view`
+trusting whatever it was handed -- and both were wrong in the same
+direction. Read a negative against an explicit ref and confirm it
+before building on it; a criterion that reports "no merge process"
+from one such read files a finding against a repository that has
+one.
+
+The three copies are more alike than the line counts suggest, and
+where they differ the third copy settles an argument the first two
+could not. All three share `Prompt`, `Philosophy`, `Process
+overview`, `Step 0`, `Step 2` through `Step 9` and `Management
+session checklist`, and all three carry every wave sub-section
+(`1a` to `1c`, `2a` to `2d`) under the same name.
+
+Two differences matter to the extraction.
+
+**Step 1.** ryll's copy and shakenfist's have no `## Step 1`
+section: in both, Step 1 appears only in the Mermaid diagram, as
+"operator does a first-pass read (already done before invoking this
+template)". Two copies agreeing made that look deliberate.
+client-python-k3s#195 **added the section**, and gave the reason the
+other two never state -- that the operator's read "is the only pass
+made by someone who cannot be prompt-injected by what they are
+reading". So the omission was an inheritance, not a decision, and
+the step whose absence caused the incident now has a written home in
+one of the three copies.
+
+That is the clearest possible demonstration of why this plan
+extracts from two adopters rather than one, and it was found by
+reading the third copy rather than by arguing about the first two.
+An extraction from ryll alone, or from ryll and shakenfist, would
+have frozen a missing step into the fleet standard and been able to
+cite agreement as evidence.
+
+**Step 7's title.** shakenfist renames it from "Operator runs CI" to
+"Operator approves and runs CI"; client-python-k3s keeps ryll's
+title. So shakenfist is the divergent one here, which is the
+opposite of what the line counts imply, and the reason is its
+approval-as-boundary posture rather than carelessness. Phase 2a
+classifies this as deliberate.
+
+Everything else is additive: shakenfist adds four `###`
+sub-sections (the pinned-gitleaks note, the whole-tree
+`check-bidi.sh` note, what a fork-safe lane may and may not do, and
+what to do if CI was approved before the branch was read) and
+client-python-k3s adds one `##` section. No shared passage has yet
+been rewritten two different ways.
+
+That is the window this plan exists to use. Divergence between
+copies of a document is cheap to resolve while it is still additive
+and expensive once two copies have rewritten the same paragraph
+differently.
+
+## Mission and problem statement
+
+Every repository in this fleet that can receive a pull request from
+a stranger can have 2026-12-16. Two of them now have a written
+process for handling one, and nothing holds the two to each other
+or offers the third a copy. This plan makes the merge process a
+fleet standard: the wording that must not drift extracted into
+shared blocks, a criterion that a repository taking outside
+contributions carries the process, and the fork-safety rubric both
+this plan and `PLAN-fork-guards.md` lean on written down once
+instead of twice.
+
+It deliberately does not cover four things.
+
+**The lane itself.** The unattended scanner lane that would put a
+verdict on a fork's pull request before approval belongs to
+`PLAN-fork-guards.md` phase 6 (that plan landed in
+development#575, merge commit `49cdb71`), which is where the per-lane
+remediation that produces the worked examples already lives.
+`development#574` as filed says this plan owns "the lane's
+existence", and that was written before the two sessions settled
+the division; the correction is recorded in *Open questions* 1.
+What survives here is one coupling assertion, in phase 4: that the
+merge template's Step 7 names a lane whose harness is present.
+
+**Posture.** Whether a repository with a fork-reachable
+self-hosted job states how it handles fork pull requests, and
+whether its job inventory matches the statement, is the
+fork-guards criterion's. Anything workflow-shaped is that plan's.
+
+**Whether a lane is safe.** Phase 1's rubric is what a human reads
+a lane against. No criterion in either plan asserts it, and the
+spec page for the Step 7 assertion has to say so in as many words:
+a green check there means a file is present, never that the lane is
+trustworthy. The two tiers are stated identically in both plans
+(see phase 4).
+
+**Making the operator read the branch.** The incident's proximate
+cause was an approval given before a first-pass read. No audit can
+make that read happen; what an audit can do is make sure the process
+asks for it, and one of the three copies now does --
+client-python-k3s#195 added a `## Step 1` where ryll's and
+shakenfist's leave it as a box in a diagram marked already done. So
+the section is in scope for phase 2's extraction, and making the
+read itself more likely is the lane's job, which is the other plan's.
+This plan does not claim to prevent a repeat.
+
+Three further pieces of the same incident are filed and are nobody's
+plan: shakenfist/shakenfist#5313 (the `None` entry that made
+`transition_permitted()` raise), #5314 (issue-fix triage standing
+down per issue rather than per file), and
+shakenfist/private-ci#351 (the dashboard not distinguishing an
+external contribution from an automated one). The last is the one
+that would have prevented this particular approval, and it is not an
+audit criterion.
+
+## Open questions
+
+**1. Does the lane stay with `PLAN-fork-guards.md`?** Settled
+between the two sessions on 2026-12-17, and no longer open on that
+plan's side: `PLAN-fork-guards.md` phase 4 now states the division
+itself, in `docs/plans/PLAN-fork-guards.md` on `main` (landed with development#575), and marks its earlier
+"the template and the lane's existence" wording as a withdrawn draft
+rather than deleting it, so a reader who meets the old sentence
+elsewhere knows it was withdrawn. The division: fork-guards owns
+anything workflow-shaped, which is the lane, its template and the
+posture; this plan owns `MERGE-TEMPLATE.md`, the human process, and
+the one assertion that Step 7 names an existing lane.
+
+What is still open is `development#574`'s own body, which was
+written before the division was settled and still assigns "the
+lane's existence" here. Amending it is the operator's to do outside this plan, and
+until it is, the issue and the two plans disagree in public. **Default if
+nobody answers:** as recorded here; this plan does not build a lane.
+
+**2. Which repositories the criterion applies to.** Three candidate
+answers, and the volume differs by a factor of three.
+
+- *All 23 in-scope repositories*, because every one is public and
+  can receive a fork pull request tomorrow. Fails 21 of 23 on the
+  day it lands.
+- *Repositories that have received at least one fork pull
+  request*, measured from provenance. Eight have history today. The
+  two that already carry a `MERGE-TEMPLATE.md` (ryll and
+  client-python-k3s) predate the shared blocks, so they fail the
+  block checks like the other six: all eight fail on the day it
+  lands (seven if `shakenfist/shakenfist#5311` lands and is
+  converted first). A repository's first outside contribution files
+  the issue the same morning.
+- *Repositories with a fork-reachable self-hosted job*, which is the
+  fork-guards criterion's own applicability test and would make the
+  two criteria apply to the same set.
+
+**Default: the second.** The first is the cry-wolf shape this plan
+spends a phase avoiding, and the third conflates "can run a
+stranger's code" with "receives strangers' contributions", which
+are different questions -- a repository with no CI at all still
+needs a process. The second's cost is real and should be stated
+rather than argued away: a repository's *first* contributor still
+meets no process, and if that contribution is also its only one the
+issue arrives after the moment it would have helped. Accepted
+because the remedy is a document that can be adopted in a day.
+
+**3. Whether the criterion also requires the review-state template
+and the scanners.** `development#574` asks for "the review-state
+template beside it, and the scanners the template's Wave 0 step
+names, each present and executable". The scanners are
+language-specific -- ryll ships `check-fork-guards.py`, shakenfist
+ships `wave0-scan.sh` and `fork-exposure.py`, and only
+`check-bidi.sh` is byte-identical between them -- so requiring any
+named scanner would be requiring ryll's Rust assumptions of a Python
+repository. **Default:** the criterion requires that every path the
+adopter's own Wave 0 step names exists, and is executable where the step invokes it as a command, and
+requires no particular scanner. That makes the check a coupling
+assertion between two files in the adopter's tree rather than a
+fleet inventory, which is the same shape as the rest of this plan.
+
+**4. Whether the sequencing rule becomes a shared block.** "A
+criterion fires on non-adoption, never on the absence of something
+to adopt" was derived independently by three sessions in two days
+and is now written into two plans in this repository. Two adopters
+is the condition this fleet uses for extracting a template, and
+this plan would be asserting that condition of other people's
+documents while exempting its own. **Default: extract it in phase
+3**, as a shared block required in `PLAN-TEMPLATE.md`, once this
+plan and `PLAN-fork-guards.md` have both landed. Two plans in one repository is weaker evidence than the
+cross-repository condition phase 2 argues for, which is why step 3e is
+skippable and fenced from the rest of phase 3. If the operator
+would rather it stayed prose until a third plan needs it, that is a
+one-line change to phase 3 and no change to anything else.
+
+**5. Settled: `teneral` and the partial-scope repositories.**
+`teneral` is one of the 23 in-scope repositories and follows
+question 2's answer, which today means `not_applicable`. The seven
+partial-scope repositories (`private-ci`, `images`,
+`uefi-latency-guest` and the rest) keep their `only_checks` scoping.
+No `REPO_OVERRIDES` entry is added by this plan.
+
+## Execution
+
+The phases, as a table. Where a phase is a section below rather
+than a file, the table names the section.
+
+<!-- shared-block: plan-status-vocabulary v1 -->
+Plan status vocabulary (shared block; do not edit -- the canonical
+copy lives in shakenfist/development at
+`templates/shared-blocks/plan-status-vocabulary.md`):
+
+A status cell -- in the master plan's own Execution phase table, and
+in the row `docs/plans/index.md` carries for the plan -- holds
+exactly one of these terms and nothing else:
+
+- `Proposed` -- written down as a concept, not yet scheduled.
+- `Not started` -- scheduled, but no work has begun.
+- `In progress` -- work has begun and has not finished.
+- `Blocked` -- cannot proceed until something outside the plan
+  changes. Say what, in the plan.
+- `Complete` -- the work is done.
+- `Abandoned` -- deliberately dropped without being done.
+- `Superseded` -- replaced by another plan, which the plan names.
+
+The term is the whole cell. No dates, no phase arithmetic, no
+parenthetical qualifiers, no summary of what happened: a status is
+read to decide whether a plan still wants attention, and prose in
+that column has repeatedly grown until it could no longer be read
+either by a person scanning the table or by tooling. Detail belongs
+in the plan file, and a one-line summary belongs in the index's own
+Intent column.
+
+Matching is case-insensitive, so `In Progress` is accepted, but the
+spelling above is the one to write.
+<!-- shared-block-end -->
+
+**In this repository.** The same term is written twice: once in
+this plan's own phase table, and once in the row the plan carries
+in `docs/plans/index.md`. The index row is the whole-plan status,
+so it only reaches `Complete` once every phase has been
+completed, abandoned or superseded. The `plan-index` criterion
+reads that table, and this repository is inside its own audit
+matrix, so a status that drifts out of the vocabulary fails our
+own tooling before it fails anybody else's.
+
+The `Plan` column is absent because every phase here is a section
+of this file, as `docs/plans/index.md` records for this
+repository.
+
+| Phase | Status | Merged |
+|-------|--------|--------|
+| 1. The fork-safety rubric | Not started | |
+| 2. Extract the merge-process blocks | Not started | |
+| 3. The merge-process criterion | Not started | |
+| 4. The Step 7 coupling and the fleet sweep | Not started | |
+| 5. Push audit | Not started | |
+
+Phase 4 enters `Blocked` rather than `In progress` if it is reached before
+`PLAN-fork-guards.md` phase 6 lands: the sweep is unblocked, step 4a is not.
+
+The two-adopter condition is met: shakenfist/ryll and
+shakenfist/client-python-k3s both carry a landed copy since #195
+merged on 2026-12-16, so the phase can run. It runs better with
+three. shakenfist/shakenfist#5311 is open and unreviewed, and
+is the copy that carries the approval-as-boundary material the other
+two do not, so the operator's judgement is whether to extract from
+the two that have landed or wait for the third.
+
+**No criterion in this plan turns on before there is a worked
+example to copy.** The rule is the same one `PLAN-fork-guards.md`
+carries, and it is a rule rather than a preference because of what
+the numbers do to it. A criterion asserting that a repository has a
+`MERGE-TEMPLATE.md` would, today, open a finding in 21 of 23
+repositories, and the fix instruction in every one of them would be
+"copy the template" naming a `templates/` directory with no
+template in it. That is not a check that gets adopted slowly; it is
+a check that teaches 23 repositories to ignore an issue title.
+
+So the order is: a worked example lands in one repository, a second
+lands, the shared wording is extracted from *both*, and only then
+does the criterion turn on -- firing against repositories that have
+not adopted it rather than against the absence of something to
+adopt.
+
+**Two adopters, not one, and that condition is this plan's and not
+the fleet's.** Elsewhere a template is extracted from a single
+worked example. Here it cannot be: ryll's copy and shakenfist's
+already differ, deliberately in places and accidentally in others,
+and with one example there is no way to tell which is which, so the
+extraction would canonise one repository's accidents as the fleet
+standard. The difference between the two is still additive rather
+than divergent (see *Situation*), which is why waiting for a third
+copy is cheap now and would not be later. The condition was raised
+by the session reviewing shakenfist/client-python-k3s#194.
+
+**One criterion in this plan waits on another plan's phase.** The
+Step 7 coupling assertion in phase 4 cannot turn on until
+`PLAN-fork-guards.md` phase 6 has shipped a lane harness for it to
+name, and that phase is itself held by its plan's phase 1. Carrying
+a criterion across that seam is deliberate: the alternative is each
+plan describing the other's half, and a description is what the
+coupling pattern exists to replace. Phase 4 says what to do if that
+phase never ships.
+
+<!-- shared-block: plan-push-audit-phase v5 -->
+Push audit phase (shared block; do not edit -- the canonical
+copy lives in shakenfist/development at
+`templates/shared-blocks/plan-push-audit-phase.md`):
+
+- Every master plan ends with a phase that runs the repository's
+  `PUSH-AUDIT.md` over the whole plan's work. It is the last row of
+  the Execution table and it is not optional. The rule binds every
+  plan that carries the phase, which is decidable from the plan file
+  alone: a plan that is already `Complete`, `Abandoned` or
+  `Superseded` and does not carry the phase is not reopened to
+  acquire one, and a plan that has the phase runs it even if it
+  reaches `Complete` before the phase does.
+- That phase audits the accumulated diff of every phase in the plan
+  against the default branch, not the diff of the last phase alone.
+  Auditing one phase at a time would miss what the phases did to
+  each other -- the duplicated helper that only exists once phases
+  three and six have both landed, the doc page that phase two made
+  wrong and phase five never revisited.
+- Once the plan's phases have merged, a diff against the default
+  branch is empty and would read as a clean audit. The range is not
+  reliably derivable after the fact either: unrelated work lands on
+  the default branch between phases, so anything anchored on "since
+  the plan file appeared" is far too wide. It has to be recorded. As
+  each phase lands, what put it on the default branch goes into the
+  plan: the merge commit of its pull request, whose diff against its
+  first parent is the whole of what landed, or -- where the phase
+  landed directly -- every commit of the phase, or its `first..last`
+  range. A single commit is only ever enough when it is a merge
+  commit. `first..last` is the label, not the range to diff: `A..B`
+  excludes `A`, so a direct landing is read as `<first>^..<last>`.
+  Drop the caret and the first commit of the phase falls out of the
+  diff silently, which is where a version bump or a column addition
+  tends to live.
+- Where the Execution phases are a table, that record is a `Merged`
+  column, added last so that a row which omits it still reaches
+  `Status`; where they are prose sections it is a `Merged:` line in
+  the phase's own section. The `Status` column keeps its single
+  vocabulary term and nothing else (see `plan-status-vocabulary`).
+  A phase that landed in another repository records `<repo> <sha>
+  (#pr)` and is audited against that repository's default branch, as
+  part of the pull request that lands it; the plan's own push-audit
+  phase cites that audit rather than re-running it.
+- Phases that landed before the plan started recording them are
+  reconstructed rather than left blank. Recover what you can from
+  `gh pr list --state merged` and `git rev-list --first-parent`, and
+  say in the plan that the range was reconstructed. Do not trust a
+  path-filtered `git log` on its own: it lists the commits that
+  touched a path without saying which arrived directly and which
+  arrived inside a pull request, and recording a commit that came in
+  under a merge audits one commit of that pull request rather than
+  the pull request. A reconstructed record may be a summary table in
+  the audit phase's own section rather than a column or a line in
+  the Execution table, which keeps retrospective archaeology out of
+  a table that tracks live status. Where a phase accreted over
+  months of unrelated commits and no range is recoverable, say that
+  instead and name the paths the audit read -- an audit that says
+  what it could not scope is a result; one that silently audits
+  nothing is not.
+- Findings land as their own pull request against the default
+  branch, and the plan is not complete until they are resolved or
+  explicitly declined in writing. A finding that is declined says
+  why, in the plan, where the next reader will find it.
+- Where the audit finds nothing, record that in the plan in one
+  sentence. It is a real result, and a run of them is the evidence
+  for making the phase conditional rather than mandatory.
+- A repository with no `PUSH-AUDIT.md` still carries the phase, and
+  the phase says that the runbook does not exist yet and what was
+  done instead. Silently omitting it is what let the audit go
+  untriggered for as long as it did. What is done instead is at
+  least the checklist below, applied to the recorded ranges: it is
+  a floor, not a substitute for a runbook, and a plan adds the
+  questions its own repository's blast radius raises. Each item
+  gets a verdict, or a sentence saying why it does not apply.
+  Do not borrow another repository's runbook instead: a runbook is
+  written for one repository's blast radius.
+  1. Every recorded landing takes one of the forms above: a merge
+     commit with two parents, whose diff is read against its first
+     parent; every commit of a direct landing, or its `first..last`
+     range read as `<first>^..<last>`; a landing in another
+     repository, whose own audit is cited; or a statement that no
+     range is recoverable, naming the paths the audit read.
+  2. Anything the diff added that runs unattended -- cron, a timer,
+     a scheduled workflow, a self-update -- reports its own failure
+     somewhere a human sees, or is named as not doing so.
+  3. No secret or token entered any repository, and no private
+     hostname or IP address entered a repository more public than
+     the one it came from.
+  4. Anything the diff removed or renamed has no consumer left,
+     checked by grep across every repository that could consume it
+     rather than by assumption, with the greps stated.
+  5. Where the repository publishes something -- an image, a
+     release, a package -- a broken change fails closed: one that
+     publishes nothing is recoverable, one that publishes something
+     wrong is not.
+<!-- shared-block-end -->
+
+**In this repository.** `PUSH-AUDIT.md` exists at the repository
+root and is referenced from `AGENTS.md`, so the final phase runs
+it rather than explaining its absence. Every diff command in it
+takes its range from `AUDIT_RANGE`, written
+`"${AUDIT_RANGE:-origin/main...HEAD}"` so that an unset variable
+diffs `origin/main...HEAD` rather than the working tree, which on
+a clean checkout is empty and passes every check over nothing.
+Work that has already landed sets `AUDIT_RANGE` explicitly; the
+runbook says what to set it to for each shape of landing, and
+requires a `git fetch origin` first, because `origin/main` is
+itself a cached ref.
+
+<!-- shared-block: plan-phase-landing v2 -->
+Phase landing (shared block; do not edit -- the canonical copy
+lives in shakenfist/development at
+`templates/shared-blocks/plan-phase-landing.md`):
+
+A plan's status and a repository's review state both live in files
+that every branch would otherwise rewrite. Left alone, that turns
+each of them into a merge-conflict hot spot, and it spends a pull
+request and a full CI run on a change that is entirely prose.
+Three rules keep them out of the way.
+
+- **A phase is closed out in the first commit of the next phase,
+  not in a pull request of its own.** By the time the next phase
+  branches, the previous one has merged, so its merge commit is
+  known and its `Merged` cell can record the thing the push-audit
+  phase actually needs. This is the only ordering that works: a
+  phase cannot record its own merge commit, and a separate
+  close-out pull request buys that record at the price of a round
+  trip. The close-out sets the finished phase's `Status` and
+  `Merged` cells and the plan's row in `docs/plans/index.md`, and
+  it is committed before the next phase's own work, so that the
+  branch never claims the plan is further along than the default
+  branch is.
+
+- **The last phase closes itself out.** The push-audit phase is
+  the last row of every plan, so no next phase will carry its
+  close-out. Where the audit raises findings, the plan is not
+  complete until they are resolved or declined. The test for who
+  carries the cell is whether a pull request lands *after* the
+  audit phase's own: that one is the carrier, and it can record
+  the audit phase's merge commit, which by then is known.
+
+  Two orderings leave no carrier, and neither is worth a
+  follow-up pull request opened for the sake of one cell. Where
+  the audit finds nothing, nothing follows the audit phase. Where
+  the audit raised findings but their pull requests landed while
+  the audit phase was still in review, nothing follows it either
+  -- and that is the common ordering rather than the exception,
+  because an audit phase that runs more than one review round is
+  most of them, and a finding is usually fixed as soon as it is
+  found. In both the phase sets its own `Status`, and the plan's
+  index row, to `Complete` in its own pull request and records no
+  `Merged` cell; where the findings landed first it names their
+  pull requests in the row instead, so what the audit produced is
+  still reachable from the table. The push-audit row is the only
+  row permitted to omit the cell. The column exists so that the
+  push-audit phase can reconstruct what to audit; the audit phase
+  is last, so nothing ever reads its own row.
+
+- **`REVIEWS.md` is not pruned or regenerated in a pull request
+  that changes code or documentation.** Editing a reviewed file
+  stales its mark, and adding or removing an in-scope file moves
+  the header count, but neither is the landing pull request's
+  business. `prune` regenerates the file whether or not it dropped
+  anything, so the `prune-reviews` workflow heals both on the next
+  push to the default branch. Pruning from a branch is also wrong
+  more often than it is right, though not for the reason it first
+  appears: `prune` compares each stamp against `HEAD`, which on a
+  branch is the branch tip, so it drops the marks for the files the
+  pull request itself touched while keeping marks the default
+  branch has already pruned. Committing that state merges a review
+  file computed from a stale tree, and can resurrect marks
+  `prune-reviews` has already removed. Accumulated staleness is
+  reported by the `review-coverage` audit, which recomputes
+  coverage against `HEAD` and raises an issue once the backlog is
+  worth a review session.
+
+  **A review session is the exception**, and it is not optional
+  tidiness: `stamp` regenerates `REVIEWS.md` as well as writing the
+  marks, and the rows, the sidecars and the marks are committed
+  together (see `docs/code-review-tracking.md`). Where a repository
+  requires a pull request to reach its default branch, that is how
+  a review session lands, so "not in a pull request" is about the
+  kind of change, not the mechanism.
+
+These rules assume phases land one after another. Where two phase
+branches are open at once, each closes out only the phase it
+directly follows.
+<!-- shared-block-end -->
+
+**In this repository.** The plan index is `docs/plans/index.md`.
+`review-tracking-tests` deliberately does not assert the `REVIEWS.md`
+header count, so a phase that adds or removes an in-scope file needs
+no regeneration commit; `prune-reviews` corrects the count on the
+next push to main.
+
+### Phase 1: the fork-safety rubric
+
+The one artefact in this plan that depends on nothing, and the one
+both plans lean on. Four conditions make a check safe to run
+unattended on a fork pull request:
+
+1. the tool and its entry point come from the base branch;
+2. its configuration comes from the base branch;
+3. it reads the branch as *data* and never imports or executes it;
+4. it installs no dependency the branch chose.
+
+Condition 3 does the work, and the worked pair is what makes it
+teachable: `flake8` passes it, because it parses to an AST and
+never imports what it reads, while `tox -e flake8` fails it,
+because the branch's `tox.ini` chooses both the dependency set and
+the command. `mypy` passes only with the base branch's
+configuration, because plugins named in configuration execute.
+
+This wording already exists in two places -- shakenfist/shakenfist's
+`MERGE-TEMPLATE.md`, under "What a fork-safe lane may and may not
+do", and `PLAN-fork-guards.md`'s rubric section -- which is the
+fleet's own condition for extracting a block, except that only one
+is landed, and that one is a plan: `PLAN-fork-guards.md` on `main`
+states the four-part test, while shakenfist/shakenfist's copy is
+unlanded. This phase extracts ahead of any landed adopter,
+accepted because a rubric with no copies anywhere is cheaper to
+get right once. Pin the `PLAN-fork-guards.md` source to a commit
+on `main` before lifting wording from it. Extraction is what this phase does;
+converting those two copies to embed it is adoption work in their
+own pull requests on their own schedules, and neither is a
+prerequisite here.
+
+The block has no criterion requiring it until phase 3. That is the
+sequencing rule applied to this plan's own first artefact: the
+block ships, two documents carry the wording, and the check that
+requires it arrives once there is a template to point a finding at.
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 1a | high | opus | none | Write `templates/shared-blocks/fork-safe-check.md` holding one shared block named `fork-safe-check` at v1, markers included, in the format `templates/shared-blocks/README.md` specifies -- an HTML comment carrying `shared-block: fork-safe-check v1`, the block, then the end marker that README shows, with the name matching the filename (the literal markers are deliberately not written out here: the audit's marker regex is not line-anchored, so a marker quoted in a plan file is found as a real one, and `plan-shared-blocks` reports one outside a fence at a non-current version). Content: the four conditions above as a numbered list, the `flake8` / `tox -e flake8` pair and the `mypy` case as prose, and one sentence saying what the rubric is *not* -- it is read by a person against a lane, and no audit criterion asserts it. Lift the wording from shakenfist/shakenfist's `MERGE-TEMPLATE.md` section "What a fork-safe lane may and may not do" (on branch `merge-template`, commit `dabd7acb59`) and from the four-part test in step 1b's brief in `docs/plans/PLAN-fork-guards.md` on `main`, pinned to a commit on `main` (the `#### The rubric` subsection does not exist yet: fork-guards step 1b creates it, and it may by then be the better source); where the two differ, prefer the one that states a condition over the one that gives an example, and say in the plan which you took. Wrap at 70 characters like the other blocks. Do **not** add it to any requirement list in `templates/shared-blocks/README.md` yet -- phase 3 does that -- the README section is step 1b's. |
+| 1b | medium | sonnet | none | Add a short "Blocks not yet required" section to `templates/shared-blocks/README.md` (it has no inventory of unrequired blocks, so create it, and do not add the block to a requirement list): where its wording came from, and that it is required nowhere until the `merge-process` criterion lands. Then check this repository's own compliance: run `python3 scripts/audit-check.py --repo-path . --repo-name development` and confirm no verdict moved, since a block file that nothing requires should change nothing. If a verdict does move, stop and say which -- that would mean the block checks read the directory rather than a requirement list, which changes phase 3. |
+
+
+### Phase 2: extract the merge-process blocks
+
+Unblocked. shakenfist/ryll and shakenfist/client-python-k3s both
+carry a landed copy, which is the condition. shakenfist/shakenfist#5311
+would make a third, and is worth waiting for if it is close: it is the
+only copy written around an approval boundary, and 2a's
+deliberate-or-accidental judgement is better made with it than
+without. Waiting is the operator's call, not a blocker.
+
+The mechanism this phase chooses is not the one
+`development#574` proposed, and the reason is
+`docs/templates.md`. That page requires a template that stays a
+template to answer one question in its README -- how is drift in
+its copies caught -- and ranks the answers: byte comparison is
+strongest, comparison outside a delimited customisation region is
+next. Neither fits a document whose three copies legitimately
+differ by hundreds of lines, and where the *shared* part is the
+minority rather than the majority. So the relationship is inverted:
+the canonical wording lives in shared blocks embedded in each
+repository's own `MERGE-TEMPLATE.md`, and everything outside the
+blocks is that repository's own. That is also the thing
+`development#574` actually asks for -- a record of which
+differences are deliberate -- because a block is exactly a
+statement that a passage is shared on purpose.
+
+Candidate blocks, to be confirmed against the three copies rather
+than assumed: the philosophy principles; the wave model (0, 1a to
+1c, 2a to 2d) and what each wave is for; the triage categories
+(blocking, follow-up, teach, ignore); and the `REVIEW-STATE.md`
+discipline. The `##` heading skeleton is shared too, and is better
+asserted as a skeleton than frozen as a block.
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 2a | high | opus | none | Read all three `MERGE-TEMPLATE.md` copies -- shakenfist/ryll and shakenfist/client-python-k3s on their default branches at a commit you record, and shakenfist/shakenfist on branch `merge-template` at `dabd7acb59` (open PR #5311; if #5311 has merged by then read the default branch instead, and if the branch has been deleted without a merge, say so and stop rather than reconstructing it; never record 'no MERGE-TEMPLATE.md' from an unqualified read of shakenfist's default branch) -- and produce a table, in this plan, with one row per passage that two or more copies share: the passage, which copies carry it, and whether the differences between them are deliberate (a repository's language, toolchain or CI posture) or accidental (one copy improved and the others not told). Judge "accidental" by whether a maintainer would want both copies changed together; do not guess from wording alone, and where you cannot tell, say so in the row rather than picking. The known-deliberate differences are shakenfist's four extra `###` sub-sections and its Step 7 title; everything else being additive rather than divergent is a claim from 2026-12-17 that this step re-measures. |
+| 2b | high | opus | none | From 2a's table write one shared block per shared passage into `templates/shared-blocks/`, following the format in that directory's README and the wording rules the three copies agree on. Each block is v1. Add each to the README's inventory with the same paragraph shape 1b used. Do not change any adopter's copy in this step -- extraction and adoption are separate, and an adopter's conversion is a pull request in that repository. |
+| 2c | medium | sonnet | none | Write `templates/merge-process/README.md`. It ships no file of its own: it names the blocks 2b wrote, the `##` skeleton the criterion asserts, and -- as `docs/templates.md` requires of any template that stays a template -- the answer to how drift in its copies is caught, which is "the blocks are byte-compared and the skeleton is asserted; everything else is the repository's own". Add a `templates/merge-process/` bullet to the `## Templates` list in `README.md`, in the shape of the `templates/shared-blocks/` entry. Say plainly that there is no byte-identical document template and why, citing the measured difference between the copies. |
+
+
+### Phase 3: the merge-process criterion
+
+Six files, in the order *Adding a criterion* in
+`docs/consistency-audits.md` lists them. The family module is new:
+`scripts/audit/checks/ci_workflows.py` is 2,613 lines and at its
+size-ratchet baseline, and this criterion is not a CI criterion
+anyway.
+
+The applicability test is the interesting part. "Has this
+repository received an outside contribution" must be decided from
+provenance -- a pull request whose `head.repo.full_name` differs
+from its `base.repo.full_name` -- and not from an author
+exclusion list, which is what the *Situation* measurement used and
+which drifts the day the organisation gains a member. The two
+counts will not agree, because members work from forks too, and
+measuring the gap is this phase's first step rather than a thing
+to assume.
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 3a | medium | sonnet | none | Measure, for each of the 23 in-scope repositories, how many pull requests have a head repository different from their base repository, using the `GitHubClient` seam in `scripts/audit/github.py` rather than raw `gh` calls. Record the count beside the author-exclusion count from *Situation* in a table in this plan, and say where they disagree and why. Do not change any check in this step. Also record, per repository, the API calls, pages fetched and wall time the provenance query takes, `shakenfist` first as the worst case, in the same table. Also report the largest pull request history among the 15 repositories with no fork contribution, and whether any single search or GraphQL query answers provenance without enumerating history. The question it answers is whether provenance alone selects the eight repositories the author-list measurement found, or a different set; if provenance selects more than twelve repositories, narrow the applicability test to fork-provenance pull requests whose author was not an organisation member at measurement time, or fall back to an explicit scoping list with a stated reason, and record which in this plan before 3b starts. |
+| 3b | high | opus | none | Add `scripts/audit/checks/contribution.py` with a `MergeProcess` check: id `merge-process`, `spec` `docs/audits/merge-process.md`, `issue_title` `External contribution merge process`, which is never renamed (it is the fleet-wide idempotency key; 3c freezes it in `FROZEN_ISSUE_TITLES`). Define no `applies()`: decide applicability in `run()` with `return self.skip(reason)` when the repository has no fork-provenance pull request, exactly as `BypassActorIdentity` does (`scripts/audit/checks/github_config.py`; its docstring is the model). The convention in `docs/consistency-audits.md` keeps `applies()` for cheap questions, and this one is not cheap, so the docstring must say why it is in `run()`. A pull request whose `head.repo` is null (its fork was deleted, which is common for self-closed contributions) counts as fork provenance, since a base-repository branch always has a head repository; comparing `full_name` without that case would report `not_applicable` and close the open issue. A failed provenance query (API error, timeout) must raise `ToolFailure` or equivalent so the scheduler reports `error`: swallowing it into "no fork pull request" would close every open `merge-process` issue in the fleet. Query cost matters, since this runs weekly for 23 repositories and shakenfist alone has over 5,300 pull requests: 3a measures it (API calls, pages and wall time per repository, worst case first) and the brief takes a bounded form on that evidence -- an early exit on the first fork-provenance pull request, and a scan that exhausts its page cap without finding one raises `ToolFailure` so the leg reports `error`, never `not_applicable` (an incomplete read is not a negative, and nothing reads the details back before the issue is closed). Use whichever query 3a recorded as answering provenance without enumerating history (a GraphQL `pullRequests { headRepositoryOwner }` read through the `GitHubClient` seam is the candidate; `gh search prs` has no qualifier for head repository and must not be used); if 3a found none, query oldest-first. Set the page cap above the largest pull request history 3a recorded among the repositories with no fork contribution, with the margin stated in this plan, and name in 3b's docstring any repository the cap can reach today: those report `error` by design. Wave 0 paths are recognised by a named constant for the anchor plus a guard that raises when the anchor no longer delimits a list (as `audit/scope.py` does); each candidate is read through `repo.read_blob()` / `path_is_within` before any `os.stat`, mirroring `scripts/audit/checks/release_rust.py:850-858`. Every named path must exist; only a path the step invokes as a command must carry the executable bit, and the adopter's document has to make the two distinguishable (a `.gitleaks.toml` or baseline is correctly non-executable). `run()` fails when `MERGE-TEMPLATE.md` is absent, when a block from the required-block list is missing (a module constant in `scripts/audit/checks/contribution.py`, mirroring `REVIEW_TRACKING_TEMPLATE_COPIES` in `review.py`, with `templates/merge-process/README.md` as its prose description and a test that the two agree), carries a stale version or does not match canonically, when the `##` skeleton phase 2c names is incomplete, or when a path the adopter's own Wave 0 step names is missing or not executable. Each failure names the file here to copy from. Register the instance in `CHECKS` in `scripts/audit/registry.py` as a new family group, appended rather than inserted, because the results JSON ordering is part of its bytes. Add `merge-process` to `NETWORK_CHECKS` in `scripts/audit_snapshot.py`, because the criterion reaches the network (`docs/consistency-audits.md`; `NetworkCheckListTest` fails the suite without the line). The check is a third consumer of `validate_shared_blocks`, so it inherits the unanchored marker regex recorded under *Bugs fixed*: that is tracked in a separate issue (cite its number here once filed) rather than worked around in adopters' documents. Before the check is registered, run it with `audit-check.py` against each of the eight repositories locally and rehearse the filing with `audit-manage-issues.py --dry-run`, and record the predicted issue list in this plan. |
+| 3c | high | opus | none | Write `scripts/tests/test_contribution.py`, following the `CheckTestCase` convention in `docs/consistency-audits.md` (*Testing a change*), covering: a repository with no fork-provenance pull request (`not_applicable`, with the reason asserted); one with a null `head.repo` pull request (applicable: `applies()` returns `None` and the verdict comes from `run()`; assert both); one whose provenance query raises (`error`, not `not_applicable`; prime `FakeGitHub` to raise); one with history and no `MERGE-TEMPLATE.md` (fail); one with the file and a missing block (fail, naming the block and the file to copy); one with a block at the wrong version (fail); one with the current version and altered wording (fail, naming drift); one missing a required `##` heading (fail, naming it); one with a complete document (pass); one whose Wave 0 step names a path that does not exist (fail); one whose Wave 0 step invokes a path that exists but is not executable (fail); one that names a non-executable data file (pass); a Wave 0 step naming `../something`, an absolute path, and a symlink pointing out of the clone (each refused, not stat'ed; compare `scripts/tests/test_containment.py`); a `MERGE-TEMPLATE.md` carrying a required block twice, and one carrying a begin marker with no end marker (both reported, as `validate_shared_blocks` does); one whose Wave 0 anchor is present but no longer introduces a list (`error`, mirroring the `ScopeParseError` tests for `audit/scope.py`); and one whose provenance scan exhausts the page cap (`error`, distinct from the query-raises case). Use `FakeGitHub` from `scripts/audit/github.py` for provenance, not network. Then add the frozen lines: `FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and `FROZEN_CHECK_ORDER` in `scripts/tests/test_metadata.py`. The frozen tables are the file most often left out of a brief; this brief names all six, and 3b adds the `NETWORK_CHECKS` line. |
+| 3d | medium | sonnet | none | Write `docs/audits/merge-process.md` following the structure in `docs/audits/README.md`, linking to `compliance.md#merge-process`, with no `consistency-audit` marker block. Add its row to `docs/audits/README.md`. The *How to fix it* section names the blocks and the file to copy each from. Also edit `templates/shared-blocks/README.md`: move `fork-safe-check` and the merge-process blocks out of "Blocks not yet required" into the requirement list as required in `MERGE-TEMPLATE.md`, naming `merge-process` as the criterion that enforces them. Update the 'How the audit uses these' lead sentence, which names two consumers (`push-audit` and `plan-template`), to name `merge-process` as a third, and give `MERGE-TEMPLATE.md` its own clause in the requirement list beside the `PUSH-AUDIT.md` and `PLAN-TEMPLATE.md` clauses. |
+| 3e | medium | sonnet | none | Extract the sequencing rule as `templates/shared-blocks/audit-sequencing.md` v1 -- a criterion fires on non-adoption, never on the absence of something to adopt -- and add it to the required list for `PLAN-TEMPLATE.md` in `templates/shared-blocks/README.md`, to `PLAN-TEMPLATE.md` itself, and to `PLAN_TEMPLATE_BLOCKS` in `scripts/audit/checks/plans.py` (appended last, as the comment above that list describes), which is what makes `plan-template` fail. Update the block-list guards in `scripts/tests/test_plans.py` and `scripts/tests/test_plan_documents.py` that fire when the list gains an entry. Take the wording from this plan's Execution preamble and `PLAN-fork-guards.md`'s, which are the two adopters. This is non-adoption of an existing block, so it satisfies the sequencing rule, but it newly fails `plan-template` in every repository carrying a `PLAN-TEMPLATE.md` until it copies the block: the 2026-12-17 reading of `docs/audits/compliance.md#plan-template` has 13 repositories other than this one, 4 of which already carry stale blocks; re-read that page at execution time and put the count in the pull request. Skip this step entirely if *Open questions* 4 was answered the other way; it touches nothing else in the phase. |
+
+
+### Phase 4: the Step 7 coupling and the fleet sweep
+
+Two unrelated-looking pieces that land together because the sweep
+is what proves the criterion files a fixable issue.
+
+**The coupling.** The merge template's Step 7 tells an operator to
+read a verdict before approving CI. Where there is no lane, there
+is no verdict, and the document is telling the operator to read
+something that does not exist. The assertion is that Step 7 names a
+lane whose harness file is present and matches
+`templates/fork-safe-lane/`, and whose per-repository checker path
+exists -- both path-shaped, both readable from the base branch,
+neither reading behaviour. `PLAN-fork-guards.md` phase 6 ships that
+harness; the shape is the one
+`templates/mermaid-lint/mermaid-lint.yml` already uses, where the
+workflow is byte-identical across adopters and the per-repository
+variation lives in a data file at a path the workflow names, asserted
+on bytes the way `ReviewTrackingTemplates` does
+(`scripts/audit/checks/review.py:360`).
+
+**And what it does not assert, which the spec page has to say in as
+many words.** Byte-identity of a harness carries conditions 1 and 2
+of phase 1's rubric, because the tool, its entry point and its
+configuration are in the harness. It carries neither 3 nor 4: if the
+per-repository hole is a script rather than a datafile, that script
+can import the fork's code or install a dependency the fork chose,
+and the harness matching says nothing about it. So:
+
+- **Existence** is path-shaped and is what this criterion asserts.
+- **Safety** is behavioural, is read by a person against phase 1's
+  rubric, and is asserted by neither plan.
+
+The failure to avoid is a green check meaning "a file is there"
+that a reviewer reads as "the lane is trustworthy". Both plans state
+these two tiers the same way, by agreement between the sessions on
+2026-12-17.
+
+**If fork-guards phase 6 never ships a harness**, this half of the
+phase is dropped rather than approximated: an assertion that Step 7
+names *something* is an assertion about prose, and this plan does
+not check a repository's intent. Say so in the plan and close the
+phase with the sweep alone.
+
+**The sweep.** Drive the issues the criterion files to closure in
+the repositories that fail it -- eight on the default answer to
+*Open questions* 2, as of 2026-12-17 (seven if
+`shakenfist/shakenfist#5311` is converted first). The two existing
+adopters are in that set on purpose: their copies predate the
+blocks, converting them is the sweep's work and not a separate
+schedule, and the issue is how the conversion gets owned. One pull
+request per repository, each adopting the blocks. Count them: the first run after a criterion
+lands is the only chance to measure what it cost, and this plan's
+whole argument is about that number.
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 4a | high | opus | none | Blocked until `PLAN-fork-guards.md` phase 6 lands. Add the Step 7 coupling to `MergeProcess` and its spec page, as described above, once `PLAN-fork-guards.md` phase 6 has landed a harness. The spec page states the two tiers explicitly and says that a pass means a file is present and not that the lane is safe. Tests mirror 3c's shapes: harness absent, harness present but drifted, checker path missing, all three present. |
+| 4b | medium | sonnet | none | Work the filed issues to closure, one pull request per repository, and record in this plan: how many issues the first run filed, how many repositories, and how long each took from filing to merge. Where a repository's maintainer declines, record the decline and its reason rather than closing the issue. |
+
+
+### Phase 5: push audit
+
+Runs `PUSH-AUDIT.md` over the accumulated diff of every phase,
+with `AUDIT_RANGE` set from the `Merged` cells above and a
+`git fetch origin` first. Two questions this plan's blast radius
+raises, beyond the runbook's own:
+
+* Did any criterion this plan added fire against the absence of
+  something to adopt, in any repository, at any point? That is the
+  one failure the plan is organised around, and the evidence is the
+  issues the scheduled runs actually filed, not the criterion's
+  tests.
+* Does any block this plan extracted say something only true of the
+  repository it was extracted from? A block is copied verbatim into
+  other people's documents, so a passage that assumes ryll's
+  toolchain or shakenfist's approval posture becomes wrong in eight
+  places at once. Judge each block as the text it will become
+  elsewhere, which is what the *Success criteria* require of
+  anything under `templates/`.
+
+## Agent guidance
+
+### Execution model
+
+<!-- shared-block: subagent-execution-model v1 -->
+Sub-agent execution model (shared block; do not edit -- the
+canonical copy lives in shakenfist/development at
+`templates/shared-blocks/subagent-execution-model.md`):
+
+All implementation work is done by sub-agents, never in the
+management session. The management session is reserved for
+planning, review, and decision-making. This keeps the management
+context lean and avoids drowning it in implementation diffs.
+
+The workflow is:
+
+1. **Plan** at high effort in the management session.
+2. **Spawn a sub-agent** for each implementation step with the
+   brief from the plan, at the recommended effort level and model.
+3. **Review** the sub-agent's output in the management session.
+   Check the actual files -- the sub-agent's summary describes
+   what it intended, not necessarily what it did.
+4. **Fix or retry** if the output is wrong. Diagnose whether the
+   brief was insufficient (improve it) or the model was too light
+   (upgrade it), then re-run.
+5. **Commit** once the management session is satisfied.
+
+This applies to all steps, including high-effort ones. If a
+sub-agent cannot succeed even with a detailed brief and the right
+model, that is a signal the brief needs improving, not that the
+management session should do the implementation itself.
+
+Use `isolation: "worktree"` for sub-agents when the change is
+risky or experimental; the worktree is discarded if the output is
+unsatisfactory. For safe, well-understood changes, sub-agents can
+work directly in the main tree.
+<!-- shared-block-end -->
+
+### Planning effort
+
+<!-- shared-block: plan-planning-effort v1 -->
+Planning effort (shared block; do not edit -- the canonical copy
+lives in shakenfist/development at
+`templates/shared-blocks/plan-planning-effort.md`):
+
+The master plan itself is always created at **high effort** -- it
+requires broad codebase understanding, cross-referencing several
+source files, and judgment calls about scope and sequencing.
+
+Each phase plan states the recommended effort level for planning
+that phase. Phases that turn on design decisions, cross-component
+coordination, protocol changes, or subtle correctness questions
+should be planned at high effort. Phases that are mechanical, or
+that follow a pattern already established elsewhere in the
+codebase, can be planned at medium effort.
+<!-- shared-block-end -->
+
+**In this repository.** High effort is anything that changes what
+a criterion means, anything that touches the scheduler in
+`audit-check.py`, and anything that reaches
+`audit-manage-issues.py` -- those decide what the fleet is held
+to and what lands in other people's issue trackers. Medium effort
+covers adding a criterion that follows the shape of an existing
+one, a documentation sweep, or a template change with a worked
+example already in the tree.
+
+### Step-level guidance
+
+<!-- shared-block: subagent-step-guidance v1 -->
+Sub-agent step guidance (shared block; do not edit -- the
+canonical copy lives in shakenfist/development at
+`templates/shared-blocks/subagent-step-guidance.md`):
+
+Each phase plan includes a table like this:
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 1a | medium | sonnet | none | One-sentence summary of what to do and which files to touch |
+| 1b | high | opus | worktree | Why this needs high effort: requires understanding X to do Y |
+
+**Effort levels**, from cheapest to most thorough:
+
+- **low** -- Purely mechanical changes: rename, reformat, add a
+  log line, regenerate generated code. The brief is a complete
+  instruction.
+- **medium** -- The plan provides enough context to follow a clear
+  brief. The sub-agent may read a few files, but the approach is
+  already decided.
+- **high** -- Requires reading several files, making judgment
+  calls, or understanding non-obvious invariants. The sub-agent
+  needs to think about edge cases.
+- **xhigh** -- The setting for hard coding and agentic steps:
+  long-horizon changes, or steps where the sub-agent must both
+  research and implement.
+- **max** -- Correctness matters more than cost. Expect
+  diminishing returns and occasional overthinking; reserve it for
+  steps where a wrong answer would be expensive to detect.
+
+**Brief for sub-agent:** this is the key field. Write it as if
+briefing a colleague who has never seen the codebase. Include what
+to change, which files to touch, what patterns to follow, and any
+non-obvious constraints.
+
+A good brief front-loads the research the planner already did, so
+the implementing agent does not repeat it. Instead of "add storage
+functions for the new object", name the functions to add, the file
+they belong in, the existing equivalent to mirror (with line
+numbers), and any registration the change also needs.
+
+The better the brief, the lower the effort level needed and the
+lighter the model that can succeed.
+<!-- shared-block-end -->
+
+**In this repository.** A worked brief: instead of "add a check
+that plans are indexed", write "add a `PlanIndex` class to
+`scripts/audit/checks/plans.py` declaring the id `plan-index`, its
+`spec` and its `issue_title` as class attributes and implementing
+`run(repo)`, register the instance in `CHECKS` in
+`scripts/audit/registry.py` beside the other plan checks, write
+`docs/audits/plan-index.md` following the structure in
+`docs/audits/README.md` and linking to `compliance.md#plan-index`,
+add the file to `docs/audits/README.md`, add its lines to
+`FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and
+`FROZEN_CHECK_ORDER` in `scripts/tests/test_metadata.py`, and
+add tests to `scripts/tests/test_plans.py` covering pass, fail and
+not-applicable." A brief that names five of the criterion's six
+files is the characteristic defect here, and the frozen tables are
+the one most often left out.
+
+A check that does not apply reports
+`not_applicable` with a reason rather than being omitted, because
+an omitted check renders as `unknown`.
+
+### Model choice
+
+<!-- shared-block: subagent-model-roster v1 -->
+Sub-agent model roster (shared block; do not edit -- the canonical
+copy lives in shakenfist/development at
+`templates/shared-blocks/subagent-model-roster.md`):
+
+The planner recommends which model is best suited to each step.
+This is a judgment call, not a rigid rule -- the right model
+depends on what the step requires, not on whether it is "planning"
+or "implementation". The models available to sub-agents are:
+
+- **fable** -- The most capable model available, for the hardest
+  reasoning and the longest-horizon work: multi-step changes a
+  single sub-agent must carry end to end, or steps whose
+  correctness depends on holding a whole subsystem in mind at
+  once. It costs materially more than opus, so reserve it for
+  steps that have already defeated opus or are expected to.
+- **opus** -- The default for steps needing deep reasoning,
+  architectural understanding, subtle correctness judgment
+  (locking, state machines, migrations), or intricate
+  implementation that would be costly to debug if it were wrong.
+- **sonnet** -- A good default for well-briefed implementation
+  work. Faster and cheaper than opus, and effective when the plan
+  front-loads the research and the brief leaves no broad judgment
+  calls to make.
+- **haiku** -- Suitable for purely mechanical tasks:
+  search-and-replace, regenerating generated code, adding log
+  lines, running commands. The brief must be a near-complete
+  instruction.
+
+Model choice interacts with effort level and brief quality. A
+detailed brief compensates for a lighter model -- sonnet at medium
+effort with a thorough brief often matches opus at medium effort
+with a vague brief. The planner's job is to write briefs good
+enough that the recommended model can succeed.
+
+The model also determines the context window: fable, opus and
+sonnet have 1M tokens, haiku has 200K. A step that must hold many
+files in context at once may need one of the larger-context models
+for that reason alone, even when the reasoning itself is
+straightforward.
+
+**When in doubt, skew to the more capable model.** Saving money
+only matters if the outcome is still acceptable. A failed or
+low-quality implementation wastes more time -- and therefore more
+money -- than the heavier model would have cost. Recommend a
+lighter model only when you are confident the brief is detailed
+enough for it to succeed.
+<!-- shared-block-end -->
+
+**In this repository.** The project-specific checks referred to
+above are:
+
+- [ ] `pre-commit run --all-files` passes. It runs actionlint,
+      shellcheck, flake8, skillsaw and all five test suites, and
+      `ci.yml` runs the same command on every pull request.
+- [ ] `python3 scripts/audit-check.py --repo-path . --repo-name
+      development` still reports what it reported before the
+      change, or the plan says why the verdict moved.
+- [ ] If the change touches issue filing, it was exercised with
+      `--dry-run` only.
+
+### Management session review checklist
+
+<!-- shared-block: plan-review-checklist v1 -->
+Management session review checklist (shared block; do not edit --
+the canonical copy lives in shakenfist/development at
+`templates/shared-blocks/plan-review-checklist.md`):
+
+After a sub-agent completes, the management session verifies:
+
+- [ ] The files that were supposed to change actually changed --
+      read them, do not trust the summary.
+- [ ] No unrelated files were modified.
+- [ ] The changes match the intent of the brief: not merely
+      syntactically correct, but semantically right.
+- [ ] The project's own pre-merge checks pass, including any
+      generated code that has to be regenerated and committed
+      (see the project-specific checks below).
+- [ ] The commit message follows project conventions, including
+      the `Co-Authored-By` line recording model, context window,
+      and effort level.
+<!-- shared-block-end -->
+
+## Administration and logistics
+
+### Success criteria
+
+We will know when this plan has been successfully implemented
+because the following statements will be true:
+
+* `pre-commit run --all-files` passes.
+* `scripts/audit-check.py` run against this repository reports no
+  new failures, or the plan states which verdicts moved and why.
+* Any new or changed criterion has all six of its files in step
+  (plus the `NETWORK_CHECKS` line where it reaches the network),
+  in the order *Adding a criterion* in
+  `docs/consistency-audits.md` lists them -- that page is the one
+  list, and this is a restatement of it: the `Check` subclass in
+  `scripts/audit/checks/<family>.py`, its registration in `CHECKS`
+  in `scripts/audit/registry.py`, its tests in
+  `scripts/tests/test_<family>.py`, the specification
+  `docs/audits/<check-id>.md`, its row in
+  `docs/audits/README.md`, and its frozen lines in
+  `FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and
+  `FROZEN_CHECK_ORDER` in `scripts/tests/test_metadata.py` --
+  plus a `FROZEN_COLUMN_NAMES` line where a spec page carries
+  more than one check. `AUDIT_METADATA`, `ISSUE_TITLES` and
+  `COLUMN_NAMES` are derived from the registry rather than tables
+  anybody edits;
+  the issue title is the fleet-wide idempotency key, so renaming
+  one orphans every open issue for that check across the fleet.
+* No `consistency-audit` marker block has been added to a
+  criterion specification by hand, and the compliance tables in
+  `docs/audits/compliance.md` have not been hand-edited.
+* Any entry added to `REPO_OVERRIDES` carries a stated reason.
+* Anything under `templates/` is judged as the code it will
+  become in ten other repositories: placeholders consistent, no
+  reference to paths that only exist here, and the README beside
+  it saying what to substitute.
+* Python is wrapped at 120 characters, single quotes for strings
+  and double quotes for docstrings, and no script has grown a
+  dependency outside the standard library.
+* Documentation in `docs/` describes any user-visible change.
+  `AGENTS.md` changes only if a convention changed;
+  `ARCHITECTURE.md` only if the shape of the system changed;
+  `README.md` only if the pitch, the install story or the
+  documentation links changed.
+* A repository that has received an outside contribution carries a
+  `MERGE-TEMPLATE.md` whose shared blocks match this repository's
+  canonical copies, and the weekly run says so on
+  `docs/audits/compliance.md`.
+* No run of the `merge-process` criterion has ever filed an issue
+  whose fix instruction names a template that does not exist.
+* The fork-safety rubric exists in exactly one place, and every
+  document that states it embeds that block rather than restating
+  it.
+* `docs/audits/merge-process.md` says, in as many words, that a
+  pass means the lane's files are present and not that the lane is
+  safe to run.
+
+### Documentation index maintenance
+
+When creating a new master plan from this template, add one row to
+the table in `docs/plans/index.md`: the date the plan was written,
+a link to it, a one-line intent, and its status from the
+vocabulary above. Rows run oldest first. One row per master plan,
+never one per phase -- the phases are tracked in the plan's own
+Execution table, and duplicating them in the index is how the two
+drift apart.
+
+There is no phase-arithmetic column and no `order.yml` here; both
+belong to repositories whose documentation is published through a
+generated navigation. The `plan-index` criterion checks the
+columns this index actually has.
+
+The index row carries the whole-plan status, so it only reaches
+`Complete` once every phase has been completed, abandoned or
+superseded. Update it as the plan progresses, not only at the end.
+
+Once a plan has been finished for 90 days it is retired as
+`docs/plan-retirement.md` describes: its reasoning is moved into
+docs/ and its *Future work* is filed as issues. Write both so they
+survive being read by someone who was not here.
+
+<!-- shared-block: plan-closeout-sections v1 -->
+Plan close-out sections (shared block; do not edit -- the
+canonical copy lives in shakenfist/development at
+`templates/shared-blocks/plan-closeout-sections.md`):
+
+### Future work
+
+We should list obvious extensions, known issues, unrelated bugs we
+encountered, and anything else we should one day do but have
+chosen to defer to here, so that we do not forget them.
+
+* **Two external contributions nobody has read.**
+  shakenfist/client-python#488 ("instance: refuse a malformed
+  networkspec element at the command line") and
+  shakenfist/actions#323 ("sync_component_docs: keep a directory's
+  own page at its directory") were opened and self-closed on
+  2026-12-16 with zero comments and zero review comments, and
+  neither has been looked at since. shakenfist/shakenfist#5306,
+  the one that *was* read, turned out to contain a real defect
+  (filed as shakenfist/shakenfist#5313) that the automated fix for
+  the same function missed. These two may do the same. Reading them
+  is not this plan's work and not an audit's -- it was flagged to
+  the operator on 2026-12-17 and is recorded here so it is not
+  lost.
+* **Whether `REVIEW-STATE-TEMPLATE.md` belongs in the criterion.**
+  `development#574` asks for it; *Open questions* 3 only settles
+  the scanners. Both existing copies carry it, so the measurement
+  is there; the question is whether a repository that reviews
+  without a state file is failing a standard or choosing a
+  workflow.
+* **Back-porting Step 1 to the copies that lack it.** ryll's and
+  shakenfist's documents leave the operator's first-pass read as a
+  box in the Mermaid diagram; client-python-k3s#195 wrote it a
+  section, with the reason the others never give -- it is the only
+  pass made by someone who cannot be prompt-injected by what they
+  are reading. Phase 2 extracts it as a block; adopting it is a pull
+  request in each of the two repositories, and neither is this
+  plan's to open.
+* **Holding the private repositories to the same standard.**
+  `PLAN-external-audit-targets.md` brings repositories in another
+  organisation into the audit. A merge process matters more, not
+  less, where the audit's results stay inside the adopting
+  organisation.
+* **A fleet count on the compliance page.** External contributions
+  per repository, so the eight-of-23 figure in *Situation* does not
+  have to be re-measured by hand the next time somebody asks who
+  receives them.
+
+### Bugs fixed during this work
+
+This section should list any bugs we encounter during development
+that we fixed. You should also scan the project's issue tracker,
+where one exists, for directly related issues that we should
+either resolve as part of this master plan or at least be aware of
+while planning it.
+
+None found here yet. Three defects from the same incident are filed
+and belong to the repositories that own them rather than to this
+plan, and a fourth is owned by `PLAN-fork-guards.md` phase 6:
+shakenfist/shakenfist#5313 (`transition_permitted()` raising
+`TypeError` on a `None` entry, which is the defect the external
+contribution was reporting and which the automated fix for the same
+function did not address), #5314 (the issue-fix lane standing down
+per issue rather than per file, which is why two pull requests
+collided on one function) and shakenfist/private-ci#351 (the
+dashboard not distinguishing an external contribution from an
+automated one). The fourth is #5315, the unattended scanner lane.
+
+One defect in this repository's own tooling, found while writing
+this plan and not yet fixed: the shared-block marker regex in
+`scripts/audit/text/shared_blocks.py:26` is not line-anchored, so a
+document that quotes a complete marker acquires a phantom block with
+no end marker. `templates/shared-blocks/README.md` escapes it only
+by accident, because its placeholders are `<name>` and `v<N>` and
+match neither capture group. The consumers it exposes are the ones
+that run `validate_shared_blocks`: `push-audit` on PUSH-AUDIT.md and
+`plan-template` on PLAN-TEMPLATE.md. `plan-shared-blocks` does read
+plan files, this one included, but it only version-compares markers
+outside fences, so quoting a marker here risks a stale-version
+finding, not a phantom block.
+
+One measurement trap, recorded because the next person pays for it:
+`closed_by` is populated on the issues endpoint and `null` on the
+pulls endpoint for every pull request, merged or not. Reading the
+obvious field returns "nobody closed any of them", which looks like
+data.
+
+### Back brief
+
+Before executing any step of this plan, please back brief the
+operator as to your understanding of the plan and how the work you
+intend to do aligns with that plan.
+<!-- shared-block-end -->

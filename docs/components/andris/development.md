@@ -670,6 +670,14 @@ hooks are:
   which runs `tools/release-version.sh check` against fixture
   `Cargo.toml` and `Cargo.lock` files. It runs only when one of the
   two scripts changes.
+- **The session parser's fixtures**,
+  [`tools/test-parse-andris-session.sh`](https://github.com/shakenfist/andris/blob/develop/tools/test-parse-andris-session.sh),
+  which runs
+  [`tools/parse-andris-session.py`](https://github.com/shakenfist/andris/blob/develop/tools/parse-andris-session.py)
+  over fixture sessions. It runs when either script changes and also
+  when `docs/running.md` or `andris/src/server/stats.rs` does, so that
+  the parser and the counters it reads fail together rather than the
+  parser drifting from the summary line it parses.
 - **The docker build retry wrapper**,
   [`scripts/test-docker-build-retry.sh`](https://github.com/shakenfist/andris/blob/develop/scripts/test-docker-build-retry.sh),
   which runs

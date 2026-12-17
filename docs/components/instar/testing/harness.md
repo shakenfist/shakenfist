@@ -71,6 +71,12 @@ strikes for the libvhdi oracle, `INSTAR_REQUIRE_LIBYAL` for the
 fuzzer's, and `INSTAR_REQUIRE_STRACE` for the latency injection in
 `TestSlowHostRead` (below).
 
+`INSTAR_REQUIRE_UNPRIVILEGED` strikes it for the process-limit denial in
+`src/crates/confine-probe/tests/denials.rs`: the kernel does not enforce
+`RLIMIT_NPROC` against root or a process holding `CAP_SYS_RESOURCE` or
+`CAP_SYS_ADMIN`, so a privileged harness skips that test unless the variable
+is set.
+
 `INSTAR_REQUIRE_LANDLOCK` and `INSTAR_REQUIRE_SECCOMP` strike it for the
 fetcher's sandbox. A fetcher is only told to apply a layer the running kernel
 provides, so on a kernel with no Landlock, or none that can kill a process for
@@ -226,8 +232,12 @@ it serves one local file by byte range on a loopback port the kernel chooses,
 counts every request it answers, records the `If-Range` of each ranged GET,
 and can be told to misbehave -- to ignore the range, to change its validator
 once the probe has been answered, to offer no validator at all, to stop a
-body part-way through, to redirect, to answer `404` or `403`, and to say
-nothing until a deadline has passed. `RangeServer.over_tls` mints a throwaway
+body part-way through or stall in the middle of one, to answer `416`, to send
+a `Content-Range` that disagrees with its `Content-Length`, to redirect, to
+answer `404` or `403`, and to say nothing until a deadline has passed.
+Behaviour can vary per request: a `sequence=` of behaviours is consumed one
+per GET, the last entry repeats, and `HEAD` consumes none.
+`RangeServer.over_tls` mints a throwaway
 CA and a leaf for `127.0.0.1` with `cryptography`, which
 `tests/requirements.txt` already declares, so the TLS path needs no `openssl`
 binary and no public trust store.
@@ -761,6 +771,12 @@ new module is added here in the same change.
   above
 - `tests/test_helpers.py` - Unit tests for the pure-Python helpers in
   `tests/helpers/`, which touch neither the binary nor the test data
+- `tests/test_http_faults.py` - A remote read that fails partway through
+  rather than at its start, driven by the behaviour sequence
+  `tests/helpers/range_server.py` consumes one entry per request: a
+  416, a `Content-Range` that contradicts itself, a stall mid-body, and
+  `compare` naming the side and the virtual offset of the read that
+  failed
 - `tests/test_info_chain_sizes.py` - `info --chain` reports a VMDK
   descriptor's allocation as the whole image's, as qemu-img does
 - `tests/test_info_http.py` - `info` over `http://` and `https://`, with the

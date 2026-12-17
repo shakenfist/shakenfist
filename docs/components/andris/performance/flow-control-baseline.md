@@ -63,6 +63,7 @@ Docker.
 ```
 SCRATCH=/path/to/scratch
 KERBSIDE=/path/to/kerbside          # a checkout at 83cb949
+GUEST="$SCRATCH/guest"              # where step 1 below puts the guest
 mkdir -p "$SCRATCH"
 cd "$KERBSIDE"
 ```
@@ -85,8 +86,14 @@ cd "$KERBSIDE"
    into `refs/remotes/origin/*`, so a bare branch name is ambiguous:
 
    ```
-   ANDRIS_REF=3cd90ad tools/shaped-link/build-andris.sh "$SCRATCH/andris"
+   ANDRIS_REF=<the sha to measure> tools/shaped-link/build-andris.sh "$SCRATCH/andris"
    ```
+
+   Put the sha you mean there. Each run recorded below names the one it
+   built, and they differ: following this runbook with another run's sha
+   measures that run's code rather than yours, which is how a reader
+   reproducing the phase 4 figures could end up measuring a build from
+   before the byte budget existed.
 
    `ANDRIS_SRC` defaults to `../andris` beside the kerbside checkout. The
    script prints `[build-andris] andris <sha>`, which is the sha to
@@ -842,7 +849,12 @@ that matters.
 ### The invocations
 
 The verdict run, eight cells, two repeats, three displays, the byte
-budget at its default:
+budget at its default. The `step-4a` and `step-2a` paths below are
+where that session happened to build each input, and the `WORKDIR` is
+where it wrote the results; both were session scratch and neither
+survives. Read them as the shape of the invocation -- one directory per
+binary, a fresh `WORKDIR` per run -- and substitute the paths from
+*Build the inputs* above:
 
 ```
 WORKDIR="$SCRATCH/step-4b/results" \
@@ -941,9 +953,11 @@ factor of 3.4, and the widest is a factor of 48. What makes the result
 worth stating plainly rather than tabulating is where it comes from.
 Four of these five cells had the helper *losing* in October, and losing
 badly -- 3492 ms against 2039, 3263 against 371, 6931 against 4952, and
-at 150 ms / 2 Mbit heavy no draw from either side -- and the helper is
-now the only one of the three displays that draws at all on the hardest
-cell in the matrix. Nothing about the criterion changed between the two
+at 150 ms / 2 Mbit heavy no draw from either side -- and on the hardest
+cell in the matrix the helper is now the only one of the three displays
+that draws usefully: `streaming-video=off` does not draw at all there,
+and spice-server's own streaming takes 7299 ms against the helper's
+195. Nothing about the criterion changed between the two
 measurements; what changed is that the display channel stopped queueing
 bytes it could not deliver, and that tiles are now counted hot at the
 rate the platform produces changes rather than at the rate an ack window
@@ -1058,8 +1072,8 @@ at 80 ms / 5 Mbit heavy, and 511 ms against 97 ms at 80 ms / 10 Mbit
 heavy -- and the worst keypress follows the backlog rather than the
 median: at 150 ms / 2 Mbit heavy it is 2940 ms and 2715 ms in the two
 repeats with the budget off, against 658 ms and 624 ms with it, and
-roughly double at 80 ms / 5 Mbit heavy, where the p95 is 180 ms against
-123 ms. `server drops` moves the same way from the other side, falling
+about half as much again at 80 ms / 5 Mbit heavy, where the p95 is 180 ms
+against 123 ms. `server drops` moves the same way from the other side, falling
 from 147 to 88 at 150 ms / 2 Mbit heavy and from 47 to 0 at
 80 ms / 5 Mbit heavy: with no byte budget the stream is allowed to hand
 frames to a channel that then holds them, instead of dropping them and

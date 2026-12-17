@@ -201,6 +201,7 @@ nav:
                 - "Shared blocks in plan files": components/development/audits/plan-shared-blocks.md
             - Plans:
                 - "Plans index": components/development/plans/index.md
+                - "A merge process for external contributions": components/development/plans/PLAN-merge-process.md
                 - "Advisory ignore review": components/development/plans/PLAN-advisory-ignore-review.md
                 - "Automated advisory triage": components/development/plans/PLAN-advisory-triage.md
                 - "Bot bypass identity": components/development/plans/PLAN-bot-bypass-identity.md

@@ -1263,14 +1263,19 @@ where it discusses the protocol, and it is registered in the nightly
 coverage-fuzz list.
 
 What did not ship is the half those tests do not reach. Every
-confinement test in the tree runs in the false-positive direction -- it
-asks whether the policy lets the fetcher do its job, and the `/proc`
-tests assert policy state rather than policy effect. Nothing attempts
-something the policy forbids and asserts it was stopped, so the deny-all
-Landlock ruleset is never shown to deny a path, the eleven-syscall
-allowlist is never shown to kill on a twelfth, and `RLIMIT_NPROC 0` is
-never shown to prevent a fork. A policy that was accidentally permissive
-would pass every test here. That is phase 9's centre.
+confinement test in `src/fetch/tests/` runs in the false-positive
+direction -- it asks whether the policy lets the fetcher do its job,
+and the `/proc` tests assert policy state rather than policy effect,
+so `RLIMIT_NPROC 0` is never shown to prevent a fork and no denial is
+ever proved in the single-threaded process an `exec` leaves, which is
+what the fetcher is. A policy that was accidentally permissive in
+those respects would pass every test in that directory. That is phase
+9's centre.
+
+This section first said that nothing anywhere attempts something the
+policy forbids and asserts it was stopped. That was false, and the
+bullets below record where the denial tests it missed have been since
+phase 4.
 
 And the framing parser is **not** the only new untrusted parse in the
 privileged process. `parse_http_url` parses the URL text a user supplies,
@@ -1287,6 +1292,154 @@ privileged parses, a fixture that can vary its behaviour per request --
 which is what reaching `compare`'s untested "no result received" arm
 needs -- and the `subTest` reporting decision recorded in Future work
 below.
+
+Built 2026-12-16 and 2026-12-17, with the departures from the phase plan
+recorded in its execution notes. What the implementation found that the
+plan did not predict:
+
+* **The plan's central premise was partly false, and so was the survey that
+  supported it.** The plan and this section said nothing asserted that the
+  policy stops anything, and that greps for `EACCES`, `SIGSYS` and `EPERM`
+  found no such assertion. The survey looked only in `src/fetch/tests/` and
+  `src/vmm/src/fetch/mod.rs` and missed `src/fetch/src/confine/tests.rs`,
+  which since phase 4 has asserted a Landlock denial as `EACCES`
+  (`PROBE_DENIED_THE_PATH`) and a seccomp kill as `Ended::Killed(libc::SIGSYS)`,
+  each with a control run that succeeds with no layers, and has
+  `the_policy_keeps_an_inherited_descriptor_and_denies_its_path`. It also
+  kills every one of `socket`, `socketpair`, `connect` and `bind` for both
+  backends. Phase 9 did not write the first denial test. Anyone searching for
+  existing denial coverage should start in that file, not in the integration
+  tests. What phase 9 added is a denial test for `RLIMIT_NPROC 0` refusing a
+  fork, which existed nowhere (`grep -rn RLIMIT_NPROC src/` finds only the
+  fetcher's `spawn.rs` and the new test), and denial of all three layers
+  proved in a single-threaded process reached by `exec`, as the fetcher is,
+  rather than in a fork inside the threaded unit-test harness.
+* **The harness fork the plan rejected is the shape the old tests use, and it
+  works.** Decision 2 declined "fork inside the test harness" as liable to
+  deadlock, because `apply` allocates and a forked child of a threaded process
+  may not. `confine/tests.rs` does exactly that, with a child confined to
+  async-signal-safe calls and a parent-side budget, and has for two phases. The
+  `exec`'d helper is still the stronger evidence, since it removes the caveat
+  rather than managing it, but the plan was wrong that the alternative could
+  not be made to work.
+* **The helper is a test-only crate, not a second binary in `instar-fetch`.**
+  Changed during execution with the operator's approval, and it answers the
+  back brief's question about whether a binary whose purpose is to violate the
+  sandbox should live in the untrusted half's package. It is
+  `src/crates/confine-probe/`, a workspace member with `publish = false` and
+  `test = false` on its binary, and it includes the shipped policy by path
+  (`#[path = "../../../fetch/src/confine.rs"] mod confine;`), never a copy. Its
+  driving test, `tests/denials.rs`, spawns it through
+  `env!("CARGO_BIN_EXE_confine-probe")`. `test = false` is load-bearing:
+  building the binary under `cfg(test)` would compile the `mod tests` that
+  `confine.rs` ends with, which resolves beside the policy and needs
+  `instar-fetch`'s dev-dependencies.
+* **All three layers held.** Measured on kernel 6.12.121+deb13-amd64: an
+  `openat` of a readable path succeeds with no layers and fails `errno=13`
+  under Landlock; `getpid` succeeds with no layers and is killed by signal 31
+  under seccomp, for both backends; `fork` succeeds with no layers and fails
+  `errno=11` under `RLIMIT_NPROC 0`. Removing each layer in turn made its test
+  fail with a message naming the layer. The sandbox is therefore not weaker
+  than claimed, and the ranking that keeps the fetcher-side header parsers out
+  of scope stands; see this phase's Future work.
+* **The allowlist is not "eleven".** Both this section and the plan said so.
+  It is per backend, measured plus a margin: the file backend measures 11 and
+  installs 21, the HTTP backend measures 15 and installs 25
+  (`FILE_SOURCE_MEASURED` and `HTTP_SOURCE_MEASURED` in `confine.rs`). The
+  sentence above is corrected at source. The type is `Confinement`, with
+  `parse` and `apply`, not `Policy`.
+* **The fuzz targets found nothing.** `fuzz_fetch_url` ran 2,896,195
+  iterations in 121 s (coverage 392) and `fuzz_fetch_address` 5,226,829 in 121 s
+  (coverage 202), both clean. The address target asserts a property rather than
+  the absence of a panic: an accepted address is never in a denied class,
+  checked against a second statement of the registry written as prefix
+  arithmetic, so a disagreement in either direction crashes it. Both are in
+  `src/fuzz/Cargo.toml`, `.github/workflows/coverage-fuzz.yml` and the fast
+  tier of `tools/ci/fuzz-tier.sh`; `tools/ci/check-fuzz-targets.sh` reports 47
+  targets agreeing. Three documents state the target count and all three had
+  to move from 45 to 47, because the same script enforces them.
+* **`compare`'s "no result received" arm is not reachable by a remote
+  failure, and this section's earlier claim that it was is withdrawn.** Phase
+  8 recorded the arm as generic and untested, and the plan's tenth criterion
+  assumed a source failing partway through a read would reach it. It does not:
+  that arm runs only when no result was received, and a flagged result returns
+  the failure naming the side and the offset first. A `compare` whose source
+  fails after eight good reads exits 4 with "compare: reading the first image,
+  <url, query redacted>, failed at virtual offset 24117248 (0x1700000); the
+  images were not compared". A sweep of N = 1 to 30 across four failure modes
+  never reached the generic arm. Phase 8's comment on `input_read_failure_error`
+  already said so ("compare does not use this: its guest reports a failed read
+  as a flagged result that names the side and the offset"), and the plan was
+  the thing that was wrong. No message changed and `src/vmm/` is untouched. The
+  generic sentence that remains belongs to `check`, is issue #1041, and needs a
+  guest change rather than a reworded host arm.
+* **The fixture gained a `sequence=` keyword and three behaviours** in
+  `tests/helpers/range_server.py`, and `tests/test_http_faults.py` holds nine
+  tests, all passing: a 416, a self-contradictory `Content-Range`, and a stall
+  partway through a body, plus the per-request behaviour the `compare` sweep
+  needed.
+* **The `subTest` decision is taken: a generated test per fixture.** Seven
+  loops in `tests/test_info_http.py` and one in `tests/test_scope_http.py` were
+  converted. Discovery went from 20 to 50 tests in the first and from 6 to 9 in
+  the second, and 39 fixtures produce 39 generated tests. (Seven is the number
+  of loops converted, not of tests.) `grep -c subTest` is 0 in both files and
+  59 of 59 tests run and pass.
+
+*Which partition claims are now evidenced.* `docs/security.md` has no
+partition section yet; phase 10 writes it. These are the claims it will want to
+make, as they stand after this phase, for it to use. Where a test is named it is
+in `src/fetch/src/confine/tests.rs` unless stated.
+
+Evidenced by a test that attempts the thing and asserts it was stopped:
+
+* The fetcher cannot open a path: Landlock denies it with `EACCES`, with a
+  control that the same path opens with no layers, in the new crate's
+  `tests/denials.rs` and in
+  `the_policy_keeps_an_inherited_descriptor_and_denies_its_path`.
+* A syscall outside the allowlist kills the process with `SIGSYS`, for both
+  backends, with a control that it succeeds with no layers.
+* The fetcher cannot make a descriptor nobody handed it: `socket`, `socketpair`,
+  `connect` and `bind` each end in `SIGSYS` for both backends, so its network
+  access is exactly the connected descriptor its parent passes.
+* The fetcher cannot fork: `RLIMIT_NPROC 0` refuses it with `errno=11`, provided it is unprivileged (the kernel exempts root, CAP_SYS_RESOURCE and CAP_SYS_ADMIN).
+* Each backend's allowlist holds exactly the calls it lists, and no backend
+  carries the other's (`the_filter_allows_exactly_the_calls_its_policy_lists`,
+  `neither_policy_carries_the_other_backends_calls`), and a call made through
+  another ABI is killed whatever its number.
+* The address policy that makes the link-local, loopback and RFC1918 deny a
+  boundary: fuzzed against an independent statement of the registry.
+* The URL a user supplies is parsed without a panic (`fuzz_fetch_url`), and the
+  VMM's framing parser likewise (phase 2's target).
+
+Evidenced only by an assertion about policy state, not by its effect:
+
+* The fetcher holds no descriptor but its socket and the ones it was handed:
+  the exact set is read from `/proc/<pid>/fd` (`src/vmm/src/fetch/mod.rs`), which
+  shows the descriptors held and not that none could be made, though the
+  `socket` kills above are what back the second half.
+* The rlimits are lowered and the filter is installed, read back from `/proc`.
+* `no_new_privs` is set once the filesystem policy applies
+  (`src/fetch/tests/remote_source.rs`). Those tests skip when the harness itself
+  runs with it set.
+
+Still only asserted, with no test:
+
+* That the fetcher is started before the VMM opens `/dev/kvm`, so it never
+  inherits that descriptor. The `/proc/<pid>/fd` set shows it absent from a
+  running fetcher; no test asserts the ordering.
+* That a compromised fetcher "degrades to the attacker controls the image". This
+  is an argument from the baseline assumption, not a property a test can hold.
+  What the denial tests give it is that the fetcher cannot do more than return
+  bytes, which is the premise the argument needs.
+* That whatever the running kernel refuses is reported rather than silently
+  skipped. The tests assert the failing behaviour for a kernel without the kill
+  action or Landlock, but only conditionally: they take that branch only on such
+  a kernel, and the run recorded here was on one that has both.
+* That `cargo tree -p instar` gains no HTTP, TLS or async-runtime dependency,
+  and that the `.deb` and `.rpm` dependency lists gain no library. No test
+  asserts either.
+* That a hostile response header cannot hurt the privileged process: it never
+  parses one, but the property is the absence of code and is not asserted.
 
 **10. Documentation and threat model.** `docs/remote-input.md`, which
 phase 7 created once nine more operations accepted a URL and there was
@@ -2055,6 +2208,12 @@ chosen to defer to here, so that we do not forget them.
   `tools/ci/check-stestr-run.sh` is what refuses it. Phase 9 should
   decide whether the fixture loop stays a `subTest` or becomes a
   generated test per fixture.
+  Phase 9 decided: a generated test per fixture, in the two remote-input
+  suites only; the rest of the repository is a separate change.
+* **Fuzz the fetcher-side header parsers.** `src/fetch/src/remote/headers.rs`
+  parses `Content-Range`, `ETag` and `Last-Modified` from bytes a server
+  chooses, and has no fuzz target. See phase 9's plan for why that is a
+  ranking and not an omission, and what would reverse it.
 * **A killed fetcher is reported once, in a sentence the privileged
   side writes, for phase 8.** Phase 4 made the report unconditional
   because a signal death is abnormal whatever the caller's flags, and
