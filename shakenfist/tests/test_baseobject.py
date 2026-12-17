@@ -1,3 +1,5 @@
+import importlib
+import os
 import time
 import uuid
 from unittest import mock
@@ -258,6 +260,109 @@ class TransitionPermittedTestCase(base.ShakenFistTestCase):
         # The substring normalisation must not have loosened the check.
         self.assertFalse(
             Node.transition_permitted(Node.STATE_DELETED, Node.STATE_DEGRADED))
+
+    def test_a_state_with_no_targets_permits_nothing(self):
+        # A terminal state's entry is written as None rather than as an empty
+        # collection, and dict.get() returns a present None instead of its
+        # default, so the raw value is not iterable at all (issue 5313).
+        #
+        # The key here is deliberately not deleted: _state_update()'s undelete
+        # guard refuses a transition out of deleted before the table is read,
+        # so a test written on that key would answer False without this
+        # predicate ever seeing the None.
+        class TerminalWhenCreated(DatabaseBackedObject):
+            state_targets = {
+                None: (DatabaseBackedObject.STATE_CREATED,),
+                DatabaseBackedObject.STATE_CREATED: None,
+            }
+
+        self.assertFalse(
+            TerminalWhenCreated.transition_permitted(
+                DatabaseBackedObject.STATE_CREATED,
+                DatabaseBackedObject.STATE_DELETED))
+        # ... and the rest of the table still answers.
+        self.assertTrue(
+            TerminalWhenCreated.transition_permitted(
+                None, DatabaseBackedObject.STATE_CREATED))
+
+
+def _classes_with_state_targets():
+    """Every object class in the package which declares a transition table.
+
+    Found by import rather than by a list, because a list is a thing to
+    forget: the audit below is only a floor if an object type added later is
+    in it without anyone remembering. The package sources are read for the
+    same reason test_error_state_reasons.py reads them -- tox installs a
+    wheel, and discovery is what puts this checkout first.
+    """
+    package_root = os.path.dirname(os.path.abspath(baseobject.__file__))
+    for dirpath, dirnames, filenames in os.walk(package_root):
+        dirnames[:] = [d for d in dirnames
+                       if d not in ('tests', 'deploy', '__pycache__')]
+        for filename in sorted(filenames):
+            if not filename.endswith('.py'):
+                continue
+            path = os.path.join(dirpath, filename)
+            with open(path) as f:
+                if 'state_targets' not in f.read():
+                    continue
+            relative = os.path.relpath(path, package_root)[:-3]
+            module = 'shakenfist'
+            if relative != '__init__':
+                module += '.' + relative.replace(os.sep, '.')
+            importlib.import_module(module)
+
+    def descendants(cls):
+        for subclass in cls.__subclasses__():
+            yield subclass
+            yield from descendants(subclass)
+
+    classes = {}
+    for cls in descendants(DatabaseBackedObject):
+        # Synthetic classes declared by the tests are excluded: several of
+        # them hold a deliberately odd table.
+        if cls.state_targets and '.tests.' not in cls.__module__:
+            classes[f'{cls.__module__}.{cls.__name__}'] = cls
+    return classes
+
+
+class StateTargetsTotalityTestCase(base.ShakenFistTestCase):
+    """transition_permitted() answers for every table in the tree.
+
+    The predicate exists so a caller which must not raise can ask whether a
+    write would be refused, so a table entry it cannot read is not a latent
+    formatting problem but a TypeError at that caller (issue 5313). The
+    tables hold three shapes -- a tuple, a parenthesised bare string and
+    None -- and this asserts the predicate is total over all of them as they
+    actually are, rather than requiring the tables to pick one.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.classes = _classes_with_state_targets()
+        # The walk finding nothing would pass every assertion below.
+        self.assertGreater(len(self.classes), 10)
+
+    def test_no_table_entry_raises(self):
+        for name, cls in sorted(self.classes.items()):
+            for from_state in cls.state_targets:
+                self.assertFalse(
+                    cls.transition_permitted(from_state, 'no-such-state'),
+                    f'{name} permits a transition from {from_state} to a '
+                    'state which does not exist')
+
+    def test_every_declared_target_is_permitted(self):
+        for name, cls in sorted(self.classes.items()):
+            for from_state, targets in cls.state_targets.items():
+                if targets is None:
+                    continue
+                if isinstance(targets, str):
+                    targets = (targets,)
+                for target in targets:
+                    self.assertTrue(
+                        cls.transition_permitted(from_state, target),
+                        f'{name} refuses the transition from {from_state} to '
+                        f'{target} which its own table declares')
 
 
 class ErrorMessageRoundTripTestCase(base.ShakenFistTestCase):

@@ -7,7 +7,10 @@ valid.
 Shaken Fist rigidly enforces the state model defined for each object, and will
 raise an exception if an unexpected transition occurs. The state model for a
 given object is defined in the `state_targets` map in the object class for those
-keen on reading code.
+keen on reading code. An entry in that map is a tuple of the states which may
+be reached, a bare string where only one can be, or `None` where none can;
+`transition_permitted()` is the only reader and normalises all three, so the
+answer does not depend on which was written.
 
 Objects marked as `deleted` are removed from MariaDB after sitting deleted for
 some period of time. This is called a "hard deletion" and the period of time is

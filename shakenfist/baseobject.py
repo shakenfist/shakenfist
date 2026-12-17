@@ -740,14 +740,17 @@ class DatabaseBackedObject:
         which raises in a daemon's start path crash loops the daemon
         (issue 5302).
 
-        A state with a single target is written as a parenthesised string
-        rather than a one element tuple, so testing membership against the
-        raw value is a substring test: it would accept 'reate' as a
-        transition to 'created'. Normalise before testing, because a
-        transition table is a fail-closed check and must not turn on a
-        formatting accident.
+        The tables write a terminal state's entry as None and a state with a
+        single target as a parenthesised string rather than a one element
+        tuple, so membership against the raw value is either a TypeError or a
+        substring test which would accept 'reate' as a transition to
+        'created'. Normalise both before testing, and read the entry rather
+        than relying on get()'s default, which a present None does not reach:
+        a transition table is a fail-closed check and must answer False for
+        every shape the tables hold rather than raising at the one caller
+        which asks precisely so it does not have to catch (issue 5313).
         """
-        targets = (cls.state_targets or {}).get(from_state, ())
+        targets = (cls.state_targets or {}).get(from_state) or ()
         if isinstance(targets, str):
             targets = (targets,)
         return to_state in targets
