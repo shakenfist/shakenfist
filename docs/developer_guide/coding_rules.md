@@ -420,6 +420,17 @@ Worse, the refusal expired into permission. A failing delete walks
 blocked, so a caller who retried the namespace delete a moment later got
 through over exactly the instance the first refusal had protected.
 
+The same handler had the same hole for networks, and there the trap carries a
+name which invites it. `Network.is_dead()` answers yes for `deleted`,
+`delete-wait` and `error`, and it is right to: "dead" means "do not act on this
+network". It does not mean "this network is gone". A network in `error` still
+holds its vxlan, its network namespace, its dnsmasq, its NAT rules and its IPAM
+reservations, and one in `delete-wait` is still waiting for its interfaces to
+drain (issue 4863). So a guard asking whether a network is gone must test
+`state.value == STATE_DELETED` itself rather than call `is_dead()`, however
+much the helper's name reads like the question being asked. A predicate named
+for one question is not an answer to a different one.
+
 When a guard lists the states it lets through, check each one against the
 state machine: can an object leave this state, and does it still hold anything
 while it is in it? `deleted` is the only state which answers no to both.
