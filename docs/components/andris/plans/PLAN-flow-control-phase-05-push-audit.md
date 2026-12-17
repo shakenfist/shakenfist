@@ -252,8 +252,9 @@ parallel within themselves but both write reports only. 5e needs 5b, 5c and
 **Run on 2026-12-17, AEDT (UTC+1100).** Back brief answered before any
 step ran: decision 4 stands, the phase may push and open its own pull
 request, and the findings pull request is in scope for the same
-session. The plan was pulled into v0.2.0 with `release-mode finish`
-before planning, which cleared the blocker holding it for the release.
+session. The plan was pulled into the release then being prepared with
+`release-mode finish` before planning, which cleared the blocker holding it
+for the release. That release was not published as 0.2.0 (see #196).
 
 Steps ran in the planned order. 5a gated on the partition and passed
 unchanged. 5b's wave 1 passed in full, so 5c and 5d were worth

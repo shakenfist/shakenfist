@@ -911,7 +911,7 @@ rather than trusting the pin.
 |------|--------|-------|-----------|---------------------|
 | 1a | high | opus | none | Write `templates/shared-blocks/fork-safe-check.md` holding one shared block named `fork-safe-check` at v1 in the format `templates/shared-blocks/README.md` specifies (`README.md:11-24`): a begin marker naming the block and its version, the body, then the end marker that README shows, with the name matching the filename and the version at most six digits (`README.md:22`). Assemble those markers from README rather than copying one out of this plan: the marker regex at `scripts/audit/text/shared_blocks.py:26` is not line-anchored and runs over whole content (`:76`), so a complete marker quoted outside a fence in a plan file is found as a real one (`plan_blocks.py` blanks fenced lines, but `extract_shared_blocks` does not -- the reason `PLAN-TEMPLATE.md` and `PUSH-AUDIT.md` carry the ban unqualified). Content: the four conditions as a numbered list, the `flake8` / `tox -e flake8` pair and the `mypy` case as prose, and one sentence saying what the rubric is *not* -- it is read by a person against a lane, and no audit criterion can assert that a lane *satisfies* it, only that the wording is present (`PLAN-fork-guards.md:1278-1289` states the existence-versus-safety split in words to borrow). Say too, trigger-agnostically, that "comes from the base branch" means the bytes read are the base branch's, not merely that a file of that name exists in whatever the job checked out. **Conditions 1 and 2 say "the base branch"**, taking `PLAN-fork-guards.md:969` pinned on `main` at `82d2220`, not `MERGE-TEMPLATE.md`'s `develop`, which is one repository's branch name (*Decisions* 1); take the worked examples from `MERGE-TEMPLATE.md:804-812` at `5235c88323`. Write nothing about `pull_request_target` or any other trigger (*Decisions* 3). Open the body with the standard header line naming the canonical copy, in the shape `templates/shared-blocks/plan-planning-effort.md:2-4` uses ("<Title> (shared block; do not edit -- the canonical copy lives in shakenfist/development at `templates/shared-blocks/fork-safe-check.md`):" then a blank line); nothing in the audit enforces it. Diff `PLAN-fork-guards.md` against `82d2220` before you start: if the four-part test's wording has changed or `#### The rubric` has landed, the new text becomes the source and both pins get recorded (*Decisions* 2). Cite sources in 1b's README entry as commit plus a stable locator (the step or section heading, or a short quoted phrase) with the line number as an aid, so a later edit to `PLAN-fork-guards.md` does not make the note look wrong. Put no provenance inside the markers -- only the header and the rubric go there; the provenance goes in 1b's README entry. Wrap at 70 characters like the other blocks. Commit the file as this step's commit, so 1c's restore has something to restore to. Do **not** add it to any requirement list -- phase 3 does that, and the README section is step 1b's. |
 | 1b | medium | sonnet | none | Add a "Blocks not yet required" section to `templates/shared-blocks/README.md`. The survey confirmed it has none and that all twenty existing blocks are required somewhere, so `fork-safe-check` is the first (*Decisions* 4); the file has exactly three `##` sections today, at `:11`, `:26` and `:87`. Append it after `## Updating a block` (`README.md:87`), never between the paragraph at `README.md:74-85` and the phrases `SharedBlocksReadmeExceptionTest` requires within the 800 characters after it (`test_plan_documents.py:557-570`). The entry gives the provenance -- both sources, both pins, the "base branch" over `develop` choice and which wording was taken where they differ -- and that no criterion requires the block until the `merge-process` criterion lands. Then run `python3 scripts/audit-check.py --repo-path . --repo-name development` and record its pass / fail / not-applicable counts beside the same run on the phase's base commit, taken from a throwaway worktree (`git worktree add /tmp/mp-base <base-sha>`, then the same command with `--repo-path /tmp/mp-base`, then remove it) rather than by checking the base out in this tree; they should be identical, because blocks are loaded only by name through `load_canonical_block()` (`scripts/audit/text/shared_blocks.py:95-104`) and nothing in `scripts/audit/` lists the directory. If a verdict does move, stop and say which -- but a status differing only as `error`, or a difference confined to the `gh`- or network-backed checks, is re-run once and reported with both runs' JSON if it persists, and both runs are tallied the same way (pipe the JSON through a `collections.Counter` over the `status` field). Note that this check cannot catch a malformed block, which is step 1c's job, so do not report it as evidence that the block is well formed. |
-| 1c | medium | sonnet | none | Add a test to `scripts/tests/test_plan_documents.py` asserting that `fork-safe-check` parses as exactly one block at v1 and that its text names all four conditions by pinned phrases (not by whatever the block says today: 'the tool and its entry point come from the base branch', 'its configuration comes from the base branch', 'reads the branch as data', 'installs no dependency', agreed at the back brief with the "base branch" wording; flatten the block first with `' '.join(text.split())`, as `SharedBlocksReadmeExceptionTest` and `test_the_condition_is_the_one_the_block_states` do at `test_plan_documents.py:564` and `:584`, because a phrase wrapped at 70 columns straddles a line break), including that conditions 1 and 2 say "base branch" and not `develop`. Scope that negative assertion to the extracted numbered conditions, or assert the absence of the backticked token `` `develop` ``: the mandatory header names `shakenfist/development`, which contains the bare substring, so a whole-body `assertNotIn('develop', body)` fails on a correct block. It goes in that file and no other: `scripts/tests/test_hooks.py:360-400` fails any test class that names `templates/shared-blocks` or calls `load_canonical_block` / `SHARED_BLOCKS_DIR` while reading the real repository from outside the documents suite. Confirm `CanonicalSharedBlocksTest.test_real_canonical_blocks_parse` (`test_plan_documents.py:300-318`) still passes, since it iterates the directory and is what would actually fail on a bad marker. Then mutate the block once -- drop a condition -- and confirm your test fails, before restoring it with `git checkout -- templates/shared-blocks/fork-safe-check.md` and proving the restore with `git diff --exit-code` over that file. |
+| 1c | medium | sonnet | none | Add a test to `scripts/tests/test_plan_documents.py` asserting that `fork-safe-check` parses as exactly one block at v1 and that its text names all four conditions by pinned phrases (not by whatever the block says today: 'the tool and its entry point come from the base branch', 'its configuration comes from the base branch', 'reads the branch as data', 'installs no dependency', agreed at the back brief with the "base branch" wording; flatten the block first with `' '.join(text.split())`, as `SharedBlocksReadmeExceptionTest` and `test_the_condition_is_the_one_the_block_states` do at `test_plan_documents.py:564` and `:584`, because a phrase wrapped at 70 columns straddles a line break), including that conditions 1 and 2 say "base branch" and not `develop`. Scope that negative assertion to the extracted numbered conditions, or assert the absence of the backticked token `` `develop` ``: the mandatory header names `shakenfist/development`, which contains the bare substring, so a whole-body `assertNotIn('develop', body)` fails on a correct block. It goes in that file and no other: `scripts/tests/test_hooks.py:360-400` fails any test class that names `templates/shared-blocks` or calls `load_canonical_block` / `SHARED_BLOCKS_DIR` while reading the real repository from outside the documents suite. Confirm `CanonicalSharedBlocksTest.test_real_canonical_blocks_parse` (`test_plan_documents.py:300-318`) still passes, since it iterates the directory and is what would actually fail on a bad marker. Then mutate the block once -- drop a condition -- and confirm your test fails, before restoring it from a saved copy (never `git checkout`, which discards uncommitted work) and proving the restore with `git diff --exit-code` over that file. |
 
 #### Risks and mitigations
 
@@ -1000,6 +1000,65 @@ re-wording a proposal costs a sentence. The specific thing to put in
 front of the operator is the *Decisions* 1 choice -- "base branch"
 over `develop` -- together with the two source wordings side by side,
 so the portable spelling is agreed rather than assumed.
+
+**Execution notes** (2026-12-18, AEDT).
+
+- Back brief answered: conditions 1 and 2 say "the base branch", with
+  both source wordings put side by side; and this session may push and
+  open the pull request.
+- *Decisions* 2's re-pin did not fire. `PLAN-fork-guards.md` is
+  byte-unchanged since `82d2220` and `#### The rubric` has not landed,
+  so there is one pin to record rather than two.
+- Steps ran 1a, then 1b, then 1c, strictly in sequence: all three
+  write to one worktree, and two of them run `pre-commit` over it.
+- The branch is `merge-process-phase-01-fork-safe-check` rather than
+  the `-rubric` the planning pull requests used. That worktree was
+  removed once #584 merged, and the remote `-rubric` branch still
+  points at `0936bc6`, which is not an ancestor of `main`, so reusing
+  the name would have been refused as a non-fast-forward.
+- Step 1c's row originally said to restore the mutated block with
+  `git checkout -- <file>`; the project requires a saved copy for any
+  test mutation, so the row now says that and the restore was proven
+  with `git diff --exit-code`.
+- The block carries one sentence beyond what step 1a's row specified:
+  `stestr` and `pytest` never qualify, because running a test suite
+  executes the branch. It is `MERGE-TEMPLATE.md`'s, it is true of any
+  test runner, and it answers the question a reader most often
+  arrives with. `MERGE-TEMPLATE.md`'s `skillsaw` and Wave 0 sentences
+  beside it stayed out as one repository's.
+- The block's flake8 sentence is this phase's own wording, added in
+  review: it says `flake8` meets condition 2 only with the base
+  branch's configuration (`--isolated` or `--config`), because
+  `[flake8:local-plugins]` executes branch code. Neither source says
+  so. The block stays at `v1`, since nothing embeds it yet, and its
+  test still pins version 1.
+- Condition 3 keeps the `*data*` emphasis `MERGE-TEMPLATE.md` carries;
+  `PLAN-fork-guards.md:969` writes it unemphasised. The draft had
+  dropped it so that 1c's pinned phrase would match without
+  stripping asterisks; the test pins the asterisked form instead,
+  which is what `test_the_condition_is_the_one_the_block_states`
+  already does.
+- Two claims in step 1b's draft were wrong and were corrected before
+  committing. It cited the existence-versus-safety sentence by a
+  quoted phrase that occurs nowhere in `PLAN-fork-guards.md`, which is
+  worse than a bare line number because it reads as checkable; the
+  anchor is now "Byte-identity carries only half". And it said the
+  audit does not look for an unrequired block, where `plan-shared-blocks`
+  does check the *version* of every block a live plan carries without
+  consulting a requirement list. It reads only indexed, non-terminal
+  plans, ignores fenced markers and never compares a plan copy's
+  body, so a copy in a plan is protected against a stale version and
+  not against drifted wording until phase 3. A copy in `PUSH-AUDIT.md`
+  or `PLAN-TEMPLATE.md` is already compared body and version, because
+  `push-audit` and `plan-template` validate every embedded block.
+- `scripts/audit-check.py`: 46 pass, 1 fail, 30 not-applicable both on
+  this branch and on `main` at `7cc7a8d`, `review-coverage` the only
+  failure in each, nothing in error. Run twice, once by the step and
+  once in the management session after the README changed.
+- Mutation checks, both restored from a copy: dropping condition 4
+  fails `test_names_all_four_conditions` and the ordered-numbering
+  assertion; rewriting condition 1 to say `develop` fails two
+  assertions.
 
 ### Phase 2: extract the merge-process blocks
 
