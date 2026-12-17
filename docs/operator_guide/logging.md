@@ -189,17 +189,35 @@ stream:
 API request handled
 ```
 
-It carries `request-id`, `identity` (the namespace and key name
-from the presented token, where there was one), `method`, `path`,
-`route` (the endpoint template, so traffic aggregates by endpoint
-rather than by concrete path), `status` and `duration` in seconds.
-That is enough to answer who asked for what, what they got and how
-long it took:
+It carries `request-id`, `identity` (the namespace uuid and key
+name from the presented token, where there was one), `method`,
+`path`, `route` (the endpoint template, so traffic aggregates by
+endpoint rather than by concrete path), `status` and `duration` in
+seconds. That is enough to answer who asked for what, what they got
+and how long it took:
 
 ```logql
 {job="shakenfist", daemon="sf-api"} | json
   | message="API request handled" | duration > 1
 ```
+
+`identity` is the only field in the shipped stream which attributes
+API load to a credential, so it is what answers "which key is
+making all these requests":
+
+```logql
+sum by (identity) (
+  count_over_time({job="shakenfist", daemon="sf-api"} | json
+    | message="API request handled" [1h]))
+```
+
+A request which presented no token logs a null `identity`, which is
+every unauthenticated route and every anonymous caller. A request
+which presented a token `sf-api` could not read logs a null there
+too, but also leaves a `Could not read an identity from the
+presented token` line in the node's journal naming the reason — so
+the two cases can be told apart, which they could not before
+version 0.8.
 
 The detail — full request headers, arguments and parsed body, the
 response body, and the echoes of the three per-request audit events

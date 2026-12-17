@@ -13,7 +13,6 @@ from typing import Optional
 
 import flask
 import flask_restful
-from flask_jwt_extended import decode_token
 from flask_jwt_extended import get_jwt
 from flask_jwt_extended import unset_jwt_cookies
 from flask_jwt_extended import verify_jwt_in_request
@@ -54,6 +53,7 @@ from shakenfist.operations.agentoperation import AgentOperation
 from shakenfist.schema.agentoperation_dependency import agent_dependency
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.upload import Upload
+from shakenfist.util.access_tokens import identity_from_request
 from shakenfist.util.access_tokens import parse_jwt_identity
 from shakenfist.util.access_tokens import request_namespace
 from shakenfist.util import exceptions as util_exceptions
@@ -3305,20 +3305,11 @@ def log_request(func):
         if 'Authorization' in headers_log:
             headers_log['Authorization'] = 'Bearer *****'
 
-        # Attempt to lookup the identity from JWT token. This doesn't use
-        # the usual get_jwt_identity() because that requires that the
-        # require_jwt() decorator has been run, and that is not the case
-        # for all paths this wrapper covers. Its ok for there to be no
-        # identity here, for example unprotected paths.
-        identity = None
-        try:
-            auth = flask.request.headers.get('Authorization')
-            if auth:
-                token = auth.split(' ')[1]
-                dt = decode_token(token)
-                identity = dt.get('identity')
-        except Exception:
-            pass
+        # The identity on the presented token, which this wrapper reads
+        # for the log rather than for authorisation. It is legitimately
+        # absent on an unprotected path, and the reader says why when it
+        # is absent for any other reason.
+        identity = identity_from_request()
 
         try:
             setattr(flask.g, REQUEST_IDENTITY, identity)

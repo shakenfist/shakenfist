@@ -19,7 +19,7 @@
 1930 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2385 shakenfist/deploy/shakenfist_ci/base.py
 4123 shakenfist/external_api/auth.py
-3908 shakenfist/external_api/base.py
+3899 shakenfist/external_api/base.py
 3381 shakenfist/external_api/instance.py
 4326 shakenfist/instance.py
 35430 shakenfist/mariadb.py
