@@ -222,7 +222,7 @@ commits rather than the one this preamble first predicted.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Documentation fixes | - | Complete | 7cb1e31fff (#5328) |
-| 2. Push audit | - | Not started | — |
+| 2. Push audit | [PLAN-pr5321-followup-phase-02-push-audit.md](PLAN-pr5321-followup-phase-02-push-audit.md) | In progress | — |
 
 The `Merged` column records what put each phase on `develop`: the merge
 commit of its pull request, or an explicit `first..last` range where the
@@ -249,9 +249,11 @@ Definition of done:
 
 ### Phase 2: push audit
 
-Runs `PUSH-AUDIT.md` over the accumulated diff of phase 1 against
-`develop`, one pass per recorded merge rather than over a union of the
-ranges. Findings land as their own pull request, and this plan is not
+Runs `PUSH-AUDIT.md` over phase 1's merge range,
+`7cb1e31fff^1..7cb1e31fff`, one pass per recorded merge rather than
+over a union of the ranges. The range comes from the `Merged` column
+and not from `develop...HEAD`, which is empty once a phase has merged
+and would read nothing while reporting clean. Findings land as their own pull request, and this plan is not
 complete until each is resolved or declined in writing here. If the audit
 finds nothing, that is recorded in one sentence.
 
