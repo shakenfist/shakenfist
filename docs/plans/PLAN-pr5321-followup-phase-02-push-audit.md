@@ -387,7 +387,8 @@ Three of the six are in range and three predate it.
 **Predating the range.** Recorded here, to be filed as issues rather
 than fixed as findings.
 
-4. **The Networks diagram omits the `error --> error` edge.**
+4. **The Networks diagram omits the `error --> error` edge.** Filed as
+   [#5330](https://github.com/shakenfist/shakenfist/issues/5330).
    `state_machine.md:450-456` against `state_targets` at
    `shakenfist/network/network.py:85`, which permits it. This bears on
    the range because the in-range prose's "may be retried" rests on that
@@ -395,7 +396,8 @@ than fixed as findings.
    diagram draws its `error` self-loop, instances included.
 
 5. **The published API description states the refusal as one string
-   where the code returns two.** `shakenfist/external_api/auth.py:442`
+   where the code returns two.** Filed as
+   [#5331](https://github.com/shakenfist/shakenfist/issues/5331). `shakenfist/external_api/auth.py:442`
    declares `'You cannot delete a namespace with instances or
    networks.'`, while the handler returns two distinct messages and
    `authentication.md:171-176` now documents both. The guide links to
@@ -403,7 +405,8 @@ than fixed as findings.
    link sees a string the API never returns.
 
 6. **The code calls it "the elected network node", and nothing elects
-   it.** Twelve non-test comments say so, including
+   it.** Filed as
+   [#5332](https://github.com/shakenfist/shakenfist/issues/5332). Twelve non-test comments say so, including
    `shakenfist/exceptions.py:29`, `shakenfist/network/network.py:777`,
    `:815`, `:1058`, `shakenfist/network/bridged_vxlan_network.py:80`,
    `:84`, `:100`, `:360`, `:732`, `shakenfist/external_api/network.py:687`
@@ -429,9 +432,9 @@ in no file this range touches.
 | 1 | Five-resource sentence duplicated across two pages | advisory | Fix in the follow-up pull request: link `coding_rules.md` to `state_machine.md#networks` rather than restate the list |
 | 2 | "only deleted once it is empty" overstates the rule | advisory | Fix in the follow-up pull request: say what actually blocks |
 | 3 | `delete-wait` prose assumes the drain is still running | advisory | Fix in the follow-up pull request, in both copies |
-| 4 | Networks diagram omits `error --> error` | predates | File as an issue. Page-wide, so it is a convention question for every diagram, not a one-line fix |
-| 5 | API description declares one refusal, code returns two | predates | File as an issue |
-| 6 | Code comments say "elected network node" | predates | File as an issue |
+| 4 | Networks diagram omits `error --> error` | predates | Filed as #5330. Page-wide, so it is a convention question for every diagram, not a one-line fix |
+| 5 | API description declares one refusal, code returns two | predates | Filed as #5331 |
+| 6 | Code comments say "elected network node" | predates | Filed as #5332 |
 
 Lens verdicts for the three not spawned, each with its evidence rather
 than its assertion:

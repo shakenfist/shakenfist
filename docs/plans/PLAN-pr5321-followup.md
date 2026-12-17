@@ -308,6 +308,19 @@ review that produced it.
 - **The issue-fix lane should reconcile every mention of an issue
   number.** See "Declined, in writing" above for why this is preferred
   to a prose checker.
+- **Three findings of the phase 2 audit predate this plan**, so they are
+  filed rather than fixed here:
+  [#5330](https://github.com/shakenfist/shakenfist/issues/5330) (no
+  state machine diagram draws the `error` self-loop its `state_targets`
+  permits, which the in-range "may be retried" rests on),
+  [#5331](https://github.com/shakenfist/shakenfist/issues/5331) (the
+  namespace delete declares one combined 400 and returns two distinct
+  messages, a third wording again from the link this plan's own page
+  offers) and
+  [#5332](https://github.com/shakenfist/shakenfist/issues/5332) (twelve
+  comments call it "the elected network node" when the role is static
+  configuration with no election, which is this plan's defect shape
+  between code and a page rather than within one page).
 
 ## Administration and logistics
 
