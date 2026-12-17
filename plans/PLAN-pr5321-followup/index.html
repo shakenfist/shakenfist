@@ -15833,9 +15833,10 @@ namespace deletion or networks, so neither needs touching, and
    request, so there is no second description of the same 400 to write.</li>
 </ol>
 <h2 id="execution">Execution<a class="headerlink" href="#execution" title="Permanent link">&para;</a></h2>
-<p>The work is one documentation commit plus the audit, and it is small
+<p>The work is the documentation commits plus the audit, and it is small
 enough not to want phases of its own. Both rows below are real work
-rather than placeholders.</p>
+rather than placeholders. Phase 1 landed as three documentation
+commits rather than the one this preamble first predicted.</p>
 <table>
 <thead>
 <tr>
@@ -15850,12 +15851,12 @@ rather than placeholders.</p>
 <td>1. Documentation fixes</td>
 <td>-</td>
 <td>Complete</td>
-<td>—</td>
+<td>7cb1e31fff (#5328)</td>
 </tr>
 <tr>
 <td>2. Push audit</td>
-<td>-</td>
-<td>Not started</td>
+<td><a href="../PLAN-pr5321-followup-phase-02-push-audit/">PLAN-pr5321-followup-phase-02-push-audit.md</a></td>
+<td>Complete</td>
 <td>—</td>
 </tr>
 </tbody>
@@ -15881,14 +15882,38 @@ Each is a separate logical change and so a separate commit, except 1 and
   work), so it is run locally here rather than trusted to the lane.</li>
 </ul>
 <h3 id="phase-2-push-audit">Phase 2: push audit<a class="headerlink" href="#phase-2-push-audit" title="Permanent link">&para;</a></h3>
-<p>Runs <code>PUSH-AUDIT.md</code> over the accumulated diff of phase 1 against
-<code>develop</code>, one pass per recorded merge rather than over a union of the
-ranges. Findings land as their own pull request, and this plan is not
+<p>Runs <code>PUSH-AUDIT.md</code> over phase 1's merge range,
+<code>7cb1e31fff^1..7cb1e31fff</code>, one pass per recorded merge rather than
+over a union of the ranges. The range comes from the <code>Merged</code> column
+and not from <code>develop...HEAD</code>, which is empty once a phase has merged
+and would read nothing while reporting clean. Findings land as their own pull request, and this plan is not
 complete until each is resolved or declined in writing here. If the audit
 finds nothing, that is recorded in one sentence.</p>
 <p>The audit is cheap for a documentation-only plan and most of its lenses
 will not apply. Each one still gets a verdict or a sentence saying why it
 does not, rather than being skipped silently.</p>
+<h4 id="audit-of-phase-1">Audit of phase 1<a class="headerlink" href="#audit-of-phase-1" title="Permanent link">&para;</a></h4>
+<p>Ran 2026-12-18 over <code>7cb1e31fff^1..7cb1e31fff</code>. Nothing blocking: every
+claim phase 1 added to the three guide pages was checked against the code
+it describes and none was false, including the one it inferred from
+absence -- nothing elects a replacement network node, so a network delete
+enqueued with the role unfilled sits undrained and the namespace goes on
+refusing its own delete. Six advisory findings, three in range and three
+predating it, are graded and disposed of in the phase plan. The three in
+range are prose imprecisions rather than wrong claims: a five-resource
+sentence now restated on two pages instead of linked, an opening clause
+which says a namespace must be "empty" where the handler counts only
+instances and networks, and a sentence which assumes a <code>delete-wait</code>
+network is still draining when an exhausted drain budget leaves it in
+that state and waiting for nothing. They land as a follow-up pull
+request, which records this phase's merge commit.</p>
+<p>The audit also recorded what it did not do. Three of <code>PUSH-AUDIT.md</code>'s
+four wave 2 lenses were not spawned, because the range holds no code for
+them to read, and each carries a verdict with that evidence instead;
+wave 1's five style greps are recorded as vacuous rather than clean, for
+the same reason. The one mechanical gap worth keeping is that wave 1's
+<code>tox</code> never builds the documentation, so a documentation-only range is
+the one case where wave 1 omits the check which reads what changed.</p>
 <h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
 <p>Neither of these is in scope for this plan, and both were found by the
 review that produced it.</p>
