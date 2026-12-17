@@ -166,7 +166,21 @@ repos:
           at their links at all.
         entry: python3 tools/check-doc-anchors.py
         language: system
-        files: ^(docs/.*\.md|AGENTS\.md|ARCHITECTURE\.md|CLAUDE\.md|README\.md)$
+        files: ^(docs/.*\.md|AGENTS\.md|ARCHITECTURE\.md|CLAUDE\.md|README\.md|MERGE-TEMPLATE\.md|REVIEW-STATE-TEMPLATE\.md|PUSH-AUDIT\.md|PLAN-TEMPLATE\.md)$
+        pass_filenames: false
+
+      - id: fork-exposure
+        name: Check every fork-reachable self-hosted job is described
+        description: >-
+          tools/fork-exposure.py inventories what approving a fork's CI
+          run would execute, and fails when a self-hosted job a pull
+          request can reach has no entry in its EXPOSURE table. Run here
+          so that a change which adds such a job, or the table drifting,
+          goes red on our own pull request rather than surfacing as a
+          finding in an external contributor's review.
+        entry: python3 -I tools/fork-exposure.py
+        language: system
+        files: ^(\.github/(workflows/.*\.ya?ml|actionlint\.yaml)|tools/(fork-exposure\.py|wave0-scan\.sh))$
         pass_filenames: false
 
       - id: check-plan-phase-references
