@@ -424,8 +424,14 @@ role is filled again.
 A network is regarded as "dead" when it is in state `deleted`, `delete-wait` or
 `error`. "Dead" means "do not act on this network", not "this network is gone":
 a network in `error` still holds its vxlan, its network namespace, its dnsmasq,
-its NAT rules and its IPAM reservations, and one in `delete-wait` is still
-waiting for its interfaces to drain. A guard which asks "is this network gone?"
+its NAT rules and its IPAM reservations, and so does one in `delete-wait` until
+its teardown actually runs. That is not the same as still waiting for its
+interfaces to drain, because the wait is bounded: the delete operation defers
+for roughly nine minutes while interfaces remain attached
+(`_DELETE_DRAIN_DELAYS` in `shakenfist/operations/net_op.py`) and then errors
+the operation out. Nothing on that path writes the network's own state, so a
+network whose drain budget ran out stays in `delete-wait` holding everything
+and no longer waiting for anything. A guard which asks "is this network gone?"
 therefore has to ask for `deleted` specifically rather than calling `is_dead()`
 — which is why a namespace may only be deleted once every network it holds is
 `deleted`, and why `DELETE /networks/<ref>` accepts a network in `error`
