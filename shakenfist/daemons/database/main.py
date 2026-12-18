@@ -39,7 +39,6 @@ from shakenfist.constants import EVENT_TYPE_MUTATE
 from shakenfist.daemons import daemon
 from shakenfist.daemons.daemon import send_systemd_ready
 from shakenfist.daemons.daemon import send_systemd_status
-from shakenfist.exceptions import InvalidStateException
 from shakenfist.node import Node
 from shakenfist.operations.error_report import ErrorReport
 from shakenfist.protos import database_pb2
@@ -7473,15 +7472,16 @@ class Monitor(daemon.WorkerPoolDaemon):
         # The database daemon records its own shutdown.
         n = Node.from_db(config.NODE_NAME)
         if n:
-            try:
-                n.set_daemon_state(
-                    self.daemon_name,
-                    Node.DAEMON_STATE_STOPPED)
-            except InvalidStateException as e:
-                if not str(e).startswith(
-                        'Invalid state change from '
-                        'stopping to degraded'):
-                    raise e
+            # No InvalidStateException arm here, for the reasons
+            # daemon.record_exit() gives: set_daemon_state() reconciles only
+            # from Node.RECONCILE_FROM_STATES, so every transition it attempts
+            # is one state_targets declares. The arm this replaces was a second
+            # copy of the message-prefix workaround issue 5302 removed from the
+            # base class, and it had never matched: the refusal it tested
+            # rendered its format arguments unexpanded (issue 5317).
+            n.set_daemon_state(
+                self.daemon_name,
+                Node.DAEMON_STATE_STOPPED)
             n.add_event(
                 EVENT_TYPE_AUDIT,
                 f'{self.daemon_name} daemon stopped')

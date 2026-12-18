@@ -16,6 +16,8 @@ from shakenfist.managed_executables.dnsmasq import DnsMasq
 from shakenfist.namespace import Namespace
 from shakenfist.node import Node
 from shakenfist.operations.agentoperation import AgentOperation
+from shakenfist.schema.blob_data import BlobData
+from shakenfist.schema.node_data import NodeData
 from shakenfist.tests import base
 from shakenfist.tests.mock_mariadb import MockMariaDB
 from shakenfist.upload import Upload
@@ -284,6 +286,63 @@ class TransitionPermittedTestCase(base.ShakenFistTestCase):
         self.assertTrue(
             TerminalWhenCreated.transition_permitted(
                 None, DatabaseBackedObject.STATE_CREATED))
+
+
+class StateRefusalMessageTestCase(base.ShakenFistTestCase):
+    """A refused transition says, in words, what it refused.
+
+    Issue 5317: both raises in _state_update() handed the format string and
+    its arguments to the exception as separate arguments, so str() rendered
+    the argument tuple with the format string unexpanded. The sentence an
+    operator greps -- 'Invalid state change from deleted to degraded' --
+    appeared nowhere in the log stream or in the recorded exception, and the
+    signature of ten crash looping daemons could only be found by searching
+    for the format string itself. One caller also matched on the text, and
+    therefore never matched.
+    """
+
+    def _refuse(self, from_state, to_state):
+        data = NodeData(
+            uuid='12345678-1234-4321-8234-123456789012',
+            fqdn='node1.example.com', ip='10.0.0.1',
+            version=Node.current_version)
+        n = Node(data)
+        with mock.patch('shakenfist.mariadb.get_state',
+                        return_value=State(value=from_state, update_time=1)):
+            try:
+                n.state = to_state
+            except exceptions.InvalidStateException as e:
+                return str(e)
+        self.fail('%s -> %s was not refused' % (from_state, to_state))
+
+    def test_the_node_refusal_reads_as_a_sentence(self):
+        # The signature from sf-1, verbatim: this is the string the runbook
+        # and the Loki query now match on.
+        self.assertEqual(
+            'Invalid state change from deleted to degraded for '
+            'object=node uuid=12345678-1234-4321-8234-123456789012',
+            self._refuse(Node.STATE_DELETED, Node.STATE_DEGRADED))
+
+    def test_the_undelete_refusal_reads_as_a_sentence(self):
+        # The other raise, which every type but a node reaches first.
+        b = Blob(BlobData(
+            uuid='12345678-1234-4321-8234-123456789012', modified=1,
+            fetched_at=1, version=Blob.current_version))
+        with mock.patch('shakenfist.eventlog.add_event'), \
+                mock.patch('shakenfist.mariadb.get_state',
+                           return_value=State(
+                               value=DatabaseBackedObject.STATE_DELETED,
+                               update_time=1)):
+            try:
+                b.state = DatabaseBackedObject.STATE_CREATED
+            except exceptions.InvalidStateException as e:
+                message = str(e)
+            else:
+                self.fail('deleted -> created was not refused')
+        self.assertEqual(
+            'Invalid state change from deleted to created for '
+            'object=blob uuid=12345678-1234-4321-8234-123456789012',
+            message)
 
 
 def _classes_with_state_targets():

@@ -1703,6 +1703,41 @@ where a reader which is total over the shapes the tables hold needs no audit
 at all. The test which replaces it asserts the totality itself, over every
 key of every table in the tree.
 
+Two pieces of the same incident outlived all of that, and both are about
+what the refusal *said*. `_state_update()` raised with the format string and
+its arguments as separate arguments to the exception, so `str()` rendered the
+argument tuple with the format string unexpanded: the sentence a human greps
+for -- 'Invalid state change from deleted to degraded' -- existed nowhere, in
+the log stream or in `/srv/shakenfist/exceptions`, and finding the signature
+of ten crash looping daemons meant searching the logs for a `%s`. And because
+`record_exception()` logs the *first* occurrence of a traceback hash at
+WARNING and every repeat at DEBUG, sixteen warnings were the whole visible
+record of 7,780 restarts, which read like a second, unexplained cause and was
+simply the deduplication working (issue 5317). So interpolate the message at
+the raise: an exception's text is an operator's only index into the event, and
+nothing downstream expands it for them.
+
+The second piece is what a message prefix costs when nobody can read the
+message. The database daemon overrides `record_exit()` and carried its own
+copy of the workaround issue 5302 removed from the base class -- a catch which
+re-raised unless the text began with 'Invalid state change from stopping to
+degraded'. That prefix had never matched anything, because the text began with
+a `(`, so sf-database re-raised every refusal and exited non-zero with the
+rest. It is gone rather than repaired: a reconcile which attempts only
+declared transitions leaves nothing to swallow, and the next copy of a message
+prefix is found the same way the denylist was.
+
+Last, leaving a node alone is correct and silent, and silence is its own
+defect. A node in `OPERATOR_RETURN_STATES` runs its daemons perfectly well
+while the cluster schedules nothing to it, so re-adding a repaired node to the
+deploy inventory brings the node's daemons back without bringing the node
+back, and the only signal is the absence of instances. `set_daemon_state()`
+therefore says so once per daemon start, on both channels -- an audit event on
+the node and a log line on the unit -- naming the state and
+`sf-ctl return-node-to-service`. A guard which declines to act has to say
+what it declined, or the operator debugging the consequence starts from
+nothing.
+
 ## A claim name is configuration, not a literal
 
 The per-request summary line read the caller's identity out of a decoded

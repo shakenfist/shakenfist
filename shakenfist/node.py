@@ -707,6 +707,9 @@ class Node(dbo):
         mariadb.set_node_daemon_state(
             self.uuid, daemon, state, time.time(), message)
 
+        if state == self.DAEMON_STATE_RUNNING:
+            self._say_if_out_of_service(daemon)
+
         # Reconcile node degraded state. The transition guards below mean a
         # spurious call (state didn't actually change) is a cheap no-op, so
         # we no longer need a "changed" check before running this.
@@ -729,6 +732,38 @@ class Node(dbo):
         elif node_state == self.STATE_DEGRADED and not degraded:
             self.add_event(EVENT_TYPE_AUDIT, 'node is no longer degraded')
             self.state = self.STATE_CREATED
+
+    def _say_if_out_of_service(self, daemon):
+        """Say once that a starting daemon's node is still out of service.
+
+        A node in an OPERATOR_RETURN_STATES state is out of service while its
+        daemons run perfectly well: the reconcile above leaves it alone, and
+        so does set_lifecycle_state(). Re-adding a repaired node to the deploy
+        inventory therefore brings its daemons back without bringing the node
+        back, and nothing anywhere said so -- the only signal was the absence
+        of scheduling (issue 5317). Said as a daemon reports itself running,
+        which is once per start of each unit, and on both channels: the event
+        is the durable record on the node, and the log line is what an
+        operator watching the unit they just started actually reads.
+
+        This takes its own state read rather than sharing the reconcile's,
+        which is deliberate -- the reconcile decides a write from a sample
+        taken immediately before it, and a read moved earlier to be shared
+        would be staler by a database round trip. A read which fails reports
+        no state at all, which is not an operator-return state, so a database
+        blip during a start says nothing rather than raising into the start
+        path this notice exists because of.
+        """
+        node_state = self.state.value
+        if node_state not in self.OPERATOR_RETURN_STATES:
+            return
+
+        message = (
+            f'{daemon} daemon is running, but this node is in state '
+            f'{node_state} and will not be scheduled to until an operator '
+            'runs sf-ctl return-node-to-service')
+        self.log.warning(message)
+        self.add_event(EVENT_TYPE_AUDIT, message)
 
     def set_lifecycle_state(self, target):
         """Set a node lifecycle state for the sentinel start/stop handshake,

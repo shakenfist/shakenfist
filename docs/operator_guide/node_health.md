@@ -175,6 +175,19 @@ command existed the daemons tried, failed, and crash looped the node instead
 (issue 5302), so a node on a version without it should be upgraded rather
 than repaired in place.
 
+You will see each daemon say so as it starts, once per unit, in its journal
+and as an audit event on the node:
+
+```
+queues daemon is running, but this node is in state deleted and will not be
+scheduled to until an operator runs sf-ctl return-node-to-service
+```
+
+That is the signal that the node record still needs reviving. The same line
+appears for a node in `error`. If you see it after running the command,
+something re-errored the node -- check the health events with
+`sf-client node show <node>`.
+
 The instances which were deleted with the node do not come back, and the
 blob locations which were dropped stay dropped for as long as the node is out
 of service: its cleaner does not re-record the blob files still on its disk,
