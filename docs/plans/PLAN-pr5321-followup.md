@@ -222,7 +222,7 @@ commits rather than the one this preamble first predicted.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Documentation fixes | - | Complete | 7cb1e31fff (#5328) |
-| 2. Push audit | [PLAN-pr5321-followup-phase-02-push-audit.md](PLAN-pr5321-followup-phase-02-push-audit.md) | Complete | — |
+| 2. Push audit | [PLAN-pr5321-followup-phase-02-push-audit.md](PLAN-pr5321-followup-phase-02-push-audit.md) | Complete | 5deac194a4 (#5329) |
 
 The `Merged` column records what put each phase on `develop`: the merge
 commit of its pull request, or an explicit `first..last` range where the
@@ -275,8 +275,9 @@ sentence now restated on two pages instead of linked, an opening clause
 which says a namespace must be "empty" where the handler counts only
 instances and networks, and a sentence which assumes a `delete-wait`
 network is still draining when an exhausted drain budget leaves it in
-that state and waiting for nothing. They land as a follow-up pull
-request, which records this phase's merge commit.
+that state and waiting for nothing. All three landed in the follow-up
+pull request, which is also what records this phase's merge commit, since
+a push audit cannot record its own.
 
 The audit also recorded what it did not do. Three of `PUSH-AUDIT.md`'s
 four wave 2 lenses were not spawned, because the range holds no code for
@@ -308,6 +309,19 @@ review that produced it.
 - **The issue-fix lane should reconcile every mention of an issue
   number.** See "Declined, in writing" above for why this is preferred
   to a prose checker.
+- **Three findings of the phase 2 audit predate this plan**, so they are
+  filed rather than fixed here:
+  [#5330](https://github.com/shakenfist/shakenfist/issues/5330) (no
+  state machine diagram draws the `error` self-loop its `state_targets`
+  permits, which the in-range "may be retried" rests on),
+  [#5331](https://github.com/shakenfist/shakenfist/issues/5331) (the
+  namespace delete declares one combined 400 and returns two distinct
+  messages, a third wording again from the link this plan's own page
+  offers) and
+  [#5332](https://github.com/shakenfist/shakenfist/issues/5332) (twelve
+  comments call it "the elected network node" when the role is static
+  configuration with no election, which is this plan's defect shape
+  between code and a page rather than within one page).
 
 ## Administration and logistics
 
