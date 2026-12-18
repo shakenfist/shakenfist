@@ -393,6 +393,7 @@ class InstanceTestCase(base.ShakenFistTestCase):
                     cd_file_path = os.path.join(dirname, filename)
                     with cd.open_file_from_iso(rr_path=cd_file_path) as f:
                         entries[cd_file_path] = f.read()
+            rock_ridge = dict(entries)
 
             for entry in list(entries.keys()):
                 if entry.endswith('vendor_data.json'):
@@ -495,12 +496,8 @@ class InstanceTestCase(base.ShakenFistTestCase):
                     cd_file_path = os.path.join(dirname, filename)
                     with cd.open_file_from_iso(joliet_path=cd_file_path) as f:
                         joliet[cd_file_path] = f.read()
-            for version in ['latest', '2017-02-22']:
-                base = '/openstack/%s/' % version
-                self.assertEqual(b'{}', joliet[base + 'vendor_data.json'])
-                self.assertEqual(b'thisisuserdata', joliet[base + 'user_data'])
-                self.assertIn('links', json.loads(joliet[base + 'network_data.json']))
-            self.assertEqual(b'{}', joliet['/openstack/latest/vendor_data2.json'])
+            self.assertEqual(sorted(rock_ridge), sorted(joliet))
+            self.assertEqual(rock_ridge, joliet)
             cd.close()
 
         finally:

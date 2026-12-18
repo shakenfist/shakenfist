@@ -2820,6 +2820,9 @@ class Instance(dbowo):
         """Create a config drive"""
 
         # NOTE(mikal): with a big nod at https://gist.github.com/pshchelo/378f3c4e7d18441878b9652e9478233f
+        # NOTE: joliet_path and rr_name are independent arguments. Every file must give a joliet_path whose
+        # basename equals its rr_name, and joliet_path must be unique, or guests that read the Joliet tree
+        # (rather than Rock Ridge) silently get a wrong or missing file.
         iso = pycdlib.PyCdlib()
         iso.new(interchange_level=4,
                 joliet=True,
