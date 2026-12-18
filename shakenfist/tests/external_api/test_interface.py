@@ -14,8 +14,8 @@ class InterfaceEndpointGetTestCase(base.ShakenFistTestCase):
     """InterfaceEndpoint.get is a synchronous read.
 
     The endpoint previously carried `@redirect_to_network_node`, which
-    forced the API server to proxy the request to the elected network
-    node. The handler body is a pure database read, so the redirect is
+    forced the API server to proxy the request to the network node.
+    The handler body is a pure database read, so the redirect is
     no longer necessary and was removed.
     """
 

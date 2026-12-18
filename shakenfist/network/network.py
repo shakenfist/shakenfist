@@ -774,7 +774,7 @@ class Network(dbowo):
         wanting the previous synchronous-with-exception semantics call
         ``op.raise_for_error()``. The host-mutating work has moved to
         ``BridgedVXLanNetwork._apply_create_on_network_node`` and now runs
-        in the net-worker dispatcher on the elected network node.
+        in the net-worker dispatcher on the network node.
         """
         if self.state.value == dbo.STATE_DELETED:
             self.add_event(
@@ -812,7 +812,7 @@ class Network(dbowo):
         wanting the previous synchronous-with-exception semantics call
         ``op.raise_for_error()``. The host-mutating work has moved to
         ``BridgedVXLanNetwork._apply_delete_on_network_node`` and now runs
-        in the net-worker dispatcher on the elected network node.
+        in the net-worker dispatcher on the network node.
         """
         op_type, op_uuid = net_create_and_enqueue(
             network_uuid=str(self.uuid),
@@ -1055,7 +1055,7 @@ class Network(dbowo):
         wanting the previous synchronous-with-exception semantics call
         ``op.raise_for_error()``. The host-mutating work has moved to
         ``BridgedVXLanNetwork._apply_remove_nat`` and now runs in the
-        net-worker dispatcher on the elected network node.
+        net-worker dispatcher on the network node.
         """
         op_type, op_uuid = net_create_and_enqueue(
             network_uuid=str(self.uuid),

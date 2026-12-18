@@ -77,17 +77,17 @@ class BridgedVXLanNetwork:
     @staticmethod
     def _require_network_node(method_name: str) -> None:
         """Refuse to run a network-node-only ``_apply_*`` on a host that
-        is not the elected network node.
+        is not the node configured as the network node.
 
         The dnsmasq config, NAT rules, floating-network bindings and
-        per-network netns these methods touch only exist on the
-        elected network node. When the same method is called from a
-        hypervisor (e.g. from a ``node_inst_*`` handler) it silently
-        mutates only that host's state, which for network-node-only
-        operations is just an absent set of files / rules / namespaces
-        -- so the call appears to succeed while the cluster-wide
-        effect never lands. Raising here surfaces the bug at the call
-        site instead of at test-failure time, in the spirit of the
+        per-network netns these methods touch only exist on the network
+        node. When the same method is called from a hypervisor (e.g.
+        from a ``node_inst_*`` handler) it silently mutates only that
+        host's state, which for network-node-only operations is just an
+        absent set of files / rules / namespaces -- so the call appears
+        to succeed while the cluster-wide effect never lands. Raising
+        here surfaces the bug at the call site instead of at
+        test-failure time, in the spirit of the
         ``MARIADB_HOST`` check in :mod:`shakenfist.mariadb` that pins
         direct database access to the database daemon.
 
@@ -97,9 +97,9 @@ class BridgedVXLanNetwork:
         """
         if not config.NODE_IS_NETWORK_NODE:
             raise NotOnNetworkNode(
-                f'{method_name} must run on the elected network node; '
-                'this host is not it. Use the public Network.* method '
-                'that enqueues a net_op against the cluster-wide '
+                f'{method_name} must run on the network node; this '
+                'host is not configured as it. Use the public Network.* '
+                'method that enqueues a net_op against the cluster-wide '
                 'networknode-* queue.')
 
     def _apply_ensure_mesh(self) -> None:
@@ -357,7 +357,7 @@ class BridgedVXLanNetwork:
         Lifted from ``Network.remove_nat`` (network.py:823-834). Today the
         method has a `NODE_IS_NETWORK_NODE` guard and a `not-on-this-node`
         enqueue fallback; under the migrated design the dispatcher only
-        ever invokes ``_apply_*`` on the elected network node, so the guard
+        ever invokes ``_apply_*`` on the network node, so the guard
         is unnecessary here and the body collapses to the network-node
         branch only. The single-threaded net-worker dispatcher is the only
         caller of this method and provides natural serialisation; no
@@ -729,8 +729,8 @@ class BridgedVXLanNetwork:
         Lifted from ``Network.enable_nat`` (network.py:873-877). The
         ``if not config.NODE_IS_NETWORK_NODE: return`` guard from the
         original is dropped: this worker class is only ever instantiated
-        inside the dispatcher, which only runs on the elected network
-        node for the tasks that invoke this method.
+        inside the dispatcher, which only runs on the network node for
+        the tasks that invoke this method.
         """
         self._require_network_node('_apply_enable_nat')
 

@@ -273,7 +273,7 @@ def create_and_enqueue(network_uuid, tasks, priority, request_id=None,
     # So the rule is not "coalescible tasks only on the cluster-wide
     # queue" but "coalescible tasks only where the key distinguishes
     # the target, on a dispatcher which partitions by it". A
-    # ``networknode`` enqueue qualifies because one elected worker
+    # ``networknode`` enqueue qualifies because a single worker
     # drains that queue; a per-node enqueue qualifies when ``node_uuid``
     # is in the key, this operation has one, and the enqueue is on the
     # ``network`` family so sf-net drains it. (``None`` is a legitimate

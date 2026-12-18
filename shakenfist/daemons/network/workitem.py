@@ -56,7 +56,7 @@ def dispatcher_queue_names(node_uuid):
     Each queue is drained by exactly one dispatcher (see the safety invariant
     in Job). Per-node queues ({node_uuid}-network-*) are only drained by this
     node's net-worker, so they are always included. The cluster-wide
-    networknode-* queues are only drained on the elected network node, so they
+    networknode-* queues are only drained on the network node, so they
     are added conditionally -- adding them on every node would cause multiple
     dispatchers to race over the same queue and break the ordering and
     coalescing guarantees the invariant describes.
@@ -120,8 +120,8 @@ class Job(util_concurrency.Job):
         #      it does:
         #
         #        a. A cluster-wide networknode-* queue is drained by the
-        #           single elected network node, so every sibling the fold
-        #           can find is one this same process would have run.
+        #           single network node, so every sibling the fold can
+        #           find is one this same process would have run.
         #        b. A key which includes node_uuid, on an op which carries
         #           one. That case rests on four links, all of which have
         #           to hold together:
@@ -196,7 +196,7 @@ class Job(util_concurrency.Job):
         # Additionally each queue is drained by exactly ONE dispatcher
         # process: per-node {node_uuid}-network-* queues only by that node's
         # net-worker, and the cluster-wide networknode-* queues only by the
-        # elected network node (the `if config.NODE_IS_NETWORK_NODE` guard
+        # network node (the `if config.NODE_IS_NETWORK_NODE` guard
         # in dispatcher_queue_names()). And one dispatcher's workers at a
         # time: a dispatcher which exits first waits for its workers to stop
         # (_stop_workers()), so the one the monitor restarts never runs

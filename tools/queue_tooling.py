@@ -29,7 +29,7 @@ from typing import Optional
 
 #: A queue name is ``{target}-{family}-{lane}``. The target is a node
 #: uuid, the literal ``networknode`` (the cluster-wide queue only the
-#: elected network node drains), or the literal ``any`` (work any node
+#: network node drains), or the literal ``any`` (work any node
 #: may claim, such as an artifact fetch -- see
 #: shakenfist/schema/operations/artifact_fetch_op.py). It is the uuids
 #: which make raw queue names useless for aggregation: every busy node
@@ -55,7 +55,7 @@ def classify_queue(queue_name: Optional[str]) -> tuple[str, str]:
     """Return (queue_class, lane) for a queue name.
 
     The class is one of 'networknode' (the cluster-wide queue which only the
-    elected network node drains), 'any-node' (work any node may claim),
+    network node drains), 'any-node' (work any node may claim),
     'per-node (cluster op)' (a node's own cluster operation queue),
     'per-node (network)' (a node's own network queue), or 'unknown' for
     anything which does not parse. The lane is the priority suffix.

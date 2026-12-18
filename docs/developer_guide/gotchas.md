@@ -234,6 +234,22 @@ declines when an outstanding phase is the proper home for the change. Check
 [the plan index](../plans/index.md) first; the reasoning is in
 [ci.md](ci.md).
 
+## The network node is configured, not elected
+
+"Elected" is accurate for the cluster maintainer and the `sf-database`
+leader, which acquire a cluster lock and hand the role on when the holder
+goes away. The network node does neither: `node_is_network_node` in the
+deployment becomes `config.NODE_IS_NETWORK_NODE` at process start and nothing
+reassigns it, so with the role unfilled the `networknode-*` queues go
+undrained rather than draining somewhere else. A guard
+(`shakenfist/tests/test_network_node_not_elected.py`) fails the build on a
+comment or page which calls it elected, because a reader who knows the word
+is used literally elsewhere will believe it here. See
+[network_dispatcher.md](network_dispatcher.md#sf-net-daemon-topology) for
+the topology and
+[state_machine.md](state_machine.md#namespaces) for what an unfilled role
+does to a network delete.
+
 ## Only a commit whose merge queue run passed can be released
 
 Merge through the queue, never around it; see

@@ -14,9 +14,9 @@ drains which):
 - **Per-node** (`{node_uuid}-network-{priority}`) — hypervisor-local operations
   such as `create_on_hypervisor` and `ensure_mesh`. The net-worker on that node
   always drains these.
-- **Network-node** (`networknode-clusteroperation-{priority}`) — elected
+- **Network-node** (`networknode-clusteroperation-{priority}`) —
   network-node singleton operations such as `create_on_network_node`,
-  `add_floating_ip`, and `route_address`. Only the elected network node's
+  `add_floating_ip`, and `route_address`. Only the network node's
   net-worker drains these.
 
 A caller chooses the family with the `family` keyword argument of
@@ -249,7 +249,7 @@ dependency) carries its depth over rather than starting again at 100 ms.
 
 **The back-off schedule is only correct because each queue is drained by
 exactly one worker.** Per-node queues are drained by that node's net-worker
-only; `networknode-*` queues are drained by the elected network node's
+only; `networknode-*` queues are drained by the network node's
 net-worker only. Two workers racing over the same queue can independently
 defer the same op, resulting in double-enqueueing and broken timing.
 
@@ -477,7 +477,7 @@ migration of all 15 host-mutating methods.
 state (local VXLAN interface, bridge membership, FDB entries).
 `create_on_network_node` and `delete_on_network_node` route to the cluster-wide
 `networknode-clusteroperation-{priority}` queues because they configure state
-that only the elected network node owns (dnsmasq, NAT rules, floating-IP
+that only the network node owns (dnsmasq, NAT rules, floating-IP
 routing).
 
 ### New task constants
@@ -978,7 +978,7 @@ longer needed on most endpoints. It has been removed from three sites:
 The decorator **remains** on `NetworkPingEndpoint.get` (`network.py`). The ping
 handler executes `ip netns exec <network_uuid> ping -c 10 <addr>` directly and
 returns its stdout/stderr synchronously. The network namespace exists only on
-the elected network node, so this handler genuinely needs to run there.
+the network node, so this handler genuinely needs to run there.
 
 Migrating the ping endpoint to be queue-based requires new op-output
 infrastructure: today the queue carries only error reports, not arbitrary command
@@ -1074,14 +1074,23 @@ require cluster-wide exclusion; the reasoning above does not apply to them.
 ## sf-net daemon topology
 
 `sf-net` runs a `net-worker` job on **every** cluster node (not only the
-elected network node). Each node's worker drains its own per-node
+network node). Each node's worker drains its own per-node
 `{node_uuid}-network-*` queues for hypervisor-local operations
-(`create_on_hypervisor`, `ensure_mesh`). Additionally, the elected network
-node's worker also drains the cluster-wide `networknode-clusteroperation-*`
+(`create_on_hypervisor`, `ensure_mesh`). Additionally, the network node's
+worker also drains the cluster-wide `networknode-clusteroperation-*`
 queues for network-node-only operations (`create_on_network_node`,
 `add_floating_ip`, etc.). This two-family design means per-hypervisor network
 mutations are parallelised across nodes while network-node-singleton operations
 remain serialised.
+
+Which node that is comes from `node_is_network_node` in the deployment, read
+once at process start as `config.NODE_IS_NETWORK_NODE`. Unlike the cluster
+maintainer and the `sf-database` leader, the network node is not elected: no
+candidate takes the role over when the node holding it goes away, and the
+`networknode-*` queues then go undrained until an operator fills the role and
+restarts `sf-net` there. The operator-visible consequence of that, for a
+network delete enqueued in the meantime, is in
+[state_machine.md](state_machine.md#namespaces).
 
 ## Network facade architecture
 

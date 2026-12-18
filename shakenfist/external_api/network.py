@@ -684,7 +684,7 @@ class NetworkPingEndpoint(api_base.Resource):
     # NOTE: this is the sole remaining `redirect_to_network_node`
     # site. The ping handler shells out to `ip netns exec <network_uuid>
     # ping -c 10 <address>`, so it genuinely needs to execute on the
-    # elected network node where the network namespace exists. Migrating
+    # network node where the network namespace exists. Migrating
     # to a queue-based ping requires op-output infrastructure that does
     # not yet exist -- today the operation queue carries error reports
     # only, not arbitrary command stdout/stderr. See

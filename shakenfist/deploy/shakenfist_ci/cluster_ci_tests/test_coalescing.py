@@ -23,7 +23,7 @@ FOLD_EVENT = 'coalesced sibling ops'
 # How many instances to start at once on the one network. Each
 # interface on a network triggers a network_apply_update_dnsmasq
 # enqueue during instance start, and all of them land on the single
-# cluster-wide networknode queue which one elected worker drains. Six
+# cluster-wide networknode queue which a single worker drains. Six
 # is the number from the original report which motivated the
 # queue-performance work -- six instance starts on one network, each
 # enqueueing one update_dnsmasq, serviced strictly serially -- and it
@@ -248,8 +248,8 @@ class TestCoalescing(base.BaseNamespacedTestCase):
         * the survivor ran the mesh task without
           ``network_apply_create_network_node``, so it was not one of
           the two task cluster-wide enqueues; or
-        * the event was emitted by a node which is not the elected
-          network node, and the cluster-wide ``networknode-*`` queues
+        * the event was emitted by a node which is not the network
+          node, and the cluster-wide ``networknode-*`` queues
           are only ever drained there (the ``NODE_IS_NETWORK_NODE``
           guard in ``shakenfist/daemons/network/workitem.py``).
 
