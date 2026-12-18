@@ -15829,6 +15829,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-network-node-is-configured-not-elected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The network node is configured, not elected
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#only-a-commit-whose-merge-queue-run-passed-can-be-released" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16045,6 +16056,20 @@ which is why the automated fixer reads <code>docs/plans/</code> before writing c
 declines when an outstanding phase is the proper home for the change. Check
 <a href="../../plans/">the plan index</a> first; the reasoning is in
 <a href="../ci/">ci.md</a>.</p>
+<h2 id="the-network-node-is-configured-not-elected">The network node is configured, not elected<a class="headerlink" href="#the-network-node-is-configured-not-elected" title="Permanent link">&para;</a></h2>
+<p>"Elected" is accurate for the cluster maintainer and the <code>sf-database</code>
+leader, which acquire a cluster lock and hand the role on when the holder
+goes away. The network node does neither: <code>node_is_network_node</code> in the
+deployment becomes <code>config.NODE_IS_NETWORK_NODE</code> at process start and nothing
+reassigns it, so with the role unfilled the <code>networknode-*</code> queues go
+undrained rather than draining somewhere else. A guard
+(<code>shakenfist/tests/test_network_node_not_elected.py</code>) fails the build on a
+comment or page which calls it elected, because a reader who knows the word
+is used literally elsewhere will believe it here. See
+<a href="../network_dispatcher/#sf-net-daemon-topology">network_dispatcher.md</a> for
+the topology and
+<a href="../state_machine/#namespaces">state_machine.md</a> for what an unfilled role
+does to a network delete.</p>
 <h2 id="only-a-commit-whose-merge-queue-run-passed-can-be-released">Only a commit whose merge queue run passed can be released<a class="headerlink" href="#only-a-commit-whose-merge-queue-run-passed-can-be-released" title="Permanent link">&para;</a></h2>
 <p>Merge through the queue, never around it; see
 <a href="../release_process/#the-ci-gate">release_process.md</a>.</p>

@@ -16749,9 +16749,9 @@ drains which):</p>
 <li><strong>Per-node</strong> (<code>{node_uuid}-network-{priority}</code>) — hypervisor-local operations
   such as <code>create_on_hypervisor</code> and <code>ensure_mesh</code>. The net-worker on that node
   always drains these.</li>
-<li><strong>Network-node</strong> (<code>networknode-clusteroperation-{priority}</code>) — elected
+<li><strong>Network-node</strong> (<code>networknode-clusteroperation-{priority}</code>) —
   network-node singleton operations such as <code>create_on_network_node</code>,
-  <code>add_floating_ip</code>, and <code>route_address</code>. Only the elected network node's
+  <code>add_floating_ip</code>, and <code>route_address</code>. Only the network node's
   net-worker drains these.</li>
 </ul>
 <p>A caller chooses the family with the <code>family</code> keyword argument of
@@ -16986,7 +16986,7 @@ dependency) carries its depth over rather than starting again at 100 ms.</p>
 <h3 id="single-worker-safety-invariant">Single-worker safety invariant<a class="headerlink" href="#single-worker-safety-invariant" title="Permanent link">&para;</a></h3>
 <p><strong>The back-off schedule is only correct because each queue is drained by
 exactly one worker.</strong> Per-node queues are drained by that node's net-worker
-only; <code>networknode-*</code> queues are drained by the elected network node's
+only; <code>networknode-*</code> queues are drained by the network node's
 net-worker only. Two workers racing over the same queue can independently
 defer the same op, resulting in double-enqueueing and broken timing.</p>
 <p>If you ever need to move to a multi-worker topology, valid mitigations are:</p>
@@ -17288,7 +17288,7 @@ migration of all 15 host-mutating methods.</p>
 state (local VXLAN interface, bridge membership, FDB entries).
 <code>create_on_network_node</code> and <code>delete_on_network_node</code> route to the cluster-wide
 <code>networknode-clusteroperation-{priority}</code> queues because they configure state
-that only the elected network node owns (dnsmasq, NAT rules, floating-IP
+that only the network node owns (dnsmasq, NAT rules, floating-IP
 routing).</p>
 <h3 id="new-task-constants">New task constants<a class="headerlink" href="#new-task-constants" title="Permanent link">&para;</a></h3>
 <p>Two new <code>NetOp</code> task constants were added:</p>
@@ -17747,7 +17747,7 @@ longer needed on most endpoints. It has been removed from three sites:</p>
 <p>The decorator <strong>remains</strong> on <code>NetworkPingEndpoint.get</code> (<code>network.py</code>). The ping
 handler executes <code>ip netns exec &lt;network_uuid&gt; ping -c 10 &lt;addr&gt;</code> directly and
 returns its stdout/stderr synchronously. The network namespace exists only on
-the elected network node, so this handler genuinely needs to run there.</p>
+the network node, so this handler genuinely needs to run there.</p>
 <p>Migrating the ping endpoint to be queue-based requires new op-output
 infrastructure: today the queue carries only error reports, not arbitrary command
 output. Until that infrastructure exists, the redirect is a tactical necessity.
@@ -17850,14 +17850,22 @@ whole cluster via a different mechanism and remain in use for operations that
 require cluster-wide exclusion; the reasoning above does not apply to them.</p>
 <h2 id="sf-net-daemon-topology">sf-net daemon topology<a class="headerlink" href="#sf-net-daemon-topology" title="Permanent link">&para;</a></h2>
 <p><code>sf-net</code> runs a <code>net-worker</code> job on <strong>every</strong> cluster node (not only the
-elected network node). Each node's worker drains its own per-node
+network node). Each node's worker drains its own per-node
 <code>{node_uuid}-network-*</code> queues for hypervisor-local operations
-(<code>create_on_hypervisor</code>, <code>ensure_mesh</code>). Additionally, the elected network
-node's worker also drains the cluster-wide <code>networknode-clusteroperation-*</code>
+(<code>create_on_hypervisor</code>, <code>ensure_mesh</code>). Additionally, the network node's
+worker also drains the cluster-wide <code>networknode-clusteroperation-*</code>
 queues for network-node-only operations (<code>create_on_network_node</code>,
 <code>add_floating_ip</code>, etc.). This two-family design means per-hypervisor network
 mutations are parallelised across nodes while network-node-singleton operations
 remain serialised.</p>
+<p>Which node that is comes from <code>node_is_network_node</code> in the deployment, read
+once at process start as <code>config.NODE_IS_NETWORK_NODE</code>. Unlike the cluster
+maintainer and the <code>sf-database</code> leader, the network node is not elected: no
+candidate takes the role over when the node holding it goes away, and the
+<code>networknode-*</code> queues then go undrained until an operator fills the role and
+restarts <code>sf-net</code> there. The operator-visible consequence of that, for a
+network delete enqueued in the meantime, is in
+<a href="../state_machine/#namespaces">state_machine.md</a>.</p>
 <h2 id="network-facade-architecture">Network facade architecture<a class="headerlink" href="#network-facade-architecture" title="Permanent link">&para;</a></h2>
 <p><strong>Worker-only mutation surface.</strong> <code>BridgedVXLanNetwork</code>
 (<code>shakenfist/network/bridged_vxlan_network.py</code>) is the only place that
