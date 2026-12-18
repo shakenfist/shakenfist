@@ -69,11 +69,10 @@ and a version bump pushed straight to `develop` has no such run.
    `INSTALL_EXAMPLE_FILES` in that script, which the check demands
    and `set-version` reads.
 
-   No release artifact ships `README.md` as it is: its links into the
-   repository are relative, which are dead beside
-   `/usr/share/doc/instar/README` or an unpacked tarball.
-   `tools/package-readme.py` writes a copy with each such link, and
-   any link to `develop`, pointed at the release's tag on GitHub.
+   No release artifact ships `README.md` as it is: it links into the
+   repository absolutely at `develop`, which is the wrong branch for a
+   release artifact. `tools/package-readme.py` writes a copy with each
+   such link pinned to the release's tag on GitHub.
    `make deb` and `make rpm` run it to write
    `src/target/release/README`, which the package metadata in
    `src/vmm/Cargo.toml` installs, and the release workflow's
