@@ -15782,11 +15782,10 @@ and a version bump pushed straight to <code>develop</code> has no such run.</p>
    <code>tools/ci/check-doc-links.py</code> checks, must be added to
    <code>INSTALL_EXAMPLE_FILES</code> in that script, which the check demands
    and <code>set-version</code> reads.</p>
-<p>No release artifact ships <code>README.md</code> as it is: its links into the
-   repository are relative, which are dead beside
-   <code>/usr/share/doc/instar/README</code> or an unpacked tarball.
-   <code>tools/package-readme.py</code> writes a copy with each such link, and
-   any link to <code>develop</code>, pointed at the release's tag on GitHub.
+<p>No release artifact ships <code>README.md</code> as it is: it links into the
+   repository absolutely at <code>develop</code>, which is the wrong branch for a
+   release artifact. <code>tools/package-readme.py</code> writes a copy with each
+   such link pinned to the release's tag on GitHub.
    <code>make deb</code> and <code>make rpm</code> run it to write
    <code>src/target/release/README</code>, which the package metadata in
    <code>src/vmm/Cargo.toml</code> installs, and the release workflow's

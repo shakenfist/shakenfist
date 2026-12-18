@@ -15842,7 +15842,25 @@ Docker, ensuring consistent tooling regardless of local Rust installation.</p>
   dash, rather than one holding a flag name like <code>--image-opts</code> --
   reword it so they do. An explicit <code>{#id}</code> resolves on shakenfist.com
   only, because GitHub has no <code>attr_list</code> and prints the braces, so do
-  not link to one from a page read through a GitHub blob link.
+  not link to one from a page read through a GitHub blob link.</p>
+<p><code>README.md</code> links into this repository absolutely, at <code>develop</code>,
+  throughout; a <code>docs/</code> page links relatively to another published page,
+  and absolutely at <code>develop</code> to anything the site does not publish --
+  <code>src/</code>, <code>tests/</code>, <code>.github/</code> and the root pages. The other root pages
+  (<code>AGENTS.md</code>, <code>ARCHITECTURE.md</code>, <code>SECURITY.md</code> and the rest) keep
+  relative links. The README is the one
+  page rendered away from the repository landing page -- a package index
+  and a README mirror -- and a relative target resolves against the
+  wrong base in each of those and 404s without anything reporting it.
+  So write a README link as <code>https://github.com/shakenfist/instar/blob/develop/&lt;path&gt;</code>, or
+  <code>tree</code> for a directory, and keep the URL on a line of its own: it
+  cannot be wrapped, and the <code>readme-absolute-links</code> consistency audit
+  reads the whole fleet for the relative form. The checker resolves that
+  URL shape against the working tree, so the link is still held to
+  existing. What it costs is that the README rendered at a tag points at
+  <code>develop</code> rather than at that tag's pages; <code>tools/package-readme.py</code>
+  buys that back for the copy a release ships, by pinning each link to
+  the tag being packaged.
 - <code>doc-order</code>, which runs <code>tools/ci/check-doc-order.py</code> and fails when a
   <code>docs/</code> directory's <code>order.yml</code> omits a page beside it, names a file
   that does not exist, lists one twice, or is missing from a directory

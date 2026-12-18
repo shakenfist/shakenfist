@@ -16745,6 +16745,10 @@ new module is added here in the same change.</p>
   416, a <code>Content-Range</code> that contradicts itself, a stall mid-body, and
   <code>compare</code> naming the side and the virtual offset of the read that
   failed</li>
+<li><code>tests/test_http_one_object.py</code> - A remote <code>convert</code> against a server that
+  answers its first connection with one object and every later one with a
+  different object, which either reports the first whole or fails naming
+  the change</li>
 <li><code>tests/test_info_chain_sizes.py</code> - <code>info --chain</code> reports a VMDK
   descriptor's allocation as the whole image's, as qemu-img does</li>
 <li><code>tests/test_info_http.py</code> - <code>info</code> over <code>http://</code> and <code>https://</code>, with the

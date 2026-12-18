@@ -6591,6 +6591,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fork-pull-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fork pull requests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#apt-and-its-locks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15805,6 +15816,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fork-pull-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fork pull requests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#apt-and-its-locks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16023,6 +16045,63 @@ named "Install Docker" reported success:</p>
 <code>[self-hosted, vm, debian-13-docker, s]</code>. That is the fleet image that
 ships <code>docker.io</code>, so it needs no install step -- but the label has to be
 listed in <code>.github/actionlint.yaml</code> or actionlint rejects the workflow.</p>
+<h3 id="fork-pull-requests">Fork pull requests<a class="headerlink" href="#fork-pull-requests" title="Permanent link">&para;</a></h3>
+<p><strong>A pull request from a fork runs no <code>pull_request</code> job until a
+maintainer releases it.</strong> That is the boundary, and it is one setting
+rather than a property of the workflows: this repository's Actions
+contributor-approval policy is <code>all_external_contributors</code>, not the
+default that covers first-time contributors only. Two <code>pull_request</code> jobs
+also carry a guard of their own, for reasons the gate does not remove:
+<a href="https://github.com/shakenfist/instar/blob/develop/.github/workflows/codeql-analysis.yml"><code>codeql-analysis.yml</code></a>
+because a fork's read-only token cannot upload SARIF, and a red check
+teaches contributors to ignore red checks; and
+<a href="https://github.com/shakenfist/instar/blob/develop/.github/workflows/mermaid-lint.yml"><code>mermaid-lint.yml</code></a>
+as defence in depth for a lane a pull request can itself edit. Do not
+delete either as redundant. <code>automated_reviewer</code>'s fork restriction is a
+third, but it lives in the shared reusable workflow rather than here.</p>
+<p>The gate is what makes the runner pool above safe to point at a
+contributor's code. Almost every job here runs on the self-hosted pool,
+those runners hold credentials that reach the rest of the fleet, and a
+job that runs <code>make instar</code> runs a build script out of the checkout. A
+guard on every job would be the other way to arrange this, and would
+cost every fork pull request its CI signal; the gate costs a maintainer
+an explicit decision per run instead.</p>
+<p>Three things about what the gate does and does not do, each of which
+has been got wrong here before:</p>
+<ul>
+<li><strong>The runs are created, and wait.</strong> They are not suppressed. Each
+  <code>pull_request</code> run appears within seconds and attempt 1 ends
+  <code>action_required</code>. Anything reading a run's status alone -- a
+  dashboard, a script -- sees completed runs on a pull request where
+  nothing executed. Release them with "Approve and run workflows" on
+  the checks tab.</li>
+<li><strong>Approval is per run, not per contributor.</strong> A contributor approved
+  on one commit does not inherit that approval for the next push, which
+  is the difference between this policy and the default.</li>
+<li><strong>It holds <code>pull_request</code> only.</strong> <code>pull_request_target</code>,
+  <code>issue_comment</code> and <code>workflow_run</code> are outside it. This repository
+  declares no <code>pull_request_target</code> workflow, and a job added under it
+  would need a fork guard of its own, or to read the head as data and
+  never check it out. It does declare three <code>issue_comment</code> workflows,
+  <code>pr-re-review.yml</code>, <code>pr-retest.yml</code> and <code>pr-fix-tests.yml</code>, which run
+  on the base ref with write scopes; <code>shakenfist/actions/pr-bot-trigger</code>
+  refusing fork pull requests and unauthorised commenters is what
+  stands in for the gate there. <code>pr-re-review.yml</code> and <code>pr-retest.yml</code>
+  also gate their work job on <code>needs.&lt;trigger&gt;.outputs.same_repo</code> in the
+  file, deliberately repeating what <code>pr-bot-trigger</code> already folded into
+  <code>authorized</code>, so that a regression in the shared action cannot widen
+  what runs. Do not delete those as redundant either.</li>
+</ul>
+<p>The setting itself is not in any file here. It is read with</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/actions/permissions/fork-pr-contributor-approval
+</code></pre></div>
+<p>which answers <code>{"approval_policy": "all_external_contributors"}</code> and
+needs a credential with administrative access -- <code>GITHUB_TOKEN</code> cannot
+be granted it, so no workflow can check this. <code>.github/fork-posture.json</code>
+declares the posture in the form the fleet's <code>fork-guards</code> consistency
+audit reads, and points back at this section; that file is a statement
+of what the setting is, and nothing in the repository can prove it, so
+the two are kept in step by whoever changes either.</p>
 <h3 id="apt-and-its-locks">apt and its locks<a class="headerlink" href="#apt-and-its-locks" title="Permanent link">&para;</a></h3>
 <p>A runner can still be running its own apt job (<code>apt-daily</code>, or an
 unattended upgrade) when a job's first step arrives, and by default
@@ -16032,10 +16111,10 @@ not get lock /var/lib/dpkg/lock-frontend</code>.</p>
 <p>So every host-side <code>apt-get</code> in CI goes through <code>tools/ci/apt-get.sh</code>,
 and so should any new one -- in a workflow step and in an installer
 script alike:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Install gitleaks</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">        </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">          </span><span class="no">tools/ci/apt-get.sh update</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">          </span><span class="no">tools/ci/apt-get.sh install -y gitleaks</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Install gitleaks</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">        </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">          </span><span class="no">tools/ci/apt-get.sh update</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">          </span><span class="no">tools/ci/apt-get.sh install -y gitleaks</span>
 </code></pre></div>
 <p>Passing <code>-o DPkg::Lock::Timeout=300</code> yourself is not the same thing.
 Measured against apt 3.0.3, the version on the <code>debian-13</code> runners, that
@@ -16059,10 +16138,10 @@ repodata rotation breaks that: a <code>repomd.xml</code> served from a stale mir
 or edge cache names <code>primary</code> and <code>filelists</code> files the mirrors have
 already deleted, every mirror answers 404, and dnf stops before it has
 looked at the package at all:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>  - Status code: 404 for https://.../9.9/AppStream/x86_64/os/repodata/
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>      8dad4ae7...-primary.xml.gz
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>Error: Failed to download metadata for repo 'appstream': ... Cannot
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>download, all mirrors were already tried without success
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>  - Status code: 404 for https://.../9.9/AppStream/x86_64/os/repodata/
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>      8dad4ae7...-primary.xml.gz
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>Error: Failed to download metadata for repo 'appstream': ... Cannot
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>download, all mirrors were already tried without success
 </code></pre></div>
 <p>Nothing in this repository is wrong when that happens, and it is
 expensive to be told so: the matrix legs are the last to run, so a 404
@@ -16144,8 +16223,8 @@ not ship it either, so any job that files an issue, opens a PR or
 otherwise calls the GitHub CLI must install it first. Do not paste an
 apt block into the workflow -- call the shared installer, which is a
 no-op when <code>gh</code> is already present:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Install GitHub CLI on host</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">        </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools/ci/install-gh-cli.sh</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Install GitHub CLI on host</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">        </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools/ci/install-gh-cli.sh</span>
 </code></pre></div>
 <p>The <code>[self-hosted, claude-code]</code> and <code>[self-hosted, static]</code> runners do
 have <code>gh</code> preinstalled, which is why the Claude Code workflows and the
@@ -16257,16 +16336,16 @@ ruleset, transform the exported object rather than PUTting the <code>GET</code>
 response back unchanged — the response carries fields that are not part
 of the update schema (<code>id</code>, <code>_links</code>, and <code>"parameters": null</code> on the
 rules that take no parameters):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets/20783686<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'{</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="s1">  name, target, enforcement, conditions,</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="s1">  bypass_actors: [.bypass_actors[] | {actor_id, actor_type, bypass_mode}],</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="s1">  rules: [.rules[]</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="s1">    | if .type == "required_status_checks"</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="s1">      then .parameters.required_status_checks</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="s1">             += [{context: "Can merge", integration_id: 15368}]</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="s1">      else . end</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="s1">    | if .parameters == null then {type: .type} else . end]}'</span><span class="w"> </span>&gt;<span class="w"> </span>ruleset.json
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>repos/shakenfist/instar/rulesets/20783686<span class="w"> </span>--input<span class="w"> </span>ruleset.json
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets/20783686<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'{</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="s1">  name, target, enforcement, conditions,</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="s1">  bypass_actors: [.bypass_actors[] | {actor_id, actor_type, bypass_mode}],</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="s1">  rules: [.rules[]</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="s1">    | if .type == "required_status_checks"</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="s1">      then .parameters.required_status_checks</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="s1">             += [{context: "Can merge", integration_id: 15368}]</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="s1">      else . end</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="s1">    | if .parameters == null then {type: .type} else . end]}'</span><span class="w"> </span>&gt;<span class="w"> </span>ruleset.json
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>repos/shakenfist/instar/rulesets/20783686<span class="w"> </span>--input<span class="w"> </span>ruleset.json
 </code></pre></div>
 <p>Read it back and diff it against the intent afterwards; dropping
 <code>bypass_actors</code> from the payload silently removes the bypass.</p>
@@ -16284,8 +16363,8 @@ rules that take no parameters):</p>
   never reports leaves the queue waiting forever.</li>
 </ul>
 <p>To inspect or recreate it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets<span class="w"> </span>--jq<span class="w"> </span><span class="s1">'.[] | "\(.id) \(.name) \(.enforcement)"'</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets/&lt;id&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets<span class="w"> </span>--jq<span class="w"> </span><span class="s1">'.[] | "\(.id) \(.name) \(.enforcement)"'</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets/&lt;id&gt;
 </code></pre></div>
 <p><code>.github/exported-config/</code> carries the nightly export of the live
 ruleset state, which is the machine-readable companion to the table
@@ -16294,16 +16373,16 @@ committing directly.</p>
 <h3 id="differential-fuzzing">Differential fuzzing<a class="headerlink" href="#differential-fuzzing" title="Permanent link">&para;</a></h3>
 <p>On-demand differential fuzzing compares instar against qemu-img on randomly
 generated images to find behavioral divergences:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># Run locally (requires instar binary and qemu-img)</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>python3<span class="w"> </span>scripts/differential-fuzz.py<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span>--instar<span class="w"> </span>src/target/release/instar<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span>--iterations<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span>--seed<span class="w"> </span><span class="m">42</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="c1"># Trigger via GitHub Actions (workflow_dispatch)</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>differential-fuzz.yml<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">    </span>-f<span class="w"> </span><span class="nv">iterations</span><span class="o">=</span><span class="m">1000</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">    </span>-f<span class="w"> </span><span class="nv">seed</span><span class="o">=</span><span class="m">42</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Run locally (requires instar binary and qemu-img)</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>python3<span class="w"> </span>scripts/differential-fuzz.py<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span>--instar<span class="w"> </span>src/target/release/instar<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">    </span>--iterations<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span>--seed<span class="w"> </span><span class="m">42</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="c1"># Trigger via GitHub Actions (workflow_dispatch)</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>differential-fuzz.yml<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">    </span>-f<span class="w"> </span><span class="nv">iterations</span><span class="o">=</span><span class="m">1000</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">    </span>-f<span class="w"> </span><span class="nv">seed</span><span class="o">=</span><span class="m">42</span>
 </code></pre></div>
 <p>The fuzzer generates random images (varying format, size, cluster size,
 compression, data patterns), runs chains of operations (info, check, convert)
@@ -16316,9 +16395,9 @@ fills the gap for VMDK/VHD/VHDX where qemu-img check is unavailable.</p>
 <h3 id="coverage-guided-fuzzing">Coverage-guided fuzzing<a class="headerlink" href="#coverage-guided-fuzzing" title="Permanent link">&para;</a></h3>
 <p>Coverage-guided fuzzing uses <code>cargo-fuzz</code> (libFuzzer) to exercise the
 parser crates directly without the VMM/KVM stack:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Inside the instar-build container:</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">cd</span><span class="w"> </span>src/fuzz
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>cargo<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>fuzz_qcow2_header<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># Inside the instar-build container:</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">cd</span><span class="w"> </span>src/fuzz
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>cargo<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>fuzz_qcow2_header<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span>
 </code></pre></div>
 <p>47 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
 VDI, Parallels, QCOW1, DMG, RAW, LUKS) including header parsing,
@@ -16333,7 +16412,7 @@ refcount mutators (<code>fuzz_snapshot_refcount</code>), the dd window math
 which drives the write/copy-on-write planner through the crate's
 <code>sim</code> harness asserting the <code>max_rc &lt; 3</code> COW invariant oracle, and
 <code>fuzz_qcow2_write_growth</code>). Seed the corpus from <code>instar-testdata</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>python3<span class="w"> </span>scripts/extract-fuzz-corpus.py<span class="w"> </span>--testdata<span class="w"> </span>/path/to/instar-testdata
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>python3<span class="w"> </span>scripts/extract-fuzz-corpus.py<span class="w"> </span>--testdata<span class="w"> </span>/path/to/instar-testdata
 </code></pre></div>
 <p>A whole-image seed above <code>MAX_SEED_SIZE</code> (4 MiB) is refused, which
 matters for the fixtures curated to be hostile input: a manifest

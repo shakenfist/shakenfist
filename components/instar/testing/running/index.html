@@ -16143,10 +16143,12 @@ step with no issue. Both now file one, under a key of their own (see
 It is opened with the job's own <code>GITHUB_TOKEN</code>, so its author is
 <code>github-actions[bot]</code>, and this repository sets the Actions
 contributor-approval policy to <code>all_external_contributors</code>, which a bot
-counts as. Measured on the <code>rust-nightly-bump</code> pull requests #584, #604,</p>
-<h1 id="627-and-656-which-are-opened-the-same-way-every-pull_request">627 and #656, which are opened the same way: every <code>pull_request</code><a class="headerlink" href="#627-and-656-which-are-opened-the-same-way-every-pull_request" title="Permanent link">&para;</a></h1>
-<p>workflow run <em>is</em> created within seconds, and attempt 1 of each ends
-<code>action_required</code>, waiting for an approval that never arrives on its
+counts as -- see
+<a href="/components/instar/development/ci/#fork-pull-requests">Fork pull requests</a> for what
+that policy is for and what it covers. Measured on the
+<code>rust-nightly-bump</code> pull requests #584, #604, #627 and #656, which are
+opened the same way: every <code>pull_request</code> workflow run <em>is</em> created
+within seconds, and attempt 1 of each ends <code>action_required</code>, waiting for an approval that never arrives on its
 own — on all four a maintainer approved them hours later, attempt 2 ran
 green, and the pull request merged through the queue normally. So the
 commonly repeated version of this, that a <code>GITHUB_TOKEN</code>-created pull

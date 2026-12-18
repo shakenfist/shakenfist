@@ -15813,7 +15813,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-12-17</td>
 <td><a href="/components/development/plans/PLAN-merge-process/">Merge process for external contributions</a></td>
-<td>Make the external-contribution merge process a fleet standard, with a <code>merge-process</code> criterion keyed on fork provenance. Phase 1 complete: the fork-safety rubric as a shared block required by nothing until phase 3. Phase 2 extracted twelve shared blocks from the three <code>MERGE-TEMPLATE.md</code> copies, having found the <code>##</code> heading skeleton is not one of them</td>
+<td>Make the external-contribution merge process a fleet standard, with a <code>merge-process</code> criterion keyed on fork provenance rather than on an author list that drifts: the fork-safety rubric and twelve shared blocks extracted from the three <code>MERGE-TEMPLATE.md</code> copies, then the criterion that makes those blocks required, then a fleet sweep. Planning settled two things against the original design: the criterion asserts no <code>##</code> heading skeleton, because none exists that all three copies satisfy, and the sequencing rule is not extracted as a shared block, which would newly fail <code>plan-template</code> across most of the fleet (phase 3's Decision 3)</td>
 <td>In progress</td>
 </tr>
 </tbody>

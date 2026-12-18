@@ -4546,6 +4546,89 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Phase 3: the merge-process criterion">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scope_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-survey-found_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the survey found
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#decisions_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-plan_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#risks-and-mitigations_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks and mitigations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#definition-of-done_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Definition of done
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#back-brief_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Back brief
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4704,7 +4787,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#back-brief_2" class="md-nav__link">
+  <a href="#back-brief_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Back brief
@@ -16422,6 +16505,89 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Phase 3: the merge-process criterion">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scope_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-survey-found_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the survey found
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#decisions_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-plan_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#risks-and-mitigations_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks and mitigations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#definition-of-done_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Definition of done
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#back-brief_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Back brief
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -16580,7 +16746,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#back-brief_2" class="md-nav__link">
+  <a href="#back-brief_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Back brief
@@ -17118,19 +17284,15 @@ adopter's own Wave 0 step names exists, and is executable where the step invokes
 requires no particular scanner. That makes the check a coupling
 assertion between two files in the adopter's tree rather than a
 fleet inventory, which is the same shape as the rest of this plan.</p>
-<p><strong>4. Whether the sequencing rule becomes a shared block.</strong> "A
-criterion fires on non-adoption, never on the absence of something
-to adopt" was derived independently by three sessions in two days
-and is now written into two plans in this repository. Two adopters
-is the condition this fleet uses for extracting a template, and
-this plan would be asserting that condition of other people's
-documents while exempting its own. <strong>Default: extract it in phase
-3</strong>, as a shared block required in <code>PLAN-TEMPLATE.md</code>, once this
-plan and <code>PLAN-fork-guards.md</code> have both landed. Two plans in one repository is weaker evidence than the
-cross-repository condition phase 2 argues for, which is why step 3e is
-skippable and fenced from the rest of phase 3. If the operator
-would rather it stayed prose until a third plan needs it, that is a
-one-line change to phase 3 and no change to anything else.</p>
+<p><strong>4. Settled: the sequencing rule stays prose.</strong> "A criterion
+fires on non-adoption, never on the absence of something to adopt"
+is written into two plans in this repository and is not extracted as
+a shared block. Two plans in one repository is weaker evidence than
+the cross-repository two-adopter condition this fleet uses for
+extracting a template, and requiring the block would newly fail
+<code>plan-template</code> across most of the fleet, counted with its reading
+date in phase 3's Decision 3, which holds the argument; <em>Future
+work</em> holds the trigger for revisiting it.</p>
 <p><strong>5. Settled: <code>teneral</code> and the partial-scope repositories.</strong>
 <code>teneral</code> is one of the 23 in-scope repositories and follows
 question 2's answer, which today means <code>not_applicable</code>. The seven
@@ -17195,12 +17357,12 @@ repository.</p>
 </tr>
 <tr>
 <td>2. Extract the merge-process blocks</td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td><code>9e204e1</code> (#593), <code>7171c05</code> (#596)</td>
 </tr>
 <tr>
 <td>3. The merge-process criterion</td>
-<td>Not started</td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -17860,7 +18022,7 @@ trip over.</p>
    block to "the README's inventory".
    <code>templates/shared-blocks/README.md</code> has four sections -- Format,
    How the audit uses these, Updating a block, and <em>Blocks not yet
-   required</em> at <code>:101</code> -- and no inventory. The new blocks belong in
+   required</em> at <code>:107</code> -- and no inventory. The new blocks belong in
    <em>Blocks not yet required</em>, because like <code>fork-safe-check</code> they
    will be in no requirement list.</li>
 <li><strong>There are no "wording rules the three copies agree on".</strong> 2b's
@@ -18499,13 +18661,32 @@ three sentences -- plus the checklist item that goes with it.</p>
   regions is a third shape that is weaker than both, because it says
   nothing about text no block covers. Corrected by the management
   session in the template's README.</li>
+<li>2c left a bare phase number in <code>docs/templates.md</code>. The passage
+  it added at <code>:94</code> ended "until that template's phase 3 criterion
+  exists the README says so", where the convention permits a plan
+  link and not a phase citation. It landed in <code>111dd76</code> and nothing
+  recorded it, and the claim that nothing enforced it was wrong:
+  <code>plan-phase-references</code> enforces it and had been failing on <code>main</code>
+  ever since, naming that line. <code>7171c05</code> (#596) fixed the line.
+  The passage still says no criterion enforces the third drift shape,
+  which phase 3's step 3d makes false.</li>
 </ul>
 <h3 id="phase-3-the-merge-process-criterion">Phase 3: the merge-process criterion<a class="headerlink" href="#phase-3-the-merge-process-criterion" title="Permanent link">&para;</a></h3>
+<p><strong>Planning effort: high.</strong> This repository's rule in
+<code>PLAN-TEMPLATE.md</code> makes anything that changes what a criterion
+means, or that reaches <code>audit-manage-issues.py</code>, a high-effort
+phase, and this does both.</p>
 <p>Six files, in the order <em>Adding a criterion</em> in
-<code>docs/consistency-audits.md</code> lists them. The family module is new:
-<code>scripts/audit/checks/ci_workflows.py</code> is 2,613 lines and at its
-size-ratchet baseline, and this criterion is not a CI criterion
-anyway.</p>
+<code>docs/consistency-audits.md:613-715</code> lists them, plus the
+<code>NETWORK_CHECKS</code> line that page adds at <code>:702</code> as a seventh. The
+family module is new: <code>scripts/audit/checks/ci_workflows.py</code> is
+3,160 lines and sitting exactly on its ratchet baseline
+(<code>tools/source-size-baseline:13</code>), and this criterion is not a CI
+criterion anyway. <code>PLAN-fork-guards.md</code> did put <code>ForkGuards</code> in
+that module rather than a new one
+(<code>scripts/audit/checks/ci_workflows.py:3062</code>), so the other choice
+has a recent precedent; Decision 4 says why this phase does not
+follow it.</p>
 <p>The applicability test is the interesting part. "Has this
 repository received an outside contribution" must be decided from
 provenance -- a pull request whose <code>head.repo.full_name</code> differs
@@ -18515,6 +18696,321 @@ which drifts the day the organisation gains a member. The two
 counts will not agree, because members work from forks too, and
 measuring the gap is this phase's first step rather than a thing
 to assume.</p>
+<h4 id="scope_2">Scope<a class="headerlink" href="#scope_2" title="Permanent link">&para;</a></h4>
+<p>In scope: the <code>merge-process</code> criterion and everything it takes to
+make it real and enforceable -- a new check module, its tests, its
+spec page, its registry and frozen-table lines, the measurement
+that decides which repositories it selects, and the move of
+<code>fork-safe-check</code> and the twelve <code>merge-process-</code> blocks out of
+<em>Blocks not yet required</em> into a requirement list, with the
+documents-suite guards that pin that state.</p>
+<p>Out of scope, each for a stated reason:</p>
+<ul>
+<li><strong>A <code>##</code> heading skeleton.</strong> Decision 1. Phase 2 deliberately
+  left this to the criterion rather than deciding it, and the
+  criterion declines it on the evidence phase 2 gathered.</li>
+<li><strong>The Step 7 lane-coupling assertion and the fleet sweep.</strong>
+  Phase 4 owns both. The sweep is what would make the three landed
+  copies agree; this phase measures them and requires the blocks,
+  it does not edit anybody's <code>MERGE-TEMPLATE.md</code>.</li>
+<li><strong>Extracting the sequencing rule as a shared block.</strong> Decision 3.
+  The step that did this was dropped in planning, and <em>Open
+  questions</em> 4 is settled the other way in this commit.</li>
+<li><strong>Fixing <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/583" title="GitHub Issue: shakenfist/development #583">development#583</a>,</strong> the unanchored shared-block
+  begin-marker regex. The criterion becomes the third caller of
+  <code>validate_shared_blocks</code> and the fourth criterion to compare
+  embedded copies, so it inherits the bug; it is filed, not worked
+  around in adopters' documents.</li>
+<li><strong>Amending <code>development#574</code>'s body.</strong> The operator's, outside
+  this plan, as <em>Open questions</em> 1 records.</li>
+</ul>
+<h4 id="what-the-survey-found_2">What the survey found<a class="headerlink" href="#what-the-survey-found_2" title="Permanent link">&para;</a></h4>
+<p>The survey verified every factual claim this section made before
+planning, against <code>main</code> at <code>8fd5e1b</code>. Six were wrong or stale and
+are <strong>corrected at their source in this commit</strong>, so a later step
+does not need to rediscover them:</p>
+<table>
+<thead>
+<tr>
+<th>Claim as it stood</th>
+<th>Verdict</th>
+<th>What is true</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ci_workflows.py</code> is 2,613 lines</td>
+<td>False</td>
+<td>3,160, and exactly at <code>tools/source-size-baseline:13</code></td>
+</tr>
+<tr>
+<td>shakenfist has "over 5,300 pull requests"</td>
+<td>False</td>
+<td>3,662 (<code>pullRequests.totalCount</code>); 5,333 is the highest <em>number</em>, and issues and pull requests share that space</td>
+</tr>
+<tr>
+<td>"the <code>##</code> skeleton phase 2c names"</td>
+<td>False</td>
+<td>2c named none. <code>templates/merge-process/README.md:85-93</code> says the criterion decides whether to assert one</td>
+</tr>
+<tr>
+<td><code>REVIEW_TRACKING_TEMPLATE_COPIES</code> has a test that it agrees with a prose description, to mirror</td>
+<td>Partly</td>
+<td>The constant is at <code>scripts/audit/checks/review.py:107</code> and tests iterate it (<code>scripts/tests/test_review.py:611</code>), but no test compares it with README prose. That test is new work, not a mirror</td>
+</tr>
+<tr>
+<td><code>path_is_within</code> before <code>os.stat</code>, mirroring <code>release_rust.py:850-858</code></td>
+<td>Partly</td>
+<td>That code calls <code>repo.read_blob()</code> then <code>os.stat()</code> and never calls <code>path_is_within</code>. Containment lives <em>inside</em> <code>read_blob</code> (<code>scripts/audit/repo.py:352</code>; <code>path_is_within</code> at <code>:202</code>), so mirroring it means calling <code>read_blob</code> and not reaching for <code>path_is_within</code> at all</td>
+</tr>
+<tr>
+<td><code>test_containment.py</code> covers <code>../</code>, absolute paths and symlinks</td>
+<td>Partly</td>
+<td>Symlink, dangling-link and directory cases are at <code>scripts/tests/test_containment.py:330-381</code>; the <code>../</code> and absolute-path cases are <code>test_a_relative_or_absolute_escape_reads_as_none</code> at <code>scripts/tests/test_repo.py:152</code></td>
+</tr>
+</tbody>
+</table>
+<p>Two smaller corrections: <code>PLAN_TEMPLATE_BLOCKS</code>
+(<code>scripts/audit/checks/plans.py:1248</code>) has an explanatory comment
+above it, but it does not say "append last"; and 3c's claim to
+"name all six" conflated the three frozen tables it names with the
+six files <code>docs/consistency-audits.md</code> lists.</p>
+<p>Everything else the section asserted about the audit framework
+holds, which matters because the step briefs are built on it:
+<code>GitHubClient</code> at <code>scripts/audit/github.py:67</code> and <code>FakeGitHub</code> at
+<code>:129</code>; <code>self.skip()</code> at <code>scripts/audit/check.py:164</code> returning
+<code>NOT_APPLICABLE</code>, with <code>applies()</code> at <code>:132</code>; <code>ToolFailure</code> at
+<code>scripts/audit/check.py:38</code>, which <code>registry.run_check()</code> reports
+as <code>error</code> and which touches no issue; <code>BypassActorIdentity</code> at
+<code>scripts/audit/checks/github_config.py:615</code> with the model
+docstring at <code>:637-666</code> and its skip at <code>:691</code>; <code>CHECKS</code> at
+<code>scripts/audit/registry.py:33</code>, pinned by <code>FROZEN_CHECK_ORDER</code> at
+<code>scripts/tests/test_metadata.py:457</code> and asserted at <code>:562</code>;
+<code>NETWORK_CHECKS</code> at <code>scripts/audit_snapshot.py:42</code> with
+<code>NetworkCheckListTest</code> at <code>scripts/tests/test_audit_snapshot.py:232</code>;
+<code>FROZEN_METADATA</code> at <code>scripts/tests/test_metadata.py:59</code> and
+<code>FROZEN_ISSUE_TITLES</code> at <code>scripts/tests/test_metadata.py:368</code>;
+<code>validate_shared_blocks</code> at <code>scripts/audit/text/shared_blocks.py:123</code>,
+comparing version at <code>:156</code> and body at <code>:161</code>, called from
+<code>scripts/audit/checks/plans.py:1870</code> and <code>:1933</code>; <code>ScopeParseError</code>
+at <code>scripts/audit/scope.py:38</code> with its anchor constants at
+<code>:47-53</code>; and <code>audit-manage-issues.py --dry-run</code> at <code>:599</code>.</p>
+<p>Three findings about the ground this phase lands on:</p>
+<ul>
+<li><strong>Nothing implements any of it yet.</strong> Neither
+  <code>scripts/audit/checks/contribution.py</code>,
+  <code>scripts/tests/test_contribution.py</code> nor
+  <code>docs/audits/merge-process.md</code> exists, and no file under
+  <code>scripts/</code> mentions <code>MERGE-TEMPLATE</code> at all; the only
+  merge-process references are the phase 2 block tests at
+  <code>scripts/tests/test_plan_documents.py:359-439</code> and <code>:541</code>.</li>
+<li><strong><code>PLAN-fork-guards.md</code> does not overlap.</strong> Its
+  <code>docs/audits/fork-guards.md</code>, new in #595, covers fork-reachable
+  self-hosted jobs; <code>ForkGuards</code>
+  is not in <code>NETWORK_CHECKS</code> and its applicability turns on workflow
+  shape, not provenance. Its phase 6, which phase 4 of this plan is
+  gated on, has not started -- that plan's phase 2 is blocked and its
+  table still reads <code>In progress</code> for the phase #595 landed -- so
+  phase 4 is further off than the table suggests.</li>
+<li><strong>The two-adopter condition still holds with no drift.</strong> All three
+  copies are on their default branches at the byte counts this plan
+  measured: ryll <code>0140d2ec</code> (27,586), client-python-k3s <code>04798c6c</code>
+  (32,176), shakenfist <code>658006c6</code> (43,624).</li>
+</ul>
+<p>The fleet reading the old 3e turned on was re-read:
+<code>docs/audits/compliance.md#plan-template</code> lists 30 rows, 14 of them
+not <code>not_applicable</code>, so 13 repositories besides this one, of which
+4 carry stale blocks -- client-python-k3s, divergulent,
+kerbside-patches and occystrap. The numbers are unchanged; the date
+was not a reading date at all, since <code>docs/audits/compliance.md:29</code>
+records that page as generated 2026-12-14.</p>
+<h4 id="decisions_2">Decisions<a class="headerlink" href="#decisions_2" title="Permanent link">&para;</a></h4>
+<ol>
+<li><strong>The criterion asserts no <code>##</code> heading skeleton.</strong> Phase 2
+   handed this decision here rather than making it
+   (<code>templates/merge-process/README.md:85-93</code>), and the answer is
+   no. The three copies do not share a skeleton to assert: ryll has
+   no <code>## Step 1</code> at all, and client-python-k3s writes its wave
+   headings with <code>--</code> where the other two use an em dash. That
+   divergence makes any skeleton wrong for at least one copy, and
+   the shape most likely to be written -- the union of the three
+   copies' headings in canonical punctuation -- fails all three on
+   the day it lands: ryll on Step 1, client-python-k3s on the dash,
+   shakenfist on whichever heading it alone lacks. An
+   intersection-shaped skeleton escapes that only by asserting so
+   little that it is not worth a criterion. Either way the failures
+   would be about typography and a missing back-port rather than
+   about the merge process, and the blocks already carry the
+   wording that matters. Phase 4's sweep
+   is what could make a skeleton assertable; whether it then should
+   be asserted is recorded in <em>Future work</em>, not promised here.</li>
+<li><strong>Applicability is fork provenance, decided in <code>run()</code>.</strong> <em>Open
+   questions</em> 2's default stands. The test goes in <code>run()</code> and not
+   <code>applies()</code>, because <code>docs/consistency-audits.md</code> keeps
+   <code>applies()</code> for cheap questions and a provenance scan over
+   thousands of pull requests is not one; <code>BypassActorIdentity</code> is
+   the model. Two cases are decided here rather than left to the
+   implementer, because getting either wrong closes open issues
+   across the fleet: a pull request whose <code>head.repo</code> is null --
+   its fork was deleted, which is common for self-closed
+   contributions -- <strong>counts as fork provenance</strong>, since a
+   base-repository branch always has a head repository; and an
+   incomplete read of any kind, whether an API error, a timeout or
+   a scan that exhausts its page cap, is <strong><code>error</code> and never
+   <code>not_applicable</code></strong>. An incomplete read is not a negative, and
+   <code>not_applicable</code> closes the issue.</li>
+<li><strong>The sequencing rule stays prose.</strong> The planned fifth step,
+   which would have extracted "a criterion fires on non-adoption,
+   never on the absence of something to adopt" as
+   <code>templates/shared-blocks/audit-sequencing.md</code> and required it in
+   <code>PLAN-TEMPLATE.md</code>, is dropped, and <em>Open questions</em> 4 is
+   settled the other way in this commit. Two reasons. Its own
+   stated condition -- "once this plan and <code>PLAN-fork-guards.md</code>
+   have both landed" -- cannot be met inside this plan's phase 3,
+   and fork-guards is four phases from landing. And the evidence
+   standard is the one this plan applies to other people: two plans
+   in one repository is weaker than the cross-repository
+   two-adopter condition phase 2 argued for, and requiring the
+   block would fail <code>plan-template</code> in 13 repositories, newly in
+   nine of them, whose own documents have nothing to do with the
+   merge process. Those two figures are this plan's single copy of
+   them, read from <code>docs/audits/compliance.md#plan-template</code> as
+   generated on 2026-12-14 (30 rows, 14 not <code>not_applicable</code>); the
+   page is regenerated weekly, so anything else that needs them
+   cites this decision rather than repeating them. The extraction
+   is recorded in <em>Future work</em> for the day a third plan needs
+   it.</li>
+<li><strong>A new module, not <code>ci_workflows.py</code>.</strong> <code>ForkGuards</code> went into
+   <code>ci_workflows.py</code> because it reads workflow files; this check
+   reads a contribution process. The practical argument is the same
+   either way: that module is at its ratchet baseline, so any
+   addition raises a fleet-visible baseline, and the module is
+   already 3,160 lines. <code>scripts/audit/checks/contribution.py</code> is a
+   new family group, appended at the end of <code>CHECKS</code>.</li>
+<li><strong>The required-block list is a module constant, and a test holds
+   it against the prose.</strong> The constant has thirteen names:
+   <code>fork-safe-check</code> and the twelve <code>merge-process-</code> blocks.
+   <code>templates/merge-process/README.md</code>'s table lists the twelve
+   and not <code>fork-safe-check</code>, which belongs to the fork-safety
+   rubric and is described in the shared-blocks README, so the
+   test asserts the constant equals the table's twelve names plus
+   <code>fork-safe-check</code>, and 3d leaves the table at twelve. The
+   <code>words = {12: 'twelve'}</code> map in
+   <code>test_merge_process_blocks_are_listed_and_counted_in_both_readmes</code>
+   (<code>scripts/tests/test_plan_documents.py:424</code>) keys on the
+   twelve and is unaffected. The constant in
+   <code>contribution.py</code> is what the check enforces. That test does not
+   exist to be copied -- the survey found that
+   <code>REVIEW_TRACKING_TEMPLATE_COPIES</code> has no such test -- so 3c
+   writes it new, in <code>scripts/tests/test_plan_documents.py</code> beside
+   <code>PlanStatusVocabularyBlockTest</code> and the other merge-process
+   tripwires, because a test whose subject is a shipped document
+   goes there (<code>docs/consistency-audits.md:851-858</code>). Without it the
+   table and
+   the check drift and adopters are told one thing and measured
+   against another, which is the failure
+   <code>PlanStatusVocabularyBlockTest</code> already guards against elsewhere.</li>
+<li><strong>Appending to <code>CHECKS</code> is the safe operation, though not the
+   only convention.</strong> <code>fork-guards</code> was inserted mid-list, which is
+   legal because <code>FROZEN_CHECK_ORDER</code> is updated in the same change.
+   Appending is chosen anyway: it keeps the results JSON's leading
+   bytes stable for every existing consumer, and the diff to the
+   frozen list is one line rather than a re-indexing.</li>
+<li><strong>The query shape and the page cap come from 3a's measurement,
+   not from a guess.</strong> 3a measures API calls, pages and wall time
+   per repository, reporting the worst steady-state case (the largest
+   history among repositories with no fork contribution, which must
+   be exhausted every run) separately from the worst single history
+   (shakenfist, 3,662 pull requests), and finds whether any single
+   search or GraphQL query answers provenance without enumerating
+   history. 3b takes its
+   bounded form from that evidence. The cap is set above the
+   largest pull-request history among the repositories with no fork
+   contribution, with the margin stated, and 3b's docstring names
+   any repository the cap can reach today -- those report <code>error</code> by
+   design, which is the honest verdict for a read that did not
+   finish. Because <code>merge-process</code> is in <code>NETWORK_CHECKS</code>,
+   <code>transient_tool_failure()</code> (<code>scripts/audit_snapshot.py:94-126</code>)
+   excuses that <code>error</code> from failing the audit leg: a capped read
+   shows as an <code>error</code> cell on the compliance page and files no
+   <code>audit-failure</code> issue. Growth alone would make that permanent
+   and silent, so the cap is re-measured whenever 3a's table is
+   re-run (see <em>Future work</em>), and 3c tests the boundary just
+   under the cap, which must be <code>not_applicable</code>, not <code>error</code>.</li>
+<li><strong>3d rewrites the <code>docs/templates.md</code> passage that says nothing
+   enforces the third drift shape.</strong> The bare phase number phase 2
+   left there was fixed by <code>7171c05</code> (#596). What remains is
+   <code>docs/templates.md:89-95</code>, which says "no criterion enforces it
+   yet, so for that template the README is the whole of the
+   answer". That is false the day this criterion lands, so 3d
+   rewrites it to name <code>merge-process</code> as the criterion.</li>
+<li><strong>No <code>column</code>, so <code>FROZEN_COLUMN_NAMES</code> is untouched.</strong>
+   <code>docs/audits/merge-process.md</code> carries one criterion, so the
+   check declares no column and the fourth frozen table
+   (<code>scripts/tests/test_metadata.py:538</code>) needs no entry. Three
+   frozen tables change, not four.</li>
+<li><strong>A Wave 0 anchor that stops delimiting a list is a <code>fail</code>, not
+    an <code>error</code>.</strong> The malformed document belongs to the audited
+    repository, so the finding is about that repository: <code>fail</code>,
+    naming the anchor and the file. <code>scope.py</code> raises
+    <code>ScopeParseError</code> and its check turns it into <code>fail()</code>
+    (<code>scripts/audit/scope.py:41-43</code>); this check does the same.
+    <code>error</code> is reserved for the audit's own tooling failing, per
+    <code>docs/consistency-audits.md</code>'s <em>What each status means</em>. It
+    matters here because <code>error</code> touches no issue and
+    <code>NETWORK_CHECKS</code> membership excuses it from failing the leg, so
+    an <code>error</code> would let an adopter suppress the criterion by
+    breaking its own anchor.</li>
+<li><strong>Existence and command-ness are decided separately, by
+    position.</strong> Existence of a named path is answered by
+    <code>repo.exists()</code> (<code>scripts/audit/repo.py:310</code>), which refuses a
+    link out of the clone and has no size cap; <code>read_blob()</code> is
+    used only where the bytes are compared, because a file over
+    <code>READ_MAX_BYTES</code> (2 MiB) reads as <code>None</code> and would otherwise be
+    reported missing. A path is <em>invoked as a command</em> only when it
+    is the command word of a line in a fenced <code>sh</code> block of the
+    Wave 0 section, or the script argument to <code>bash</code>, <code>sh</code> or
+    <code>python3</code> there, including through <code>git show &lt;ref&gt;:&lt;path&gt;</code> as
+    in <code>bash &lt;(git show origin/develop:tools/wave0-scan.sh)</code>, which
+    is the form ryll's and shakenfist's copies use. Such a path
+    must exist and carry the executable bit. A path named in
+    prose or in a table cell, such as <code>.gitleaks.toml</code> or
+    <code>tools/check-bidi.sh</code>, is data: existence only. The executable
+    bit is read with <code>os.stat(repo.join(path))</code> only after
+    <code>repo.exists(path)</code> has returned true, the ordering
+    <code>scripts/audit/repo.py:310</code> and <code>release_rust.py:852</code> (which
+    separates a link from a regular file) both follow, and a path
+    invoked as a command must also be a regular file, tested with
+    <code>os.path.isfile(repo.join(path))</code> because <code>exists()</code> admits a
+    directory. Not <code>repo.isfile()</code>, which is <code>read() is not None</code>
+    (<code>scripts/audit/repo.py:319-327</code>) and so reports an oversize
+    file as no file, the misreport <code>exists()</code> was chosen to avoid.
+    The
+    harvested text reaches issue bodies authored by the bot, where
+    <code>defuse_item()</code> (<code>scripts/audit-manage-issues.py:171-193</code>) and
+    <code>audit_common.defuse()</code> neutralise it. A path inside a
+    fenced block that fits neither shape is reported as a <code>fail</code>
+    saying the check cannot classify it, never passed silently,
+    which is the same answer as a path it cannot read. Choosing
+    <code>exists()</code> makes this criterion an exception to the reading rule
+    <code>docs/audits/README.md:31-37</code> states on behalf of every
+    criterion, where a directory and a file over 2 MiB are both
+    absent: here a data path over <code>READ_MAX_BYTES</code> is present, and
+    <code>exists()</code> admits a directory, which only the command-path
+    <code>isfile()</code> test excludes. The exception is deliberate -- the
+    alternative misreports a large data file as missing -- so 3b
+    states it on both pages rather than leaving two documents
+    disagreeing.</li>
+<li><strong>A <code>MERGE-TEMPLATE.md</code> with no Wave 0 anchor at all is a
+    <code>fail</code>.</strong> The three states each have a verdict: anchor absent is a
+    <code>fail</code> saying the Wave 0 step is missing, naming the anchor and
+    the file to copy it from; anchor present and well formed is
+    checked path by path; anchor present but no longer a list is
+    Decision 10's <code>fail</code>. Passing or skipping the absent case would
+    let an adopter embed the prose block and name no tool, which is
+    the failure the criterion exists to catch.</li>
+</ol>
+<h4 id="step-plan_2">Step plan<a class="headerlink" href="#step-plan_2" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -18531,38 +19027,187 @@ to assume.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Measure, for each of the 23 in-scope repositories, how many pull requests have a head repository different from their base repository, using the <code>GitHubClient</code> seam in <code>scripts/audit/github.py</code> rather than raw <code>gh</code> calls. Record the count beside the author-exclusion count from <em>Situation</em> in a table in this plan, and say where they disagree and why. Do not change any check in this step. Also record, per repository, the API calls, pages fetched and wall time the provenance query takes, <code>shakenfist</code> first as the worst case, in the same table. Also report the largest pull request history among the 15 repositories with no fork contribution, and whether any single search or GraphQL query answers provenance without enumerating history. The question it answers is whether provenance alone selects the eight repositories the author-list measurement found, or a different set; if provenance selects more than twelve repositories, narrow the applicability test to fork-provenance pull requests whose author was not an organisation member at measurement time, or fall back to an explicit scoping list with a stated reason, and record which in this plan before 3b starts.</td>
+<td>Measure, for each of the 23 in-scope repositories (the list under <code>## In-scope projects</code> in <code>docs/audits/README.md</code>), how many pull requests have a head repository different from their base repository, using the <code>GitHubClient</code> seam at <code>scripts/audit/github.py:67</code> rather than raw <code>gh</code> calls. Note before you start that the seam has no paging helper and no pull-request listing method: <code>--paginate</code> appears nowhere under <code>scripts/audit/</code>, and the only existing GraphQL use is a bare <code>repo.github.answer(['api', 'graphql', '-f', ...])</code> at <code>scripts/audit/checks/github_config.py:379</code>. So part of what you are measuring is what 3b will have to add. Record the provenance count beside the author-exclusion count from <em>Situation</em> (<code>docs/plans/PLAN-merge-process.md:178-189</code>, which sums to eight repositories) in a table in this plan, and say where they disagree and why. Record, per repository, the API calls, pages fetched and wall time the provenance query takes, and the position within the history (as a fraction of pull requests) of its earliest and its latest fork-provenance pull request, because that table, not an assumption, decides whether the scan runs oldest-first, newest-first or as a single query. shakenfist is the worst single history at 3,662 pull requests (see <em>What the survey found</em>), but the worst weekly cost is the largest history among the repositories with no fork contribution, which cannot exit early, so report both and label each. Report the largest pull-request history among the repositories with no fork contribution, since that number sets 3b's page cap. If you use GraphQL, select <code>headRepository { nameWithOwner }</code> and not <code>headRepositoryOwner</code>, which cannot tell a fork under the base repository's own owner from the base repository and so reads it as base provenance; a null <code>headRepository</code> is fork provenance (Decision 2). Report whether any single search or GraphQL query answers provenance without enumerating history; <code>gh search prs</code> has no qualifier for head repository, so do not propose it. Change no check in this step and add no files outside this plan and your scratch directory. The question this answers is whether provenance alone selects the eight repositories the author-list measurement found or a different set: if provenance selects more than twelve, narrow the applicability test to fork-provenance pull requests whose author was not an organisation member at measurement time, or fall back to an explicit scoping list with a stated reason, and record which in this plan before 3b starts.</td>
 </tr>
 <tr>
 <td>3b</td>
 <td>high</td>
 <td>opus</td>
 <td>none</td>
-<td>Add <code>scripts/audit/checks/contribution.py</code> with a <code>MergeProcess</code> check: id <code>merge-process</code>, <code>spec</code> <code>docs/audits/merge-process.md</code>, <code>issue_title</code> <code>External contribution merge process</code>, which is never renamed (it is the fleet-wide idempotency key; 3c freezes it in <code>FROZEN_ISSUE_TITLES</code>). Define no <code>applies()</code>: decide applicability in <code>run()</code> with <code>return self.skip(reason)</code> when the repository has no fork-provenance pull request, exactly as <code>BypassActorIdentity</code> does (<code>scripts/audit/checks/github_config.py</code>; its docstring is the model). The convention in <code>docs/consistency-audits.md</code> keeps <code>applies()</code> for cheap questions, and this one is not cheap, so the docstring must say why it is in <code>run()</code>. A pull request whose <code>head.repo</code> is null (its fork was deleted, which is common for self-closed contributions) counts as fork provenance, since a base-repository branch always has a head repository; comparing <code>full_name</code> without that case would report <code>not_applicable</code> and close the open issue. A failed provenance query (API error, timeout) must raise <code>ToolFailure</code> or equivalent so the scheduler reports <code>error</code>: swallowing it into "no fork pull request" would close every open <code>merge-process</code> issue in the fleet. Query cost matters, since this runs weekly for 23 repositories and shakenfist alone has over 5,300 pull requests: 3a measures it (API calls, pages and wall time per repository, worst case first) and the brief takes a bounded form on that evidence -- an early exit on the first fork-provenance pull request, and a scan that exhausts its page cap without finding one raises <code>ToolFailure</code> so the leg reports <code>error</code>, never <code>not_applicable</code> (an incomplete read is not a negative, and nothing reads the details back before the issue is closed). Use whichever query 3a recorded as answering provenance without enumerating history (a GraphQL <code>pullRequests { headRepositoryOwner }</code> read through the <code>GitHubClient</code> seam is the candidate; <code>gh search prs</code> has no qualifier for head repository and must not be used); if 3a found none, query oldest-first. Set the page cap above the largest pull request history 3a recorded among the repositories with no fork contribution, with the margin stated in this plan, and name in 3b's docstring any repository the cap can reach today: those report <code>error</code> by design. Wave 0 paths are recognised by a named constant for the anchor plus a guard that raises when the anchor no longer delimits a list (as <code>audit/scope.py</code> does); each candidate is read through <code>repo.read_blob()</code> / <code>path_is_within</code> before any <code>os.stat</code>, mirroring <code>scripts/audit/checks/release_rust.py:850-858</code>. Every named path must exist; only a path the step invokes as a command must carry the executable bit, and the adopter's document has to make the two distinguishable (a <code>.gitleaks.toml</code> or baseline is correctly non-executable). <code>run()</code> fails when <code>MERGE-TEMPLATE.md</code> is absent, when a block from the required-block list is missing (a module constant in <code>scripts/audit/checks/contribution.py</code>, mirroring <code>REVIEW_TRACKING_TEMPLATE_COPIES</code> in <code>review.py</code>, with <code>templates/merge-process/README.md</code> as its prose description and a test that the two agree), carries a stale version or does not match canonically, when the <code>##</code> skeleton phase 2c names is incomplete, or when a path the adopter's own Wave 0 step names is missing or not executable. Each failure names the file here to copy from. Register the instance in <code>CHECKS</code> in <code>scripts/audit/registry.py</code> as a new family group, appended rather than inserted, because the results JSON ordering is part of its bytes. Add <code>merge-process</code> to <code>NETWORK_CHECKS</code> in <code>scripts/audit_snapshot.py</code>, because the criterion reaches the network (<code>docs/consistency-audits.md</code>; <code>NetworkCheckListTest</code> fails the suite without the line). The check is a third consumer of <code>validate_shared_blocks</code>, so it inherits the unanchored marker regex recorded under <em>Bugs fixed</em>: that is <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/583" title="GitHub Issue: shakenfist/development #583">development#583</a> rather than worked around in adopters' documents. Before the check is registered, run it with <code>audit-check.py</code> against each of the eight repositories locally and rehearse the filing with <code>audit-manage-issues.py --dry-run</code>, and record the predicted issue list in this plan.</td>
+<td>Add <code>scripts/audit/checks/contribution.py</code> with a <code>MergeProcess</code> check: id <code>merge-process</code>, <code>spec</code> <code>docs/audits/merge-process.md</code>, <code>issue_title</code> <code>External contribution merge process</code>, which is never renamed -- it is the fleet-wide idempotency key, and 3c freezes it in <code>FROZEN_ISSUE_TITLES</code> (<code>scripts/tests/test_metadata.py:368</code>). Declare <code>template = 'templates/merge-process/'</code>, with the trailing slash <code>build_issue_body()</code> assumes (<code>scripts/audit-manage-issues.py:310,324-329</code>), so every filed issue links the page naming the twelve blocks; 3c freezes it in <code>FROZEN_METADATA</code>. Declare no <code>column</code>: the spec page carries one criterion, so <code>FROZEN_COLUMN_NAMES</code> (<code>:538</code>) stays untouched. Define no <code>applies()</code>; decide applicability in <code>run()</code> with <code>return self.skip(reason)</code> (<code>scripts/audit/check.py:164</code>, which returns <code>NOT_APPLICABLE</code>), exactly as <code>BypassActorIdentity</code> does at <code>scripts/audit/checks/github_config.py:615</code>, whose docstring at <code>:637-666</code> and skip at <code>:691</code> are the model. The convention in <code>docs/consistency-audits.md</code> keeps <code>applies()</code> for cheap questions and this one is not cheap, so the docstring must say why the test is in <code>run()</code>. Decision 2 fixes two behaviours you must implement exactly: a pull request whose <code>head.repo</code> is null counts as fork provenance, because a base-repository branch always has a head repository and comparing <code>full_name</code> without that case reports <code>not_applicable</code> and closes the open issue; and any incomplete read -- API error, timeout, or a scan that exhausts its page cap -- raises <code>ToolFailure</code> (<code>scripts/audit/check.py:38</code>), which <code>registry.run_check()</code> reports as <code>error</code> and which touches no issue. <code>GitHubClient.answer()</code> already raises <code>ToolFailure</code> on a non-zero exit or a timeout (<code>scripts/audit/github.py:80-109</code>), so the error path for a failed query is partly free; the page-cap case is yours to add. Any paging or GraphQL helper goes in <code>GitHubClient</code> (<code>scripts/audit/github.py</code>), not in <code>contribution.py</code>, so the check has one way to talk to <code>gh</code>: add cases for it to <code>scripts/tests/test_audit_seams.py</code>, beside <code>GitHubClientTest</code> (<code>:458</code>) and the <code>answer()</code> class (<code>:533</code>), including one that it stops at the cap and raises rather than looping, and keep its <code>FakeGitHub</code> key greppable. Return on the first fork-provenance pull request found, and where 3a reports no single query that answers provenance, choose the enumeration order from 3a's per-repository positions of the earliest and latest fork-provenance pull request, not from an assumption. The expectation 3a confirms or refutes, and which nothing here may rely on, is that contributions sit near the newest end of a history, so that oldest-first would not exit early: the <em>Situation</em> table records counts per repository and nothing about position, so no measurement stands behind it yet. Take the query shape and the page cap from what 3a recorded, and match the retry and backoff posture of <code>api_get()</code> (<code>scripts/github_api.py</code>, just above <code>api_get_all()</code>) or record why not; <code>api_get_all()</code> is not the paging model, because its <code>while url:</code> loop has no cap. Set the cap above the largest pull-request history among the repositories with no fork contribution with the margin stated in this plan, and name in the docstring any repository the cap can reach today. <code>run()</code> fails when <code>MERGE-TEMPLATE.md</code> is absent; when a block from the required-block list is missing, carries a stale version, or does not match canonically; or when a path the adopter's own Wave 0 step names is missing, or is not executable where the step invokes it as a command. The required-block list is a module constant in <code>contribution.py</code> whose prose description is <code>templates/merge-process/README.md</code>'s table; 3c writes the test that holds the two together, and note that <code>REVIEW_TRACKING_TEMPLATE_COPIES</code> (<code>scripts/audit/checks/review.py:107</code>) has no such test to copy. Wave 0 paths are checked as Decision 11 fixes: existence through <code>repo.exists()</code> (not <code>read_blob()</code>, which returns <code>None</code> over <code>READ_MAX_BYTES</code>), the executable bit only for a path invoked as a command by Decision 11's positional rule, and a fenced-block path that fits neither shape is a <code>fail</code> saying it cannot be classified. Wave 0 paths are recognised by a named constant for the anchor plus a guard, as <code>scripts/audit/scope.py:38,47-53,175-226</code> does with <code>ScopeParseError</code>; a guard that trips is a <code>fail</code> naming the anchor and the file (Decision 10), not an <code>error</code>. Containment is already inside <code>exists()</code>, so do not reach for <code>path_is_within</code> (<code>scripts/audit/repo.py:202</code>) directly. Use <code>read_blob()</code> (<code>scripts/audit/repo.py:352</code>) only for the block comparison. Each failure names the file here to copy from. Write <code>docs/audits/merge-process.md</code> in this step, not 3d, following the file structure at <code>docs/audits/README.md:39-66</code>, saying in its own words that existence of a Wave 0 path means the path is present in the clone rather than "a regular file the audit will read", which is Decision 11's deliberate exception to <code>docs/audits/README.md:31-37</code>; qualify that paragraph in the same commit so the statement it makes for every criterion stays true with one named exception, linking to <code>compliance.md#merge-process</code>, with no <code>consistency-audit</code> marker block, and add its row to the <code>| File | Criterion |</code> table at <code>docs/audits/README.md:205</code> (the <code>fork-guards</code> row at <code>:245</code> is the most recent example); its <em>How to fix it</em> section names the blocks and the file to copy each from. <code>test_every_spec_file_exists</code> (<code>scripts/tests/test_metadata.py:628</code>) fails any registration whose spec is missing, so registration and spec must land together. Register the instance in <code>CHECKS</code> (<code>scripts/audit/registry.py:33</code>) as a new family group appended at the end, per Decision 6. Add <code>merge-process</code> to <code>NETWORK_CHECKS</code> (<code>scripts/audit_snapshot.py:42</code>), because the criterion reaches the network; <code>NetworkCheckListTest</code> (<code>scripts/tests/test_audit_snapshot.py:232</code>) re-derives network use from source and fails the suite in both directions without the line. Reword the module docstring at <code>scripts/audit/text/shared_blocks.py:5</code>, which says three criteria check their copies: the check is the fourth such criterion, and the third caller of <code>validate_shared_blocks</code> (<code>:123</code>) -- its only callers today are <code>push-audit</code> (<code>scripts/audit/checks/plans.py:1870</code>) and <code>plan-template</code> (<code>:1933</code>), because <code>plan-shared-blocks</code> scans markers itself and never calls it. It inherits the unanchored marker regex recorded under <em>Bugs fixed</em>: that is <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/583" title="GitHub Issue: shakenfist/development #583">development#583</a>, not something to work around in adopters' documents. Before the check is registered anywhere a scheduler will reach it, run it with <code>scripts/audit-check.py</code> against each selected repository locally and rehearse the filing with <code>scripts/audit-manage-issues.py --dry-run</code> (<code>:599</code>), and record the predicted issue list in this plan.</td>
 </tr>
 <tr>
 <td>3c</td>
 <td>high</td>
 <td>opus</td>
 <td>none</td>
-<td>Write <code>scripts/tests/test_contribution.py</code>, following the <code>CheckTestCase</code> convention in <code>docs/consistency-audits.md</code> (<em>Testing a change</em>), covering: a repository with no fork-provenance pull request (<code>not_applicable</code>, with the reason asserted); one with a null <code>head.repo</code> pull request (applicable: <code>applies()</code> returns <code>None</code> and the verdict comes from <code>run()</code>; assert both); one whose provenance query raises (<code>error</code>, not <code>not_applicable</code>; prime <code>FakeGitHub</code> to raise); one with history and no <code>MERGE-TEMPLATE.md</code> (fail); one with the file and a missing block (fail, naming the block and the file to copy); one with a block at the wrong version (fail); one with the current version and altered wording (fail, naming drift); one missing a required <code>##</code> heading (fail, naming it); one with a complete document (pass); one whose Wave 0 step names a path that does not exist (fail); one whose Wave 0 step invokes a path that exists but is not executable (fail); one that names a non-executable data file (pass); a Wave 0 step naming <code>../something</code>, an absolute path, and a symlink pointing out of the clone (each refused, not stat'ed; compare <code>scripts/tests/test_containment.py</code>); a <code>MERGE-TEMPLATE.md</code> carrying a required block twice, and one carrying a begin marker with no end marker (both reported, as <code>validate_shared_blocks</code> does); one whose Wave 0 anchor is present but no longer introduces a list (<code>error</code>, mirroring the <code>ScopeParseError</code> tests for <code>audit/scope.py</code>); and one whose provenance scan exhausts the page cap (<code>error</code>, distinct from the query-raises case). Use <code>FakeGitHub</code> from <code>scripts/audit/github.py</code> for provenance, not network. Then add the frozen lines: <code>FROZEN_METADATA</code>, <code>FROZEN_ISSUE_TITLES</code> and <code>FROZEN_CHECK_ORDER</code> in <code>scripts/tests/test_metadata.py</code>. The frozen tables are the file most often left out of a brief; this brief names all six, and 3b adds the <code>NETWORK_CHECKS</code> line.</td>
+<td>Write <code>scripts/tests/test_contribution.py</code>, following the <code>CheckTestCase</code> convention in <code>docs/consistency-audits.md:826</code> and <code>:897-916</code>, using <code>FakeGitHub</code> (<code>scripts/audit/github.py:129</code>) for provenance and never the network -- note it keys on the argument list joined with spaces, returns returncode 1 with "no response for <key>" for an unscripted call, and raises a scripted exception instance. Cover: a repository with no fork-provenance pull request (<code>not_applicable</code>, with the reason asserted); one with a null <code>head.repo</code> pull request (applicable -- assert both that <code>applies()</code> returns <code>None</code> and that the verdict comes from <code>run()</code>); one whose head repository is a fork under the base repository's own owner, such as <code>shakenfist/&lt;name&gt;-fork</code> (fork provenance, applicable), with a plain base-repository branch beside it in the same fixture (not fork provenance), which pins the comparison to the full name and is the third way 3a's <code>headRepository</code> instruction stops a wrong negative; one whose provenance query raises (<code>error</code>, not <code>not_applicable</code>); one whose provenance scan exhausts the page cap (<code>error</code>, and assert it is distinguishable from the query-raises case); one with history and no <code>MERGE-TEMPLATE.md</code> (fail); one with the file and a missing block (fail, naming the block and the file to copy); one with a block at the wrong version (fail); one with the current version and altered wording (fail, naming drift); one with a complete document (pass); one whose Wave 0 step names a path that does not exist (fail); one whose Wave 0 step invokes a path that exists but is not executable (fail); one that invokes a path that is a directory (fail); one naming a path containing a backtick and one with leading or trailing whitespace (the <code>details</code> string must be renderable by <code>defuse_item()</code>); one whose history is fully enumerated just under the page cap with no provenance pull request (<code>not_applicable</code>, not <code>error</code>); one that names a non-executable data file in prose or a table cell (pass); one that names a data file over <code>READ_MAX_BYTES</code> (pass, not reported missing); one with a fenced-block path that fits neither command shape (fail, saying it cannot be classified); a <code>MERGE-TEMPLATE.md</code> that exists but is unreadable (a directory, a dangling link, over the cap), distinguished from absent; a Wave 0 step invoking <code>bash &lt;(git show origin/develop:tools/wave0-scan.sh)</code> (the extracted path is the one stat'ed and the ref is not treated as part of it), and the same with a ref-colon-path naming a file that does not exist (fail); a <code>MERGE-TEMPLATE.md</code> carrying all thirteen blocks but no Wave 0 anchor (fail, per Decision 12); a Wave 0 step naming <code>../something</code>, an absolute path, and a symlink pointing out of the clone, each refused rather than stat'ed, asserted by patching <code>os.stat</code> in the check's module and checking it was never called with a path outside the clone, as the existing coverage asserts reads and not stats -- the existing coverage to follow is <code>test_a_relative_or_absolute_escape_reads_as_none</code> at <code>scripts/tests/test_repo.py:152</code> for the first two and <code>scripts/tests/test_containment.py:330-381</code> for the symlink, dangling-link and directory cases; a <code>MERGE-TEMPLATE.md</code> carrying a required block twice, and one carrying a begin marker with no end marker, both reported as <code>validate_shared_blocks</code> reports them; and one whose Wave 0 anchor is present but no longer introduces a list (<code>fail</code> naming the anchor and the file, per Decision 10, not <code>error</code>; follow the <code>ScopeParseError</code> tests in <code>scripts/tests/test_registry.py:123,167,293,314,454</code>); assert that the <code>details</code> string names the canonical file for each kind of block failure; one that invokes an oversize path as a command (pass: the regular-file test must not use <code>repo.isfile()</code>). Beside the README-table test, add the two analogues of <code>test_every_required_block_has_a_canonical_copy</code> and <code>test_every_required_block_is_named_in_the_spec</code> (<code>scripts/tests/test_plans.py:3281,3291</code>) over the new constant: every name has a <code>templates/shared-blocks/&lt;name&gt;.md</code>, and every name appears in <code>docs/audits/merge-process.md</code>. The fleet-wide <code>scripts/tests/test_containment.py</code> will not reach this check's reads: it runs every check against <code>FakeGitHub()</code> with nothing scripted, so the provenance query fails first and <code>cls.opened['merge-process']</code> stays empty. The containment cases above are therefore the whole of that coverage, not a duplicate of it. Do not write a heading-skeleton case: Decision 1 asserts no skeleton. Then write the test Decision 5 calls for, in <code>scripts/tests/test_plan_documents.py</code> and not in this file, which does not exist anywhere to copy: the required-block constant in <code>contribution.py</code> agrees with the block table in <code>templates/merge-process/README.md</code>'s twelve names plus <code>fork-safe-check</code> (Decision 5, <code>:1721-1728</code>). Then add the frozen lines: <code>FROZEN_METADATA</code> (<code>scripts/tests/test_metadata.py:59</code>, including <code>template</code>), <code>FROZEN_ISSUE_TITLES</code> (<code>:368</code>) and <code>FROZEN_CHECK_ORDER</code> (<code>:457</code>, asserted at <code>:562</code>). Leave <code>FROZEN_COLUMN_NAMES</code> (<code>:538</code>) alone; the check declares no column. Mutation-test at least the two verdicts that close or open fleet issues: break the null-<code>head.repo</code> case and the page-cap-exhausted case in turn and confirm a named test fails each time, under <code>timeout</code>, on a copy, restored with the inverse edit and never with <code>git checkout</code>.</td>
 </tr>
 <tr>
 <td>3d</td>
-<td>medium</td>
-<td>sonnet</td>
+<td>high</td>
+<td>opus</td>
 <td>none</td>
-<td>Write <code>docs/audits/merge-process.md</code> following the structure in <code>docs/audits/README.md</code>, linking to <code>compliance.md#merge-process</code>, with no <code>consistency-audit</code> marker block. Add its row to <code>docs/audits/README.md</code>. The <em>How to fix it</em> section names the blocks and the file to copy each from. Also edit <code>templates/shared-blocks/README.md</code>: move <code>fork-safe-check</code> and the merge-process blocks out of "Blocks not yet required" into the requirement list as required in <code>MERGE-TEMPLATE.md</code>, naming <code>merge-process</code> as the criterion that enforces them. Update the 'How the audit uses these' lead sentence, which names two consumers (<code>push-audit</code> and <code>plan-template</code>), to name <code>merge-process</code> as a third, and give <code>MERGE-TEMPLATE.md</code> its own clause in the requirement list beside the <code>PUSH-AUDIT.md</code> and <code>PLAN-TEMPLATE.md</code> clauses.</td>
-</tr>
-<tr>
-<td>3e</td>
-<td>medium</td>
-<td>sonnet</td>
-<td>none</td>
-<td>Extract the sequencing rule as <code>templates/shared-blocks/audit-sequencing.md</code> v1 -- a criterion fires on non-adoption, never on the absence of something to adopt -- and add it to the required list for <code>PLAN-TEMPLATE.md</code> in <code>templates/shared-blocks/README.md</code>, to <code>PLAN-TEMPLATE.md</code> itself, and to <code>PLAN_TEMPLATE_BLOCKS</code> in <code>scripts/audit/checks/plans.py</code> (appended last, as the comment above that list describes), which is what makes <code>plan-template</code> fail. Update the block-list guards in <code>scripts/tests/test_plans.py</code> and <code>scripts/tests/test_plan_documents.py</code> that fire when the list gains an entry. Take the wording from this plan's Execution preamble and <code>PLAN-fork-guards.md</code>'s, which are the two adopters. This is non-adoption of an existing block, so it satisfies the sequencing rule, but it newly fails <code>plan-template</code> in every repository carrying a <code>PLAN-TEMPLATE.md</code> until it copies the block: the 2026-12-17 reading of <code>docs/audits/compliance.md#plan-template</code> has 13 repositories other than this one, 4 of which already carry stale blocks; re-read that page at execution time and put the count in the pull request. Skip this step entirely if <em>Open questions</em> 4 was answered the other way; it touches nothing else in the phase.</td>
+<td>The step that flips the blocks from optional to required, which is why it is high rather than the documentation sweep it looks like: three guards in the documents suite pin the current state: one fails the moment the README moves, one passes vacuously and must be rewritten, and one must be confirmed still passing. Edit <code>templates/shared-blocks/README.md</code>: move <code>fork-safe-check</code> and the twelve <code>merge-process-</code> blocks out of <em>Blocks not yet required</em> (<code>:107-307</code>) into the requirement list as required in <code>MERGE-TEMPLATE.md</code>. The section is about 200 lines of provenance, so do not drop it: rename it <code>## Blocks required in MERGE-TEMPLATE.md</code>, keeping the <code>fork-safe-check</code> description and pinned sources, the table of twelve, the em-dash decision, the omitted-passage classes, the list-splitting note and the presupposition paragraph, and leaving the provenance prose in the renamed section. Put the thirteen block names into the requirement bullet list at <code>:37-49</code> as a new <code>MERGE-TEMPLATE.md</code> clause beside the <code>PUSH-AUDIT.md</code> and <code>PLAN-TEMPLATE.md</code> clauses. Delete <code>### What "not yet required" means</code> except for its <code>plan-shared-blocks</code> version-only note, which is still true of plans, and move that note to be its own trailing sentence under the renamed section, not a clause of a list about which documents embed which blocks. <code>test_merge_process_blocks_are_listed_and_counted_in_both_readmes</code> (<code>:424</code>) must still find all twelve names and the word 'twelve'. Update the "How the audit uses these" sentence at <code>:34</code>, which names two consumers, to name <code>merge-process</code> as a third. That move breaks <code>test_not_yet_required_section_tracks_the_requirement_lists</code> (<code>scripts/tests/test_plan_documents.py:525</code>), which asserts the section exists exactly while <code>fork-safe-check</code> is in neither <code>PUSH_AUDIT_BLOCKS</code> nor <code>PLAN_TEMPLATE_BLOCKS</code> -- a <code>MERGE-TEMPLATE.md</code> list satisfies neither, so the guard must learn the third list rather than be deleted or weakened, and the assertion must stay bidirectional. Rewrite the comment and the assertion of <code>test_merge_process_blocks_are_required_by_nothing</code> (<code>:417</code>), whose own comment says the not-yet-required sections are the text to delete when a later phase changes it: its current assertion keys on the two plan lists and so keeps passing vacuously, which is the trap. Reword the <code>ForkSafeCheckBlockTest</code> class docstring (<code>scripts/tests/test_plan_documents.py:442-450</code>), whose last sentence says the block must stay out of every requirement list while the README says it is not yet required. Check that <code>test_merge_process_blocks_are_listed_and_counted_in_both_readmes</code> (<code>:424</code>) still passes after the move, and say in the commit message whether it needed changing. Prove the extended guard with a mutation: put <code>fork-safe-check</code> back under a <em>Blocks not yet required</em> heading and confirm the test fails naming it, then restore with the inverse edit. Then rewrite <code>docs/templates.md:89-95</code>, which says no criterion enforces the third drift shape and that the README is the whole of the answer: name <code>merge-process</code> as the criterion that enforces it, per Decision 8. Finally rewrite <code>templates/merge-process/README.md</code> into the present tense, with one clause saying the criterion applies where the repository has received an external pull request and that a copy in a repository with no fork history is compared by nothing: "How drift is caught" names the criterion and drops "Nothing compares these blocks today" and the "Until then ..." paragraph. Add one sentence outside the block table saying the criterion also requires <code>fork-safe-check</code>, the fork-safety rubric described in the shared-blocks README, so the page <code>template</code> links to names all thirteen without disturbing the twelve-count test. "The heading skeleton" gives Decision 1's answer and its reason in place of "is open", and the "(phase 3 of <code>PLAN-merge-process.md</code>)" citation becomes a plain link to the plan.</td>
 </tr>
 </tbody>
 </table>
+<p>3b and 3c land as one commit: registering the check without its
+frozen lines and test module fails
+<code>test_check_order_matches_the_frozen_list</code>, the other frozen-table
+tests and <code>test_every_check_is_reachable_from_a_test_module</code>.</p>
+<h4 id="risks-and-mitigations_2">Risks and mitigations<a class="headerlink" href="#risks-and-mitigations_2" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>The provenance scan is expensive enough to matter weekly.</strong>
+  Twenty-three repositories on a weekly schedule. The recurring cost
+  is the fifteen with no fork contribution, which can only answer
+  "none" by exhausting their history every run, plus any repository
+  whose earliest contribution sits at the far end of the order
+  chosen. shakenfist's is the largest single history (3,662 pull
+  requests), but it has external contributions and so exits early,
+  which is why it is the worst single read and not the recurring
+  cost. Mitigated by making 3a measure it before 3b writes anything,
+  by the early exit on the first fork-provenance pull request, and
+  by preferring whatever single query 3a finds. The management
+  session checks 3a's wall-time table against the scheduler's
+  existing budget before approving 3b's brief, and refuses a form
+  whose weekly cost is the sum of full enumerations over the
+  no-contribution repositories -- the steady-state worst case 3a
+  labels, and the figure the gate is set against.</li>
+<li><strong>A wrong negative closes open issues across the fleet.</strong> This is
+  the expensive failure: <code>not_applicable</code> closes the criterion's
+  issue in every repository it fires in. Mitigated by Decision 2's
+  two fixed behaviours and by 3c's four separate error-path cases,
+  two of them mutation-tested. The management session reproduces
+  the null-<code>head.repo</code> and page-cap mutations itself rather than
+  reading the agent's report of them.</li>
+<li><strong>The required-block constant and the README table drift.</strong> The
+  check would then enforce something the adopter was never told.
+  Mitigated by Decision 5's new test. The management session
+  verifies it by adding a fourteenth name to the constant and
+  confirming the test fails.</li>
+<li><strong>3d weakens a guard instead of extending it.</strong> The easiest way
+  to make <code>test_not_yet_required_section_tracks_the_requirement_lists</code>
+  pass is to delete it. Mitigated by naming that explicitly in the
+  brief, by requiring the assertion stay bidirectional, and by the
+  mutation the brief demands. The management session reads the diff
+  of that test before the rest of 3d.</li>
+<li><strong>The criterion fails all eight selected repositories on the day
+  it lands.</strong> <em>Open questions</em> 2 accepted this with its eyes open:
+  the three that carry a <code>MERGE-TEMPLATE.md</code> predate the shared
+  blocks, so they fail the block checks like the five that carry
+  nothing. Mitigated by 3b rehearsing with
+  <code>audit-manage-issues.py --dry-run</code> and recording the predicted
+  issue list in this plan before anything files, so the first
+  filing is a decision rather than a surprise. Phase 4's sweep is
+  what clears it.</li>
+</ul>
+<h4 id="definition-of-done_2">Definition of done<a class="headerlink" href="#definition-of-done_2" title="Permanent link">&para;</a></h4>
+<ol>
+<li><code>scripts/audit/checks/contribution.py</code> exists, and run from
+   <code>scripts/</code>, importing <code>CHECKS</code> from <code>audit.registry</code> and
+   counting <code>merge-process</code> among <code>[c.id for c in CHECKS]</code> gives
+   exactly one.</li>
+<li><code>merge-process</code> is in <code>NETWORK_CHECKS</code> and
+   <code>python3 -m unittest tests.test_audit_snapshot</code> reports OK.
+   (A <code>grep -c</code> that prints <code>0</code> exits 1; in this list read the
+   printed count, or append <code>|| true</code> under <code>set -e</code>.)</li>
+<li><code>scripts/tests/test_contribution.py</code> exists and covers every
+   case 3c's brief names; the count is recorded in the Execution
+   notes, and <code>python3 -B -m unittest discover tests</code> reports OK
+   with the before and after totals recorded.</li>
+<li><code>python3 -m unittest tests.test_metadata</code> reports OK, and
+   <code>git diff -U0 origin/main -- scripts/tests/test_metadata.py | grep -c
+   FROZEN_COLUMN_NAMES</code> prints <code>0</code>, while the same diff names each
+   of <code>FROZEN_METADATA</code>, <code>FROZEN_ISSUE_TITLES</code> and
+   <code>FROZEN_CHECK_ORDER</code>.</li>
+<li><code>grep -c '^ *column *=' scripts/audit/checks/contribution.py</code>
+   prints <code>0</code>.</li>
+<li><code>docs/audits/merge-process.md</code> exists, carries no
+   <code>consistency-audit</code> marker block
+   (<code>grep -c 'consistency-audit' docs/audits/merge-process.md</code>
+   prints <code>0</code>), and <code>docs/audits/README.md</code> has its row.</li>
+<li>A <code>grep -c</code> for <code>Blocks not yet required</code> over
+   <code>templates/shared-blocks/README.md</code> prints <code>0</code>, and the "How the
+   audit uses these" sentence names three consumers.
+   <code>templates/merge-process/README.md</code> contains none of <code>Nothing
+   compares these blocks today</code>, <code>Until then a copy can drift</code>,
+   <code>is open</code> or <code>phase 3 of</code>.</li>
+<li>The extended
+   <code>test_not_yet_required_section_tracks_the_requirement_lists</code>
+   fails when <code>fork-safe-check</code> is put back under a <em>Blocks not yet
+   required</em> heading, with the mutation and its restoration
+   recorded. The same for the required-block constant against the
+   README table, mutated by adding a name.</li>
+<li><code>templates/merge-process/README.md</code> names <code>fork-safe-check</code>
+   outside its table. Any paging helper 3b added lives in
+   <code>scripts/audit/github.py</code> with cases in
+   <code>scripts/tests/test_audit_seams.py</code> beside <code>GitHubClientTest</code> and
+   the <code>answer()</code> class, and <code>contribution.py</code> calls <code>gh</code> only
+   through it.</li>
+<li><code>docs/templates.md</code> names <code>merge-process</code> as the criterion
+    enforcing the third drift shape. The prose is wrapped, so
+    normalise first: <code>tr -s '[:space:]' ' ' &lt; docs/templates.md |
+    grep -c 'criterion</code>merge-process<code>'</code> is <code>0</code> today and non-zero
+    after, and the same pipeline with <code>'no criterion enforces it
+    yet'</code> prints <code>1</code> today and <code>0</code> after. Item 7's four phrase
+    greps over <code>templates/merge-process/README.md</code> use the same
+    normalisation, so a reflow cannot flip them.</li>
+<li><code>scripts/audit-check.py</code> has been run locally against every
+    repository the applicability test selects, and
+    <code>scripts/audit-manage-issues.py --dry-run</code> rehearsed; both
+    outputs are recorded in this plan, and the predicted issue list
+    names every repository and no others.</li>
+<li><code>tools/audit-snapshot.sh &lt;clones-dir&gt; &lt;before&gt;</code> captured with a
+    clone on <code>main</code>, the phase's changes applied in that same clone
+    (not a worktree, whose <code>.git</code> file the capture loop skips),
+    <code>tools/audit-snapshot.sh &lt;clones-dir&gt; &lt;after&gt;</code> captured again,
+    and <code>tools/audit-snapshot.sh --diff &lt;before&gt; &lt;after&gt;</code>
+    (<code>docs/consistency-audits.md:998-1028</code>) differ only by the new
+    criterion, which is expected under the network heading rather
+    than in the exit-code-bearing diff; the pre-existing
+    <code>review-coverage</code> failure is expected in each.</li>
+<li><code>pre-commit run --all-files</code> exits 0, with the real exit code
+    captured rather than a pipeline's.</li>
+</ol>
+<h4 id="back-brief_2">Back brief<a class="headerlink" href="#back-brief_2" title="Permanent link">&para;</a></h4>
+<p>Answer before any step runs:</p>
+<ol>
+<li><strong>The applicability set, once 3a has measured it.</strong> The
+   provenance count and the author-exclusion count will not agree.
+   If provenance selects more than twelve repositories, Decision 2
+   and the old 3a brief offer two fallbacks -- narrowing to
+   non-member authors at measurement time, or an explicit scoping
+   list -- and which to take is a judgement about how much
+   cry-wolf the fleet will absorb, not a measurement. The
+   management session brings 3a's table rather than choosing.
+   If 3a's provenance set includes <code>development</code> itself, which has
+   no <code>MERGE-TEMPLATE.md</code> and which no step here writes, say which
+   follows: this phase writes it, phase 4's sweep owns it, or the
+   outcome reopens the applicability question. If 3a does not
+   select it, nothing is needed.</li>
+<li><strong>Whether the first filing goes out at all in this phase.</strong> 3b
+   rehearses with <code>--dry-run</code> and records the predicted list; the
+   criterion then files for real the next time the weekly audit
+   runs, in eight repositories at once, each of which fails. Phase
+   4's sweep is what clears them. Landing phase 3 and phase 4
+   together, or registering the check but leaving it out of the
+   scheduled run until the sweep lands, are both available and both
+   change this phase's shape.</li>
+<li><strong>Decision 1, the heading skeleton,</strong> is the one most likely to
+   be argued with, since the criterion's value is partly that it
+   notices a copy that has drifted structurally and a block check
+   notices nothing outside the blocks. It is recorded as a decision
+   rather than a question because the evidence is one-sided -- no
+   skeleton exists that all three copies satisfy -- but the gate is
+   here if the answer should be a skeleton asserted after phase
+   4's sweep instead.</li>
+<li><strong>Decision 3, dropping the sequencing block,</strong> overrides <em>Open
+   questions</em> 4's recorded default. It is settled the other way in
+   this commit and the extraction moved to <em>Future work</em>;
+   reinstating it is a one-line change to this section and touches
+   nothing else in the phase.</li>
+</ol>
 <h3 id="phase-4-the-step-7-coupling-and-the-fleet-sweep">Phase 4: the Step 7 coupling and the fleet sweep<a class="headerlink" href="#phase-4-the-step-7-coupling-and-the-fleet-sweep" title="Permanent link">&para;</a></h3>
 <p>Two unrelated-looking pieces that land together because the sweep
 is what proves the criterion files a fixable issue.</p>
@@ -18959,14 +19604,48 @@ canonical copy lives in shakenfist/development at
 encountered, and anything else we should one day do but have
 chosen to defer to here, so that we do not forget them.</p>
 <ul>
-<li><strong><code>README.md</code> is at its line cap.</strong> <code>README_MAX_LINES</code> in
+<li>
+<p><strong>Re-measuring the provenance page cap.</strong> A repository whose
+  history outgrows the cap makes <code>merge-process</code> report <code>error</code>
+  every week, which <code>transient_tool_failure()</code> excuses, so it files
+  nothing and fails no leg. Re-run 3a's measurement whenever a
+  no-fork-contribution repository nears the cap, and consider
+  having the check <code>fail</code> rather than <code>error</code> on exhausting the
+  cap for a repository its docstring does not name.</p>
+</li>
+<li>
+<p><strong>Extracting the sequencing rule as a shared block.</strong> Settled
+  against in <em>Open questions</em> 4 and argued in phase 3's Decision 3.
+  The day a third plan derives the same rule, extract it as
+  <code>templates/shared-blocks/audit-sequencing.md</code> and add it to
+  <code>PLAN_TEMPLATE_BLOCKS</code> (<code>scripts/audit/checks/plans.py:1248</code>),
+  the <code>PLAN-TEMPLATE.md</code> requirement list in
+  <code>templates/shared-blocks/README.md</code>, and the block-list guards in
+  <code>scripts/tests/test_plans.py:3563</code> and
+  <code>scripts/tests/test_plan_documents.py</code>.</p>
+</li>
+<li>
+<p><strong>Whether a <code>##</code> heading skeleton should ever be asserted.</strong>
+  Phase 3 Decision 1 says the criterion asserts none, because the
+  three copies share no skeleton to assert: ryll has no <code>## Step 1</code>
+  and client-python-k3s writes its wave headings with <code>--</code> where
+  the other two use an em dash. Phase 4's sweep is what could make
+  one assertable. Whether it should then be asserted is a separate
+  question, and the honest cost of leaving it is that the criterion
+  says nothing about text no block covers -- which
+  <code>templates/merge-process/README.md</code> already records as the
+  weakness of its drift shape.</p>
+</li>
+<li>
+<p><strong><code>README.md</code> is at its line cap.</strong> <code>README_MAX_LINES</code> in
   <code>scripts/audit/checks/docs_content.py</code> is 150 and the file is
   exactly 150 lines after this phase's <code>templates/merge-process/</code>
   bullet, which had to be shortened to two lines to fit. The next
   template that wants a bullet cannot have one without the README
   being restructured or the cap being reconsidered. Phase 2 did
   neither, because both are changes to how this repository documents
-  itself rather than to the merge process.</li>
+  itself rather than to the merge process.</p>
+</li>
 <li><strong>Two external contributions nobody has read.</strong>
   <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/client-python/issues/488" title="GitHub Issue: shakenfist/client-python #488">client-python#488</a> ("instance: refuse a malformed
   networkspec element at the command line") and
@@ -19043,7 +19722,7 @@ finding, not a phantom block.</p>
 pulls endpoint for every pull request, merged or not. Reading the
 obvious field returns "nobody closed any of them", which looks like
 data.</p>
-<h3 id="back-brief_2">Back brief<a class="headerlink" href="#back-brief_2" title="Permanent link">&para;</a></h3>
+<h3 id="back-brief_3">Back brief<a class="headerlink" href="#back-brief_3" title="Permanent link">&para;</a></h3>
 <p>Before executing any step of this plan, please back brief the
 operator as to your understanding of the plan and how the work you
 intend to do aligns with that plan.</p>
