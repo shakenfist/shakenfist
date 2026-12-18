@@ -178,7 +178,8 @@ tracked as #135 rather than duplicated here.
 
 ## Should fix
 
-3. **`docs/design-decisions.md:91-93` records a parity check
+3. **The "GLZ win_head_dist eviction" decision in
+   `docs/design-decisions.md` records a parity check
    against code that no longer exists.** It says the GLZ pixel
    copy loops "were compared against kerbside's Python
    `glz.py` and found faithful". PR 739 replaced the

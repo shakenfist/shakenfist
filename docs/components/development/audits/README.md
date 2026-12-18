@@ -242,6 +242,7 @@ attached rather than quietly disappearing from the table.
 | [scheduled-workflow-health.md](/components/development/audits/scheduled-workflow-health/) | No workflow that fires unattended has failed without ever succeeding |
 | [reusable-workflow-secrets.md](/components/development/audits/reusable-workflow-secrets/) | Reusable workflows are passed named secrets, never `secrets: inherit` |
 | [pre-commit-node-version.md](/components/development/audits/pre-commit-node-version/) | Pre-commit hooks built with Node pin a Node line rather than fetching the newest release |
+| [fork-guards.md](/components/development/audits/fork-guards/) | A repository a fork's pull request can reach on a self-hosted runner declares how it handles fork pull requests, and its jobs match |
 | [console-logging.md](/components/development/audits/console-logging/) | Console script logging setup |
 | [python-version.md](/components/development/audits/python-version/) | Python version targeting and type hints |
 | [pyproject-usage.md](/components/development/audits/pyproject-usage/) | Python projects use pyproject.toml |

@@ -138,14 +138,19 @@ image and 418 for a three-extent one (351 and 420 for the sparse
 siblings, `twoGbMaxExtentSparse` being two characters longer than
 `twoGbMaxExtentFlat`), against bounds of 640 and 896.
 
-qemu-img cannot measure these formats at all, so there is no qemu-img
-answer to compare with: `qemu-img measure -O vmdk` answers `Block driver
-'vmdk' does not support size measurement` and exits 1 at every version
-(measured at 6.0.0, 10.0.7, 10.2.0 and 10.0.13). For the split
-subformats the figures are instead checked against what instar's own
-`create` and `convert` write, which match qemu-img's structure and extent
-lengths across the eighty pinned builds and its bytes against the host
-build; `tests/test_measure_vmdk_split.py` does the checking.
+qemu-img cannot measure these formats as a *target*, so there is no
+qemu-img answer to compare with: `qemu-img measure -O vmdk` answers
+`Block driver 'vmdk' does not support size measurement` and exits 1 at
+every version (measured at 6.0.0, 10.0.7, 10.2.0 and 10.0.13). The
+refusal is target-side only -- `qemu-img measure -f vmdk` reads a VMDK
+*source*, including a split descriptor, and answers normally -- so the
+missing oracle is for what instar would write, not for what it reads.
+
+For the split subformats the figures are instead checked against what
+instar's own `create` and `convert` write, which match qemu-img's
+structure and extent lengths across the eighty pinned builds and its
+bytes against the host build; `tests/test_measure_vmdk_split.py` does
+the checking.
 
 Accepted but no size effect:
 - `adapter_type`, `hwversion`, `toolsversion`, `zeroed_grain`

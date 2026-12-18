@@ -610,9 +610,9 @@ verdicts (and phase 5 on phase 4's template), and are planned then.
 
 | Phase | Status | Merged |
 |-------|--------|--------|
-| 1. Per-lane verdicts | In progress | |
+| 1. Per-lane verdicts | Complete | 1c34745 |
 | 2. Export and assert the approval policy | Blocked | |
-| 3. The posture criterion | Not started | |
+| 3. The posture criterion | In progress | |
 | 4. The inventory template | Not started | |
 | 5. The guard sweep | Not started | |
 | 6. Scanner lanes | Not started | |
@@ -1567,7 +1567,9 @@ restatement of the exposure level.
 * `pre-commit run --all-files` passes, and
   `python3 scripts/audit-check.py --repo-path . --repo-name development`
   reports what it reported before the change, with `review-coverage` no
-  worse than the 11 files it reported at `93de975`.
+  worse than what main reports at the merge base. The 11 files quoted
+  from `93de975` while this phase was planned are not that figure: main
+  had already moved past them, which the execution notes record.
 
 #### Back brief
 
@@ -1626,6 +1628,22 @@ reports at the merge base, which is the five files this branch adds and
 keeps in scope deliberately. The plan's risk section quotes 11 from
 `93de975`; main itself no longer meets that, so the figure to compare
 against is main's, not the plan's.
+
+The `pull_request_target` acceptance bullet was met by fixtures alone,
+because the fleet has no such job. Measured on 2026-12-18 across the 23
+fully-scoped repositories at their default-branch tips: 0 of 228
+workflow files declare `pull_request_target` in any of the three
+spellings `fork_triggers()` reads, and none carries the string
+anywhere, against a control of 96 of those same 228 declaring
+`pull_request`. So the survey detects the class and
+`scripts/tests/test_fork_lane_survey.py` exercises it, but no fleet job
+does, and 1f's reconciliation was never held to it. Repeating the
+measurement means running `fork_triggers()` over a purpose-built
+checkout set: neither `tools/fork-lane-verdicts.json` nor
+`tools/fork-lane-snapshot.json` records a trigger, so grepping either
+for the string returns zero whatever the fleet contains, and two
+readings of this plan have already mistaken that zero for the
+measurement.
 
 Four repositories -- `andris`, `development`, `instar` and `shakenfist`
 -- carry a different sha in the verdict file's `sources` than the
@@ -1694,10 +1712,17 @@ stated claim against its workflows alone.
 
 ### Phase 3: the posture criterion
 
+**Status: `In progress`.** Planned at high effort, and reviewed at
+high effort: this phase decides what the fleet is held to, and the
+`plan-planning-effort` block makes anything that changes what a
+criterion means a high-effort change.
+
 A check class in `scripts/audit/checks/`, registered and specified per
-the six-file list in `docs/consistency-audits.md`, with
+the six-file list in `docs/consistency-audits.md:613-681`, with
 `docs/audits/fork-guards.md` as its specification and `Consistency:
-Fork guards` as its issue title.
+Fork guards` as its issue title. The title is the fleet-wide
+idempotency key, so it is fixed here and never renamed: renaming one
+orphans every open issue for that check across the fleet.
 
 What it asserts is the posture, not the guard. For a repository with at
 least one self-hosted job a `pull_request` event can reach, it requires
@@ -1708,95 +1733,437 @@ with no such job is `not_applicable`. A repository that states
 approval-for-all-external-contributors passes with unguarded jobs; a
 repository that states per-job refusal fails on a job that has neither
 a guard nor an allowlist entry; a repository that states nothing fails
-whatever its workflows look like, which is five repositories today.
+whatever its workflows look like.
 
-Two parts need design before anything is written. Where the statement
-is read from: `ryll` and `shakenfist` keep it in `docs/ci.md` and
-`docs/developer_guide/ci.md`, and a criterion cannot discover a
-documentation path, so either the fleet agrees one (a `## Fork pull
-requests` section in a named file) or the check reads a declaration
-file. The second is settled rather than open: the audit's token cannot see
-`fork-pr-contributor-approval`, for the reason phase 2 now records, so
-the setting is a reviewer-confirmed line in the specification -- the
-shape `moving-ref-source-protection.md` already uses for
-`bypass_actors` -- rather than something measured, and the check
-compares the repository's claim against its workflows alone. Phase 3
-proceeds on that basis whatever phase 2 does; if phase 2 ever
-unblocks, the line becomes a measurement and the criterion tightens.
+#### Scope
+
+In: the check class, its registration, its specification, its tests,
+its frozen lines, and the documentation convention the check reads.
+The `pull_request_target` step scan, because the first fork-safe lane
+anybody writes must not be refused on sight.
+
+Out: the inventory-entry rules, which need an inventory no repository
+has yet -- they move to phase 4 with the template that creates it.
+Out: measuring `fork-pr-contributor-approval`, which phase 2 is
+blocked on and which this criterion carries as a reviewer-confirmed
+line instead. Out: fixing any repository the criterion fails; the
+guard sweep is phase 5 and the scanner lanes phase 6.
+
+#### What the survey found
+
+The section as drafted held up better than expected, and the
+corrections are made at source here rather than left for the
+implementer.
+
+* **The `pull_request_target` population is zero, and now measured.**
+  0 of 228 workflow files across the 23 fully-scoped repositories
+  declare it in any of the three spellings `fork_triggers()` reads,
+  against a control of 96 declaring `pull_request`. The draft did not
+  claim otherwise -- "the lane is what the fleet is short of" says
+  plainly that the fleet has none -- so the measurement confirms the
+  rule's purpose rather than undermining it: the rule exists so that
+  the first such lane is not refused, not to police lanes that exist.
+  Phase 1's execution notes now carry the figure and the method.
+* **"Five repositories today" is withdrawn.** The draft asserted a
+  count of repositories stating no posture, carried from the
+  2026-12-16 reading that the table at `docs/plans/PLAN-fork-guards.md:351`
+  itself marks as too coarse two lines later. Regenerating it is step
+  3a's job, not a planning-time guess, and the sentence no longer
+  states a number.
+* **`tools/fork-exposure.py` is another repository's file.** It is at
+  `shakenfist/shakenfist` `tools/fork-exposure.py`, not here. Phase 4
+  says "read it there"; phase 3 did not, and now does. Its matcher has
+  also moved past this plan's description of it: it scans every `with:`
+  and `env:` value of a checkout step and a reusable-workflow call's
+  inputs, not only `ref:` and `run:`. The token list below is therefore
+  a summary and not the specification.
+* **`PR_TRIGGER_RE` cannot be reused.** The regex at
+  `PR_TRIGGER_RE` in `scripts/audit/checks/ci_workflows.py` deliberately
+  excludes `pull_request_target`, which this criterion must see.
+  Use `trigger_re`, `flow_trigger_re` and `scalar_trigger_re` from
+  `scripts/audit/text/workflows.py`, called separately for each
+  event, as `tools/fork-lane-survey.py` does.
+* **Holding:** the 30-entry audit matrix at
+  `.github/workflows/consistency-audit.yml:52-100` and the seven
+  `only_checks` overrides at `scripts/audit/repo.py:129-158`, leaving
+  23 fully scoped; `docs/audits/moving-ref-source-protection.md:166-229`
+  as the reviewer-confirmed shape; `not_applicable` at
+  `scripts/audit/check.py:25`; and `docs/audits/fork-guards.md` not
+  existing yet.
+
+#### Decisions
+
+1. **Each repository declares its posture in
+   `.github/fork-posture.json`, and the declaration points at the
+   prose.** Two keys: `posture`, one of `guards`, `approval` or
+   `both`, and `documented`, a repository-relative path to the
+   documentation that states it, with an optional `#anchor`.
+
+   This decision was first taken the other way, and the measurement
+   overturned it. The plan proposed a `## Fork pull requests` section
+   at a path named per repository in the check, on the grounds that it
+   followed what `ryll` and `shakenfist` already do and that a
+   declaration file would ask 23 repositories to adopt a convention
+   before the criterion could pass anywhere. Step 3a measured that:
+   **1 of the 10 repositories that state a posture has such a
+   heading**, and it is not `ryll`, whose statement sits inside `## The
+   two tiers` in `docs/ci.md`. So the heading rule asked 22
+   repositories for a new convention too -- the same adoption cost as
+   the declaration, for a prose parse that would have failed the
+   repository with the fleet's best-documented posture.
+
+   JSON rather than YAML because `AGENTS.md:191` holds this repository
+   to the standard library plus the `git` and `gh` CLIs, the audit
+   package imports no YAML parser, and inventing a line-based one for
+   two flat keys is the opposite of this plan's own argument about
+   sharing a parse. The prose stays where a contributor already reads
+   it; the declaration is what a criterion can read exactly.
+2. **The pointer is asserted, not described.** A declaration whose
+   `documented` path does not exist, or whose `#anchor` names no
+   heading in it, fails. That is the `check_label_drift()` shape the
+   plan argues for, and it is why the declaration carries a pointer
+   rather than a copy of the prose: the dependency between the machine
+   fact and the human sentence is real, so the check holds it instead
+   of a comment describing it. It also retires the per-repository path
+   map the first version of this decision needed, because a repository
+   now names its own documentation rather than development naming it
+   on the repository's behalf.
+3. **One criterion, posture only.** The inventory-entry rules at the
+   end of the draft presuppose phase 4's inventory. Shipping them now
+   means writing a check against a file no repository has, so they go
+   with phase 4 and this phase's text no longer specifies them.
+4. **Reachability is re-derived, not read from
+   `tools/fork-lane-verdicts.json`.** The audit runs per repository
+   with only that repository checked out; development's verdict file
+   is neither present nor authoritative for anyone else. The criterion
+   shares the readers in `scripts/audit/text/workflows.py` that
+   `tools/fork-lane-survey.py` already uses.
+5. **The survey and the criterion are held to each other by a shared
+   fixture corpus**, committed here, over which both must return the
+   same reachability verdict. Two readings of the same question in one
+   repository is the drift this plan exists to stop, and a comment
+   saying so is not a check.
+6. **A stance, not a fact about one job.** The criterion requires two
+   things, and step 3a's census showed how easily they collapse into
+   one: that the documentation *states* how fork pull requests are
+   handled, and that the jobs *match* what it states. What satisfies
+   the first is a sentence speaking about the repository's handling as
+   such -- `actions`' "fork pull requests do not run any of the
+   checking lanes", or `instar` naming its contributor-approval
+   setting. A statement of fact about one named job does not, however
+   well placed, because it tells a contributor nothing about the other
+   jobs; a repository documenting one guarded job while a dozen run
+   unguarded on the mesh-key pool is the failure this plan was written
+   after. Coverage is the second requirement and is measured against
+   the jobs, not read out of the prose.
+7. **Parity with `fork-exposure.py` is asserted by fixtures, not by
+   copying code.** It is in another repository, on its own release
+   cycle, and already ahead of this plan's description. The step brief
+   reads the current file; the corpus is what keeps the two verdicts
+   together.
 
 **The `pull_request_target` rule, written once, in the form that does
-not break the thing we want.** A `pull_request_target` job is a finding
-**if and only if** it checks out `github.event.pull_request.head.*` or
-otherwise runs head content. The criterion must not refuse the trigger
-on sight. `tools/fork-exposure.py` currently does, and that blanket
-rule has already bitten twice in `shakenfist/shakenfist` -- the
-labeller and the fork-safe lane -- because a fork-safe lane is
-precisely a `pull_request_target` job that reads the head as data from
-base-branch tooling, which is the arrangement that lets a fork get a CI
-signal at all. A criterion that forbids the trigger forbids the lane,
-and the lane is what the fleet is short of. This rule was settled with
-the session writing that repository's MERGE-TEMPLATE process, so that
-the two criteria cannot disagree about the same job; it is stated here
-because phase 3 is where it gets implemented, and it landed there
-as `f01a470e46`, in shakenfist/shakenfist#5311, merged on 2026-12-17
-as `baaa74206f`.
+not break the thing we want.** A `pull_request_target` job is a
+finding **if and only if** it checks out
+`github.event.pull_request.head.*` or otherwise runs head content. The
+criterion must not refuse the trigger on sight. A blanket rule has
+already bitten twice in `shakenfist/shakenfist` -- the labeller and
+the fork-safe lane -- because a fork-safe lane is precisely a
+`pull_request_target` job that reads the head as data from
+base-branch tooling, which is the arrangement that lets a fork get a
+CI signal at all. A criterion that forbids the trigger forbids the
+lane, and the lane is what the fleet is short of. The rule was settled
+with the session writing that repository's MERGE-TEMPLATE process so
+the two criteria cannot disagree about the same job, and it landed
+there as `f01a470e46`, in shakenfist/shakenfist#5311, merged on
+2026-12-17 as `baaa74206f`.
 
-The matcher is theirs, and this criterion should be identical to it
-rather than merely compatible. A `pull_request_target` job checks out
-the fork's own commit if either an `actions/checkout` step has a `ref:`
-containing `github.event.pull_request.head.`, `...merge_commit_sha`,
-`...number`, `github.head_ref`, `refs/pull/` or `FETCH_HEAD`, or a
-`run:` step contains one of those tokens **and** a checkout verb
-(`gh pr checkout`, `git checkout|switch|merge|rebase|cherry-pick|reset`,
-`git stash pop`). A bare `git fetch` is deliberately excluded:
-fetch-then-`git log`, `git diff` or `gitleaks detect --log-opts` is the
-data-only shape, and it is what a fork-safe lane is made of.
-
-Two rules sit behind the step scan, and the second is the one a
-reviewer would cut as redundant and should not. A
-`pull_request_target` job joins the reachability set and needs an
-inventory entry, because nothing gates it at all. And an entry
-recording `RUNS_PR_CODE` under that trigger is itself a finding --
-not because the job is unsafe, but because the entry was written about
-a different trigger and nobody re-read it. The worked example is worth
-carrying into the specification: switching `shakenfist`'s
-`agent-context.yml` skillsaw lane to `pull_request_target` passes the
-step scan *honestly*, since under that trigger the checkout really is
-`develop` and the script that runs really is `develop`'s. Only the
-stale table entry gives away that the lane's description no longer
-matches the lane. A step scan is a parse; the accounting is what
-catches the thing a parse cannot see.
+In summary, and not as the specification: a job checks out the fork's
+own commit if an `actions/checkout` step carries
+`github.event.pull_request.head.`, `...merge_commit_sha`, `...number`,
+`github.head_ref`, `refs/pull/` or `FETCH_HEAD`, or a `run:` step
+contains one of those tokens **and** a checkout verb (`gh pr
+checkout`, `git checkout|switch|merge|rebase|cherry-pick|reset`, `git
+stash pop`). A bare `git fetch` is deliberately excluded:
+fetch-then-`git log`, `git diff` or `gitleaks detect --log-opts` is
+the data-only shape, and it is what a fork-safe lane is made of.
 
 **Assert the dependency, do not describe it.** Any criterion whose
 verdict depends on another file's contents should fail when that file
 changes, rather than carry a comment saying it matters. The precedent
-is in ryll's own checker -- `check_label_drift()` holds
+is ryll's own checker -- `check_label_drift()` holds
 `SELF_HOSTED_LABELS` against `.github/actionlint.yaml` and fails when
-the two disagree, rather than reading one from the other -- and
-`fork-exposure.py` is gaining a `check_control_path_coupling()` on the
-same model, because its CodeQL entry's reasoning depends on
-`wave0-scan.sh`'s `BUILD_PATHS` carrying `**/setup.py` and
-`**/requirements*.txt`, and those globs look redundant to anyone
-trimming them. The comment is the explanation; the check is what holds.
+the two disagree -- and `fork-exposure.py` has gained a
+`check_control_path_coupling()` on the same model.
 
 This criterion has that shape in one place and cannot close it. A
 repository that states approval-for-all-external-contributors passes
 with unguarded jobs, and that verdict depends entirely on
 `fork-pr-contributor-approval` actually being
-`all_external_contributors` -- which is the one fact phase 2 exists to
-make readable and currently cannot. So the dependency is real,
-load-bearing and unassertable, and the criterion carries it as a
+`all_external_contributors` -- the one fact phase 2 exists to make
+readable and currently cannot. So the dependency is real, load-bearing
+and unassertable, and the criterion carries it as a
 reviewer-confirmed line instead. That is a weaker device than a
-coupling check and it should be named as such in the specification
-rather than presented as equivalent. It is also the sharpest argument
-for phase 2: not that the setting should be exported for tidiness, but
-that the posture criterion's central verdict rests on a claim nothing
-can check.
+coupling check and the specification says so rather than presenting
+them as equivalent. It is also the sharpest argument for phase 2: not
+that the setting should be exported for tidiness, but that the posture
+criterion's central verdict rests on a claim nothing can check.
 
-Both devices have the same honest limit, and the specification says so.
-A version pin states that a fact has a version; a coupling check states
-that a fact has a dependency. Neither states that the fact is still
-true, and nothing cheap does.
+Both devices have the same honest limit, and the specification says
+so. A version pin states that a fact has a version; a coupling check
+states that a fact has a dependency. Neither states that the fact is
+still true, and nothing cheap does.
+
+#### The census
+
+Step 3a read each repository's own documentation -- `README.md`,
+`AGENTS.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `MERGE-TEMPLATE.md`
+and `docs/`, excluding `docs/components/` and `docs/plans/` -- at its
+default-branch tip on 2026-12-18. `basis` records why: `stance` where
+the sentence speaks for the repository, `single-job` where it states a
+fact about one named job and so does not satisfy decision 6, `none`
+where there is no fork statement at all.
+
+| Repository | Posture | Basis | Stated in |
+|---|---|---|---|
+| `actions` | guards | stance | `docs/ci.md` |
+| `agent-python` | none | none | - |
+| `andris` | guards | stance | `docs/development.md` |
+| `client-python` | none | single-job | - |
+| `client-python-k3s` | approval | stance | `docs/testing.md` |
+| `client-python-ova` | none | single-job | - |
+| `clingwrap` | approval | stance | `docs/development.md` |
+| `cloudgood` | none | none | - |
+| `development` | none | none | - |
+| `divergulent` | none | single-job | - |
+| `hunkydory` | guards | stance | `docs/development.md` |
+| `instar` | approval | stance | `docs/testing/running.md` |
+| `kerbside` | none | single-job | - |
+| `kerbside-client` | approval | stance | `AGENTS.md` |
+| `kerbside-patches` | none | single-job | - |
+| `library-utilities` | none | none | - |
+| `occystrap` | approval | stance | `docs/development.md` |
+| `ryll` | both | stance | `docs/ci.md` |
+| `sfui` | none | none | - |
+| `shakenfist` | approval | stance | `docs/developer_guide/ci.md` |
+| `teneral` | none | none | - |
+| `uncalibrated-sextant` | none | single-job | - |
+| `visual-digest-rust` | none | none | - |
+
+Ten repositories state a posture and thirteen do not, of which six say
+something about forks that is about one job rather than about the
+repository. That six is the number decision 6 turns on, and the reason
+the specification has to state the distinction rather than leave a
+reader to re-derive it: a first reading of this census called four of
+those six `guards` and `shakenfist`, `occystrap` and
+`client-python-k3s` `both`, on exactly that confusion.
+
+The census also settled decision 1, against the way the plan first
+took it. Of the ten repositories that state a posture, **one** --
+`shakenfist`, at `docs/developer_guide/ci.md:2158`, "## Fork pull
+requests and the runner pool" -- has a heading a criterion could find
+it under. `ryll`'s statements sit inside `## The two tiers` in
+`docs/ci.md`, and the other eight are likewise in ordinary CI prose.
+The `Stated in` column is therefore not a path map for the check to
+carry; it is the seed for what each repository's own
+`.github/fork-posture.json` will point `documented` at once the sweep
+adds one.
+#### Step plan
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 3a | medium | sonnet | none | Regenerate the posture census the draft's withdrawn "five repositories" figure came from. For each of the 23 fully-scoped repositories (derive the list with `full_scope_repositories()` in `tools/fork-lane-survey.py`, do not hardcode it), read that repository's own documentation -- excluding imported sibling docs under `docs/components/` -- and record whether it states a fork-pull-request posture, where, and which of the three postures it states. Build the checkout set the way phase 1's execution notes describe; the working clones are not on their default branches. Report a table of repository, file, posture, and the sentence, plus a count. Do not write the check. Commit subject: `Census the fleet's stated fork postures.` |
+| 3b | high | opus | none | Write `docs/audits/fork-guards.md`, the specification, following `docs/audits/README.md`'s structure and `docs/audits/moving-ref-source-protection.md:166-229` for the reviewer-confirmed line. State the three postures, what each requires of the jobs, the `pull_request_target` rule as decided above, and the declaration file from decision 1, with 3a's census as the seed for what each adopter's `posture` and `documented` values should say. State decision 6 explicitly -- what counts as stating a posture is a stance about the repository's handling, not a fact about one named job -- with `actions` and `instar` as the worked examples of a stance and one single-job sentence as the counter-example, because that distinction is what decides a third of the fleet's verdicts and a reader of the specification cannot re-derive it. Name the reviewer-confirmed `fork-pr-contributor-approval` line as the weaker device it is, per the "assert the dependency" passage, and do not present it as equivalent to a coupling check. Add no `consistency-audit` marker block by hand. Commit subject: `Specify the fork guards posture criterion.` |
+| 3c | high | opus | worktree | Implement the check. Subclass `Check` (`scripts/audit/check.py:103`) in `scripts/audit/checks/ci_workflows.py`, with `id`, `spec`, `issue_title` and `column` class attributes, `applies(repo)` (`:132`, cheap questions only) and `run(repo)` returning `self.ok()`, `self.fail()` or `self.skip()` (`:158-164`). Register it in `CHECKS` in `scripts/audit/registry.py:33`; list order is report order. Read only through `repo.read()` and `repo.workflows()` -- `scripts/tests/test_containment.py` enforces that. Derive reachability with `trigger_re`, `flow_trigger_re` and `scalar_trigger_re` from `scripts/audit/text/workflows.py`, called separately for `pull_request` and `pull_request_target`: `PR_TRIGGER_RE` in `scripts/audit/checks/ci_workflows.py` deliberately excludes the second and must not be reused. Detect self-hosted by the complement of `GITHUB_HOSTED_LABEL_RE` with `fullmatch`, never `search`, for the reason `tools/fork-lane-survey.py` records. Read `.github/fork-posture.json` with the standard library's `json` and implement decision 2: a `documented` path that does not exist, or an `#anchor` that names no heading in it, is a failure naming what was not found -- resolve the anchor with `iter_markdown_headings` and `normalise_heading` from `scripts/audit/text/markdown.py`, which already fold case and hyphen-versus-space, so `#fork-pull-requests-and-the-runner-pool` and `## Fork pull requests and the runner pool` compare equal and no GitHub slug implementation is needed; a heading carrying punctuation will not match its own GitHub anchor under that fold, which is a false failure telling an author to fix the anchor rather than a false pass, and the specification says so; a `posture` outside the vocabulary, a malformed file and an absent file are each a failure with a reason rather than a traceback. Commit subject: `Check each repository's stated fork posture.` |
+| 3d | high | opus | none | Write the tests. `scripts/tests/test_ci_workflows.py` using `CheckTestCase` (`scripts/tests/base.py:303`), covering pass, fail and `not_applicable` for each of the three postures, a repository stating nothing, a dangling `documented` path, a `#anchor` naming no heading, a `posture` outside the vocabulary, and a malformed and an absent `.github/fork-posture.json`, and the `pull_request_target` rule with a data-only lane and a head-checkout lane. Add the shared fixture corpus decision 5 requires and a test asserting `tools/fork-lane-survey.py` and the new check return the same reachability verdict over it. The four frozen tables and the `docs/audits/README.md` row are 3c's, not yours: the specification page cannot pass the repository's own tests until the check is registered, so that surface moved to the step that registers it. Confirm they are right rather than adding them again. Commit subject: `Test the fork posture criterion.` |
+| 3e | medium | sonnet | none | Read the current `tools/fork-exposure.py` in the `shakenfist/shakenfist` clone -- not this plan's token list, which is a summary and narrower than the file -- and report every shape its matcher accepts that 3d's corpus does not yet cover, with `file:line`. Add the missing fixtures to the corpus and nothing else. Report any divergence you cannot resolve rather than changing the check to match. Commit subject: `Widen the fork lane fixture corpus.` |
+
+#### Risks and mitigations
+
+* **The declaration and the prose drift apart.** A repository can
+  change its posture in `.github/fork-posture.json` and leave the
+  documentation saying the old thing, or move the documentation and
+  leave the pointer dangling. Decision 2's pointer assertion catches
+  the second and not the first: nothing cheap reads a sentence and
+  decides whether it still means `approval`. The specification says
+  so rather than implying the pair is held together.
+* **Two readings of reachability diverge.** Decision 5's shared corpus
+  is the mitigation; 3d's cross-check is where it bites. If the two
+  cannot be made to agree, that is a finding about phase 1's survey
+  and is reported, not papered over by relaxing the test.
+* **The criterion fails most of the fleet on day one.** That is the
+  intended reading and not a defect -- a repository stating nothing
+  fails by design -- but it files an issue in 23 trackers at once.
+  The management session runs `audit-manage-issues.py --dry-run` only,
+  which does not bound the scheduled `consistency-audit.yml` run: the
+  first weekly run after registration files those issues, and the sweep
+  that answers them is phases 5 and 6.
+* **`pull_request_target` has no live instance to test against.**
+  Measured zero, so the rule is exercised by fixtures alone. 3e's
+  corpus widening against another repository's matcher is the only
+  external check available, and the plan says so rather than implying
+  the rule has been proven in the field.
+
+#### Definition of done
+
+* `docs/audits/fork-guards.md` exists, is listed in
+  `docs/audits/README.md`, and carries no hand-written
+  `consistency-audit` marker block.
+* The criterion has all six of its files in step, in the order
+  `docs/consistency-audits.md:613-681` lists them, including the
+  frozen lines in `FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and
+  `FROZEN_CHECK_ORDER`. Not `FROZEN_COLUMN_NAMES`, and no `column`
+  attribute: `test_criteria_sharing_a_spec_page_all_declare_a_column`
+  asks for one only where several criteria share a specification page,
+  and this one is alone on its own. The plan asked for a column before
+  3c measured that, and was wrong.
+* The filed issue title is exactly `Consistency: Fork guards`, which
+  means the `issue_title` attribute is `Fork guards`:
+  `audit_common.ISSUE_TITLE_PREFIX` prepends `Consistency: `, so
+  spelling the prefix in the attribute would file
+  `Consistency: Consistency: Fork guards`. The plan asked for the
+  prefixed form before 3c caught that, and was wrong.
+* `python3 scripts/audit-check.py --repo-path . --repo-name
+  development` reports a verdict for the new id, and every other
+  criterion reports what it reported before the change.
+* For each of the three postures there is a test that passes and a
+  test that fails, and for a repository stating nothing a test that
+  fails; a repository with no fork-reachable self-hosted job reports
+  `not_applicable` with a reason.
+* A test asserts that a declaration whose `documented` path does not
+  exist fails, and that one whose `#anchor` names no heading in that
+  file fails, each naming what it could not find.
+* A test asserts that a declaration with a `posture` outside the
+  vocabulary fails as a criterion problem rather than raising, and
+  that a malformed or absent `.github/fork-posture.json` fails with a
+  reason rather than a traceback.
+* The specification states, and `docs/audits/fork-guards.md` is read
+  to confirm it states, that the check cannot tell a stance from a
+  sentence about one named job and does not try. Decision 6 binds
+  whoever writes a declaration, not the check, so there is no test to
+  assert it: the criterion reads `posture` and resolves `documented`.
+  This criterion replaced one asking for a test in both directions,
+  which was written while decision 1 still had the check parsing
+  prose.
+* A test asserts that `tools/fork-lane-survey.py` and the new check
+  return the same reachability verdict over the shared corpus, and
+  the corpus contains at least one `pull_request_target` lane of each
+  kind: data-only, and head-checkout.
+* `pre-commit run --all-files` passes, and `review-coverage` is no
+  worse than what main reports at the merge base once the files this
+  branch adds are accounted for. Main reports 11 of 292 needing
+  review; the branch reports 12 of 293, the one addition being
+  `docs/audits/fork-guards.md`, which is in scope deliberately and
+  carries no review mark yet. Phase 1 recorded its five additions the
+  same way.
+* No step quotes a count of repositories stating no posture that 3a
+  did not measure.
+
+#### Back brief
+
+Three gates before any code moves.
+
+The first is 3a's census, read in the management session before 3b
+writes the declaration format from it: the census is what tells us
+what each adopter will have to declare, and a format that cannot
+express what a repository actually does is one 22 repositories will
+adopt wrongly.
+
+The second is decision 1 itself, which is the one a reviewer is most
+likely to argue with. A declaration file parses more cleanly than a
+prose section found at a path the check is told about, and the case
+for the section is that it follows what two repositories already do
+rather than asking 23 to adopt a new file first. If that trade is
+wrong, it is cheaper to change before 3b writes the specification
+than after 3c reads it.
+
+The third is whether the criterion should fail a repository that
+states nothing, given that doing so files an issue in most of the
+fleet at once. The plan's position is that it should, because "no
+gate here" on a repository that has one is worse than no measurement,
+and because phases 5 and 6 are the sweep that answers those issues.
+
+#### Execution notes
+
+`tools/source-size-baseline` rises for
+`scripts/audit/checks/ci_workflows.py`, 2613 to 3151. The criterion
+went in its family module rather than a new one because that is how
+this repository organises checks, and the 507 lines are the cost of
+re-deriving reachability per repository instead of reading phase 1's
+verdict file -- which the audit cannot do, since it runs with one
+repository checked out. The alternative considered and declined was a
+separate module for the helpers, which would have split one
+criterion's logic across two files to keep a ratchet quiet.
+`scripts/tests/test_ci_workflows.py` rises the same way, 3918 to
+4781, for the 38 `ForkGuardsTest` methods and the shared corpus.
+
+Step 3e earned its place in the step table. Reading
+`tools/fork-exposure.py` at `5235c88323` against the corpus found 36
+accepted shapes the corpus did not cover, and two divergences in the
+permissive direction that the parity test could not see, because
+parity holds two local readers against each other and both were wrong
+the same way.
+
+The first was fixed here, as a defect in what this phase shipped: the
+head-content verb list stopped at `git checkout` and its siblings, so
+`git worktree add`, `git read-tree`, `git restore`, `git am` and
+`git apply` all read as the data-only shape, and `gh pr checkout 123`
+read that way too because the matcher wanted a head token beside the
+verb when the command's own argument is the reference. Each is a
+`pull_request_target` job running a fork's code with this
+repository's secrets, passing as a fork-safe lane. Four verbs and the
+standalone command rule were added, with tests and two mutations.
+
+The second is recorded and not fixed. Both local readers credit a
+guard by finding the expression in the `if:`, where
+`tools/fork-exposure.py` evaluates the boolean tree, so
+`inputs.force || <guard>` and, under `pull_request_target`,
+`github.event_name != 'pull_request' || <guard>` are credited with
+guards they do not have. Fixing one reader alone would turn a known
+over-credit into a corpus failure, so the fix is an expression parser
+in both, which is its own change: development#594.
+
+Twelve mutations now stand behind this plan: phase 1's six, and six
+here, each breaking one property these tests claim to enforce -- the
+self-hosted complement testing `fullmatch` rather than `search`, the
+bare-scalar trigger reader, a `posture` outside the vocabulary being
+a finding, and a dangling `documented` path being a finding. Two
+more came with 3e's fix, removing the four new verbs and the
+standalone `gh pr checkout` rule. All six were killed and the file
+restored byte-identical each time. The script is carried between
+rounds rather than re-improvised.
+
+Back briefed on 2026-12-18 (AEDT) before any step ran, and all three
+gates were answered as the plan proposed. Decision 1 stands: the
+posture statement would be a `## Fork pull requests` section at a
+path the check is told. Step 3b overturned that on measurement -- 1
+of the 10 repositories that state a posture has such a heading, and
+it is not `ryll` -- and the gate was put again on the corrected
+figures, which chose the declaration file the first answer had
+rejected. The premise the first answer rested on was mine and it was
+wrong; decision 1 records both readings. A repository that states
+nothing fails, with the sweep deferred to phases 5 and 6; the
+scheduled run files the resulting issues once the criterion is
+registered, whatever a by-hand session does with `--dry-run`. This session may push
+the branch and open the pull request when the phase is done.
+
+The step table's division between 3c and 3d moved as it ran. 3b's
+specification page cannot be committed on its own: with the page
+present and the check unregistered, `pre-commit` fails three ways --
+the page is not linked from `docs/audits/README.md`, and two metadata
+tests hold the documented list against the registry. So the four
+frozen tables and the README row went to 3c, which registers the
+check. 3c then leaves `test_every_check_is_reachable_from_a_test_module`
+failing until a test module instantiates the class, so the smallest
+green unit is all three steps: 3b, 3c and 3d land as one commit
+naming each, which `implement-phase` allows where steps change the
+same hunks.
+
+The phase was planned and implementation began in the same session,
+so the plan did not get the review pass the plan-then-review-then-
+implement split normally gives it. That was asked for deliberately and
+is recorded here rather than left to be inferred from the commit
+dates.
 
 ### Phase 4: the inventory template
 
@@ -1809,6 +2176,20 @@ path, which will not survive. An earlier draft attributed it to
 `shakenfist/shakenfist#5306`; that pull request is "state: make every
 state_targets value a collection of states" on branch
 `state-targets-collections` and is not the work.
+
+Two rules arrive here from phase 3, which could not implement them
+against an inventory no repository had yet. A `pull_request_target`
+job joins the reachability set and needs an entry, because nothing
+gates it at all. And an entry recording `RUNS_PR_CODE` under that
+trigger is itself a finding -- not because the job is unsafe, but
+because the entry was written about a different trigger and nobody
+re-read it. The worked example belongs in this phase's
+specification: switching `shakenfist`'s `agent-context.yml` skillsaw
+lane to `pull_request_target` passes a step scan *honestly*, since
+under that trigger the checkout really is `develop` and the script
+that runs really is `develop`'s. Only the stale entry gives away that
+the lane's description no longer matches the lane. A step scan is a
+parse; the accounting is what catches what a parse cannot see.
 
 It is an inventory rather than a guard audit. For every job a
 `pull_request` event can reach it prints the runner class, whether a
@@ -2402,6 +2783,17 @@ canonical copy lives in shakenfist/development at
 `templates/shared-blocks/plan-closeout-sections.md`):
 
 ### Future work
+
+**A fork guard inside a disjunction is over-credited**
+(development#594). Both readers match the guard expression in a job's
+`if:` rather than evaluating the condition around it, so
+`inputs.force || <guard>` and, under `pull_request_target`,
+`github.event_name != 'pull_request' || <guard>` count as guarded.
+`tools/fork-exposure.py` evaluates the tree and disagrees. The
+direction is the permissive one, so a job that can run a fork's code
+on a self-hosted runner reads as guarded. Both readers need the same
+change, or one shared implementation, which is why it is not folded
+into this phase.
 
 We should list obvious extensions, known issues, unrelated bugs we
 encountered, and anything else we should one day do but have

@@ -734,8 +734,8 @@ this table whether it is merged.
 | 10. Sparse create | [PLAN-multi-extent-vmdk-phase-10-sparse-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-10-sparse-create/) | Complete | 05484d88 |
 | 11. convert -O vmdk multi-extent | [PLAN-multi-extent-vmdk-phase-11-convert.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/) | Complete | 16abd783 |
 | 12. measure | [PLAN-multi-extent-vmdk-phase-12-measure.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-12-measure/) | Complete | 455e2e3f |
-| 13. check and resize | [PLAN-multi-extent-vmdk-phase-13-check-resize.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-13-check-resize/) | In progress | |
-| 14. Baselines across the version matrix | PLAN-multi-extent-vmdk-phase-14-baselines.md | Not started | |
+| 13. check and resize | [PLAN-multi-extent-vmdk-phase-13-check-resize.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-13-check-resize/) | Complete | b17bbcd9 |
+| 14. Baselines across the version matrix | [PLAN-multi-extent-vmdk-phase-14-baselines.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-14-baselines/) | In progress | |
 | 15. Integration tests | PLAN-multi-extent-vmdk-phase-15-integration.md | Not started | |
 | 16. Fuzzing | PLAN-multi-extent-vmdk-phase-16-fuzz.md | Not started | |
 | 17. Documentation | PLAN-multi-extent-vmdk-phase-17-docs.md | Not started | |
@@ -1068,9 +1068,15 @@ it is what makes orphans reachable.
 **12. measure.** `measure -O vmdk -o subformat=twoGbMaxExtent*`.
 Phase 12's survey corrected this intent at source. It said "against the
 phase 1 baselines", and there are none: **qemu-img cannot measure VMDK
-at any version**, measured at 6.0.0, 10.0.7 and 10.2.0 and on the host's
-10.0.13, all answering `Block driver 'vmdk' does not support size
-measurement`. The pins hold no measure data at all, and the `measure`
+as a target** at any version, measured at 6.0.0, 10.0.7 and 10.2.0 and
+on the host's 10.0.13, all answering `Block driver 'vmdk' does not
+support size measurement` for `-O vmdk`. Phase 14 measured the other
+half and found this sentence had been too broad: qemu-img measures a
+VMDK *source* without complaint, `measure -f vmdk` on a split
+descriptor answering `required size: 5368709120` at 6.0.0, 10.2.0 and
+on the host. That is the oracle #1110 needs. Phase 12 was target-side
+work, so its own conclusion stands unchanged. The pins hold no measure
+data at all, and the `measure`
 key in the pin helper selects which file to `stat` for the
 preallocation cases rather than running `qemu-img measure`. So this
 phase is not parity work: its oracle is instar's own `create` and
@@ -1111,10 +1117,26 @@ publishes each extent's `device_offset`, `file_length`, `virtual_span`
 and kind, so the walk and the length check are a loop and a comparison
 over data the guest already holds.
 
-**14. Baselines across the version matrix.** Generate and validate
-baselines for every new case across the pinned qemu versions, and check
-the distro matrix: RHEL's `qemu-kvm` omits several drivers, so a
-capability is not a version.
+**14. Baselines across the version matrix.** Phase 14's survey
+falsified both halves of this intent as work still to do, and corrected
+it here. The baselines exist: the survey found 80 versions and 55 cases (the pin now holds 57), of
+which twenty are split-relevant, each with exactly two version groups at
+the `ddb.toolsVersion` boundary, and `instar-testdata` carries `check`,
+`map`, `measure` and `qemu-img` baselines at all 80 versions for the
+five split fixtures. The distro matrix is covered too: the merge-queue
+selection runs the whole suite less six named VHD tests, so the split
+VMDK tests run on all seven distros, and
+`test_host_qemu_img_matches_nearest_pin` compares each distro's own
+qemu-img with the nearest pinned build on every leg -- and `vmdk` is
+not among the drivers RHEL's `qemu-kvm` omits, so this phase gains no
+new capability probe. What is left is validation rather than
+generation. Seventy-six of the eighty pinned version groups are
+re-read by nothing, because `tools/sweep-qemu-create.py --check` is
+invoked by no workflow, no `tools/ci` script and no `Makefile` target;
+the full check passes and costs about 104 seconds, so the phase wires it into
+continuous integration. The one case genuinely absent is #1081's
+`monolithicSparse` structure case, which this phase adds, giving
+#1082's fix the oracle it has been waiting for.
 
 **15. Integration tests.** Python integration coverage for every new
 surface, including the structural comparator. Watch for the subunit
@@ -1567,7 +1589,7 @@ Filled in as the plan runs. Already known:
   create pin set has no `monolithicSparse` structure case, so nothing in
   continuous integration can compare that subformat's header, directory
   placement or overhead against qemu-img at all. Worth landing before
-  #1082, so that fix has an oracle. Phase 14 inherits the gap until then.
+  #1082, so that fix has an oracle. Phase 14 closes it.
 
 * **`create -q --output json` still prints JSON for the multi-file VMDK
   subformats.** `run_create_nonraw` and `run_create_raw` both wrap

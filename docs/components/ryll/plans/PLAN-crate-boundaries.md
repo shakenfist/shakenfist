@@ -31,7 +31,8 @@ its own required reading, and most of it is outside this
 repository:
 
 - `ARCHITECTURE.md`, the *Crate boundaries* section, and
-  decision 27 in `docs/design-decisions.md` — the existing
+  the decision "The crates are workspace members, not separate repositories" in
+  `docs/design-decisions.md` — the existing
   written argument for the current layout. This plan does not
   overturn either; it adds the distinction they are missing.
 - `docs/releasing.md` and `tools/publish-crates.sh` — how the
@@ -228,8 +229,8 @@ a claim rather than a fact.
 
 ### Why the crates stay in ryll
 
-Decision 27 in `docs/design-decisions.md` already argues this and
-the argument holds: one commit and one `Cargo.lock` for a type
+The decision "The crates are workspace members, not separate repositories" in
+`docs/design-decisions.md` already argues this and the argument holds: one commit and one `Cargo.lock` for a type
 change and every call site, one CI and pre-commit configuration,
 and versioning as a set so the independent versioning a separate
 repository buys goes unused. ryll is overwhelmingly the heaviest
@@ -239,14 +240,14 @@ repository would relocate the rev-pin problem rather than solve
 it, and would add a repository needing its own CI, `PUSH-AUDIT.md`,
 `AGENTS.md`, review tooling and consistency-audit entry.
 
-What decision 27 does not give is a **trigger**, which is why the
+What that decision does not give is a **trigger**, which is why the
 question keeps returning. Phase 1 adds one:
 `shakenfist-spice-protocol` is the crate where "the SPICE
 protocol" is genuinely not ryll's property — client, server and
 proxy all sit on it — so the signal is when consumers other than
 ryll start driving its change rate. Today they consume it. When
 they author it, extract that crate alone, with
-`git filter-repo` as decision 27 already anticipates.
+`git filter-repo` as that decision already anticipates.
 
 ### Why the frontends stay in ryll
 
@@ -377,13 +378,13 @@ feature is small — is false until the web crate exists.
 file; the work is placing it where it will be found and keeping
 it short.
 
-Add decision 28 to `docs/design-decisions.md`: *a single-session
-frontend and a multi-tenant gateway are different products, and
-the transcodes in ryll are the former*. It states the distinction,
-why `--web` and `--rdp` stay in ryll even once Kerbside has its
-own, and that the crate split is what lets both exist without a
-second implementation. It is prose, not a survey: decision 27's
-length is the model.
+Add a decision titled
+"A single-session frontend and a multi-tenant gateway are different products"
+(next free number) to `docs/design-decisions.md`. It states that the
+transcodes in ryll are the single-session kind, why `--web` and `--rdp`
+stay in ryll even once Kerbside has its own, and that the crate split is
+what lets both exist without a second implementation. It is prose, not a survey: the
+length of "The crates are workspace members, not separate repositories" is the model.
 
 Extend the *Crate boundaries* section of `ARCHITECTURE.md` by one
 paragraph with the same distinction and a link to the decision —
@@ -391,7 +392,7 @@ this is the shape of the system, which is what `ARCHITECTURE.md`
 is for, and the section already makes the `-rdp` half of the
 argument.
 
-Add the extraction trigger to decision 27 rather than to a new
+Add the extraction trigger to "The crates are workspace members, not separate repositories" rather than to a new
 decision, since it is the missing half of an argument already
 recorded there: name `shakenfist-spice-protocol` as the candidate,
 name "consumers other than ryll author more of its changes than
@@ -563,7 +564,9 @@ an opt-in Kerbside feature. It must:
   why: they cost ryll little once the crates are right, they are
   how the transcodes are developed and debugged, they serve users
   with no Kerbside in the path, and `--web` is how ryll is
-  dogfooded against Kasm. Point at decision 28.
+  dogfooded against Kasm. Point at the decision
+  "A single-session frontend and a multi-tenant gateway are different products"
+  added in phase 1.
 - Carry open question 5 forward as the first thing its own phase 1
   must decide.
 
@@ -1024,9 +1027,10 @@ Makefile wraps cargo in the devcontainer.
 We will know when this plan has been successfully implemented
 because the following statements will be true:
 
-* `docs/design-decisions.md` records why a single-session
-  frontend and a multi-tenant gateway are different products, and
-  decision 27 records the trigger for extracting a crate to its
+* `docs/design-decisions.md` has the decision
+  "A single-session frontend and a multi-tenant gateway are different products"
+  and records why they are, and
+  the decision "The crates are workspace members, not separate repositories" records the trigger for extracting a crate to its
   own repository, with the 2026-11-21 baseline.
 * No published `shakenfist-spice-*` crate declares an MSRV it
   does not need, and a CI lane fails if one stops building at its
