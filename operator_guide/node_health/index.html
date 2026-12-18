@@ -15974,6 +15974,15 @@ return to the scheduler just because something restarted on it. Before this
 command existed the daemons tried, failed, and crash looped the node instead
 (issue 5302), so a node on a version without it should be upgraded rather
 than repaired in place.</p>
+<p>You will see each daemon say so as it starts, once per unit, in its journal
+and as an audit event on the node:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>queues daemon is running, but this node is in state deleted and will not be
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>scheduled to until an operator runs sf-ctl return-node-to-service
+</code></pre></div>
+<p>That is the signal that the node record still needs reviving. The same line
+appears for a node in <code>error</code>. If you see it after running the command,
+something re-errored the node -- check the health events with
+<code>sf-client node show &lt;node&gt;</code>.</p>
 <p>The instances which were deleted with the node do not come back, and the
 blob locations which were dropped stay dropped for as long as the node is out
 of service: its cleaner does not re-record the blob files still on its disk,

@@ -16399,6 +16399,15 @@ transition the table below may not declare, which raises out of every daemon's
 start path and crash loops the node (issue 5302). <code>Node.set_lifecycle_state()</code>
 asks <code>transition_permitted()</code> for the same reason, and records nothing rather
 than failing a systemd <code>ExecStop</code>.</p>
+<p>Leaving such a node alone is silent from outside, so <code>set_daemon_state()</code> says
+it: a daemon reporting itself running on a node in <code>OPERATOR_RETURN_STATES</code>
+logs, and records an audit event on the node, naming the state it is in and
+<code>sf-ctl return-node-to-service</code>. Once per daemon start, and on both channels,
+because the event is the durable record and the log line is what an operator
+restarting the unit reads (issue 5317). A refused transition now also says
+what it refused in words rather than handing the exception an unexpanded
+format string, so 'Invalid state change from deleted to degraded' is a string
+the log stream actually contains.</p>
 <p>The following transitions are possible:</p>
 <pre class="mermaid"><code>stateDiagram-v2
   [*] --&gt; initial
