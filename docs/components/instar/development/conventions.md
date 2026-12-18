@@ -74,6 +74,25 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   reword it so they do. An explicit `{#id}` resolves on shakenfist.com
   only, because GitHub has no `attr_list` and prints the braces, so do
   not link to one from a page read through a GitHub blob link.
+
+  `README.md` links into this repository absolutely, at `develop`,
+  throughout; a `docs/` page links relatively to another published page,
+  and absolutely at `develop` to anything the site does not publish --
+  `src/`, `tests/`, `.github/` and the root pages. The other root pages
+  (`AGENTS.md`, `ARCHITECTURE.md`, `SECURITY.md` and the rest) keep
+  relative links. The README is the one
+  page rendered away from the repository landing page -- a package index
+  and a README mirror -- and a relative target resolves against the
+  wrong base in each of those and 404s without anything reporting it.
+  So write a README link as `https://github.com/shakenfist/instar/blob/develop/<path>`, or
+  `tree` for a directory, and keep the URL on a line of its own: it
+  cannot be wrapped, and the `readme-absolute-links` consistency audit
+  reads the whole fleet for the relative form. The checker resolves that
+  URL shape against the working tree, so the link is still held to
+  existing. What it costs is that the README rendered at a tag points at
+  `develop` rather than at that tag's pages; `tools/package-readme.py`
+  buys that back for the copy a release ships, by pinning each link to
+  the tag being packaged.
 - `doc-order`, which runs `tools/ci/check-doc-order.py` and fails when a
   `docs/` directory's `order.yml` omits a page beside it, names a file
   that does not exist, lists one twice, or is missing from a directory

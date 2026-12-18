@@ -103,11 +103,15 @@ followed.
 * **No remote output, ever.** See the rule above.
 * **No credentials in the URL.** See [the URL rules](/components/instar/info/#what-is-refused-in-the-url-itself).
 
-A remote run costs more requests than the same run on a local file, because
-an operation that parses the header in the sandbox before running its own
-sandbox opens the URL twice: `convert`, `dd`, `bench`, `check` and `compare`
-do, and `copy` does not, since it parses nothing. `compare` over two URLs runs
-two fetchers at once.
+A remote run costs more requests than the same run on a local file, because a
+format reader goes back to metadata that a local read would have taken from
+the page cache. It does not cost a second connection: each remote input is opened once
+and the parse that reads its header in the sandbox hands the same open input
+on to the operation's own sandbox. That is what makes an operation's answer
+about one object -- a source pins the version it is serving when it opens, so
+two opens of one URL can be two different objects with nothing comparing them.
+`compare` over two URLs runs two fetchers at once, one per input, which is two
+objects by definition.
 
 ## What you see while it runs
 

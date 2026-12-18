@@ -152,6 +152,70 @@ The one exception is `mermaid-lint.yml`, which runs on
 ships `docker.io`, so it needs no install step -- but the label has to be
 listed in `.github/actionlint.yaml` or actionlint rejects the workflow.
 
+### Fork pull requests
+
+**A pull request from a fork runs no `pull_request` job until a
+maintainer releases it.** That is the boundary, and it is one setting
+rather than a property of the workflows: this repository's Actions
+contributor-approval policy is `all_external_contributors`, not the
+default that covers first-time contributors only. Two `pull_request` jobs
+also carry a guard of their own, for reasons the gate does not remove:
+[`codeql-analysis.yml`](https://github.com/shakenfist/instar/blob/develop/.github/workflows/codeql-analysis.yml)
+because a fork's read-only token cannot upload SARIF, and a red check
+teaches contributors to ignore red checks; and
+[`mermaid-lint.yml`](https://github.com/shakenfist/instar/blob/develop/.github/workflows/mermaid-lint.yml)
+as defence in depth for a lane a pull request can itself edit. Do not
+delete either as redundant. `automated_reviewer`'s fork restriction is a
+third, but it lives in the shared reusable workflow rather than here.
+
+The gate is what makes the runner pool above safe to point at a
+contributor's code. Almost every job here runs on the self-hosted pool,
+those runners hold credentials that reach the rest of the fleet, and a
+job that runs `make instar` runs a build script out of the checkout. A
+guard on every job would be the other way to arrange this, and would
+cost every fork pull request its CI signal; the gate costs a maintainer
+an explicit decision per run instead.
+
+Three things about what the gate does and does not do, each of which
+has been got wrong here before:
+
+- **The runs are created, and wait.** They are not suppressed. Each
+  `pull_request` run appears within seconds and attempt 1 ends
+  `action_required`. Anything reading a run's status alone -- a
+  dashboard, a script -- sees completed runs on a pull request where
+  nothing executed. Release them with "Approve and run workflows" on
+  the checks tab.
+- **Approval is per run, not per contributor.** A contributor approved
+  on one commit does not inherit that approval for the next push, which
+  is the difference between this policy and the default.
+- **It holds `pull_request` only.** `pull_request_target`,
+  `issue_comment` and `workflow_run` are outside it. This repository
+  declares no `pull_request_target` workflow, and a job added under it
+  would need a fork guard of its own, or to read the head as data and
+  never check it out. It does declare three `issue_comment` workflows,
+  `pr-re-review.yml`, `pr-retest.yml` and `pr-fix-tests.yml`, which run
+  on the base ref with write scopes; `shakenfist/actions/pr-bot-trigger`
+  refusing fork pull requests and unauthorised commenters is what
+  stands in for the gate there. `pr-re-review.yml` and `pr-retest.yml`
+  also gate their work job on `needs.<trigger>.outputs.same_repo` in the
+  file, deliberately repeating what `pr-bot-trigger` already folded into
+  `authorized`, so that a regression in the shared action cannot widen
+  what runs. Do not delete those as redundant either.
+
+The setting itself is not in any file here. It is read with
+
+```bash
+gh api repos/shakenfist/instar/actions/permissions/fork-pr-contributor-approval
+```
+
+which answers `{"approval_policy": "all_external_contributors"}` and
+needs a credential with administrative access -- `GITHUB_TOKEN` cannot
+be granted it, so no workflow can check this. `.github/fork-posture.json`
+declares the posture in the form the fleet's `fork-guards` consistency
+audit reads, and points back at this section; that file is a statement
+of what the setting is, and nothing in the repository can prove it, so
+the two are kept in step by whoever changes either.
+
 ### apt and its locks
 
 A runner can still be running its own apt job (`apt-daily`, or an
