@@ -15939,10 +15939,10 @@ through over exactly the instance the first refusal had protected.</p>
 <p>The same handler had the same hole for networks, and there the trap carries a
 name which invites it. <code>Network.is_dead()</code> answers yes for <code>deleted</code>,
 <code>delete-wait</code> and <code>error</code>, and it is right to: "dead" means "do not act on this
-network". It does not mean "this network is gone". A network in <code>error</code> still
-holds its vxlan, its network namespace, its dnsmasq, its NAT rules and its IPAM
-reservations, and one in <code>delete-wait</code> is still waiting for its interfaces to
-drain (issue 4863). So a guard asking whether a network is gone must test
+network". It does not mean "this network is gone": a network in <code>delete-wait</code>
+or <code>error</code> still holds real resources, and
+<a href="../state_machine/#networks">the state machine</a> names what each of them holds
+(issue 4863). So a guard asking whether a network is gone must test
 <code>state.value == STATE_DELETED</code> itself rather than call <code>is_dead()</code>, however
 much the helper's name reads like the question being asked. A predicate named
 for one question is not an answer to a different one.</p>

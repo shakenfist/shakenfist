@@ -16107,6 +16107,15 @@ before writing the verdicts rather than after.</p>
   (<code>-- docs/developer_guide/</code>), and 353 is the whole range including the
   299-line plan file, its index row and its <code>order.yml</code> entry. Confirmed
   in the management session rather than taken from either report.</li>
+<li><strong>The three in-range advisories were fixed after this phase merged</strong>, in
+  the follow-up pull request which also fills the master plan's <code>Merged</code>
+  cell for this phase. Finding 3 took one edit rather than two: finding
+  1's fix replaces the <code>coding_rules.md</code> sentence with a link, which
+  removes that page's copy of the drain claim along with its copy of the
+  resource list. The four-item variants of the list in <code>auth.py</code> and
+  <code>constants.py</code> are deliberately left alone -- they are code comments
+  outside this range, and the audit graded only the documentation
+  duplication.</li>
 </ul>
 <h2 id="findings">Findings<a class="headerlink" href="#findings" title="Permanent link">&para;</a></h2>
 <p>Six, none blocking. Every claim phase 1 added to the three guide pages
@@ -16152,7 +16161,8 @@ Three of the six are in range and three predate it.</p>
 than fixed as findings.</p>
 <ol>
 <li>
-<p><strong>The Networks diagram omits the <code>error --&gt; error</code> edge.</strong>
+<p><strong>The Networks diagram omits the <code>error --&gt; error</code> edge.</strong> Filed as
+   <a href="https://github.com/shakenfist/shakenfist/issues/5330">#5330</a>.
    <code>state_machine.md:450-456</code> against <code>state_targets</code> at
    <code>shakenfist/network/network.py:85</code>, which permits it. This bears on
    the range because the in-range prose's "may be retried" rests on that
@@ -16161,7 +16171,8 @@ than fixed as findings.</p>
 </li>
 <li>
 <p><strong>The published API description states the refusal as one string
-   where the code returns two.</strong> <code>shakenfist/external_api/auth.py:442</code>
+   where the code returns two.</strong> Filed as
+   <a href="https://github.com/shakenfist/shakenfist/issues/5331">#5331</a>. <code>shakenfist/external_api/auth.py:442</code>
    declares <code>'You cannot delete a namespace with instances or
    networks.'</code>, while the handler returns two distinct messages and
    <code>authentication.md:171-176</code> now documents both. The guide links to
@@ -16170,7 +16181,8 @@ than fixed as findings.</p>
 </li>
 <li>
 <p><strong>The code calls it "the elected network node", and nothing elects
-   it.</strong> Twelve non-test comments say so, including
+   it.</strong> Filed as
+   <a href="https://github.com/shakenfist/shakenfist/issues/5332">#5332</a>. Twelve non-test comments say so, including
    <code>shakenfist/exceptions.py:29</code>, <code>shakenfist/network/network.py:777</code>,
    <code>:815</code>, <code>:1058</code>, <code>shakenfist/network/bridged_vxlan_network.py:80</code>,
    <code>:84</code>, <code>:100</code>, <code>:360</code>, <code>:732</code>, <code>shakenfist/external_api/network.py:687</code>
@@ -16204,37 +16216,37 @@ in no file this range touches.</p>
 <td>1</td>
 <td>Five-resource sentence duplicated across two pages</td>
 <td>advisory</td>
-<td>Fix in the follow-up pull request: link <code>coding_rules.md</code> to <code>state_machine.md#networks</code> rather than restate the list</td>
+<td>Fixed in the follow-up pull request: <code>coding_rules.md</code> links <code>state_machine.md#networks</code> instead of restating the list</td>
 </tr>
 <tr>
 <td>2</td>
 <td>"only deleted once it is empty" overstates the rule</td>
 <td>advisory</td>
-<td>Fix in the follow-up pull request: say what actually blocks</td>
+<td>Fixed in the follow-up pull request: it now names what blocks and what does not</td>
 </tr>
 <tr>
 <td>3</td>
 <td><code>delete-wait</code> prose assumes the drain is still running</td>
 <td>advisory</td>
-<td>Fix in the follow-up pull request, in both copies</td>
+<td>Fixed in the follow-up pull request. One copy, not two: fixing finding 1 deleted the <code>coding_rules.md</code> copy</td>
 </tr>
 <tr>
 <td>4</td>
 <td>Networks diagram omits <code>error --&gt; error</code></td>
 <td>predates</td>
-<td>File as an issue. Page-wide, so it is a convention question for every diagram, not a one-line fix</td>
+<td>Filed as #5330. Page-wide, so it is a convention question for every diagram, not a one-line fix</td>
 </tr>
 <tr>
 <td>5</td>
 <td>API description declares one refusal, code returns two</td>
 <td>predates</td>
-<td>File as an issue</td>
+<td>Filed as #5331</td>
 </tr>
 <tr>
 <td>6</td>
 <td>Code comments say "elected network node"</td>
 <td>predates</td>
-<td>File as an issue</td>
+<td>Filed as #5332</td>
 </tr>
 </tbody>
 </table>

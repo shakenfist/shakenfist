@@ -15857,7 +15857,7 @@ commits rather than the one this preamble first predicted.</p>
 <td>2. Push audit</td>
 <td><a href="../PLAN-pr5321-followup-phase-02-push-audit/">PLAN-pr5321-followup-phase-02-push-audit.md</a></td>
 <td>Complete</td>
-<td>—</td>
+<td>5deac194a4 (#5329)</td>
 </tr>
 </tbody>
 </table>
@@ -15905,8 +15905,9 @@ sentence now restated on two pages instead of linked, an opening clause
 which says a namespace must be "empty" where the handler counts only
 instances and networks, and a sentence which assumes a <code>delete-wait</code>
 network is still draining when an exhausted drain budget leaves it in
-that state and waiting for nothing. They land as a follow-up pull
-request, which records this phase's merge commit.</p>
+that state and waiting for nothing. All three landed in the follow-up
+pull request, which is also what records this phase's merge commit, since
+a push audit cannot record its own.</p>
 <p>The audit also recorded what it did not do. Three of <code>PUSH-AUDIT.md</code>'s
 four wave 2 lenses were not spawned, because the range holds no code for
 them to read, and each carries a verdict with that evidence instead;
@@ -15935,6 +15936,19 @@ review that produced it.</p>
 <li><strong>The issue-fix lane should reconcile every mention of an issue
   number.</strong> See "Declined, in writing" above for why this is preferred
   to a prose checker.</li>
+<li><strong>Three findings of the phase 2 audit predate this plan</strong>, so they are
+  filed rather than fixed here:
+  <a href="https://github.com/shakenfist/shakenfist/issues/5330">#5330</a> (no
+  state machine diagram draws the <code>error</code> self-loop its <code>state_targets</code>
+  permits, which the in-range "may be retried" rests on),
+  <a href="https://github.com/shakenfist/shakenfist/issues/5331">#5331</a> (the
+  namespace delete declares one combined 400 and returns two distinct
+  messages, a third wording again from the link this plan's own page
+  offers) and
+  <a href="https://github.com/shakenfist/shakenfist/issues/5332">#5332</a> (twelve
+  comments call it "the elected network node" when the role is static
+  configuration with no election, which is this plan's defect shape
+  between code and a page rather than within one page).</li>
 </ul>
 <h2 id="administration-and-logistics">Administration and logistics<a class="headerlink" href="#administration-and-logistics" title="Permanent link">&para;</a></h2>
 <ul>
