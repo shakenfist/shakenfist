@@ -345,6 +345,15 @@ Run on 2026-12-18, AEDT (+1100), over `7cb1e31fff^1..7cb1e31fff`.
   (`-- docs/developer_guide/`), and 353 is the whole range including the
   299-line plan file, its index row and its `order.yml` entry. Confirmed
   in the management session rather than taken from either report.
+- **The three in-range advisories were fixed after this phase merged**, in
+  the follow-up pull request which also fills the master plan's `Merged`
+  cell for this phase. Finding 3 took one edit rather than two: finding
+  1's fix replaces the `coding_rules.md` sentence with a link, which
+  removes that page's copy of the drain claim along with its copy of the
+  resource list. The four-item variants of the list in `auth.py` and
+  `constants.py` are deliberately left alone -- they are code comments
+  outside this range, and the audit graded only the documentation
+  duplication.
 
 ## Findings
 
@@ -429,9 +438,9 @@ in no file this range touches.
 
 | # | Finding | Grade | Disposition |
 |---|---------|-------|-------------|
-| 1 | Five-resource sentence duplicated across two pages | advisory | Fix in the follow-up pull request: link `coding_rules.md` to `state_machine.md#networks` rather than restate the list |
-| 2 | "only deleted once it is empty" overstates the rule | advisory | Fix in the follow-up pull request: say what actually blocks |
-| 3 | `delete-wait` prose assumes the drain is still running | advisory | Fix in the follow-up pull request, in both copies |
+| 1 | Five-resource sentence duplicated across two pages | advisory | Fixed in the follow-up pull request: `coding_rules.md` links `state_machine.md#networks` instead of restating the list |
+| 2 | "only deleted once it is empty" overstates the rule | advisory | Fixed in the follow-up pull request: it now names what blocks and what does not |
+| 3 | `delete-wait` prose assumes the drain is still running | advisory | Fixed in the follow-up pull request. One copy, not two: fixing finding 1 deleted the `coding_rules.md` copy |
 | 4 | Networks diagram omits `error --> error` | predates | Filed as #5330. Page-wide, so it is a convention question for every diagram, not a one-line fix |
 | 5 | API description declares one refusal, code returns two | predates | Filed as #5331 |
 | 6 | Code comments say "elected network node" | predates | Filed as #5332 |
