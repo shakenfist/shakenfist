@@ -2954,11 +2954,11 @@ class Instance(dbowo):
         iso.add_fp(io.BytesIO(nd_encoded), len(nd_encoded),
                    '/openstack/latest/network_data.json;3',
                    rr_name='network_data.json',
-                   joliet_path='/openstack/latest/vendor_data.json')
+                   joliet_path='/openstack/latest/network_data.json')
         iso.add_fp(io.BytesIO(nd_encoded), len(nd_encoded),
                    '/openstack/2017-02-22/network_data.json;4',
                    rr_name='network_data.json',
-                   joliet_path='/openstack/2017-02-22/vendor_data.json')
+                   joliet_path='/openstack/2017-02-22/network_data.json')
 
         # empty vendor_data.json and vendor_data2.json
         vd = b'{}'
