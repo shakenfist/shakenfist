@@ -774,8 +774,8 @@ class DatabaseBackedObject:
                     }).warn('Objects do not undelete')
                 raise exceptions.InvalidStateException(
                     'Invalid state change from %s to %s for '
-                    'object=%s uuid=%s',
-                    orig.value, new_value, self.object_type, self.uuid)
+                    'object=%s uuid=%s'
+                    % (orig.value, new_value, self.object_type, self.uuid))
 
             # Ensure state change is valid
             if not skip_transition_validation:
@@ -784,10 +784,18 @@ class DatabaseBackedObject:
                         self.object_type)
 
                 if not self.transition_permitted(orig.value, new_value):
+                    # Interpolated, not handed to the exception as
+                    # arguments. Both raises here used to pass the format
+                    # string and its arguments as separate args, so str()
+                    # rendered the whole tuple with the format string
+                    # unexpanded: the sentence a human greps for never
+                    # appeared anywhere, and the signature of a crash
+                    # looping node could only be found by searching the log
+                    # stream for '%s' (issue 5317).
                     raise exceptions.InvalidStateException(
                         'Invalid state change from %s to %s for '
-                        'object=%s uuid=%s',
-                        orig.value, new_value, self.object_type, self.uuid)
+                        'object=%s uuid=%s'
+                        % (orig.value, new_value, self.object_type, self.uuid))
 
         # Moving from one error state to another keeps the message which
         # says why the object failed. The delete of an object in an -error

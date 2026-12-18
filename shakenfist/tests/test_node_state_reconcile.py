@@ -46,6 +46,7 @@ def _make_node():
     n._DatabaseBackedObject__version = Node.current_version
     n._DatabaseBackedObject__in_memory_only = False
     n.add_event = mock.MagicMock()
+    n.log = mock.MagicMock()
     return n
 
 
@@ -136,6 +137,132 @@ class NodeDaemonStateReconcileTestCase(base.ShakenFistTestCase):
         # hand a failed or decommissioned node back to the scheduler.
         for node_state in Node.OPERATOR_RETURN_STATES:
             self.assertNotIn(node_state, Node.RECONCILE_FROM_STATES)
+
+
+class NodeOutOfServiceNoticeTestCase(base.ShakenFistTestCase):
+    """A daemon which comes up on an out-of-service node says so.
+
+    Issue 5317: leaving the node alone is right, and silent. sf-1 was
+    returned to the deploy inventory after its blob store was replaced, its
+    daemons came up, and nothing on the node or in its event log said that
+    the node record was still deleted and that the cluster would therefore
+    schedule nothing to it until sf-ctl return-node-to-service was run. The
+    notice is what replaces "remember to revive the record" in the inventory
+    header comment.
+    """
+
+    RETURN_COMMAND = 'sf-ctl return-node-to-service'
+
+    def _notices(self, node):
+        """The messages the node said on both channels, or None for silence.
+
+        A notice is recognised by the command it names rather than by being
+        the last call, because the reconcile writes audit events of its own
+        and the point of the notice is that it tells an operator what to run.
+        """
+        logged = [c.args[0] for c in node.log.warning.call_args_list
+                  if self.RETURN_COMMAND in c.args[0]]
+        evented = [c.args[1] for c in node.add_event.call_args_list
+                   if self.RETURN_COMMAND in c.args[1]]
+        if not logged and not evented:
+            return None
+        self.assertEqual(
+            1, len(logged), 'the log channel said %s' % logged)
+        self.assertEqual(
+            1, len(evented), 'the event channel said %s' % evented)
+        return (logged[0], evented[0])
+
+    def _start_daemon(self, node_state, daemon_state=None, degraded=None):
+        """Report a daemon state with the node in node_state.
+
+        Returns the notices, or None when nothing was said.
+        """
+        n = _make_node()
+        with mock.patch('shakenfist.mariadb.set_node_daemon_state'), \
+                mock.patch('shakenfist.mariadb.set_state',
+                           return_value=True), \
+                mock.patch.object(
+                    Node, '_state_read',
+                    return_value=State(value=node_state, update_time=1)), \
+                mock.patch.object(
+                    Node, 'get_degraded_daemons',
+                    return_value=degraded if degraded is not None else []):
+            n.set_daemon_state(
+                'queues', daemon_state or Node.DAEMON_STATE_RUNNING)
+        return self._notices(n)
+
+    def test_every_operator_return_state_is_announced(self):
+        for node_state in Node.OPERATOR_RETURN_STATES:
+            notices = self._start_daemon(node_state)
+            self.assertIsNotNone(
+                notices, 'nothing said for a node in %s' % node_state)
+            for notice in notices:
+                # The three things an operator needs: which daemon, where
+                # the node actually is, and the command which moves it.
+                self.assertIn('queues', notice)
+                self.assertIn(node_state, notice)
+                self.assertIn('sf-ctl return-node-to-service', notice)
+
+    def test_an_in_service_node_is_not_announced(self):
+        # Every other state is somewhere the node's own daemons can move it
+        # out of, so there is nothing for an operator to do and nothing to
+        # say on every start of every unit.
+        for node_state in _node_states():
+            if node_state in Node.OPERATOR_RETURN_STATES:
+                continue
+            self.assertIsNone(
+                self._start_daemon(node_state),
+                'a node in %s was announced as out of service' % node_state)
+
+    def test_a_daemon_which_is_not_running_says_nothing(self):
+        # The claim is "this daemon is up and the node still is not", so a
+        # stopping or stopped daemon has nothing to claim -- and record_exit()
+        # runs on the way down, where a second copy of the notice would say
+        # the node is out of service as the node is being shut down.
+        for daemon_state in (Node.DAEMON_STATE_STOPPING,
+                             Node.DAEMON_STATE_STOPPED):
+            self.assertIsNone(
+                self._start_daemon(Node.STATE_DELETED, daemon_state),
+                'a %s daemon announced the node' % daemon_state)
+
+    def test_an_unreadable_node_state_says_nothing(self):
+        # mariadb.get_state() returns None for 'no row' and for a read which
+        # failed alike, and _state_read() reports that as a state of None.
+        # Silence is the safe arm: the notice must not raise into the very
+        # start path it exists because of.
+        self.assertIsNone(self._start_daemon(None))
+
+    def test_the_notice_never_writes_state(self):
+        # Saying so is all it does: a node an operator has to return must not
+        # be returned by the thing which points that out.
+        n = _make_node()
+        with mock.patch('shakenfist.mariadb.set_node_daemon_state'), \
+                mock.patch('shakenfist.mariadb.set_state',
+                           return_value=True) as mock_write, \
+                mock.patch.object(
+                    Node, '_state_read',
+                    return_value=State(value=Node.STATE_DELETED,
+                                       update_time=1)), \
+                mock.patch.object(
+                    Node, 'get_degraded_daemons', return_value=['queues']):
+            n.set_daemon_state('queues', Node.DAEMON_STATE_RUNNING)
+        mock_write.assert_not_called()
+
+    def test_a_node_whose_daemon_states_are_unreadable_still_says_so(self):
+        # get_degraded_daemons() returning None ends set_daemon_state()
+        # early, and the notice is not a reconcile decision -- it needs the
+        # node's own state and nothing else, so a database which cannot
+        # answer for the daemon rows must not silence it.
+        n = _make_node()
+        with mock.patch('shakenfist.mariadb.set_node_daemon_state'), \
+                mock.patch.object(
+                    Node, '_state_read',
+                    return_value=State(value=Node.STATE_DELETED,
+                                       update_time=1)), \
+                mock.patch.object(
+                    Node, 'get_degraded_daemons', return_value=None):
+            n.set_daemon_state('queues', Node.DAEMON_STATE_RUNNING)
+        self.assertIsNotNone(self._notices(n))
 
 
 class NodeLifecycleStateTestCase(base.ShakenFistTestCase):

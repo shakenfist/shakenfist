@@ -272,7 +272,7 @@ class DeferTerminalOperationTestCase(base.ShakenFistTestCase):
                 self.state_value = BaseClusterOperation.STATE_ABORT
                 self.events.append(('state', BaseClusterOperation.STATE_ABORT))
                 raise exceptions.InvalidStateException(
-                    'Invalid state change from %s to %s', 'abort', 'queued')
+                    'Invalid state change from %s to %s' % ('abort', 'queued'))
 
             self.state_value = args[0]
             self.events.append(('state', args[0]))
@@ -1435,7 +1435,7 @@ class ExecuteCompletionTestCase(base.ShakenFistTestCase):
                     and self.refuse_complete):
                 self.state_value = BaseClusterOperation.STATE_ABORT
                 raise exceptions.InvalidStateException(
-                    'Invalid state change from %s to %s', 'abort', 'complete')
+                    'Invalid state change from %s to %s' % ('abort', 'complete'))
 
             self.writes.append(args[0])
             self.state_value = args[0]

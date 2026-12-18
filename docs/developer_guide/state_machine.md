@@ -530,6 +530,16 @@ start path and crash loops the node (issue 5302). `Node.set_lifecycle_state()`
 asks `transition_permitted()` for the same reason, and records nothing rather
 than failing a systemd `ExecStop`.
 
+Leaving such a node alone is silent from outside, so `set_daemon_state()` says
+it: a daemon reporting itself running on a node in `OPERATOR_RETURN_STATES`
+logs, and records an audit event on the node, naming the state it is in and
+`sf-ctl return-node-to-service`. Once per daemon start, and on both channels,
+because the event is the durable record and the log line is what an operator
+restarting the unit reads (issue 5317). A refused transition now also says
+what it refused in words rather than handing the exception an unexpanded
+format string, so 'Invalid state change from deleted to degraded' is a string
+the log stream actually contains.
+
 The following transitions are possible:
 
 ```mermaid
