@@ -319,7 +319,8 @@ holds, but that is why it holds.
 | Cadence mode, after it | 2026-08-27 | 10.43% of one core |
 
 The cause was a single unconditional `request_repaint_after(16 ms)` in
-`update()`; [decision 17](/components/ryll/design-decisions/) has why the fix is shaped
+`update()`; "Event-driven egui repaints rather than a polling cadence"
+in [the design decisions](/components/ryll/design-decisions/) has why the fix is shaped
 as it is and what was rejected. In the baseline reading, 16 llvmpipe
 threads carried 4 640 of the 4 993 jiffies the process consumed and the
 egui main thread the rest. After the fix the llvmpipe residue is the

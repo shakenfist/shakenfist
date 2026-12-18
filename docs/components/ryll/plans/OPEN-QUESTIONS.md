@@ -171,8 +171,8 @@ has since landed; the wedge has not been re-run against it.
 **Linked plan:** none live. The investigation was
 [phase 1 of the deferred-debt plan](https://github.com/shakenfist/ryll/blob/7487d2f4cd6767a63bd630d08e2c177dee4d04d0/docs/plans/PLAN-deferred-debt-phase-01-display.md),
 retired once its three fixes landed; that pinned copy is the
-evidence trail, and the eviction rule it produced is design
-decision 8.
+evidence trail, and the eviction rule it produced is
+"GLZ win_head_dist eviction" in [design-decisions.md](/components/ryll/design-decisions/).
 
 **Symptom:** during the early BIOS/GRUB/kernel-boot window a
 coloured-noise band appears across the top of the primary

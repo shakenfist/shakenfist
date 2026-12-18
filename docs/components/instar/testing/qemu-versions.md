@@ -149,7 +149,22 @@ driver by opening a nonexistent file with an explicit format and looking
 for `Unknown driver`; tests that exercise instar alone (the check-refusal
 and adversarial suites) keep running there. Detect capability this way
 rather than from `qemu-img --help`, whose "Supported formats:" line qemu
-10.x no longer prints.
+10.x no longer prints. `vmdk` is not one of the omitted drivers, so the
+split VMDK tests meet no new capability gap on the RHEL legs.
+
+**The distro matrix covers the split VMDK work without a job of its own.**
+The merge-queue selection (`test-container-matrix-queue` in the `Makefile`)
+is the whole suite less the malicious-image and benchmark sets and six
+named VHD conversion tests, the last of which moved to the nightly
+selection for their cost. Every split VMDK module -- check, info,
+convert, measure and the create pins -- therefore runs on all seven distros
+(Debian 12 and 13, Ubuntu 22.04 and 24.04, Fedora, Rocky 9 and Rocky 10)
+on every merge. The pins add a check no baseline can:
+`test_host_qemu_img_matches_nearest_pin` (`tests/test_qemu_create_pins.py`)
+runs each pinned create case against the leg's *own* `qemu-img` and
+compares it with the nearest pinned build at or below that version, so a
+distribution that patches qemu's VMDK or VHDX writer shows up as a
+difference on that leg alone.
 
 The run-integrity rules below are enforced by the guard described in
 [running.md](/components/instar/testing/running/).
@@ -331,9 +346,13 @@ writes for the commands in `tests/helpers/qemu_pins.py` (`CASES`):
 VHDX create and convert (as a structural summary from
 `tests/helpers/vhdx_structure.py`, including the BAT), what
 preallocation changes for vpc, vmdk and vhdx, the vmdk
-monolithicFlat descriptor, and the vmdk `twoGbMaxExtentSparse` and
+monolithicFlat descriptor, the vmdk `twoGbMaxExtentSparse` and
 `twoGbMaxExtentFlat` subformats, which split an image into extents of
-at most 2 GiB. Results are grouped by outcome, so a version boundary
+at most 2 GiB, and single-extent `monolithicSparse` at two sizes, 64 MiB
+and 5 GiB. The 5 GiB image exists because it needs 160 grain tables, so
+its grain directory spans two sectors; the 64 MiB image's directory is one
+sector, which cannot witness a directory placed wrongly across a sector
+boundary. Results are grouped by outcome, so a version boundary
 shows up as a case with more than one group.
 
 Each preallocation mode records whether its image has the same bytes
@@ -403,6 +422,28 @@ had the flag removed, which is what gave the one complete multi-extent
 flat image in the corpus its first baselines, and a shipping output
 divergence on it had gone unnoticed for exactly that long.
 
+**The `compare` corpus is uneven, deliberately.** `expected-outputs/compare-human`
+holds baselines for `osboxes-vmdk-split-sparse` but none for the four
+`vmdk-split-sparse-*` fixtures or for `vmdk-multi-flat`. They are not
+generated because `compare` on a split image is checked more strongly
+elsewhere: `TestCompareSplitSparse` in `tests/test_convert_split_sparse.py`
+has qemu-img convert a split descriptor to raw and then has `instar
+compare` read the same descriptor against that output, so the oracle is
+qemu's own reading of the image rather than a recorded string. That test
+uses `vmdk-split-sparse-5g-boundary` only. The other split-sparse
+fixtures are compared against qemu's own reading of them by the convert
+tests in the same module, which exercise the same guest read path, and
+`vmdk-multi-flat` has no `compare` case of its own. Recording a baseline
+string for each would add many files to instar-testdata and prove less than
+a comparison against qemu's live output does.
+
+**Limit of what has been checked.** The split-fixture baselines in
+instar-testdata (`check`, `map`, `measure` and `qemu-img`, at all 80
+versions) were confirmed to be present, not diffed against a regenerated
+set. Regenerating and diffing them is
+[#845](https://github.com/shakenfist/instar/issues/845)'s subject, and a
+green suite does not vouch for them until that is done.
+
 A multi-file image's allocation figure is the sum over every file it is
 made of, so a test helper that substitutes a live allocation into a
 stored baseline has to sum the siblings, not resolve the top-level
@@ -427,10 +468,43 @@ problem for every new file.
 `tests/test_qemu_create_pins.py` keeps it honest. It fails when a
 build is present that the pin does not list, when 6.0.0, 6.2.0,
 8.2.0, 10.2.0 or the host `qemu-img` no longer produce what the pin
-says, and when a VHDX create case gains a second group.
+says, and when a VHDX create or monolithicSparse case gains a second
+group.
+
+**What the pin proves, and what re-reads it.** The unit tests execute
+four of the eighty versions, each reproducing every case: the oldest
+(6.0.0), the first version whose monolithicFlat descriptor carries
+`ddb.toolsVersion` (6.2.0, where the split cases change group), one
+between (8.2.0) and the newest (10.2.0). They are four tests rather than
+one loop so stestr can spread them across workers, since each takes ten
+to twenty-odd seconds. The other seventy-six versions are re-checked in CI by
+the "Check the qemu create pin matrix" step of the `integration-core` job in
+`.github/workflows/functional-tests.yml`, which runs
+`tools/sweep-qemu-create.py --check` over the whole pin on every pull
+request. It sits in that job rather than beside the other half of the
+split VMDK pin guard in the lint job because the eighty static
+`qemu-img` builds are 1.1 GiB of git-LFS objects, so the check needs a
+runner that already has instar-testdata, and the lint job deliberately
+has none. The step fails on a difference, or on a pinned version with no build
+present, and never re-pins: a pin
+changes only when a person runs the tool with `--write` and reads the
+diff.
+
+Measured on 2026-12-18, the whole matrix -- 80 versions by 57 cases --
+re-checks in 80 to 105 seconds at `--jobs 4`, the spread being host
+load across repeated runs. That includes the two `monolithicSparse`
+cases; the 5 GiB one is the expensive one because of the metadata qemu
+writes for a 5 GiB capacity, not the file's length (704 KiB, the
+`file_length` the pin records), and it took the check up from around 60
+seconds. It is small against an `integration-core` leg that runs for
+many minutes.
 
 When instar-testdata gains a qemu build, re-pin every version and
-case (about six minutes at `--jobs 2`):
+case. It took 114 seconds at `--jobs 2` on 2026-12-18. The earlier
+"about six minutes" figure is withdrawn: it was measured under different
+host load, and the CI step's `--jobs 4` was measured only in the 80-105
+second runs above, so the two timings do not show a speedup from more
+workers. A re-pin of the unchanged builds is byte-identical to the committed file:
 
 ```bash
 tools/sweep-qemu-create.py --write tests/golden/qemu-create-pins.json --jobs 2
