@@ -2870,10 +2870,10 @@ class Instance(dbowo):
 
         iso.add_fp(io.BytesIO(user_data), len(user_data), '/openstack/latest/user_data',
                    rr_name='user_data',
-                   joliet_path='/openstack/latest/user_data.json')
+                   joliet_path='/openstack/latest/user_data')
         iso.add_fp(io.BytesIO(user_data), len(user_data), '/openstack/2017-02-22/user_data',
                    rr_name='user_data',
-                   joliet_path='/openstack/2017-02-22/user_data.json')
+                   joliet_path='/openstack/2017-02-22/user_data')
 
         # network_data.json
         nd = {
