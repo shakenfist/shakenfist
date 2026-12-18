@@ -351,6 +351,24 @@ A response declaration still cannot carry a body *schema*, which is the
 other half of 4240 and is not built: publish a `sample` instead, which
 is machine-readable as an example if not as a schema.
 
+**One status code, more than one cause:** declare one response per
+cause, in the order a caller meets them, and say in each what the
+handler returns. OpenAPI keys the responses object by status code, so
+there is no second response object for the second cause; the
+descriptions join, in declaration order, the same way the generic
+causes below join onto yours. Only the first declaration of a code may
+carry a `sample`, because one response object has one example, and a
+second one is refused rather than silently dropped. Quote the message
+the handler returns where a caller might match on it:
+`DELETE /auth/namespaces/<namespace>` refuses an instance and a network
+with two different messages, because each is cleared by deleting a
+different object, and it published a third sentence naming both causes
+at once until
+[issue 5331](https://github.com/shakenfist/shakenfist/issues/5331). Both
+the returned string and the published one now come from a constant in
+`external_api/auth.py`, which is the only arrangement under which they
+cannot drift apart again.
+
 Some responses are not declared per endpoint at all. Two decorators sit
 in `Resource.method_decorators`, so **every** endpoint can answer `503`
 without declaring it:

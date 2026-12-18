@@ -85,6 +85,17 @@ daemon.set_log_level(LOG, 'api')
 NAMESPACE_NAME_PATTERN = '^[a-zA-Z0-9_-]{1,%d}$' % (
     constants.NAMESPACE_NAME_MAX_LENGTH)
 
+# The two refusals a namespace delete can answer, each defined once and
+# read by both the handler which returns it and the declaration which
+# publishes it. They stay two messages because they are answered by
+# deleting two different things, and one definition each because the
+# published wording was a third sentence naming both causes at once,
+# which no caller could ever match (issue 5331).
+NAMESPACE_DELETE_HAS_INSTANCES = \
+    'you cannot delete a namespace with instances'
+NAMESPACE_DELETE_HAS_NETWORKS = \
+    'you cannot delete a namespace with networks'
+
 
 def _live_namespace(name):
     """Return the named namespace if it exists and is not deleted.
@@ -439,7 +450,12 @@ class AuthNamespaceEndpoint(api_base.Resource):
             ('namespace', 'path', 'string', 'The namespace to delete.', True)
         ],
         [(200, 'Nothing.', None),
-         (400, 'You cannot delete a namespace with instances or networks.', None),
+         (400, 'The namespace still holds an instance which is not deleted, '
+               'and the call answers "%s".' % NAMESPACE_DELETE_HAS_INSTANCES,
+          None),
+         (400, 'The namespace still holds a network which is not deleted, '
+               'and the call answers "%s".' % NAMESPACE_DELETE_HAS_NETWORKS,
+          None),
          (403, 'You cannot delete the system namespace.', None),
          (404, 'Namespace not found.', None)],
         requires_admin=True))
@@ -473,7 +489,7 @@ class AuthNamespaceEndpoint(api_base.Resource):
                              'state': i.state.value}).info('Blocks namespace delete')
             instances.append(i.uuid)
         if len(instances) > 0:
-            return sf_api.error(400, 'you cannot delete a namespace with instances')
+            return sf_api.error(400, NAMESPACE_DELETE_HAS_INSTANCES)
 
         # Only a deleted network counts as gone, and this handler asks
         # that question itself rather than through Network.is_dead(),
@@ -507,7 +523,7 @@ class AuthNamespaceEndpoint(api_base.Resource):
                                  'state': n.state.value}).info('Blocks namespace delete')
                 networks.append(n.uuid)
         if len(networks) > 0:
-            return sf_api.error(400, 'you cannot delete a namespace with networks')
+            return sf_api.error(400, NAMESPACE_DELETE_HAS_NETWORKS)
 
         for a in artifact.artifacts_in_namespace(namespace):
             a.add_event(

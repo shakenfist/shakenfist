@@ -46,6 +46,35 @@ class TestOpenAPIJS(base.BaseNamespacedTestCase):
 
         self.assertEqual([], wrong, '\n'.join(wrong))
 
+    def test_namespace_delete_publishes_both_refusals(self):
+        # A namespace delete refuses an instance and a network with two
+        # different messages, because each is cleared by deleting a
+        # different object, and one status code renders as one response
+        # object -- so both messages have to appear in the one 400 the
+        # cluster serves. It used to publish a third sentence naming
+        # both causes at once, which no caller could match against what
+        # the server actually returns (issue 5331).
+        #
+        # The strings are literals here for the reason
+        # base.NAMESPACE_NOT_EMPTY is one: this suite talks to a
+        # cluster over HTTP and never imports the server, so a shared
+        # constant would prove the server agrees with itself rather
+        # than with what it serves. test_namespace.py asserts the
+        # returned half of the same contract.
+        r = requests.get(f'{self.test_client.base_url}/apispec_1.json')
+        self.assertEqual(200, r.status_code)
+
+        operation = r.json()['paths'][
+            '/auth/namespaces/{namespace}']['delete']
+        description = operation['responses']['400']['description']
+
+        for refusal in ('you cannot delete a namespace with instances',
+                        'you cannot delete a namespace with networks'):
+            self.assertIn(
+                refusal, description,
+                f'the published 400 does not quote {refusal!r}: '
+                f'{description}')
+
 
 class TestOutstandingOperationsBodyAll(base.BaseNamespacedTestCase):
     """Body-supplied ``all`` on the outstanding-operations endpoints.

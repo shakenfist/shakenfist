@@ -899,6 +899,28 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
             entry['used'] + entry['requested'] - entry['limit'],
             entry['shortfall'])
 
+    def test_namespace_delete_400_quotes_both_refusals(self):
+        # Namespace delete refuses an instance and a network with two
+        # different messages, because the caller has to delete a
+        # different object for each, and it used to publish a third
+        # sentence naming both causes at once -- so a caller who read
+        # the specification, or followed the API reference's link to
+        # it, saw a string the server never sends (issue 5331).
+        #
+        # The published words come from the constants the handler
+        # returns, so this cannot pass against a specification which
+        # has drifted from the server. What the server returns is
+        # pinned separately, as literals, by test_auth.py's namespace
+        # delete refusals.
+        spec = self._fetch_spec()
+        response = spec['paths']['/auth/namespaces/{namespace}'][
+            'delete']['responses']['400']
+
+        self.assertIn(api_auth.NAMESPACE_DELETE_HAS_INSTANCES,
+                      response['description'])
+        self.assertIn(api_auth.NAMESPACE_DELETE_HAS_NETWORKS,
+                      response['description'])
+
     def test_every_published_response_header_is_a_primitive(self):
         # A header object has no schema, so an object-valued one would
         # be an invalid specification. swagger_helper() refuses those at
