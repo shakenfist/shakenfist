@@ -84,6 +84,27 @@ class BridgedVXLanNetworkRequireNetworkNodeTestCase(base.ShakenFistTestCase):
             return
         self.fail('expected NotOnNetworkNode')
 
+    def test_guard_message_does_not_claim_an_election(self):
+        """The one place the wording reaches somebody outside this repo.
+
+        The role is static configuration: nothing elects a replacement
+        when the node holding it is gone (issue 5332). A message which
+        claims otherwise sends an operator looking for the election that
+        moved the role, and there is none to find. The whole-tree guard
+        in ``test_network_node_not_elected.py`` covers the comments; this
+        pins the message a caller actually sees.
+        """
+        _patch_network_node_config(self, NODE_IS_NETWORK_NODE=False)
+        network = _make_network_mock()
+        bvn = bridged_vxlan_network.BridgedVXLanNetwork(network)
+        try:
+            bvn._apply_remove_nat()
+        except NotOnNetworkNode as e:
+            self.assertNotIn('elect', str(e))
+            self.assertIn('not configured as it', str(e))
+            return
+        self.fail('expected NotOnNetworkNode')
+
     def test_guard_lets_hypervisor_methods_through(self):
         """``_apply_*_on_hypervisor`` legitimately run on hypervisors and
         must not be guarded."""

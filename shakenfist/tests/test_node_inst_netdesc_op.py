@@ -195,8 +195,8 @@ class UpdateDnsmasqRoutesThroughNetworkUpdateDnsmasqTestCase(
     """Dnsmasq updates from ``instance_start`` enqueue a network-node op.
 
     ``_instance_start`` runs on the hypervisor where the instance is
-    being placed. dnsmasq config files only live on the elected network
-    node, so calling ``BridgedVXLanNetwork._apply_update_dnsmasq``
+    being placed. dnsmasq config files only live on the network node,
+    so calling ``BridgedVXLanNetwork._apply_update_dnsmasq``
     directly here silently writes to an empty/absent local dnsmasq
     state -- the bug ``test_provided_dns`` was tripping over. The correct
     path is ``Network.update_dnsmasq``, which enqueues a ``net_op``

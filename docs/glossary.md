@@ -230,8 +230,8 @@ attach to it through *network interfaces*, which are separate objects.
 Defined in `shakenfist/network/network.py` (the object),
 `shakenfist/network/interface.py` (the interfaces), and
 `docs/developer_guide/api_reference/networks.md`. Not to be confused with the
-*network node* role, the elected cluster ingress and egress point for all
-virtual networks (see [node](#node)); with the underlying physical network the
+*network node* role, the cluster's configured ingress and egress point for
+all virtual networks (see [node](#node)); with the underlying physical network the
 mesh is built on top of (the `node_egress_nic` and `node_mesh_nic` deployment
 settings in `docs/operator_guide/installation.md`); or with the netblock alone,
 which is only one attribute of a network.
@@ -242,10 +242,12 @@ which are configuration, not object types:
 * *primary node* -- the node that runs the API and on which `sf-client` and
   authentication details are installed; one per cluster
   (`docs/operator_guide/installation.md`).
-* *network node* -- the elected, singular ingress and egress point for all
-  virtual networks, where floating IPs live; one per cluster
-  (`docs/operator_guide/installation.md`,
-  `docs/developer_guide/network_dispatcher.md`).
+* *network node* -- the singular ingress and egress point for all virtual
+  networks, where floating IPs live; one per cluster. The role is static
+  configuration and nothing elects a replacement when the node holding it is
+  gone (`docs/operator_guide/installation.md`,
+  `docs/developer_guide/network_dispatcher.md`,
+  `docs/developer_guide/state_machine.md`).
 * *hypervisor node* -- a node that runs virtual machine instances
   (`docs/operator_guide/installation.md`).
 * *database-tier node* -- a node running an `sf-database` daemon against the

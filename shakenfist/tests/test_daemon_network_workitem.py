@@ -42,13 +42,13 @@ EXPECTED_QUEUE_ORDER_NETWORK_NODE = EXPECTED_PER_NODE_QUEUES + EXPECTED_CLUSTER_
 class NetWorkerDequeueOrderTest(base.ShakenFistTestCase):
     """Assert that the net-worker requests per-node queues before cluster-wide
     network-node queues in a single ``dequeue_work_items`` call, and that the
-    correct queues are included depending on whether this node is the
-    elected network node.
+    correct queues are included depending on whether this node is
+    configured as the network node.
 
     Safety property: each queue is drained by exactly one worker.
       - Per-node queues ({node_uuid}-network-*): drained by this node's
         net-worker only.
-      - Cluster-wide queues (networknode-*): drained by the elected network
+      - Cluster-wide queues (networknode-*): drained by the network
         node's net-worker only.
     """
 

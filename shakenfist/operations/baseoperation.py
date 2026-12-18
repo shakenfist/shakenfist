@@ -790,8 +790,8 @@ class BaseClusterOperation(BaseOperation):
         # exactly two ways it can:
         #
         #   * A cluster-wide ``networknode-*`` queue is drained by a
-        #     single elected worker, so any sibling the fold finds is one
-        #     this same worker would otherwise have processed itself.
+        #     single worker, so any sibling the fold finds is one this
+        #     same worker would otherwise have processed itself.
         #   * A key which names ``node_uuid`` matches only operations
         #     carrying that node's uuid, every one of which was enqueued
         #     to that node's own ``{node_uuid}-network-*`` queue, drained

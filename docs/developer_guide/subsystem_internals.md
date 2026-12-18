@@ -1447,7 +1447,7 @@ call sites: `InterfaceEndpoint.get` (synchronous DB read — no proxy needed),
 and the two network delete endpoints (now 202+poll, dispatched via the
 queue). The decorator remains on `NetworkPingEndpoint.get` because the ping
 handler executes `ip netns exec <network_uuid> ping` directly and the
-network namespace exists only on the elected network node. Migrating the
+network namespace exists only on the network node. Migrating the
 ping endpoint to be queue-based requires new op-output infrastructure
 (today the queue carries only error reports, not command output) and is
 deferred to future work. The decorator definition in

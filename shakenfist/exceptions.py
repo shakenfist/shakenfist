@@ -26,12 +26,13 @@ class NoNetworkNode(Exception):
 
 class NotOnNetworkNode(Exception):
     """A network-node-only ``_apply_*`` method was invoked on a host that
-    is not the elected network node. The cluster-wide effect of these
-    methods (dnsmasq config, NAT/floating-IP rules, network-namespace
-    state) only lives on the network node, so calling them elsewhere
-    silently does nothing -- which used to manifest as DNS lookups
-    missing entries and floating IPs not appearing, with no error.
-    Raising at the call site instead surfaces the bug immediately.
+    is not the node configured as the network node. The cluster-wide
+    effect of these methods (dnsmasq config, NAT/floating-IP rules,
+    network-namespace state) only lives on the network node, so calling
+    them elsewhere silently does nothing -- which used to manifest as DNS
+    lookups missing entries and floating IPs not appearing, with no
+    error. Raising at the call site instead surfaces the bug
+    immediately.
     """
     ...
 
@@ -923,8 +924,8 @@ class InvalidCoalescibleEnqueue(Exception):
 
     Neither dedup path keys on the queue -- ``cluster_operations`` has no
     queue column -- so the coalescing key has to do that job instead. It
-    does on the cluster-wide network-node queue, where one elected
-    worker drains everything, and on a per-node queue when the key names
+    does on the cluster-wide network-node queue, where a single worker
+    drains everything, and on a per-node queue when the key names
     ``node_uuid``, the operation carries one and the family is
     ``network`` (the queue family decides which dispatcher drains it).
     A coalescible task enqueued anywhere else is folded across nodes and

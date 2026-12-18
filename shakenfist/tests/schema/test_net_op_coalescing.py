@@ -11,7 +11,7 @@
 # a stale FDB, invisible until something much later fails.
 #
 # The key does distinguish two cases: the cluster-wide network-node
-# queue, which one elected worker drains, and a per-node queue when the
+# queue, which a single worker drains, and a per-node queue when the
 # key names node_uuid and the operation carries one. The second case
 # additionally requires family='network', because that is what routes
 # the operation to sf-net, which hashes every operation for a network

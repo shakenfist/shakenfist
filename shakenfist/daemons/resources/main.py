@@ -646,7 +646,7 @@ class Monitor(daemon.Daemon):
 
             # Per-node network queues ({node_uuid}-network-*) are drained by
             # this node's net-worker regardless of whether this node is the
-            # elected network node, so emit their metrics on every node.
+            # network node, so emit their metrics on every node.
             node_network_waiting = 0
             node_network_processing = 0
             node_network_deferred = 0
@@ -667,7 +667,7 @@ class Monitor(daemon.Daemon):
 
             if config.NODE_IS_NETWORK_NODE:
                 # Cluster-wide networknode-* queues are only drained by the
-                # elected network node's net-worker, so only emit those metrics
+                # network node's net-worker, so only emit those metrics
                 # here.  Summing them with the per-node metrics would create a
                 # misleading combined total on non-network nodes.
                 networknode_waiting = 0
