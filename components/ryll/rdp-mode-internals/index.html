@@ -2602,6 +2602,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork guards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -15964,7 +15992,8 @@ reads it on every use. An emptied slot stops every handler at once.</p>
 <p><strong>Invariants.</strong> Every field of <code>SessionHandles</code> is <code>Send</code> and works across
 runtimes. The library never installs a rustls crypto provider; the
 embedder does (<code>ryll/src/main.rs</code> installs aws-lc-rs's; see
-<a href="/components/ryll/design-decisions/">design decision 29</a>), and
+"The embedder chooses the rustls crypto provider" in
+<a href="/components/ryll/design-decisions/">the design decisions</a>), and
 <code>TlsIdentity::acceptor</code> fails with a message saying so if none is
 installed.</p>
 <h2 id="the-server-runner-serverrs">The server runner (<code>server.rs</code>)<a class="headerlink" href="#the-server-runner-serverrs" title="Permanent link">&para;</a></h2>

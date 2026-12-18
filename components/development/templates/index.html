@@ -2706,6 +2706,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork guards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -15800,7 +15828,13 @@ criterion that compares everything outside a delimited
 per-repository customisation region is the next best, and is the shape
 <code>release-process</code> uses for its Rust half. "It is reviewed when someone
 notices" is not an answer, and a template whose README says nothing is
-the state this convention exists to end.</p>
+the state this convention exists to end. A third shape exists for a
+template that ships no document: a criterion comparing inside
+delimited shared-wording regions. It is weaker than both, because it
+says nothing about text no block covers;
+<code>templates/merge-process/README.md</code> describes it, and no criterion
+enforces it yet, so for that template the README is the whole of the
+answer.</p>
 <h2 id="how-the-convention-is-held">How the convention is held<a class="headerlink" href="#how-the-convention-is-held" title="Permanent link">&para;</a></h2>
 <p>Two mechanisms, and they do different jobs.</p>
 <p><code>CONVERTED_TEMPLATES</code> in <code>scripts/tests/test_templates.py</code> lists every

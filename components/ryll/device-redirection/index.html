@@ -2602,6 +2602,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork guards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16478,8 +16506,10 @@ the <a href="https://github.com/shakenfist/ryll/blob/8634fe4e378c7b2b33aca59b3ae
   one reconnect.</li>
 <li><strong>Nothing ryll sends on this channel is compressed.</strong> It decompresses
   <code>SPICEVMC_COMPRESSED_DATA</code> from the server but never sends it; see
-  design decision 11 for why send-side LZ4 was dropped rather than
-  fixed.</li>
+  the send-side compression note under
+  "WebDAV shares local directory via embedded HTTP server" in
+  <a href="/components/ryll/design-decisions/">the design decisions</a> for why send-side LZ4 was
+  dropped rather than fixed.</li>
 <li><strong>Known gaps.</strong> The channel's own
   tests now drive mux frames through to a served file, cover the teardown
   paths and the 64 MiB decompression cap, which closed

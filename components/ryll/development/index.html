@@ -2602,6 +2602,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork guards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16580,7 +16608,8 @@ holds, but that is why it holds.</p>
 </tbody>
 </table>
 <p>The cause was a single unconditional <code>request_repaint_after(16 ms)</code> in
-<code>update()</code>; <a href="/components/ryll/design-decisions/">decision 17</a> has why the fix is shaped
+<code>update()</code>; "Event-driven egui repaints rather than a polling cadence"
+in <a href="/components/ryll/design-decisions/">the design decisions</a> has why the fix is shaped
 as it is and what was rejected. In the baseline reading, 16 llvmpipe
 threads carried 4 640 of the 4 993 jiffies the process consumed and the
 egui main thread the rest. After the fix the llvmpipe residue is the

@@ -365,6 +365,10 @@
          <lastmod>2026-12-18</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/development/audits/fork-guards/</loc>
+         <lastmod>2026-12-18</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/development/audits/fuzz-nightly-reporting/</loc>
          <lastmod>2026-12-18</lastmod>
     </url>
@@ -1150,6 +1154,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-13-check-resize/</loc>
+         <lastmod>2026-12-18</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-14-baselines/</loc>
          <lastmod>2026-12-18</lastmod>
     </url>
     <url>

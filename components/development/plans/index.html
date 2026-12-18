@@ -2604,6 +2604,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/fork-guards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork guards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -15773,7 +15801,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-12-16</td>
 <td><a href="/components/development/plans/PLAN-fork-guards/">Fork guards across the audited fleet</a></td>
-<td>Have every repository state its fork posture in its own CI documentation, and measure that its job inventory matches what it states, rather than asserting that every self-hosted job carries ryll's guard -- two postures are legitimate and both end at a maintainer reading before clicking approve. Written after CI was approved by accident on a fork pull request to client-python-k3s. Phase 1 is building the per-lane inventory the later phases work from, because the plan's own first survey proved not to be reproducible: it missed twelve repositories running CodeQL <code>autobuild</code> unguarded on the mesh-key static pool, against a template that already carries the guard</td>
+<td>Have every repository state its fork posture in its own CI documentation, and measure that its job inventory matches what it states, rather than asserting that every self-hosted job carries ryll's guard -- two postures are legitimate and both end at a maintainer reading before clicking approve. Written after CI was approved by accident on a fork pull request to client-python-k3s. Phase 1 built the per-lane inventory the later phases work from -- 175 classified lanes over 23 repositories, reconciled against a committed snapshot by a pre-commit hook -- after the plan's own first survey proved not to be reproducible: it missed twelve repositories running CodeQL <code>autobuild</code> unguarded on the mesh-key static pool, against a template that already carries the guard. Phase 3 is writing the posture criterion, which holds each repository's stated posture against the jobs it actually has; phase 2 stays blocked on whether the fleet gains an admin-scoped credential for configuration export</td>
 <td>In progress</td>
 </tr>
 <tr>
@@ -15785,7 +15813,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-12-17</td>
 <td><a href="/components/development/plans/PLAN-merge-process/">Merge process for external contributions</a></td>
-<td>Make the external-contribution merge process a fleet standard, with a <code>merge-process</code> criterion keyed on fork provenance. Phase 1 planned: the fork-safety rubric as a shared block required by nothing until phase 3</td>
+<td>Make the external-contribution merge process a fleet standard, with a <code>merge-process</code> criterion keyed on fork provenance. Phase 1 complete: the fork-safety rubric as a shared block required by nothing until phase 3. Phase 2 extracted twelve shared blocks from the three <code>MERGE-TEMPLATE.md</code> copies, having found the <code>##</code> heading skeleton is not one of them</td>
 <td>In progress</td>
 </tr>
 </tbody>
