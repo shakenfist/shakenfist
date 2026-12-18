@@ -103,14 +103,32 @@ def add_event_multi(
     # the host label on the log stream -- but is kept in the MariaDB
     # payload below, which is the authoritative record.
     if config.LOG_EVENTS_TO_LOKI and not suppress_event_logging:
+        logged_types: set[str] = set()
         log = LOG.with_fields({
             'event_type': event_type,
             'duration': duration,
             'message': message,
             'extra': extra
         })
+        # One field per object type, and the first object of a type
+        # wins it. A later object of the same type used to overwrite the
+        # earlier one, which is not a tie: the first object is the
+        # event's subject and the rest are the ledgers it is also
+        # recorded against. 'add floating IP' names the network and then
+        # the floating network, so every float add reached Loki saying
+        # network=<the floating network sentinel> and nothing said which
+        # network the float was on -- which is the clue the report of
+        # issue 5346 was built on. The MariaDB payload below always kept
+        # both; only this line lost one.
+        also = []
         for object_type, object_uuid in simpler_objects:
+            if object_type in logged_types:
+                also.append(f'{object_type}:{object_uuid}')
+                continue
+            logged_types.add(object_type)
             log = log.with_fields({object_type: object_uuid})
+        if also:
+            log = log.with_fields({'also_recorded_against': also})
 
         if log_as_error:
             log.error('Added event')

@@ -163,6 +163,18 @@ class TestFloatingIPLifecycle(base.BaseNamespacedTestCase):
             self.network_node, ['ip', '-json', 'link', 'show'])
         return [i['ifname'] for i in json.loads(out) if i]
 
+    def _namespace_addresses(self):
+        out, _ = self._node_exec(
+            self.network_node,
+            ['ip', 'netns', 'exec', self.net['uuid'], 'ip', '-json',
+             'addr', 'show'],
+            sudo=True)
+        return {
+            addr_info['local']
+            for elem in json.loads(out) if elem
+            for addr_info in elem.get('addr_info', [])
+        }
+
     def _floating_dnat_rules(self, floating):
         out, _ = self._node_exec(
             self.network_node,
@@ -192,6 +204,16 @@ class TestFloatingIPLifecycle(base.BaseNamespacedTestCase):
         self._await(
             lambda: outer in self._network_node_link_names(),
             'floating interface %s to appear' % outer)
+
+        # The outer end existing in the root namespace is not the float
+        # working: the address lives on the inner end inside the
+        # namespace, and the add used to be able to report success with
+        # the root-namespace half there and the namespace half absent
+        # (issue 5346). Assert the half which carries the traffic.
+        self._await(
+            lambda: floating in self._namespace_addresses(),
+            'floating address %s to appear in namespace %s'
+            % (floating, self.net['uuid']))
 
         self._await(
             lambda: len(self._floating_dnat_rules(floating)) > 0,
@@ -301,3 +323,66 @@ class TestFloatingIPLifecycle(base.BaseNamespacedTestCase):
         self.test_client.delete_instance(inst['uuid'])
         self._await_instance_deleted(inst['uuid'])
         self._assert_floating_cleaned(floating)
+
+    def test_several_floats_on_one_network_are_all_plumbed(self):
+        # The reconciliation which runs after a network node restart
+        # enqueues one add per floating address on a network, all at
+        # once, and only the first of each network's batch landed: the
+        # rest reported success and did nothing (issue 5346). Float
+        # three interfaces on one network in one go and require every
+        # one of them to be plumbed, not just the first.
+        instances = [self._create_floatable_instance(wait_ready=False)
+                     for _ in range(3)]
+        interfaces = [
+            self.test_client.get_instance_interfaces(inst['uuid'])[0]
+            for inst in instances]
+
+        for iface in interfaces:
+            self.test_client.float_interface(iface['uuid'])
+
+        floating = []
+        for iface in interfaces:
+            address = self._await_floating_address(iface['uuid'])
+            floating.append(address)
+            self._assert_floating_plumbed(address, iface['ipv4'])
+
+        self.addDetail(
+            'floating addresses', content.text_content(', '.join(floating)))
+        self.assertEqual(
+            len(floating), len(set(floating)),
+            'the API handed out the same floating address twice: %s'
+            % floating)
+
+    def test_a_float_removed_behind_our_back_is_reinstalled(self):
+        # Nothing used to compare a floating address against its
+        # namespace, so a float which was never plumbed -- or which was
+        # lost -- stayed absent with the cluster reporting itself
+        # healthy, and the only way to see it was to diff the namespace
+        # against the database by hand (issue 5346). Take the float away
+        # the way the host would have lost it and require the floating
+        # IP reaper's audit to put it back, with no API call to prompt
+        # it.
+        inst = self._create_floatable_instance(wait_ready=False)
+        iface = self.test_client.get_instance_interfaces(inst['uuid'])[0]
+        self.test_client.float_interface(iface['uuid'])
+        floating = self._await_floating_address(iface['uuid'])
+        self._assert_floating_plumbed(floating, iface['ipv4'])
+
+        # Deleting the outer end destroys the pair wherever the inner
+        # end is, which is exactly the state a failed add leaves.
+        self._node_exec(
+            self.network_node,
+            ['ip', 'link', 'del', self._floating_interface_name(floating)],
+            sudo=True)
+        self._await(
+            lambda: floating not in self._namespace_addresses(),
+            'floating address %s to be gone from its namespace' % floating)
+
+        # The sweep runs every thirty seconds and the repair is a
+        # background operation behind whatever else the queue holds, so
+        # this waits well past one sweep before it gives up.
+        self._await(
+            lambda: floating in self._namespace_addresses(),
+            'floating address %s to be reinstalled by the reaper' % floating,
+            timeout=300)
+        self._assert_floating_plumbed(floating, iface['ipv4'])
