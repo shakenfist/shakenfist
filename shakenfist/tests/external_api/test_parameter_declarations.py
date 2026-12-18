@@ -2537,6 +2537,67 @@ class SwaggerHelperValidationTestCase(base.ShakenFistTestCase):
         self.assertEqual({'type': 'string'}, props['scopes']['items'])
         self.assertEqual({'type': 'object'}, props['disk']['items'])
 
+    def _responses(self, responses):
+        return api_base.swagger_helper(
+            'test', 'A test endpoint.', [], responses)['responses']
+
+    def test_two_causes_for_one_code_join(self):
+        """A status code with more than one cause publishes both.
+
+        OpenAPI keys the responses object by status code, so a handler
+        which refuses two different things with two different messages
+        has one response object to say both in. Before issue 5331 the
+        second declaration replaced the first, so namespace delete
+        declared one sentence naming both causes and returned neither
+        of them.
+        """
+        out = self._responses([
+            (200, 'Nothing.', None),
+            (400, 'It holds an instance.', None),
+            (400, 'It holds a network.', None)])
+
+        self.assertEqual(
+            'It holds an instance. It holds a network.',
+            out[400]['description'])
+
+    def test_a_repeated_code_keeps_the_first_example(self):
+        """One response object has one example, and the declaration
+        which carries it leads."""
+        out = self._responses([
+            (400, 'It holds an instance.', {'error': 'instances'}),
+            (400, 'It holds a network.', None)])
+
+        self.assertEqual({'application/json': {'error': 'instances'}},
+                         out[400]['examples'])
+
+    def test_a_repeated_code_may_not_carry_a_second_example(self):
+        """Rather than silently dropping it, which is the drift this
+        merge exists to remove."""
+        try:
+            self._responses([
+                (400, 'It holds an instance.', {'error': 'instances'}),
+                (400, 'It holds a network.', {'error': 'networks'})])
+        except exceptions.InvalidAPIDeclaration as e:
+            self.assertIn('test', str(e))
+            self.assertIn('400', str(e))
+        else:
+            self.fail('a second example on one status code was accepted')
+
+    def test_a_repeated_code_merges_its_headers(self):
+        """A header declared by either cause is published, and the
+        first declaration of a name wins."""
+        out = self._responses([
+            (503, 'Mine.', None,
+             {'headers': [('Retry-After', 'unsignedinteger', 'Wait.')]}),
+            (503, 'Also mine.', None,
+             {'headers': [('Retry-After', 'unsignedinteger', 'Other.'),
+                          ('Warning', 'string', 'Something.')]})])
+
+        self.assertEqual(
+            {'Retry-After', 'Warning'}, set(out[503]['headers']))
+        self.assertEqual('Wait.', out[503]['headers']['Retry-After'][
+            'description'])
+
     def test_wrong_arity_is_rejected(self):
         """The one malformed declaration that used to arrive as a bare
         ValueError from the five-element unpack.

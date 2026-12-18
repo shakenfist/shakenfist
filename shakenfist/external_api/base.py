@@ -2489,18 +2489,40 @@ def swagger_helper(section, description, parameters, responses,
                 'elements: %r' % (section, response))
         (httpcode, respdescription, sample) = response[:3]
 
-        out['responses'][httpcode] = {
-            'description': respdescription
-        }
-        if sample:
-            out['responses'][httpcode]['examples'] = {
-                'application/json': sample
+        # One status code, more than one cause: one response per cause,
+        # descriptions joined in declaration order. OpenAPI keys the
+        # responses object by status code, so a handler which refuses
+        # two things with two messages -- namespace delete, where each
+        # message names the object the caller has to delete -- has one
+        # response object to publish both in. Appending rather than
+        # replacing, for the reason the generic causes below append: an
+        # overwrite published the last cause and silently lost every
+        # earlier one (issue 5331).
+        if httpcode in out['responses']:
+            if sample:
+                raise exceptions.InvalidAPIDeclaration(
+                    '%s declares response %s more than once and a later '
+                    'declaration carries an example; one status code '
+                    'renders as one response object, which has one '
+                    'example' % (section, httpcode))
+            out['responses'][httpcode]['description'] += \
+                ' ' + respdescription
+        else:
+            out['responses'][httpcode] = {
+                'description': respdescription
             }
+            if sample:
+                out['responses'][httpcode]['examples'] = {
+                    'application/json': sample
+                }
+
         if len(response) == 4:
-            headers = _validated_response_headers(
-                section, httpcode, response[3])
-            if headers:
-                out['responses'][httpcode]['headers'] = headers
+            # The first declaration of a header name wins, as the
+            # merged description's first cause does.
+            for name, rendered in _validated_response_headers(
+                    section, httpcode, response[3]).items():
+                out['responses'][httpcode].setdefault(
+                    'headers', {}).setdefault(name, rendered)
 
     # The responses the decorators answer before any handler runs.
     # These used to be appended to the endpoint's own list, so an
