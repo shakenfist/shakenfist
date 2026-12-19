@@ -853,28 +853,46 @@ class Blob(dbowo):
         add_event_multi(
             EVENT_TYPE_AUDIT, affected_objects, 'attempting transfer')
 
+        # A source has to be a node which can serve the transfer: a stopped
+        # node keeps its BLOB_LOCATION rows and has no daemon to answer, and
+        # 'stopping' and 'stopped' are in neither Node.ACTIVE_STATES nor
+        # Node.INACTIVE_STATES, so a denylist cannot say it. Asked of each
+        # location rather than of an iterator, because an iterator's empty
+        # result cannot be told from a read which did not happen, and a read
+        # which did not happen must raise here rather than report that the
+        # blob is nowhere.
+        locations = []
+        for node_name in self.locations:
+            n = Node.from_db(node_name)
+            if not n:
+                LOG.with_fields({
+                    'node': node_name}).debug(
+                    'Node no longer exists, ignoring blob location')
+                continue
+            daemon_state = n.get_daemon_state('transfers')
+            if daemon_state.value != Node.DAEMON_STATE_RUNNING:
+                LOG.with_fields({
+                    'node': node_name,
+                    'transfers daemon': daemon_state.value}).debug(
+                    'Node cannot serve a transfer, ignoring blob location')
+                continue
+            locations.append(node_name)
+
+        if len(locations) == 0:
+            add_event_multi(
+                EVENT_TYPE_AUDIT, affected_objects,
+                'there are no online sources for this blob')
+            raise BlobMissing(
+                f'There are no online sources for blob {self.uuid}')
+
         # ensure_local() derived partial_path with filepath(), which does
         # not create anything, so the shard directory is provisioned here
         # -- immediately before the write which needs it, and not on the
-        # existence checks which got this far.
+        # existence checks which got this far. It comes after the source
+        # filter so a refused fetch leaves no zero byte .partial behind for
+        # ensure_local() to read as a download in progress.
         Blob.ensure_filedir(self.uuid)
         with open(partial_path, 'wb') as f:
-            locations = self.locations
-            for n in Nodes([], prefilter='inactive'):
-                if n.fqdn in locations:
-                    LOG.with_fields({
-                        'node': n,
-                        'state': n.state.value}).debug(
-                        'Node is inactive, ignoring '
-                        'blob location')
-                    locations.remove(n.fqdn)
-            if len(locations) == 0:
-                add_event_multi(
-                    EVENT_TYPE_AUDIT, affected_objects,
-                    'there are no online sources for this blob')
-                raise BlobMissing(
-                    f'There are no online sources for blob {self.uuid}')
-
             random.shuffle(locations)
             transfer_name = sf_random.random_id()
             # The transfer's bearer credential: whoever holds it can read
