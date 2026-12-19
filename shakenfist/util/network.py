@@ -215,6 +215,28 @@ def get_interface_addresses(name: str, netns: str | None = None) -> list[str]:
     return addresses
 
 
+def get_namespace_addresses(netns: str | None = None) -> set[str]:
+    """Every address configured in a namespace, whatever carries it.
+
+    One exec for the whole namespace rather than one per interface,
+    because the caller which wants this -- the floating address audit in
+    the floating IP reaper -- is asking "is this address plumbed here at
+    all", and the answer must not depend on it having guessed the right
+    interface name. A namespace which is not there raises
+    ProcessExecutionError out of the exec layer, which is a larger drift
+    than a missing address and is the network maintainer's to repair.
+    """
+    stdout, _ = concurrency.execute(
+        'ip -pretty -json addr show', check_exit_code=[0, 1], netns=netns,
+        suppress_command_logging=True)
+
+    return {
+        addr_info['local']
+        for elem in _clean_ip_json(stdout)
+        for addr_info in elem.get('addr_info', [])
+    }
+
+
 def get_interface_statistics(
     name: str, netns: str | None = None
 ) -> dict[str, Any] | None:

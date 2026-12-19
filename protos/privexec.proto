@@ -104,6 +104,13 @@ message AddFloatingIPReply {
         CREATE_INTERFACE_FAILED = 1;
         ADD_ADDRESS_FAILED = 2;
         IPTABLES_FAILED = 3;
+
+        // Every step reported success and the address still is not on
+        // the inner end inside the network's namespace. An OK reply is
+        // recorded as a completed operation which nothing revisits, so
+        // the handler reads the end state back rather than trusting the
+        // commands it issued (issue 5346).
+        VERIFICATION_FAILED = 4;
     }
 
     string network_uuid = 1;
