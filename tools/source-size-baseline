@@ -10,7 +10,7 @@
 # pull request description why the file should grow rather than split.
 # Comments here are not preserved when the tool rewrites this file.
 
-1618 shakenfist/blob.py
+1635 shakenfist/blob.py
 1772 shakenfist/config.py
 1599 shakenfist/daemons/cluster/main.py
 2700 shakenfist/daemons/cluster/scheduled_tasks.py

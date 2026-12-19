@@ -78,6 +78,8 @@ metrics. The headlines:
 - A state reconcile runs from an allowlist.
 - A key which is present is not a value which is there.
 - A claim name is configuration, not a literal.
+- A node's name is not a node, and the collection of them is not a
+  set.
 
 ## Things that will bite you
 

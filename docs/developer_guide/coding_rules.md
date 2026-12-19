@@ -1766,3 +1766,39 @@ both halves at once. The general form is wider than JWTs: a dependency's
 default is a bet that the dependency will never change its mind. Where the
 literal cannot be avoided, the test that pins it has to drive the real
 dependency rather than a fixture that agrees with you.
+
+## A node's name is not a node, and the collection of them is not a set
+
+`Blob.incomplete_healthy_locations()` existed to drop the in-flight
+transfers whose destination node had gone away. It read
+`if loc['node'] not in Nodes([], prefilter='inactive')`, and
+`Blob.request_replication()` counted its in-flight transfers the same way
+against a `list()` of the same iterator. `Node` defines no `__eq__` and
+`Nodes` no `__contains__`, so each test compared a string with a sequence
+of objects and was false every time: neither filter had ever excluded
+anything. The membership test also consumed the iterator, so even a
+working comparison would have examined only the first transfer.
+
+Nothing failed. The cluster daemon adds those transfers to the completed
+copies before deciding whether a blob is under replicated, so a transfer
+row whose node had been deleted went on counting as a pending replica and
+the blob was never copied again -- for as long as the stale row survived
+(issue 5360). This is the third time the class has been found in the same
+few hundred lines: blob locations against instance placements, where
+"comparing the two directly never matched" (issue 4626), and the FQDN
+versus UUID split underneath both (issue 5045).
+
+So compare the spelling you hold against a collection of that spelling,
+materialised once -- `in_service_fqdn_by_mesh_ip()` is the roster read made
+once and keyed by the mesh IP `blob_transfers` records, with the FQDN a blob
+location uses as its value, so a caller can both test membership and hand
+the answer on in the spelling the next comparison needs. Say which spelling
+a dict key or a returned list holds, in its name where that is possible --
+`node_ip`, not `node` -- because a caller cannot see the producer from the
+other end of a daemon: `replication_target_available()`'s docstring
+promised it FQDNs on both sides while it was handed one mesh IP per
+transfer in flight.
+And where several places ask the same question of a node, put the answer on
+`Node` once (`Node.in_service`) rather than spelling the state test out
+again: a predicate with one home cannot drift into three, and three were
+what made this worth a rule.
