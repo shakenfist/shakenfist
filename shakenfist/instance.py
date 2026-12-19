@@ -3187,9 +3187,15 @@ class Instance(dbowo):
 
     def _record_power_state_after_failed_power_on(self):
         # Every attempt failed. Record what the domain really is, so that an
-        # earlier 'on' is not left behind. If even the state cannot be read
-        # the outcome is unknowable, so write nothing and leave the cleaner
-        # to settle it.
+        # earlier 'on' is not left behind, along with the agent state that
+        # power state demands: the guest never ran, and nothing else
+        # corrects what the agent last said -- the monitor has no guest to
+        # talk to, and the cleaner's inactive pass finds the power state
+        # already written and does no more. So an instance which could not
+        # start served agent state ready with power state off (issue 5351).
+        #
+        # If even the state cannot be read the outcome is unknowable, so
+        # write nothing and leave the cleaner to settle it.
         with util_libvirt.LibvirtConnection() as lc:
             try:
                 domain = lc.get_domain_from_sf_uuid(self.uuid)
@@ -3203,6 +3209,9 @@ class Instance(dbowo):
 
         if state:
             self.update_power_state(state)
+            agent_state = AGENT_STATE_WHEN_NOT_RUNNING.get(state)
+            if agent_state:
+                self.agent_state = agent_state
 
     def _power_on_retry_prep(self, domain, message,
                              needs_port_reallocation=False):
