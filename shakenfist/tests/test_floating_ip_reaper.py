@@ -17,9 +17,12 @@ from unittest import mock
 
 import grpc
 
+from shakenfist.constants import FLOATING_NETWORK_UUID
 from shakenfist.daemons.network import floating_ip_reaper
 from shakenfist import exceptions
+from shakenfist.exceptions import ProcessExecutionError
 from shakenfist.schema.ipam_reservation import ReservationType
+from shakenfist.schema.operations.net_op import model_tasks as net_tasks
 from shakenfist.schema.object_state import State
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
@@ -595,3 +598,175 @@ class FloatingIPReaperReadShapeTestCase(base.ShakenFistTestCase):
         # accounted for, so none was recorded as a leak candidate.
         self.assertEqual([], ipam.released)
         self.assertEqual({}, floating_ip_reaper._leak_candidates)
+
+
+class UnplumbedFloatingAddressTestCase(base.ShakenFistTestCase):
+    """The host-state half of the sweep.
+
+    Everything else in the reaper compares the database with itself. A
+    floating address is also a veth pair in the network's namespace, and
+    until issue 5346 nothing compared that against the database:
+    ``Network.is_okay()`` audits the bridge, dnsmasq and the namespace
+    NAT rules and has never looked at floating addresses, so a float
+    which failed to land stayed absent with the cluster reporting itself
+    healthy.
+    """
+
+    NETWORK = 'ccc652aa-f7b6-4f99-b76d-443ae4d91412'
+
+    def setUp(self):
+        super().setUp()
+        floating_ip_reaper._repair_attempted.clear()
+        self.addCleanup(floating_ip_reaper._repair_attempted.clear)
+
+        self.network = mock.MagicMock()
+        self.network.uuid = self.NETWORK
+        self.network.state = State(value='created', update_time=time.time())
+        self.network.ACTIVE_STATES = {'created'}
+
+    def _repair(self, floats, present, pending=False, network=True):
+        """Run one audit, returning the enqueued repairs."""
+        with mock.patch.object(
+                floating_ip_reaper.util_network, 'get_namespace_addresses',
+                return_value=set(present)) as namespace_read, \
+            mock.patch.object(
+                floating_ip_reaper.mariadb,
+                'has_pending_cluster_operation_target',
+                return_value=pending), \
+            mock.patch.object(
+                floating_ip_reaper.network.Network, 'from_db',
+                return_value=self.network if network else None), \
+            mock.patch.object(
+                floating_ip_reaper, 'net_create_and_enqueue') as enqueue:
+            floating_ip_reaper.repair_unplumbed_floating_addresses(
+                {self.NETWORK: floats})
+        self.namespace_read = namespace_read
+        return enqueue.call_args_list
+
+    def test_absent_floating_address_is_reinstalled(self):
+        calls = self._repair(
+            floats=[('192.168.10.44', '10.0.0.56'),
+                    ('192.168.10.45', '10.0.0.57')],
+            present={'10.0.0.1', '192.168.10.45'})
+
+        # Only the one which is actually missing, and it carries the
+        # inner address the interface record held rather than making the
+        # repair look it up again.
+        self.assertEqual(1, len(calls))
+        self.assertEqual(self.NETWORK, calls[0].kwargs['network_uuid'])
+        self.assertEqual(
+            '192.168.10.44', calls[0].kwargs['floating_address'])
+        self.assertEqual('10.0.0.56', calls[0].kwargs['inner_address'])
+        self.assertEqual(
+            [net_tasks.network_add_floating_ip], calls[0].kwargs['tasks'])
+
+        # One namespace read for the network, not one per address.
+        self.namespace_read.assert_called_once_with(self.NETWORK)
+
+    def test_plumbed_floating_address_is_left_alone(self):
+        self.assertEqual([], self._repair(
+            floats=[('192.168.10.44', '10.0.0.56')],
+            present={'192.168.10.44'}))
+
+    def test_repair_waits_for_an_operation_already_in_flight(self):
+        # An operation already targeting the network installs the floats
+        # on its way past, so a second one behind it would race the work
+        # it is waiting for.
+        self.assertEqual([], self._repair(
+            floats=[('192.168.10.44', '10.0.0.56')],
+            present=set(), pending=True))
+
+    def test_repair_skips_a_network_which_has_gone(self):
+        self.assertEqual([], self._repair(
+            floats=[('192.168.10.44', '10.0.0.56')],
+            present=set(), network=False))
+
+    def test_repair_skips_an_inactive_network(self):
+        self.network.state = State(value='deleted', update_time=time.time())
+        self.assertEqual([], self._repair(
+            floats=[('192.168.10.44', '10.0.0.56')],
+            present=set()))
+
+    def test_repair_is_not_enqueued_again_within_the_cooldown(self):
+        # A float which cannot be installed must cost one operation per
+        # cooldown, not one per thirty second sweep forever.
+        floats = [('192.168.10.44', '10.0.0.56')]
+        self.assertEqual(1, len(self._repair(floats, present=set())))
+        self.assertEqual([], self._repair(floats, present=set()))
+
+        floating_ip_reaper._repair_attempted['192.168.10.44'] = (
+            time.time()
+            - floating_ip_reaper.FLOAT_REPAIR_COOLDOWN_SECONDS - 1)
+        self.assertEqual(1, len(self._repair(floats, present=set())))
+
+    def test_a_released_address_does_not_hold_cooldown_state(self):
+        self.assertEqual(
+            1, len(self._repair([('192.168.10.44', '10.0.0.56')],
+                                present=set())))
+        self._repair([('192.168.10.45', '10.0.0.57')], present=set())
+        self.assertEqual(
+            ['192.168.10.45'], list(floating_ip_reaper._repair_attempted))
+
+    def test_an_unreadable_namespace_is_not_a_repair(self):
+        # No namespace, or an exec layer which could not answer. Either
+        # is a larger drift than a missing address, and rebuilding the
+        # network is what fixes it.
+        with mock.patch.object(
+                floating_ip_reaper.util_network, 'get_namespace_addresses',
+                side_effect=ProcessExecutionError(
+                    exit_code=1, stdout='', stderr='no netns', cmd='ip')), \
+            mock.patch.object(
+                floating_ip_reaper, 'net_create_and_enqueue') as enqueue:
+            floating_ip_reaper.repair_unplumbed_floating_addresses(
+                {self.NETWORK: [('192.168.10.44', '10.0.0.56')]})
+
+        enqueue.assert_not_called()
+
+    def test_the_floating_network_itself_is_skipped(self):
+        # The floating network has no namespace of its own, so there is
+        # nothing in it for a float to be absent from.
+        with mock.patch.object(
+                floating_ip_reaper.util_network,
+                'get_namespace_addresses') as namespace_read, \
+            mock.patch.object(
+                floating_ip_reaper, 'net_create_and_enqueue') as enqueue:
+            floating_ip_reaper.repair_unplumbed_floating_addresses(
+                {str(FLOATING_NETWORK_UUID): [
+                    ('192.168.10.44', '10.0.0.56')]})
+
+        namespace_read.assert_not_called()
+        enqueue.assert_not_called()
+
+
+class UnplumbedFloatingAddressSweepTestCase(FloatingIPReaperTestCase):
+    """The audit is wired into the sweep, and only on the network node."""
+
+    def _sweep_with_float(self, network_node):
+        fake_ni = mock.MagicMock()
+        fake_ni.uuid = 'iface-uuid'
+        fake_ni.network_uuid = 'ccc652aa-f7b6-4f99-b76d-443ae4d91412'
+        fake_ni.ipv4 = '10.0.0.56'
+        fake_ni.floating = {'floating_address': '192.168.10.44'}
+        fake_ni.unique_label.return_value = (
+            ObjectType.INTERFACE, 'iface-uuid')
+
+        ipam = FakeIPAM(in_use={'192.168.10.44'})
+        with mock.patch.object(
+                floating_ip_reaper.config, 'NODE_IS_NETWORK_NODE',
+                network_node), \
+            mock.patch.object(
+                floating_ip_reaper,
+                'repair_unplumbed_floating_addresses') as repair:
+            self.assertTrue(self._sweep(ipam, interfaces=[fake_ni]))
+        return repair
+
+    def test_the_network_node_audits_the_namespaces(self):
+        repair = self._sweep_with_float(True)
+        repair.assert_called_once_with(
+            {'ccc652aa-f7b6-4f99-b76d-443ae4d91412': [
+                ('192.168.10.44', '10.0.0.56')]})
+
+    def test_a_hypervisor_does_not(self):
+        # The namespaces only exist on the network node, and the sweep
+        # runs on every node.
+        self._sweep_with_float(False).assert_not_called()

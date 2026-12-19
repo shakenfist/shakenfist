@@ -1808,43 +1808,59 @@ records that page as generated 2026-12-14.
 11. **Existence and command-ness are decided separately, by
     position.** Existence of a named path is answered by
     `repo.exists()` (`scripts/audit/repo.py:310`), which refuses a
-    link out of the clone and has no size cap; `read_blob()` is
-    used only where the bytes are compared, because a file over
-    `READ_MAX_BYTES` (2 MiB) reads as `None` and would otherwise be
-    reported missing. A path is *invoked as a command* only when it
-    is the command word of a line in a fenced `sh` block of the
-    Wave 0 section, or the script argument to `bash`, `sh` or
-    `python3` there, including through `git show <ref>:<path>` as
-    in `bash <(git show origin/develop:tools/wave0-scan.sh)`, which
-    is the form ryll's and shakenfist's copies use. Such a path
-    must exist and carry the executable bit. A path named in
-    prose or in a table cell, such as `.gitleaks.toml` or
-    `tools/check-bidi.sh`, is data: existence only. The executable
-    bit is read with `os.stat(repo.join(path))` only after
-    `repo.exists(path)` has returned true, the ordering
-    `scripts/audit/repo.py:310` and `release_rust.py:852` (which
-    separates a link from a regular file) both follow, and a path
-    invoked as a command must also be a regular file, tested with
-    `os.path.isfile(repo.join(path))` because `exists()` admits a
-    directory. Not `repo.isfile()`, which is `read() is not None`
-    (`scripts/audit/repo.py:319-327`) and so reports an oversize
-    file as no file, the misreport `exists()` was chosen to avoid.
-    The
-    harvested text reaches issue bodies authored by the bot, where
-    `defuse_item()` (`scripts/audit-manage-issues.py:171-193`) and
-    `audit_common.defuse()` neutralise it. A path inside a
-    fenced block that fits neither shape is reported as a `fail`
-    saying the check cannot classify it, never passed silently,
-    which is the same answer as a path it cannot read. Choosing
-    `exists()` makes this criterion an exception to the reading rule
-    `docs/audits/README.md:31-37` states on behalf of every
-    criterion, where a directory and a file over 2 MiB are both
-    absent: here a data path over `READ_MAX_BYTES` is present, and
-    `exists()` admits a directory, which only the command-path
-    `isfile()` test excludes. The exception is deliberate -- the
-    alternative misreports a large data file as missing -- so 3b
-    states it on both pages rather than leaving two documents
-    disagreeing.
+    link out of the clone and has no size cap, and never by a read,
+    because a file over `READ_MAX_BYTES` (2 MiB) reads as `None` and
+    would otherwise be reported missing. The document itself is read
+    with `repo.read()`, not `read_blob()`: `read_blob()` returns bytes
+    for the checks that compare a copy with its template byte for
+    byte, while `validate_shared_blocks` compares normalised text, and
+    `plans.py`'s two callers read it the same way (`:1869`). Corrected
+    here during 3b, which found this sentence named the wrong reader;
+    containment is inside `read_within()`, which both go through, so
+    nothing about containment changes. A path is *invoked as a
+    command* only when it is the command word of a line in a fenced
+    `sh` block of the Wave 0 section, or the script argument to
+    `bash`, `sh` or `python3` there, including through `git show
+    <ref>:<path>` as in `bash <(git show
+    origin/develop:tools/wave0-scan.sh)`, which is the form ryll's and
+    shakenfist's copies use. Such a path must exist and carry the
+    executable bit. A path the step *reads*, such as `.gitleaks.toml`
+    or `tools/check-bidi.sh`, is data: existence only, and is taken
+    from the Tool column of the Wave 0 scanner table and from nowhere
+    else. This decision first said "prose or a table cell"; 3b
+    implemented that, measured it against all three copies and
+    narrowed it. The prose around the table is about the
+    *contributor's* branch -- its scanner configuration, the files a
+    reviewer should watch for being added, and scanner rule names that
+    are not paths -- so reading it reports a repository missing files
+    it is right not to have. On shakenfist's copy, harvesting the
+    prose as well yields 17 further path-shaped spans, 9 of them
+    absent from the repository, including `p/security-audit` and
+    `core.hooksPath=/dev/null`. Both of this decision's own examples
+    are in the Tool column. The executable bit is read with
+    `os.stat(repo.join(path))` only after `repo.exists(path)` has
+    returned true, the ordering `scripts/audit/repo.py:310` and
+    `release_rust.py:852` (which separates a link from a regular file)
+    both follow, and a path invoked as a command must also be a
+    regular file, tested with `os.path.isfile(repo.join(path))`
+    because `exists()` admits a directory. Not `repo.isfile()`, which
+    is `read() is not None` (`scripts/audit/repo.py:319-327`) and so
+    reports an oversize file as no file, the misreport `exists()` was
+    chosen to avoid. The harvested text reaches issue bodies authored
+    by the bot, where `defuse_item()`
+    (`scripts/audit-manage-issues.py:171-193`) and
+    `audit_common.defuse()` neutralise it. A path inside a fenced
+    block that fits neither shape is reported as a `fail` saying the
+    check cannot classify it, never passed silently, which is the same
+    answer as a path it cannot read. Choosing `exists()` makes this
+    criterion an exception to the reading rule
+    `docs/audits/README.md:31-37` states on behalf of every criterion,
+    where a directory and a file over 2 MiB are both absent: here a
+    data path over `READ_MAX_BYTES` is present, and `exists()` admits
+    a directory, which only the command-path `isfile()` test excludes.
+    The exception is deliberate -- the alternative misreports a large
+    data file as missing -- so 3b states it on both pages rather than
+    leaving two documents disagreeing.
 12. **A `MERGE-TEMPLATE.md` with no Wave 0 anchor at all is a
     `fail`.** The three states each have a verdict: anchor absent is a
     `fail` saying the Wave 0 step is missing, naming the anchor and
@@ -1859,7 +1875,7 @@ records that page as generated 2026-12-14.
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
 | 3a | medium | sonnet | none | Measure, for each of the 23 in-scope repositories (the list under `## In-scope projects` in `docs/audits/README.md`), how many pull requests have a head repository different from their base repository, using the `GitHubClient` seam at `scripts/audit/github.py:67` rather than raw `gh` calls. Note before you start that the seam has no paging helper and no pull-request listing method: `--paginate` appears nowhere under `scripts/audit/`, and the only existing GraphQL use is a bare `repo.github.answer(['api', 'graphql', '-f', ...])` at `scripts/audit/checks/github_config.py:379`. So part of what you are measuring is what 3b will have to add. Record the provenance count beside the author-exclusion count from *Situation* (`docs/plans/PLAN-merge-process.md:178-189`, which sums to eight repositories) in a table in this plan, and say where they disagree and why. Record, per repository, the API calls, pages fetched and wall time the provenance query takes, and the position within the history (as a fraction of pull requests) of its earliest and its latest fork-provenance pull request, because that table, not an assumption, decides whether the scan runs oldest-first, newest-first or as a single query. shakenfist is the worst single history at 3,662 pull requests (see *What the survey found*), but the worst weekly cost is the largest history among the repositories with no fork contribution, which cannot exit early, so report both and label each. Report the largest pull-request history among the repositories with no fork contribution, since that number sets 3b's page cap. If you use GraphQL, select `headRepository { nameWithOwner }` and not `headRepositoryOwner`, which cannot tell a fork under the base repository's own owner from the base repository and so reads it as base provenance; a null `headRepository` is fork provenance (Decision 2). Report whether any single search or GraphQL query answers provenance without enumerating history; `gh search prs` has no qualifier for head repository, so do not propose it. Change no check in this step and add no files outside this plan and your scratch directory. The question this answers is whether provenance alone selects the eight repositories the author-list measurement found or a different set: if provenance selects more than twelve, narrow the applicability test to fork-provenance pull requests whose author was not an organisation member at measurement time, or fall back to an explicit scoping list with a stated reason, and record which in this plan before 3b starts. |
-| 3b | high | opus | none | Add `scripts/audit/checks/contribution.py` with a `MergeProcess` check: id `merge-process`, `spec` `docs/audits/merge-process.md`, `issue_title` `External contribution merge process`, which is never renamed -- it is the fleet-wide idempotency key, and 3c freezes it in `FROZEN_ISSUE_TITLES` (`scripts/tests/test_metadata.py:368`). Declare `template = 'templates/merge-process/'`, with the trailing slash `build_issue_body()` assumes (`scripts/audit-manage-issues.py:310,324-329`), so every filed issue links the page naming the twelve blocks; 3c freezes it in `FROZEN_METADATA`. Declare no `column`: the spec page carries one criterion, so `FROZEN_COLUMN_NAMES` (`:538`) stays untouched. Define no `applies()`; decide applicability in `run()` with `return self.skip(reason)` (`scripts/audit/check.py:164`, which returns `NOT_APPLICABLE`), exactly as `BypassActorIdentity` does at `scripts/audit/checks/github_config.py:615`, whose docstring at `:637-666` and skip at `:691` are the model. The convention in `docs/consistency-audits.md` keeps `applies()` for cheap questions and this one is not cheap, so the docstring must say why the test is in `run()`. Decision 2 fixes two behaviours you must implement exactly: a pull request whose `head.repo` is null counts as fork provenance, because a base-repository branch always has a head repository and comparing `full_name` without that case reports `not_applicable` and closes the open issue; and any incomplete read -- API error, timeout, or a scan that exhausts its page cap -- raises `ToolFailure` (`scripts/audit/check.py:38`), which `registry.run_check()` reports as `error` and which touches no issue. `GitHubClient.answer()` already raises `ToolFailure` on a non-zero exit or a timeout (`scripts/audit/github.py:80-109`), so the error path for a failed query is partly free; the page-cap case is yours to add. Any paging or GraphQL helper goes in `GitHubClient` (`scripts/audit/github.py`), not in `contribution.py`, so the check has one way to talk to `gh`: add cases for it to `scripts/tests/test_audit_seams.py`, beside `GitHubClientTest` (`:458`) and the `answer()` class (`:533`), including one that it stops at the cap and raises rather than looping, and keep its `FakeGitHub` key greppable. Return on the first fork-provenance pull request found, and where 3a reports no single query that answers provenance, choose the enumeration order from 3a's per-repository positions of the earliest and latest fork-provenance pull request, not from an assumption. The expectation 3a confirms or refutes, and which nothing here may rely on, is that contributions sit near the newest end of a history, so that oldest-first would not exit early: the *Situation* table records counts per repository and nothing about position, so no measurement stands behind it yet. Take the query shape and the page cap from what 3a recorded, and match the retry and backoff posture of `api_get()` (`scripts/github_api.py`, just above `api_get_all()`) or record why not; `api_get_all()` is not the paging model, because its `while url:` loop has no cap. Set the cap above the largest pull-request history among the repositories with no fork contribution with the margin stated in this plan, and name in the docstring any repository the cap can reach today. `run()` fails when `MERGE-TEMPLATE.md` is absent; when a block from the required-block list is missing, carries a stale version, or does not match canonically; or when a path the adopter's own Wave 0 step names is missing, or is not executable where the step invokes it as a command. The required-block list is a module constant in `contribution.py` whose prose description is `templates/merge-process/README.md`'s table; 3c writes the test that holds the two together, and note that `REVIEW_TRACKING_TEMPLATE_COPIES` (`scripts/audit/checks/review.py:107`) has no such test to copy. Wave 0 paths are checked as Decision 11 fixes: existence through `repo.exists()` (not `read_blob()`, which returns `None` over `READ_MAX_BYTES`), the executable bit only for a path invoked as a command by Decision 11's positional rule, and a fenced-block path that fits neither shape is a `fail` saying it cannot be classified. Wave 0 paths are recognised by a named constant for the anchor plus a guard, as `scripts/audit/scope.py:38,47-53,175-226` does with `ScopeParseError`; a guard that trips is a `fail` naming the anchor and the file (Decision 10), not an `error`. Containment is already inside `exists()`, so do not reach for `path_is_within` (`scripts/audit/repo.py:202`) directly. Use `read_blob()` (`scripts/audit/repo.py:352`) only for the block comparison. Each failure names the file here to copy from. Write `docs/audits/merge-process.md` in this step, not 3d, following the file structure at `docs/audits/README.md:39-66`, saying in its own words that existence of a Wave 0 path means the path is present in the clone rather than "a regular file the audit will read", which is Decision 11's deliberate exception to `docs/audits/README.md:31-37`; qualify that paragraph in the same commit so the statement it makes for every criterion stays true with one named exception, linking to `compliance.md#merge-process`, with no `consistency-audit` marker block, and add its row to the `| File | Criterion |` table at `docs/audits/README.md:205` (the `fork-guards` row at `:245` is the most recent example); its *How to fix it* section names the blocks and the file to copy each from. `test_every_spec_file_exists` (`scripts/tests/test_metadata.py:628`) fails any registration whose spec is missing, so registration and spec must land together. Register the instance in `CHECKS` (`scripts/audit/registry.py:33`) as a new family group appended at the end, per Decision 6. Add `merge-process` to `NETWORK_CHECKS` (`scripts/audit_snapshot.py:42`), because the criterion reaches the network; `NetworkCheckListTest` (`scripts/tests/test_audit_snapshot.py:232`) re-derives network use from source and fails the suite in both directions without the line. Reword the module docstring at `scripts/audit/text/shared_blocks.py:5`, which says three criteria check their copies: the check is the fourth such criterion, and the third caller of `validate_shared_blocks` (`:123`) -- its only callers today are `push-audit` (`scripts/audit/checks/plans.py:1870`) and `plan-template` (`:1933`), because `plan-shared-blocks` scans markers itself and never calls it. It inherits the unanchored marker regex recorded under *Bugs fixed*: that is shakenfist/development#583, not something to work around in adopters' documents. Before the check is registered anywhere a scheduler will reach it, run it with `scripts/audit-check.py` against each selected repository locally and rehearse the filing with `scripts/audit-manage-issues.py --dry-run` (`:599`), and record the predicted issue list in this plan. |
+| 3b | high | opus | none | Add `scripts/audit/checks/contribution.py` with a `MergeProcess` check: id `merge-process`, `spec` `docs/audits/merge-process.md`, `issue_title` `External contribution merge process`, which is never renamed -- it is the fleet-wide idempotency key, and 3c freezes it in `FROZEN_ISSUE_TITLES` (`scripts/tests/test_metadata.py:368`). Declare `template = 'templates/merge-process/'`, with the trailing slash `build_issue_body()` assumes (`scripts/audit-manage-issues.py:310,324-329`), so every filed issue links the page naming the twelve blocks; 3c freezes it in `FROZEN_METADATA`. Declare no `column`: the spec page carries one criterion, so `FROZEN_COLUMN_NAMES` (`:538`) stays untouched. Define no `applies()`; decide applicability in `run()` with `return self.skip(reason)` (`scripts/audit/check.py:164`, which returns `NOT_APPLICABLE`), exactly as `BypassActorIdentity` does at `scripts/audit/checks/github_config.py:615`, whose docstring at `:637-666` and skip at `:691` are the model. The convention in `docs/consistency-audits.md` keeps `applies()` for cheap questions and this one is not cheap, so the docstring must say why the test is in `run()`. Decision 2 fixes two behaviours you must implement exactly: a pull request whose `head.repo` is null counts as fork provenance, because a base-repository branch always has a head repository and comparing `full_name` without that case reports `not_applicable` and closes the open issue; and any incomplete read -- API error, timeout, or a scan that exhausts its page cap -- raises `ToolFailure` (`scripts/audit/check.py:38`), which `registry.run_check()` reports as `error` and which touches no issue. `GitHubClient.answer()` already raises `ToolFailure` on a non-zero exit or a timeout (`scripts/audit/github.py:80-109`), so the error path for a failed query is partly free; the page-cap case is yours to add. Any paging or GraphQL helper goes in `GitHubClient` (`scripts/audit/github.py`), not in `contribution.py`, so the check has one way to talk to `gh`: add cases for it to `scripts/tests/test_audit_seams.py`, beside `GitHubClientTest` (`:458`) and the `answer()` class (`:533`), including one that it stops at the cap and raises rather than looping, and keep its `FakeGitHub` key greppable. Return on the first fork-provenance pull request found, and where 3a reports no single query that answers provenance, choose the enumeration order from 3a's per-repository positions of the earliest and latest fork-provenance pull request, not from an assumption. The expectation 3a confirms or refutes, and which nothing here may rely on, is that contributions sit near the newest end of a history, so that oldest-first would not exit early: the *Situation* table records counts per repository and nothing about position, so no measurement stands behind it yet. Take the query shape and the page cap from what 3a recorded, and match the retry and backoff posture of `api_get()` (`scripts/github_api.py`, just above `api_get_all()`) or record why not; `api_get_all()` is not the paging model, because its `while url:` loop has no cap. Set the cap above the largest pull-request history among the repositories with no fork contribution with the margin stated in this plan, and name in the docstring any repository the cap can reach today. `run()` fails when `MERGE-TEMPLATE.md` is absent; when a block from the required-block list is missing, carries a stale version, or does not match canonically; or when a path the adopter's own Wave 0 step names is missing, or is not executable where the step invokes it as a command. The required-block list is a module constant in `contribution.py` whose prose description is `templates/merge-process/README.md`'s table; 3c writes the test that holds the two together, and note that `REVIEW_TRACKING_TEMPLATE_COPIES` (`scripts/audit/checks/review.py:107`) has no such test to copy. Wave 0 paths are checked as Decision 11 fixes: existence through `repo.exists()` (not `read_blob()`, which returns `None` over `READ_MAX_BYTES`), the executable bit only for a path invoked as a command by Decision 11's positional rule, and a fenced-block path that fits neither shape is a `fail` saying it cannot be classified. Wave 0 paths are recognised by a named constant for the anchor plus a guard, as `scripts/audit/scope.py:38,47-53,175-226` does with `ScopeParseError`; a guard that trips is a `fail` naming the anchor and the file (Decision 10), not an `error`. Containment is already inside `exists()`, so do not reach for `path_is_within` (`scripts/audit/repo.py:202`) directly. Read the document with `repo.read()`; `read_blob()` returns bytes and is for byte-for-byte template comparisons, which this is not. Each failure names the file here to copy from. Write `docs/audits/merge-process.md` in this step, not 3d, following the file structure at `docs/audits/README.md:39-66`, saying in its own words that existence of a Wave 0 path means the path is present in the clone rather than "a regular file the audit will read", which is Decision 11's deliberate exception to `docs/audits/README.md:31-37`; qualify that paragraph in the same commit so the statement it makes for every criterion stays true with one named exception, linking to `compliance.md#merge-process`, with no `consistency-audit` marker block, and add its row to the `| File | Criterion |` table at `docs/audits/README.md:205` (the `fork-guards` row at `:245` is the most recent example); its *How to fix it* section names the blocks and the file to copy each from. `test_every_spec_file_exists` (`scripts/tests/test_metadata.py:628`) fails any registration whose spec is missing, so registration and spec must land together. Register the instance in `CHECKS` (`scripts/audit/registry.py:33`) as a new family group appended at the end, per Decision 6. Add `merge-process` to `NETWORK_CHECKS` (`scripts/audit_snapshot.py:42`), because the criterion reaches the network; `NetworkCheckListTest` (`scripts/tests/test_audit_snapshot.py:232`) re-derives network use from source and fails the suite in both directions without the line. Reword the module docstring at `scripts/audit/text/shared_blocks.py:5`, which says three criteria check their copies: the check is the fourth such criterion, and the third caller of `validate_shared_blocks` (`:123`) -- its only callers today are `push-audit` (`scripts/audit/checks/plans.py:1870`) and `plan-template` (`:1933`), because `plan-shared-blocks` scans markers itself and never calls it. It inherits the unanchored marker regex recorded under *Bugs fixed*: that is shakenfist/development#583, not something to work around in adopters' documents. Before the check is registered anywhere a scheduler will reach it, run it with `scripts/audit-check.py` against each selected repository locally and rehearse the filing with `scripts/audit-manage-issues.py --dry-run` (`:599`), and record the predicted issue list in this plan. |
 | 3c | high | opus | none | Write `scripts/tests/test_contribution.py`, following the `CheckTestCase` convention in `docs/consistency-audits.md:826` and `:897-916`, using `FakeGitHub` (`scripts/audit/github.py:129`) for provenance and never the network -- note it keys on the argument list joined with spaces, returns returncode 1 with "no response for <key>" for an unscripted call, and raises a scripted exception instance. Cover: a repository with no fork-provenance pull request (`not_applicable`, with the reason asserted); one with a null `head.repo` pull request (applicable -- assert both that `applies()` returns `None` and that the verdict comes from `run()`); one whose head repository is a fork under the base repository's own owner, such as `shakenfist/<name>-fork` (fork provenance, applicable), with a plain base-repository branch beside it in the same fixture (not fork provenance), which pins the comparison to the full name and is the third way 3a's `headRepository` instruction stops a wrong negative; one whose provenance query raises (`error`, not `not_applicable`); one whose provenance scan exhausts the page cap (`error`, and assert it is distinguishable from the query-raises case); one with history and no `MERGE-TEMPLATE.md` (fail); one with the file and a missing block (fail, naming the block and the file to copy); one with a block at the wrong version (fail); one with the current version and altered wording (fail, naming drift); one with a complete document (pass); one whose Wave 0 step names a path that does not exist (fail); one whose Wave 0 step invokes a path that exists but is not executable (fail); one that invokes a path that is a directory (fail); one naming a path containing a backtick and one with leading or trailing whitespace (the `details` string must be renderable by `defuse_item()`); one whose history is fully enumerated just under the page cap with no provenance pull request (`not_applicable`, not `error`); one that names a non-executable data file in prose or a table cell (pass); one that names a data file over `READ_MAX_BYTES` (pass, not reported missing); one with a fenced-block path that fits neither command shape (fail, saying it cannot be classified); a `MERGE-TEMPLATE.md` that exists but is unreadable (a directory, a dangling link, over the cap), distinguished from absent; a Wave 0 step invoking `bash <(git show origin/develop:tools/wave0-scan.sh)` (the extracted path is the one stat'ed and the ref is not treated as part of it), and the same with a ref-colon-path naming a file that does not exist (fail); a `MERGE-TEMPLATE.md` carrying all thirteen blocks but no Wave 0 anchor (fail, per Decision 12); a Wave 0 step naming `../something`, an absolute path, and a symlink pointing out of the clone, each refused rather than stat'ed, asserted by patching `os.stat` in the check's module and checking it was never called with a path outside the clone, as the existing coverage asserts reads and not stats -- the existing coverage to follow is `test_a_relative_or_absolute_escape_reads_as_none` at `scripts/tests/test_repo.py:152` for the first two and `scripts/tests/test_containment.py:330-381` for the symlink, dangling-link and directory cases; a `MERGE-TEMPLATE.md` carrying a required block twice, and one carrying a begin marker with no end marker, both reported as `validate_shared_blocks` reports them; and one whose Wave 0 anchor is present but no longer introduces a list (`fail` naming the anchor and the file, per Decision 10, not `error`; follow the `ScopeParseError` tests in `scripts/tests/test_registry.py:123,167,293,314,454`); assert that the `details` string names the canonical file for each kind of block failure; one that invokes an oversize path as a command (pass: the regular-file test must not use `repo.isfile()`). Beside the README-table test, add the two analogues of `test_every_required_block_has_a_canonical_copy` and `test_every_required_block_is_named_in_the_spec` (`scripts/tests/test_plans.py:3281,3291`) over the new constant: every name has a `templates/shared-blocks/<name>.md`, and every name appears in `docs/audits/merge-process.md`. The fleet-wide `scripts/tests/test_containment.py` will not reach this check's reads: it runs every check against `FakeGitHub()` with nothing scripted, so the provenance query fails first and `cls.opened['merge-process']` stays empty. The containment cases above are therefore the whole of that coverage, not a duplicate of it. Do not write a heading-skeleton case: Decision 1 asserts no skeleton. Then write the test Decision 5 calls for, in `scripts/tests/test_plan_documents.py` and not in this file, which does not exist anywhere to copy: the required-block constant in `contribution.py` agrees with the block table in `templates/merge-process/README.md`'s twelve names plus `fork-safe-check` (Decision 5, `:1721-1728`). Then add the frozen lines: `FROZEN_METADATA` (`scripts/tests/test_metadata.py:59`, including `template`), `FROZEN_ISSUE_TITLES` (`:368`) and `FROZEN_CHECK_ORDER` (`:457`, asserted at `:562`). Leave `FROZEN_COLUMN_NAMES` (`:538`) alone; the check declares no column. Mutation-test at least the two verdicts that close or open fleet issues: break the null-`head.repo` case and the page-cap-exhausted case in turn and confirm a named test fails each time, under `timeout`, on a copy, restored with the inverse edit and never with `git checkout`. |
 | 3d | high | opus | none | The step that flips the blocks from optional to required, which is why it is high rather than the documentation sweep it looks like: three guards in the documents suite pin the current state: one fails the moment the README moves, one passes vacuously and must be rewritten, and one must be confirmed still passing. Edit `templates/shared-blocks/README.md`: move `fork-safe-check` and the twelve `merge-process-` blocks out of *Blocks not yet required* (`:107-307`) into the requirement list as required in `MERGE-TEMPLATE.md`. The section is about 200 lines of provenance, so do not drop it: rename it `## Blocks required in MERGE-TEMPLATE.md`, keeping the `fork-safe-check` description and pinned sources, the table of twelve, the em-dash decision, the omitted-passage classes, the list-splitting note and the presupposition paragraph, and leaving the provenance prose in the renamed section. Put the thirteen block names into the requirement bullet list at `:37-49` as a new `MERGE-TEMPLATE.md` clause beside the `PUSH-AUDIT.md` and `PLAN-TEMPLATE.md` clauses. Delete `### What "not yet required" means` except for its `plan-shared-blocks` version-only note, which is still true of plans, and move that note to be its own trailing sentence under the renamed section, not a clause of a list about which documents embed which blocks. `test_merge_process_blocks_are_listed_and_counted_in_both_readmes` (`:424`) must still find all twelve names and the word 'twelve'. Update the "How the audit uses these" sentence at `:34`, which names two consumers, to name `merge-process` as a third. That move breaks `test_not_yet_required_section_tracks_the_requirement_lists` (`scripts/tests/test_plan_documents.py:525`), which asserts the section exists exactly while `fork-safe-check` is in neither `PUSH_AUDIT_BLOCKS` nor `PLAN_TEMPLATE_BLOCKS` -- a `MERGE-TEMPLATE.md` list satisfies neither, so the guard must learn the third list rather than be deleted or weakened, and the assertion must stay bidirectional. Rewrite the comment and the assertion of `test_merge_process_blocks_are_required_by_nothing` (`:417`), whose own comment says the not-yet-required sections are the text to delete when a later phase changes it: its current assertion keys on the two plan lists and so keeps passing vacuously, which is the trap. Reword the `ForkSafeCheckBlockTest` class docstring (`scripts/tests/test_plan_documents.py:442-450`), whose last sentence says the block must stay out of every requirement list while the README says it is not yet required. Check that `test_merge_process_blocks_are_listed_and_counted_in_both_readmes` (`:424`) still passes after the move, and say in the commit message whether it needed changing. Prove the extended guard with a mutation: put `fork-safe-check` back under a *Blocks not yet required* heading and confirm the test fails naming it, then restore with the inverse edit. Then rewrite `docs/templates.md:89-95`, which says no criterion enforces the third drift shape and that the README is the whole of the answer: name `merge-process` as the criterion that enforces it, per Decision 8. Finally rewrite `templates/merge-process/README.md` into the present tense, with one clause saying the criterion applies where the repository has received an external pull request and that a copy in a repository with no fork history is compared by nothing: "How drift is caught" names the criterion and drops "Nothing compares these blocks today" and the "Until then ..." paragraph. Add one sentence outside the block table saying the criterion also requires `fork-safe-check`, the fork-safety rubric described in the shared-blocks README, so the page `template` links to names all thirteen without disturbing the twelve-count test. "The heading skeleton" gives Decision 1's answer and its reason in place of "is open", and the "(phase 3 of `PLAN-merge-process.md`)" citation becomes a plain link to the plan. |
 
@@ -1867,6 +1883,121 @@ records that page as generated 2026-12-14.
 frozen lines and test module fails
 `test_check_order_matches_the_frozen_list`, the other frozen-table
 tests and `test_every_check_is_reachable_from_a_test_module`.
+
+#### 3a measurement
+
+Measured 2026-12-18 with `GhCli` from `scripts/audit/github.py`, one
+GraphQL query per page (100 pull requests, oldest first, selecting
+`headRepository { nameWithOwner }`; fork provenance is a null
+`headRepository` or a `nameWithOwner` different from the base
+repository's). Each history was fully enumerated so the positions are
+exact; a real scan would stop earlier. Sequential, one process, no
+retries. Scripts are in the 3a scratch directory, not in the tree.
+Counts moved while measuring: shakenfist is 3,667 here against the
+3,662 recorded in *What the survey found*, five newer pull requests
+and not a disagreement.
+
+Position is the pull request's ordinal divided by the history size,
+counting from the oldest (0.00) to the newest (1.00). "Pages to first
+hit" is the number of 100-pull-request pages an early-exit scan reads
+before it can stop, oldest-first / newest-first.
+
+| Repository | PRs | Provenance | Author-exclusion | Calls (= pages) | Wall s | Earliest / latest position | Pages to first hit (old / new) |
+|---|---|---|---|---|---|---|---|
+| actions | 228 | 1 | 1 | 3 | 1.9 | 1.00 / 1.00 | 3 / 1 |
+| agent-python | 151 | 1 | 1 | 2 | 1.2 | 0.25 / 0.25 | 1 / 2 |
+| client-python | 367 | 22 | 2 | 4 | 2.8 | 0.01 / 0.99 | 1 / 1 |
+| client-python-k3s | 122 | 2 | 2 | 2 | 1.3 | 0.97 / 0.98 | 2 / 1 |
+| kerbside | 602 | 3 | 3 | 7 | 4.6 | 0.00 / 0.00 | 1 / 6 |
+| kerbside-patches | 2133 | 3 | 3 | 22 | 17.3 | 0.00 / 0.09 | 1 / 20 |
+| ryll | 617 | 9 | 9 | 7 | 4.4 | 0.02 / 0.82 | 1 / 2 |
+| shakenfist | 3667 | 181 | 15 | 37 | 25.1 | 0.01 / 1.00 | 1 / 1 |
+| development | 457 | 0 | 0 | 5 | 3.1 | - | - |
+| instar | 407 | 0 | 0 | 5 | 3.1 | - | - |
+| andris | 143 | 0 | 0 | 2 | 1.2 | - | - |
+| clingwrap | 149 | 0 | 0 | 2 | 1.5 | - | - |
+| hunkydory | 151 | 0 | 0 | 2 | 1.3 | - | - |
+| occystrap | 179 | 0 | 0 | 2 | 1.2 | - | - |
+| divergulent | 113 | 0 | 0 | 2 | 1.3 | - | - |
+| library-utilities | 93 | 0 | 0 | 1 | 0.6 | - | - |
+| visual-digest-rust | 70 | 0 | 0 | 1 | 0.6 | - | - |
+| sfui | 68 | 0 | 0 | 1 | 0.5 | - | - |
+| client-python-ova | 59 | 0 | 0 | 1 | 0.5 | - | - |
+| cloudgood | 30 | 0 | 0 | 1 | 0.6 | - | - |
+| kerbside-client | 29 | 0 | 0 | 1 | 0.6 | - | - |
+| uncalibrated-sextant | 25 | 0 | 0 | 1 | 0.5 | - | - |
+| teneral | 17 | 0 | 0 | 1 | 0.5 | - | - |
+
+The Author-exclusion column is the *Situation* table; repositories
+absent from it are 0 (the fork-count prose below it gives occystrap
+one, which is a fork and not a pull request).
+
+* **Selected set.** Provenance selects eight repositories: actions,
+  agent-python, client-python, client-python-k3s, kerbside,
+  kerbside-patches, ryll and shakenfist. That is the same eight the
+  author list found and below the twelve at which the plan offers
+  its two fallbacks, so neither fallback is triggered. The management
+  session owns that decision; this records only that the threshold is
+  not reached. `development` is not selected (0).
+* **Where the counts disagree.** Six repositories agree exactly.
+  shakenfist is 181 against 15 and client-python 22 against 2. Every
+  one of the extras is a pull request from an organisation member
+  working from a personal fork (165 of 181 and 20 of 22; the
+  organisation has six members); the non-member residue is 16 and 2,
+  against 15 and 2. The one extra in shakenfist is most likely a
+  pull request opened after the *Situation* count. No fork was found
+  under the base repository's own owner, and no pull request had a
+  null `headRepository`, so neither of Decision 2's edge cases is
+  exercised by live data; both stay covered by 3c's fixtures only.
+  The disagreement changes the count and not the set today, so it
+  does not move applicability now.
+* **What that disagreement is a fragility about.** Because members
+  work from personal forks, the applicability test keys on a
+  behaviour that is not external contribution: 165 of shakenfist's
+  181 and 20 of client-python's 22 are members. The sets agree only
+  because no repository's fork pull requests are *all* from members.
+  One member fork pull request against any of the fifteen selects
+  it, and the issue it then files is titled "External contribution
+  merge process" on a repository that has received none -- the
+  cry-wolf the back brief's first question is about. Recorded, not
+  fixed: the narrowing to non-member authors at measurement time is
+  already written as Decision 2's first fallback, and the trigger
+  for reaching for it is a repository selected whose provenance
+  count and author-exclusion count differ by its whole count.
+* **Worst single history.** shakenfist: 3,667 pull requests, 37
+  calls, 25.1 s to enumerate in full. It has fork contributions at
+  both ends, so an early exit reads one page either way.
+* **Worst steady-state weekly cost.** The largest history among the
+  fifteen repositories with no fork contribution is `development` at
+  457 pull requests, 5 pages, 3.1 s. These cannot exit early. All
+  fifteen together are 28 calls and 17.1 s; the whole fleet in full
+  is 112 calls and 75.7 s. **3b's page cap must exceed 5 pages of 100
+  with margin** (`instar`, 407, is next).
+* **Order.** The expectation that contributions sit near the newest
+  end is refuted. kerbside, kerbside-patches, client-python, ryll and
+  shakenfist have their earliest hit in the oldest 2 percent;
+  actions, client-python-k3s and agent-python are late or mid. Worst
+  case across the eight selected repositories is 3 pages oldest-first
+  (actions) and 20 newest-first (kerbside-patches), so oldest-first
+  is the cheaper order on this data. It is not safe in general: a
+  repository whose only contribution is recent costs a full read, as
+  actions nearly does.
+* **No single query.** None found. GraphQL `pullRequests` takes
+  `states`, `labels`, `headRefName`, `baseRefName`, `orderBy` and
+  `after`, with no head-repository filter, and the REST pulls list's
+  `head` filter needs a `user:branch`. `totalCount` is available
+  without paging, so the cap can be checked in the first call and
+  raised as an error before reading further. Aliasing several
+  repositories into one GraphQL document would cut calls, not pages.
+* **What 3b adds to the seam.** `GitHubClient` has no GraphQL
+  helper, no cursor loop and no pull-request listing method;
+  everything above was a loop of `answer(['api', 'graphql', '-f',
+  'query=...', '-F', ...], what, timeout=...)` in a scratch script,
+  with cursor and owner passed as `-F` variables. Nothing was done
+  outside the seam, but 3b needs a method that owns the loop, the
+  cap and the cursor, and `FakeGitHub` keys on the joined argument
+  list, so each page's cursor needs to be scriptable. No call failed
+  or needed a retry, so retry behaviour is unmeasured.
 
 #### Risks and mitigations
 
@@ -2020,6 +2151,89 @@ Answer before any step runs:
    this commit and the extraction moved to *Future work*;
    reinstating it is a one-line change to this section and touches
    nothing else in the phase.
+
+**Execution notes** (2026-12-18, AEDT).
+
+- This phase landed as two pull requests rather than one. The plan
+  itself merged as `d748670` (#597), which carried the close-out of
+  phase 2 and this section but no implementation, because the pull
+  request was opened at planning time and then drew seven rounds of
+  automated review. The implementation is a second branch and a
+  second pull request. Every earlier phase here put the close-out,
+  the plan and the work on one branch; a phase whose plan is
+  reviewed on its own needs the second branch, which is worth
+  knowing before the next phase is opened early.
+- The back brief was answered before any step ran. The criterion is
+  registered but withheld from filing until the fleet sweep can
+  clear what it finds, rather than filing in eight repositories that
+  cannot act on it; Decision 1 stands, so the criterion asserts no
+  heading skeleton; and this session may open the pull request.
+- Withholding needed a mechanism that did not exist. Nothing could
+  register a criterion and hold its issues: `audit-check.py` takes
+  no check filter, `audit-manage-issues.py` files on any `fail`, and
+  `REPO_OVERRIDES`'s `only_checks` is a per-repository allowlist
+  that would have to be stated in eight entries and then removed
+  again. `ISSUES_WITHHELD` in `audit-manage-issues.py` is the
+  answer, and it is this phase's one piece of work that is in no
+  step of the table above.
+- Steps ran strictly in sequence: 3a, then the filing gate, then 3b,
+  then 3c, then 3d. All but 3a write to one worktree and most run
+  `pre-commit` over it, and 3b consumes 3a's measurement for its
+  page cap and scan order. 3b and 3c are one commit, as the step
+  plan requires.
+- 3a answered the back brief's first question rather than leaving
+  it: provenance selects the same eight repositories the author list
+  found, so neither fallback is needed, and `development` is not
+  selected, so this repository is not audited against a document it
+  does not have.
+- 3a also refuted the expectation this section had asked it to
+  confirm. Contributions do not sit near the newest end: five of the
+  eight have their earliest fork pull request in the oldest two per
+  cent, so the walk runs oldest first. The expectation had been
+  written here as a fact during review and was corrected to an
+  expectation before 3a ran, which is the only reason the measured
+  answer was allowed to contradict it.
+- Decision 11 was wrong twice and is corrected above, both found by
+  implementing it. It named `read_blob()` as the reader for the
+  block comparison, but `read_blob()` returns bytes for
+  byte-for-byte template comparisons while `validate_shared_blocks`
+  compares normalised text, so the document is read with
+  `repo.read()` as `plans.py`'s two callers read it. And it took a
+  data path from "prose or a table cell"; 3b implemented that,
+  measured it against all three copies and narrowed it to the
+  scanner table's Tool column, because the prose is about the
+  contributor's branch. On shakenfist's copy the prose yields
+  seventeen further path-shaped spans, nine of them files the
+  repository is right not to have.
+- The withholding mechanism shipped without a test that its listed
+  ids are registered checks, because with an empty list such a test
+  could only pass vacuously and no mutation could kill it. 3b added
+  it with the first real entry.
+- **The rehearsal.** `audit-check.py` was run against all eight
+  selected repositories and against this one, and
+  `audit-manage-issues.py --dry-run` was run over the nine results.
+  Every selected repository reports `fail` and this one reports
+  `not_applicable`, so the predicted issue list names every repository
+  the applicability test selects and no others. The rehearsal files
+  nothing: each of the eight prints `FAIL -- no issue filed, issue
+  filing withheld` with the reason, which is the withholding working
+  end to end rather than only in its unit tests.
+- **What the eight fail on splits as the plan expected.** Five have no
+  `MERGE-TEMPLATE.md` at all and are told so with the pull request and
+  fork that selected them, which for `agent-python` is #38 from a
+  contributor's own fork. The three that carry the document fail on
+  all thirteen blocks, each named with the canonical file to copy it
+  from, because phase 2 extracted the blocks here and no adopter has
+  taken them yet. That is the fleet sweep's work, and it is why the
+  issues are withheld.
+- **A stale clone changes the reason, not the verdict.** The local
+  `client-python-k3s` checkout predates its `MERGE-TEMPLATE.md`, so
+  the first rehearsal reported the document absent there. Re-run
+  against the current head it reports the thirteen missing blocks
+  instead, joining the other two adopters. The verdict is `fail`
+  either way and the predicted issue list is unchanged, but the body
+  is not: a rehearsal of what the scheduled run would say needs
+  current checkouts, because the scheduled run clones fresh.
 
 
 ### Phase 4: the Step 7 coupling and the fleet sweep

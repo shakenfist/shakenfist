@@ -740,8 +740,10 @@ new module is added here in the same change.
   LUKS-wrapping-QCOW2 conversion, snapshot extraction,
   extended L2 output with `--extended-l2`,
   LUKS-encrypted output with `--luks-encrypt-passphrase`)
-- `tests/test_convert_split_sparse.py` - Split-sparse VMDK images read byte
-  for byte through the guest, which `info` on a descriptor cannot show
+- `tests/test_convert_split_sparse.py` - Split VMDK images read byte for
+  byte through the guest, which `info` on a descriptor cannot show: split
+  sparse, a stored split-flat fixture, and a generated multi-gigabyte
+  split-flat image as sources
 - `tests/test_convert_vmdk_split_flat.py` - `convert -O vmdk --subformat
   twoGbMaxExtentFlat` against qemu-img's own output
 - `tests/test_convert_vmdk_split_sparse.py` - `convert -O vmdk --subformat
@@ -865,10 +867,16 @@ new module is added here in the same change.
   contain, and what instar reads from them
 - `tests/test_vhdx_structure.py` - Checks the structural VHDX parser in
   `tests/helpers/vhdx_structure.py` against qemu-img, never against instar
+- `tests/test_vmdk_descriptor_refusal.py` - `map` and `measure` refuse a
+  descriptor-driven VMDK source host-side and point at `qemu-img`, against the
+  stored qemu-img-written split fixtures; pins what
+  `TestMapBaselineSource` discards under its non-zero-exit skip
 - `tests/test_vmdk_split.py` - Unit tests for the split-flat VMDK generator
   in `tests/helpers/vmdk_split.py`, which needs a pinned qemu-img build
 - `tests/test_vmdk_structure.py` - Checks the structural VMDK parser in
-  `tests/helpers/vmdk_structure.py` against qemu-img, never against instar
+  `tests/helpers/vmdk_structure.py` against qemu-img, never against instar,
+  and `check_consistency`, which reports where one image disagrees with
+  itself, one test per rule
 
 Supporting files:
 

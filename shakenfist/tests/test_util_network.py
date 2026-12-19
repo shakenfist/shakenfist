@@ -183,6 +183,33 @@ class UtilTestCase(base.ShakenFistTestCase):
 
     @mock.patch(
         'shakenfist.util.concurrency.execute',
+        return_value=(
+            """[ {},{
+        "ifname": "lo",
+        "addr_info": [ {"family": "inet", "local": "127.0.0.1"} ]
+    },{
+        "ifname": "flt-c0a80a2c-i",
+        "addr_info": [ {"family": "inet", "local": "192.168.10.44"} ]
+    },{
+        "ifname": "egr-000123-i",
+        "addr_info": [ {"family": "inet", "local": "192.168.10.206"},
+                       {"family": "inet6", "local": "fe80::1"} ]
+    },{} ]""", ''))
+    def test_get_namespace_addresses(self, mock_execute):
+        # One exec for the whole namespace, and the answer does not
+        # depend on the caller having guessed an interface name: the
+        # floating address audit asks "is this address plumbed here at
+        # all".
+        self.assertEqual(
+            {'127.0.0.1', '192.168.10.44', '192.168.10.206', 'fe80::1'},
+            util_network.get_namespace_addresses('netns-uuid'))
+        mock_execute.assert_called_with(
+            'ip -pretty -json addr show',
+            check_exit_code=[0, 1], netns='netns-uuid',
+            suppress_command_logging=True)
+
+    @mock.patch(
+        'shakenfist.util.concurrency.execute',
         return_value=(None, 'Device "banana0" does not exist.'))
     def test_get_interface_addresses_missing_interface(self, mock_execute):
         found = list(util_network.get_interface_addresses('eth0'))

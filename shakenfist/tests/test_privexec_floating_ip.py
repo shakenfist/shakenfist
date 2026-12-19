@@ -98,15 +98,39 @@ class AddFloatingIPTestCase(PrivExecFloatingIPTestCase):
             floating_address='192.168.10.44',
             inner_address='10.0.0.56')
 
+    def _add_address(self, interface, namespace, address, netmask):
+        """Stand in for the kernel accepting (or refusing) an address."""
+        if not self.add_address_result:
+            return False
+        self.addresses.append(address)
+        return True
+
     def _patch_utils(self, addresses=None):
+        # The address list is state rather than a constant, because the
+        # handler reads the inner end twice: once to decide whether to
+        # add the address, and once at the end to verify the add actually
+        # landed before it reports success. A fixed answer would make
+        # every successful add look unverifiable, which is the whole
+        # point of the second read.
+        self.addresses = list(addresses or [])
+        self.add_address_result = True
+
         for name, value in [
                 ('create_interface', (True, '')),
-                ('check_for_interface', True),
-                ('get_interface_addresses', addresses or []),
-                ('add_address_to_interface', True)]:
+                ('check_for_interface', True)]:
             patcher = mock.patch(
                 f'shakenfist.daemons.privexec.util.{name}',
                 return_value=value)
+            setattr(self, f'mock_{name}', patcher.start())
+            self.addCleanup(patcher.stop)
+
+        for name, side_effect in [
+                ('get_interface_addresses',
+                 lambda *args, **kwargs: list(self.addresses)),
+                ('add_address_to_interface', self._add_address)]:
+            patcher = mock.patch(
+                f'shakenfist.daemons.privexec.util.{name}',
+                side_effect=side_effect)
             setattr(self, f'mock_{name}', patcher.start())
             self.addCleanup(patcher.stop)
 
@@ -119,9 +143,11 @@ class AddFloatingIPTestCase(PrivExecFloatingIPTestCase):
         # The address check must inspect the inner end of the veth pair
         # inside the network namespace, because that is where the address
         # is added. It previously inspected the outer end in the root
-        # namespace, which never holds the address.
-        self.mock_get_interface_addresses.assert_called_once_with(
-            INNER_INTERFACE, namespace=NETWORK_UUID)
+        # namespace, which never holds the address. Both the decision
+        # read and the end-state verification ask the same question.
+        self.assertEqual(
+            [mock.call(INNER_INTERFACE, namespace=NETWORK_UUID)] * 2,
+            self.mock_get_interface_addresses.call_args_list)
         self.mock_add_address_to_interface.assert_called_once_with(
             INNER_INTERFACE, NETWORK_UUID, '192.168.10.44', '32')
         self.assertEqual([
@@ -255,7 +281,7 @@ class AddFloatingIPTestCase(PrivExecFloatingIPTestCase):
     def test_add_reports_address_failure(self):
         self.patch_commands()
         self._patch_utils()
-        self.mock_add_address_to_interface.return_value = False
+        self.add_address_result = False
 
         reply = self.job._add_floating_ip(self._request())
 
@@ -263,6 +289,46 @@ class AddFloatingIPTestCase(PrivExecFloatingIPTestCase):
                          reply.add_floating_ip_reply.error)
         self.assertIn(INNER_INTERFACE, reply.add_floating_ip_reply.error_text)
         self.assertIn(NETWORK_UUID, reply.add_floating_ip_reply.error_text)
+
+    def test_add_verifies_the_address_landed(self):
+        # Every step can report success while nothing was plumbed:
+        # create_interface() returns success when the outer end already
+        # exists, the presence check only asks about the interface, and
+        # add_address_to_interface() treats "File exists" as done. An OK
+        # reply is recorded as a completed operation which nothing
+        # revisits, so the handler reads the namespace back and refuses
+        # to claim success it cannot see (issue 5346).
+        self.patch_commands(results={' -C ': ('', '', 1)})
+        self._patch_utils()
+        self.mock_add_address_to_interface.side_effect = (
+            lambda *args, **kwargs: True)
+
+        reply = self.job._add_floating_ip(self._request())
+
+        self.assertEqual(
+            privexec_pb2.AddFloatingIPReply.VERIFICATION_FAILED,
+            reply.add_floating_ip_reply.error)
+        self.assertIn('192.168.10.44', reply.add_floating_ip_reply.error_text)
+        self.assertIn(INNER_INTERFACE, reply.add_floating_ip_reply.error_text)
+        self.assertIn(NETWORK_UUID, reply.add_floating_ip_reply.error_text)
+
+    def test_add_does_not_announce_an_unverified_address(self):
+        # The gratuitous ARP announces a mapping which the datapath is
+        # meant to honour, so an add which cannot verify itself must not
+        # advertise the address to the upstream segment.
+        recorder = self.patch_commands(results={' -C ': ('', '', 1)})
+        self._patch_utils()
+        self.mock_add_address_to_interface.side_effect = (
+            lambda *args, **kwargs: True)
+
+        request = self._request()
+        request.vxid = 0xc1bc81
+        with mock.patch(
+                'shakenfist.daemons.privexec.main.shutil.which',
+                return_value='/usr/sbin/arping'):
+            self.job._add_floating_ip(request)
+
+        self.assertEqual([], recorder.find('arping'))
 
     def test_add_brings_veth_pair_up(self):
         # The floating veth pair is an address anchor and historically

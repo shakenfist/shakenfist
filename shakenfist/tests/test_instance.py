@@ -393,6 +393,7 @@ class InstanceTestCase(base.ShakenFistTestCase):
                     cd_file_path = os.path.join(dirname, filename)
                     with cd.open_file_from_iso(rr_path=cd_file_path) as f:
                         entries[cd_file_path] = f.read()
+            rock_ridge = dict(entries)
 
             for entry in list(entries.keys()):
                 if entry.endswith('vendor_data.json'):
@@ -487,6 +488,16 @@ class InstanceTestCase(base.ShakenFistTestCase):
                     del entries[entry]
 
             self.assertEqual({}, entries)
+
+            # The Joliet tree is separate from Rock Ridge and must agree with it.
+            joliet = {}
+            for dirname, _, filelist in cd.walk(joliet_path='/'):
+                for filename in filelist:
+                    cd_file_path = os.path.join(dirname, filename)
+                    with cd.open_file_from_iso(joliet_path=cd_file_path) as f:
+                        joliet[cd_file_path] = f.read()
+            self.assertEqual(sorted(rock_ridge), sorted(joliet))
+            self.assertEqual(rock_ridge, joliet)
             cd.close()
 
         finally:

@@ -1,18 +1,28 @@
+from collections import defaultdict
 import time
 import itertools
 
 from shakenfist_utilities import logs  # noreorder
 
 from shakenfist.baseobject import DatabaseBackedObject as dbo
+from shakenfist.config import config
+from shakenfist.constants import EVENT_TYPE_AUDIT
+from shakenfist.constants import FLOATING_NETWORK_UUID
 from shakenfist.constants import get_object_class
 from shakenfist.daemons import daemon
 from shakenfist import exceptions
+from shakenfist.exceptions import ProcessExecutionError
 from shakenfist import mariadb
 from shakenfist.network import network
 from shakenfist.network import interface
 from shakenfist.schema.ipam_reservation import ReservationType
 from shakenfist.schema.object_types import ObjectType
+from shakenfist.schema.operations.baseclusteroperation import PRIORITY
+from shakenfist.schema.operations.net_op \
+    import create_and_enqueue as net_create_and_enqueue
+from shakenfist.schema.operations.net_op import model_tasks as net_tasks
 from shakenfist.util import concurrency as util_concurrency
+from shakenfist.util import network as util_network
 
 
 LOG, _ = logs.setup(__name__)
@@ -30,6 +40,20 @@ LEAK_CONFIRMATION_SECONDS = 300
 # first saw them look that way. Rebuilt on every sweep, so an address
 # which stops looking leaked forgets its history.
 _leak_candidates: dict[str, float] = {}
+
+# How long a floating address which has just had a repair enqueued is
+# left alone. An address which cannot be installed would otherwise have
+# an operation enqueued for it on every thirty second sweep forever; at
+# this interval a persistent failure costs one operation per address per
+# five minutes, which is enough to keep trying and little enough to
+# leave the queue and the operator's event stream readable. The repair
+# itself is idempotent, so the cost of waiting is only latency.
+FLOAT_REPAIR_COOLDOWN_SECONDS = 300
+
+# When each floating address last had a repair enqueued. Pruned to the
+# addresses the current sweep knows about, so a released address does
+# not hold an entry forever.
+_repair_attempted: dict[str, float] = {}
 
 # Whether the bulk floating gateway read has been failing, so the
 # fallback is logged on the transition into failure rather than on
@@ -117,6 +141,94 @@ def _rescue_reservation(ipam, address, owner, reservation_type, log, message):
         log.with_fields(fields).error(message)
 
 
+def repair_unplumbed_floating_addresses(floats_by_network):
+    """Re-install floating addresses which are absent from their namespace.
+
+    A floating address is a veth pair whose inner end carries the
+    address inside the network's namespace, and nothing until now
+    compared that against the database. ``Network.is_okay()`` audits the
+    bridge, dnsmasq and the namespace NAT rules and has never looked at
+    floating addresses, so a float which fails to land -- the window
+    after a network node reboot, where every add for a network is
+    enqueued at once, being the costly case -- stays absent with the
+    cluster reporting itself healthy, and the only way to see it is to
+    diff ``ip netns exec`` against the database by hand (issue 5346).
+    This is the floating-address half of the audit the routed-address
+    repair in the network maintainer already does for routes (#3662).
+
+    One exec per network which has a floating address at all, on the
+    network node only, on a sweep which already walks every active
+    interface -- so no new database reads, and nothing paid by a cluster
+    with no floats.
+
+    Two guards keep a repair from fighting something which is already
+    fixing the network. An operation already targeting the network
+    installs the floats on its way past, so this stays out of its way
+    rather than enqueueing a second op behind it; and an address which
+    has just been repaired is left alone for
+    FLOAT_REPAIR_COOLDOWN_SECONDS, so a float which cannot be installed
+    costs one operation per cooldown rather than one per sweep.
+    """
+    now = time.time()
+    known = {fa for floats in floats_by_network.values() for fa, _ in floats}
+    for address in set(_repair_attempted) - known:
+        del _repair_attempted[address]
+
+    for network_uuid, floats in floats_by_network.items():
+        if network_uuid == str(FLOATING_NETWORK_UUID):
+            continue
+
+        try:
+            present = util_network.get_namespace_addresses(network_uuid)
+        except ProcessExecutionError as e:
+            # No namespace, or an exec layer which could not answer.
+            # A missing namespace is a larger drift than a missing
+            # address and rebuilding the network is what fixes it,
+            # which re-installs these addresses on the way past.
+            LOG.with_fields({
+                'network': network_uuid,
+                'exit_code': e.exit_code,
+                'stderr': e.stderr
+            }).info('Could not read namespace for floating address audit')
+            continue
+
+        missing = [
+            (fa, inner) for fa, inner in floats
+            if fa not in present
+            and now - _repair_attempted.get(fa, 0)
+            > FLOAT_REPAIR_COOLDOWN_SECONDS
+        ]
+        if not missing:
+            continue
+
+        if mariadb.has_pending_cluster_operation_target(
+                target_object_type=ObjectType.NETWORK,
+                target_uuid=network_uuid):
+            continue
+
+        n = network.Network.from_db(network_uuid)
+        if not n or n.state.value not in n.ACTIVE_STATES:
+            continue
+
+        for fa, inner in missing:
+            _repair_attempted[fa] = now
+            LOG.with_fields({
+                'network': network_uuid,
+                'address': fa,
+                'inner': inner
+            }).warning('Floating address is not plumbed, repairing')
+            n.add_event(
+                EVENT_TYPE_AUDIT,
+                'floating address missing from namespace, reinstalling',
+                extra={'floating': fa, 'inner': inner})
+            net_create_and_enqueue(
+                network_uuid=network_uuid,
+                tasks=[net_tasks.network_add_floating_ip],
+                priority=PRIORITY.background,
+                floating_address=fa,
+                inner_address=inner)
+
+
 def reap_floating_ips():
     """Run one reconciliation sweep of the floating network's IPAM.
 
@@ -180,10 +292,16 @@ def reap_floating_ips():
     LOG.info('Found floating gateways: %s' % floating_gateways)
 
     floating_addresses = []
+    floats_by_network = defaultdict(list)
     for ni in interface.NetworkInterfaces([], prefilter='active'):
         fa = ni.floating.get('floating_address')
         if fa:
             floating_addresses.append(fa)
+            # The inner address comes from the interface's own record
+            # rather than being looked up again when a repair is
+            # enqueued below, so the pair this sweep decided about is
+            # the pair the repair carries.
+            floats_by_network[str(ni.network_uuid)].append((fa, ni.ipv4))
             if fa not in in_use:
                 _rescue_reservation(
                     floating_network.ipam, fa, ni.unique_label(),
@@ -191,6 +309,11 @@ def reap_floating_ips():
                     LOG.with_fields({'interface': ni.uuid, 'address': fa}),
                     'Floating address not reserved correctly')
     LOG.info('Found floating addresses: %s' % floating_addresses)
+
+    # Everything above this point compares the database with itself. The
+    # host is the other half, and nothing else audits it.
+    if config.NODE_IS_NETWORK_NODE:
+        repair_unplumbed_floating_addresses(floats_by_network)
 
     floating_routed = []
     for addr in in_use:

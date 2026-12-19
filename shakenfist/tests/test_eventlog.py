@@ -150,6 +150,41 @@ class AddEventMultiSpoolPayloadTestCase(
         payload = self._dequeue_one()
         self.assertEqual('audit', payload['event_type'])
 
+    def test_two_objects_of_one_type_both_reach_the_log(self):
+        """The first object of a type keeps its field (issue 5346).
+
+        An event recorded against several objects of the same type used
+        to collapse into one field, because each one overwrote the last
+        and the subject is passed first. 'add floating IP' names the
+        network and then the floating network, so every float add
+        reached Loki saying network=<the floating network sentinel> and
+        nothing said which network the float was on -- which is what the
+        report of this issue was diagnosed from.
+        """
+        self.mock_config.LOG_EVENTS_TO_LOKI = True
+        with mock.patch.object(eventlog, 'LOG') as mock_log:
+            eventlog.add_event_multi(
+                'audit',
+                [('network', 'real-network-uuid'),
+                 ('network', 'floating-network-uuid')],
+                'add floating IP')
+            # with_fields chains, so the fields added after the first
+            # call are on the mocks it returned rather than on this one.
+            fields = [c.args[0] for c in mock_log.mock_calls
+                      if c.args and isinstance(c.args[0], dict)]
+
+        self.assertIn({'network': 'real-network-uuid'}, fields)
+        self.assertIn(
+            {'also_recorded_against': ['network:floating-network-uuid']},
+            fields)
+
+        # The authoritative record was never the problem, and still
+        # carries both.
+        payload = self._dequeue_one()
+        self.assertEqual(
+            ['real-network-uuid', 'floating-network-uuid'],
+            [o['object_uuid'] for o in payload['objects']])
+
     def test_log_as_debug_echoes_at_debug_and_still_spools(self):
         """log_as_debug moves the echo off the shipped stream only.
 

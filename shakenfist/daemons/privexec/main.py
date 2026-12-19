@@ -626,6 +626,33 @@ class PrivExecJob:
                 )
             )
 
+        # The reply has to attest the end state, not the commands which
+        # were issued. Every check above tests one step of the plumbing,
+        # and create_interface() returns success without doing anything
+        # when the outer end of the pair already exists, so this handler
+        # can reach here having changed nothing while each individual
+        # step reported success. An OK reply then records the operation
+        # as complete, and because nothing else ever audits a floating
+        # address against its namespace, the float stays absent with the
+        # cluster's own state saying it is configured (issue 5346). Read
+        # the namespace back instead: either the address is on the inner
+        # end inside it, or this add failed and must say so.
+        if req.floating_address not in privexec_util.get_interface_addresses(
+            inner_floating_interface, namespace=req.network_uuid
+        ):
+            return privexec_pb2.PrivExecReply(
+                add_floating_ip_reply=privexec_pb2.AddFloatingIPReply(
+                    network_uuid=req.network_uuid,
+                    floating_address=req.floating_address,
+                    inner_address=req.inner_address,
+                    error=privexec_pb2.AddFloatingIPReply.VERIFICATION_FAILED,
+                    error_text=(
+                        f'{req.floating_address} is not configured on '
+                        f'{inner_floating_interface} in namespace '
+                        f'{req.network_uuid} once the add had finished')
+                )
+            )
+
         # Announce the address with a gratuitous ARP out the egress
         # veth once the datapath is complete. Floating addresses are
         # recycled between networks (each with a distinct egress veth
