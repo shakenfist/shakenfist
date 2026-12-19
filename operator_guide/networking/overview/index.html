@@ -15574,6 +15574,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#floating-addresses-which-are-not-plumbed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Floating addresses which are not plumbed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#stray-vxlan-reaping" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15985,6 +15996,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#floating-addresses-which-are-not-plumbed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Floating addresses which are not plumbed
+      
+    </span>
+  </a>
   
 </li>
       
@@ -16822,6 +16844,41 @@ it otherwise would be, as described above. Seeing it on a healthy
 cluster means the node is on more networks than the budget reaches,
 which is a choice between rotating through them and raising the budget;
 seeing it during an incident is the bound doing its job.</p>
+<h2 id="floating-addresses-which-are-not-plumbed">Floating addresses which are not plumbed<a class="headerlink" href="#floating-addresses-which-are-not-plumbed" title="Permanent link">&para;</a></h2>
+<p>A floating address is two things at once: a row in the floating
+network's IPAM, and a veth pair whose inner end carries the address
+inside the network's namespace. The floating IP reaper audits both.</p>
+<p>The IPAM half is a comparison of the database with itself -- a
+reservation with no owner is a leak, and an owner with no reservation
+is rescued. The host half compares the namespace with the database,
+and it runs on the network node only, because that is the only node
+with the namespaces in it. Once every thirty second sweep each network
+which has a floating address at all has its namespace read once, and
+any floating address the database says exists and the namespace does
+not have gets a <code>network_add_floating_ip</code> operation enqueued for it,
+at background priority. In the log stream:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>Floating address is not plumbed, repairing
+</code></pre></div>
+<p>and the event <code>floating address missing from namespace, reinstalling</code>
+is recorded on the network.</p>
+<p>Two things hold the repair back. A cluster operation already targeting
+the network installs the float on its way past, so the audit stays out
+of its way rather than queueing a second operation behind the first;
+and an address which has just had a repair enqueued is left alone for
+five minutes, so an address which cannot be installed costs one
+operation per five minutes rather than one per sweep. The repair is
+idempotent, so the cost of waiting is latency and nothing else.</p>
+<p>This exists because nothing else looks. <code>is_okay()</code>, the health check
+the network maintainer drives its reconciliation from, audits the
+bridge, dnsmasq and the namespace NAT rules, and has never audited
+floating addresses -- so before this audit a float which failed to land
+stayed absent indefinitely, with the cluster's own state saying it was
+configured, and the only way to find it was to diff
+<code>ip netns exec &lt;netns&gt; ip addr</code> against the floating addresses the API
+reports. Expect to see a repair after a network node reboot, where
+every floating address on every network is re-installed at once;
+repeated repairs of the same address mean the add itself is failing,
+and the operation's error report says why.</p>
 <h2 id="stray-vxlan-reaping">Stray vxlan reaping<a class="headerlink" href="#stray-vxlan-reaping" title="Permanent link">&para;</a></h2>
 <p>Which networks a node should be carrying is a closed question: a network
 is present on a node <strong>if and only if</strong> that node hosts an instance on
@@ -16900,7 +16957,7 @@ never-ending <code>Extra vxlan present!</code> warning was, in effect, the
 standing notification that this residue existed; now the single audit
 event is the only record, so if you see a <code>reaped stray vxlan</code> event on
 your network node, check for a leftover namespace:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>sudo<span class="w"> </span>ip<span class="w"> </span>netns<span class="w"> </span>list
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>sudo<span class="w"> </span>ip<span class="w"> </span>netns<span class="w"> </span>list
 </code></pre></div>
 <p>Namespaces are named with the virtual network's UUID, so any name which
 does not correspond to a network in <code>sf-client network list</code> is residue
@@ -17231,8 +17288,8 @@ event <code>aborting operation, as dependency wait defer budget is
 exhausted</code>, recorded on the operation and its targets, carries it as
 fields: <code>bound</code> (<code>silence</code> or <code>ceiling</code>), <code>waited_seconds</code>,
 <code>silent_defers</code> and <code>dep_last_progress</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>tools/operation-timeline.py --tenant sfcbr \
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>    --start 2026-08-29T00:00:00Z --end 2026-08-30T00:00:00Z
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>tools/operation-timeline.py --tenant sfcbr \
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>    --start 2026-08-29T00:00:00Z --end 2026-08-30T00:00:00Z
 </code></pre></div>
 
 
