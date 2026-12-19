@@ -90,9 +90,11 @@ the state this convention exists to end. A third shape exists for a
 template that ships no document: a criterion comparing inside
 delimited shared-wording regions. It is weaker than both, because it
 says nothing about text no block covers;
-`templates/merge-process/README.md` describes it, and no criterion
-enforces it yet, so for that template the README is the whole of the
-answer.
+`templates/merge-process/README.md` describes it, and the criterion
+`merge-process` enforces it in every repository that has ever taken a
+pull request from a fork. Where none has, that README is the whole of
+the answer for the copy its maintainer writes anyway, because the
+criterion reports `not_applicable` rather than comparing it.
 
 ## How the convention is held
 

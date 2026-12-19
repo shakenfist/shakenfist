@@ -735,8 +735,8 @@ this table whether it is merged.
 | 11. convert -O vmdk multi-extent | [PLAN-multi-extent-vmdk-phase-11-convert.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/) | Complete | 16abd783 |
 | 12. measure | [PLAN-multi-extent-vmdk-phase-12-measure.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-12-measure/) | Complete | 455e2e3f |
 | 13. check and resize | [PLAN-multi-extent-vmdk-phase-13-check-resize.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-13-check-resize/) | Complete | b17bbcd9 |
-| 14. Baselines across the version matrix | [PLAN-multi-extent-vmdk-phase-14-baselines.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-14-baselines/) | In progress | |
-| 15. Integration tests | PLAN-multi-extent-vmdk-phase-15-integration.md | Not started | |
+| 14. Baselines across the version matrix | [PLAN-multi-extent-vmdk-phase-14-baselines.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-14-baselines/) | Complete | 3d74551a |
+| 15. Integration tests | [PLAN-multi-extent-vmdk-phase-15-integration.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-15-integration/) | In progress | |
 | 16. Fuzzing | PLAN-multi-extent-vmdk-phase-16-fuzz.md | Not started | |
 | 17. Documentation | PLAN-multi-extent-vmdk-phase-17-docs.md | Not started | |
 | 18. Push audit | - | Not started | |
@@ -1138,10 +1138,37 @@ continuous integration. The one case genuinely absent is #1081's
 `monolithicSparse` structure case, which this phase adds, giving
 #1082's fix the oracle it has been waiting for.
 
-**15. Integration tests.** Python integration coverage for every new
-surface, including the structural comparator. Watch for the subunit
-attachment trap: an attachment over 4 MiB kills a stestr worker and the
-run still exits 0, so check "Ran: N" rather than trusting a green exit.
+**15. Integration tests.** Phase 15's survey falsified both halves of
+this intent and corrected them at source. It said "Python integration
+coverage for every new surface, including the structural comparator".
+The comparator has existed since phase 1, added as `3194a688`:
+`tests/helpers/vmdk_structure.py` is 590 lines, parses the descriptor
+and every extent's VMDK4 header, and is already a differential oracle,
+because `tests/helpers/qemu_pins.py` builds every sparse pin's
+`structure` through it and `tools/sweep-qemu-create.py` compares those
+structures across all 80 pinned builds. The surfaces are covered too,
+across eleven test modules: create and convert for both subformats
+against the pins and against live `qemu-img`, measure target-side,
+check with damaged-input cases, the resize refusal, info, and the
+read-side extent concatenation including the 26-extent real-world
+image. So this phase is gap-closing rather than coverage-writing. The
+gaps are narrow: `compare` is asserted on one fixture and
+`vmdk-multi-flat` has none; no test reads a multi-gigabyte split-*flat*
+image as a source, the only existing-image flat read being 1.5 MiB; the
+host-side `map` and `measure` refusals of a descriptor source are
+asserted nowhere, and `TestMapBaselineSource` reaches the split
+fixtures and then discards them under its own "instar returned
+non-zero" skip, so the suite looks like it covers `map` on them and
+does not; and the self-consistency rules phases 10 and 11 wrote live in
+those suites rather than in the parser, so no other caller gets them.
+Wiring the parser into `scripts/differential-fuzz.py` stays phase 16's,
+and is the half of phase 1's step 1b that its commit subject dropped.
+The subunit attachment trap is real -- an attachment over 4 MiB kills a
+stestr worker and the run still exits 0 -- but this intent's advice to
+check "Ran: N" is superseded by `tools/ci/check-stestr-run.sh`, which
+catches a lost worker, a failing `subTest`, a short run and an
+all-skipped run as well, and which continuous integration already
+calls.
 
 **16. Fuzzing.** Coverage targets for the emitter and the descriptor
 parser, and differential-fuzz arms for both subformats with a
@@ -1397,13 +1424,20 @@ Filled in as the plan runs. Already known:
   [#921](https://github.com/shakenfist/instar/pull/921) and left to the
   phases that use the parser as an oracle (10, 11 and 16), because what
   counts as internally consistent is a property of the writer those
-  phases build, and a refusal added now would be guessing at it. The
-  same entry covers two neighbours raised in the same review: a start
-  offset is carried through on any extent kind although only `FLAT`
-  lines are supposed to have one, and a `ZERO` extent that carries a
-  filename is opened and measured as though it held data. No writer
-  produces either, so each is a rule about malformed input rather than
-  a defect against anything that exists.
+  phases build, and a refusal added now would be guessing at it.
+  Phases 10 and 11 then defined that property, but test-locally rather
+  than in the helper -- `geometry_of` in
+  `tests/test_create_vmdk_split_sparse.py:244` and
+  `assert_the_geometry_is_the_header_it_wrote` in
+  `tests/test_convert_vmdk_split_sparse.py:312` -- so the guessing
+  objection has expired while the gap in the parser has not, and
+  phase 15 hoists those rules into it. The same entry covers two
+  neighbours raised in the same review: a start offset is carried
+  through on any extent kind although only `FLAT` lines are supposed
+  to have one, and a `ZERO` extent that carries a filename is opened
+  and measured as though it held data. No writer produces either, so
+  each is a rule about malformed input rather than a defect against
+  anything that exists.
 * Three VMDK fixtures, `vmdk-multi-extent`, `vmdk-flat-parent` and
   `vmdk-flat-with-parent`, carry `skip_qemu_img` for no recoverable
   reason. Measured with qemu-img 10.2.0, it opens all three

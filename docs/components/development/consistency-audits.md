@@ -442,6 +442,22 @@ inside the body, is an edit.
 Hand edits to a body are not preserved -- anything worth saying to the
 next reader belongs in a comment.
 
+**A criterion's issues can be withheld.** `ISSUES_WITHHELD` in
+`scripts/audit-manage-issues.py` names criteria whose verdicts are
+reported but whose issues are not filed: the check runs, the result
+JSON and the compliance page carry its `fail`, and neither the create
+nor the body rewrite happens. Every entry states why and names what
+clears it, because an unexplained one cannot be told from a hidden
+failure, and a run prints a line per withheld check giving the verdict
+and the reason -- in a dry run too, and in the same words, so the
+rehearsal still describes the run it rehearses. Only the filing is held
+back: a later `pass` or `not_applicable` still closes an issue that
+somebody filed by hand, and a duplicate of one is still closed. Use it
+for a criterion that measures something real which nothing can act on
+yet. `only_checks` in `scripts/audit/repo.py` is the other tool and a
+different statement -- that a repository is outside the criterion
+altogether, rather than failing it with the work queued.
+
 ### What each status means
 
 Every result carries one of four statuses. The first three are
@@ -902,11 +918,11 @@ over a throwaway checkout (`write()`, `write_all()`, `workflow()`,
 `self.fresh_fixture()`, which replaces it with an empty one;
 `self.check(**props)`, which runs `check_class` against the fixture
 with repository properties supplied directly rather than detected;
-`check_args=` on `self.check()` for the four checks whose
+`check_args=` on `self.check()` for the five checks whose
 constructors take an argument (`PushAudit`, `PlanTemplate`,
-`PlanSharedBlocks` and `SfuiVendor` -- a set `ContractTest` pins
-against the registry, so a fifth cannot appear without this sentence
-failing); and the
+`PlanSharedBlocks`, `MergeProcess` and `SfuiVendor` -- a set
+`ContractTest` pins against the registry, so a sixth cannot appear
+without this sentence failing); and the
 `assert_pass(result)` / `assert_fail(result, containing=)` /
 `assert_skip(result, containing=)` triple in place of a bare
 `assertEqual` against `result['status']`. A class that tests a pure
