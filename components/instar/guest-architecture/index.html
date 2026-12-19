@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16799,6 +16827,14 @@ warning, since without it the run would hang again. The vCPU-exit fallback
 (<code>process_queue_for_device</code>) propagates the same error to the run loop,
 so the two queue-service paths now agree; before, which one was active
 decided whether the run hung or failed.</p>
+<p><code>tools/ci/check-run-guest.py</code> asserts in CI that every vCPU is entered
+through <code>run_guest</code>, for the same reason as the CPUID guard above: no
+pull-request job starts a guest, so a loop that went back to
+<code>vcpu.run()</code> would pass every check and show up only as a hang. It also
+asserts that <code>run_guest</code> still consults the recorded failure, since a
+passthrough of the same name satisfies every call site while reporting
+nothing. <code>tools/ci/test-check-run-guest.sh</code> breaks each property in
+turn on a copy of the source and requires the guard to notice.</p>
 <p>Every way to reach this is an instar bug rather than anything a hostile
 image can ask for: the guest builds its own descriptor chains, and the
 addresses in them come from the guest's own fixed DMA pool. Image data

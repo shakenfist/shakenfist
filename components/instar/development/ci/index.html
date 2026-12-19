@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -6590,6 +6618,17 @@
     <span class="md-ellipsis">
       
         Workflows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linting-the-workflows-inline-shell" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linting the workflows' inline shell
       
     </span>
   </a>
@@ -15850,6 +15889,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#linting-the-workflows-inline-shell" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linting the workflows' inline shell
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#capturing-a-claude-code-runs-output" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16005,6 +16055,36 @@ delegates everything else to
 <code>shakenfist/actions/.github/workflows/pr-auto-review.yml</code>, which is shared
 across the Shaken Fist projects.</p>
 <p>See <code>.github/workflows/</code> for implementation details.</p>
+<h3 id="linting-the-workflows-inline-shell">Linting the workflows' inline shell<a class="headerlink" href="#linting-the-workflows-inline-shell" title="Permanent link">&para;</a></h3>
+<p>A workflow's <code>run:</code> blocks are shell, and shellcheck cannot read YAML, so
+the only thing that lints them is actionlint, which extracts each block
+and hands it to shellcheck itself. Two properties have to hold for that
+to mean anything, and <code>tools/ci/check-workflow-shell.sh</code> asserts both:</p>
+<ul>
+<li><strong>No shellcheck rule is suppressed for the workflows.</strong>
+  <code>.github/actionlint.yaml</code> can <code>ignore:</code> message patterns per path, and
+  an ignored rule is not checked. The <code>Check no shellcheck rule is
+  suppressed for the workflows</code> step in <code>check_paths</code> runs this half
+  (<code>--config-only</code>), on docs-only pull requests too.</li>
+<li><strong>A working shellcheck is on PATH.</strong> actionlint does not say when it
+  cannot find one: it reports nothing and exits 0, so the hook is green
+  whatever the workflows contain. The guard refuses a missing
+  shellcheck, and refuses one that does not report SC2086 on a script
+  with an unquoted expansion, so a stub of the right name cannot stand
+  in for it. Only the <code>workflow-shell-lint</code> pre-commit hook runs this
+  half, beside the actionlint that needs it -- this repository does not
+  run <code>pre-commit run --all-files</code> in CI, and no CI job runs actionlint.</li>
+</ul>
+<p>There is deliberately no allowlist: a construct that trips a rule is
+rewritten (an array for a deliberate word split) or the guard is
+amended in review. The lint covers the <code>run:</code> block itself, not shell
+nested in a quoted <code>bash -c "..."</code> argument, which no tool in this
+repository reads.</p>
+<p>So: install shellcheck (<code>apt-get install shellcheck</code> on Debian) before
+editing a workflow, or the lint on your edit is the one that passes
+whatever you write. <code>tools/ci/test-check-workflow-shell.sh</code>, in
+<code>ci-tooling</code>, breaks each property in turn and requires the guard to
+notice.</p>
 <h3 id="capturing-a-claude-code-runs-output">Capturing a Claude Code run's output<a class="headerlink" href="#capturing-a-claude-code-runs-output" title="Permanent link">&para;</a></h3>
 <p>An automation that runs <code>claude -p</code> captures
 <code>--output-format stream-json --verbose</code> and reads the resulting JSONL

@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -17414,24 +17442,41 @@ have already been rejected by the scratch memory bounds check.</p>
    integer overflow.</p>
 </li>
 <li>
-<p><strong>No advisory locking -- a deliberate gap, not a property to
-   rely on.</strong> <code>qemu-img</code> takes an OFD lock (<code>fcntl(F_OFD_SETLKW)</code>)
-   on every image it opens and refuses to write to one another
-   process holds; that is what stops it resizing a running VM's
-   disk. instar takes no lock of any kind, so every mutating
-   subcommand will write to an image QEMU has open, and two
-   concurrent instar runs against one image interleave their
-   writes. The sandbox does not cover this: it protects the host
-   from an image's contents, not an image from a concurrent
-   writer. The decision was a v1 scope choice -- matching what
-   <code>resize</code> already did -- on the reasoning that a lock held by
-   some commands and not others is close to worthless, because the
-   operator cannot then reason about which commands are safe. It
-   is therefore worth doing once across every mutating subcommand,
-   and is tracked as
-   <a href="https://github.com/shakenfist/instar/issues/1006">#1006</a>.
-   Until then, callers that care must serialise access
-   themselves.</p>
+<p><strong>Advisory write locking, taken once per mutating subcommand.</strong>
+   <code>qemu-img</code> takes an OFD lock (<code>fcntl(F_OFD_SETLK)</code>) on every
+   image it opens and refuses to write to one another process
+   holds; that is what stops it resizing a running VM's disk.
+   <code>resize</code>, <code>rebase</code>, <code>commit</code>, <code>amend</code>, <code>snapshot</code>, <code>bitmap</code>,
+   <code>check --repair</code>, <code>copy</code>, <code>bench -w</code>, <code>create</code>, <code>convert</code> and
+   <code>dd</code> now take a write lock where the host opens the image for
+   writing, and refuse with <code>Failed to get "write" lock</code> when it
+   is held. That list is auditable by grep rather than by reading
+   it: the lock is taken in <code>BackingStore::open</code> (write mode),
+   <code>BackingStore::open_rw_existing</code>,
+   <code>BackingStore::open_concatenated_rw</code>,
+   <code>CreatedOutputFiles::open_with</code> and <code>run_resize_raw</code>, so the
+   subcommands that lock are the ones reaching those five places
+   and no list is kept in step by hand.
+   <code>tools/ci/check-image-lock-sites.py</code> keeps that enumeration
+   honest: it finds every call of the locking helpers in the vmm
+   crate and fails unless this record and
+   <a href="/components/instar/security/#concurrent-writers">security.md</a> both name each one
+   and agree on the count, so a site added later cannot leave this
+   paragraph asserting a property of a set that has changed.
+   <code>create</code> and <code>convert</code> lock before they truncate, and a split
+   VMDK output is locked in full before any extent is emptied. The
+   sandbox does not
+   cover this property: it protects the host from an image's
+   contents, not an image from a concurrent writer. Not covered,
+   and tracked in
+   <a href="https://github.com/shakenfist/instar/issues/1006">#1006</a>: the
+   read-only subcommands take no shared lock, so a writer is not
+   detected underneath a reader; there is no <code>--force-share</code>
+   equivalent; the lock is advisory and whole-file rather than
+   qemu's per-permission byte ranges; and a filesystem that
+   cannot lock is left unlocked, which is said at <code>warn!</code> rather
+   than refused. See
+   <a href="/components/instar/security/#concurrent-writers">Concurrent writers</a>.</p>
 </li>
 </ol>
 <h2 id="cve-reproduction">CVE reproduction<a class="headerlink" href="#cve-reproduction" title="Permanent link">&para;</a></h2>

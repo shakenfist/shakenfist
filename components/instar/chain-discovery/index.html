@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16244,12 +16272,6 @@ as the input image are allowed.</p>
 <a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="c1"># Maximum backing chain depth (default: 16)</span>
 <a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="n">max-chain-depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span>
 </code></pre></div>
-<p><code>rebase</code> is the exception: it reads neither key and uses the built-in
-<code>["$IMAGE_DIR"]</code> and 16, so a file that widens the allowlist does not
-widen what <code>rebase</code> opens. That is
-<a href="https://github.com/shakenfist/instar/issues/1086">#1086</a>, not a
-deliberate narrowing. See
-<a href="/components/instar/configuration/#sections-and-keys">configuration.md</a>.</p>
 <h3 id="chain-depth-limit">Chain Depth Limit<a class="headerlink" href="#chain-depth-limit" title="Permanent link">&para;</a></h3>
 <p>To prevent infinite loops from circular references, the chain discovery
 enforces a maximum depth (default: 16 levels). This is configurable via

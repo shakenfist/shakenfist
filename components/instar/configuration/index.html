@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16524,13 +16552,13 @@ came from.</p>
 <td><code>security.backing-path-allowlist</code></td>
 <td>list of strings</td>
 <td><code>["$IMAGE_DIR"]</code></td>
-<td>Directories a backing file may be opened from. <code>$IMAGE_DIR</code> is the input image's directory and <code>$CWD</code> the current directory. Read by every operation that walks a chain except <code>rebase</code> (see below). See <a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a></td>
+<td>Directories a backing file may be opened from. <code>$IMAGE_DIR</code> is the input image's directory and <code>$CWD</code> the current directory. Read by every operation that walks a chain. See <a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a></td>
 </tr>
 <tr>
 <td><code>security.max-chain-depth</code></td>
 <td>integer</td>
 <td><code>16</code></td>
-<td>Maximum backing chain depth. Read by every operation that walks a chain except <code>rebase</code> (see below)</td>
+<td>Maximum backing chain depth. Read by every operation that walks a chain</td>
 </tr>
 <tr>
 <td><code>convert.sparse</code></td>
@@ -16540,13 +16568,6 @@ came from.</p>
 </tr>
 </tbody>
 </table>
-<p><strong><code>rebase</code> does not read either <code>security</code> key.</strong> It builds its chain
-with the built-in defaults — the allowlist <code>["$IMAGE_DIR"]</code> and the
-depth 16 — so widening the allowlist or lowering the depth in a file
-changes every other operation and not that one, silently. The values
-<code>instar config</code> prints are the configured ones either way. This is
-<a href="https://github.com/shakenfist/instar/issues/1086">#1086</a>; it is a bug
-rather than a design, and this note goes when it is fixed.</p>
 <p>The file format also accepts the keys below, and <code>instar config</code> displays
 them, but no operation reads them yet: setting one changes nothing.</p>
 <table>
@@ -16655,10 +16676,7 @@ away, the second a key that was.</p>
    opens a file itself. The host checks each backing reference against
    <code>security.backing-path-allowlist</code> (by default, the image's own
    directory) before opening it; see
-   <a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a>. <code>rebase</code>
-   checks against the default allowlist rather than the configured one
-   (<a href="https://github.com/shakenfist/instar/issues/1086">#1086</a>), so a
-   configuration that widens it does not widen what <code>rebase</code> opens</p>
+   <a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a></p>
 </li>
 <li>
 <p><strong>Resource limits</strong>: Operations are bounded by guest memory (32MB) and

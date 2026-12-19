@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -5613,6 +5641,17 @@
     <span class="md-ellipsis">
       
         --snapshot resolves ID-then-name over a bounded 16-entry table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-native-luks-container-is-refused-as-a-structured-target" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A native LUKS container is refused as a structured target
       
     </span>
   </a>
@@ -15915,6 +15954,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-native-luks-container-is-refused-as-a-structured-target" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A native LUKS container is refused as a structured target
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#vmdk-split-convert-writes-its-descriptor-last" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16127,7 +16177,9 @@ refuses both.</p>
   source is refused before any file is created.</li>
 <li><strong>Refused:</strong> <code>-c</code> (neither subformat compresses), <code>--no-create</code> (the
   extents are paths instar derives from the descriptor's name, as for
-  monolithicFlat above), and, for the sparse subformat only, a LUKS input.</li>
+  monolithicFlat above), and a LUKS input (see
+  <a href="#a-native-luks-container-is-refused-as-a-structured-target">A native LUKS container is refused as a structured target</a>,
+  which covers monolithicFlat as well).</li>
 <li><strong>A pre-existing extent file is emptied in place</strong>, not refused and not
   unlinked: this is what qemu-img does, and it differs from <code>create</code>, which
   refuses (see <a href="/components/instar/create/#twogbmaxextentflat">create.md</a>). A symlink at a
@@ -16428,6 +16480,14 @@ see "A flush that fails" in <a href="/components/instar/quirks/output/">quirks/o
 as it is written, and such a file is never empty and so is always kept:
 <code>dd</code>, <code>convert -S 0</code> or <code>--preallocation</code> on a raw target, and
 <code>copy --preallocate-output</code>.</p>
+<p>A fixed VHDX is sized up front too, and its file is opened one output
+sector longer than its layout declares so that the guest's final write
+-- a padded whole sector, where the image ends inside one -- is taken.
+A successful conversion cuts the file back to the declared length; a
+kept partial output is left at the rounded length, which is up to one
+<code>--sector-size</code> (64 KiB by default) longer than a complete image of
+that size. A partial output is not a valid image in any case, so
+nothing reads that length, but it is not the length the layout states.</p>
 <h2 id="known-divergences-from-qemu-img-convert">Known divergences from <code>qemu-img convert</code><a class="headerlink" href="#known-divergences-from-qemu-img-convert" title="Permanent link">&para;</a></h2>
 <h3 id="-snapshot-resolves-id-then-name-over-a-bounded-16-entry-table"><code>--snapshot</code> resolves ID-then-name over a bounded 16-entry table<a class="headerlink" href="#-snapshot-resolves-id-then-name-over-a-bounded-16-entry-table" title="Permanent link">&para;</a></h3>
 <p><code>instar convert --snapshot ARG</code> resolves <code>ARG</code> with the same
@@ -16450,6 +16510,31 @@ where <code>qemu-img convert -l</code> finds it. This is the same v1
 (see "16-snapshot cap" under
 <a href="/components/instar/snapshot/#v1-limits">v1 limits</a> in the snapshot page); raising
 it is future work.</p>
+<h3 id="a-native-luks-container-is-refused-as-a-structured-target">A native LUKS container is refused as a structured target<a class="headerlink" href="#a-native-luks-container-is-refused-as-a-structured-target" title="Permanent link">&para;</a></h3>
+<p><code>qemu-img convert -O vmdk</code> (or <code>qcow2</code>, <code>vpc</code>, <code>vhdx</code>) from a LUKS
+container opened with its secret writes the requested format. instar
+refuses the combination when the container's payload is not itself a
+qcow2 image: the exit status is non-zero, the error names the LUKS input
+and the requested format, and no output file is left behind. Only raw
+output is written from such a container.</p>
+<p>Writing the requested format from a raw payload, rather than refusing
+it, would need a structured writer behind a native LUKS source; whether
+instar should have one is an open question with no tracking issue.</p>
+<p>The flat and split VMDK targets -- <code>monolithicFlat</code>,
+<code>twoGbMaxExtentFlat</code> and <code>twoGbMaxExtentSparse</code> -- are refused on the
+host instead, before the conversion starts, because the host declares
+those outputs' sizes before the guest has decrypted anything and for a
+LUKS-wrapped qcow2 the size it has is the payload's rather than the
+inner image's. That refusal covers a raw payload too, by choice: the
+host cannot tell a raw payload from a wrapped one until the container
+is decrypted, which happens in the guest. A flat VMDK of decrypted raw
+sectors is a conversion instar could do and now declines; narrowing the
+refusal to the wrapped case is tracked in
+<a href="https://github.com/shakenfist/instar/issues/1127">#1127</a>.</p>
+<p>A container wrapping a qcow2 image is unaffected: the inner image is the
+conversion source and the target format is honoured. The refusal of a
+raw payload is raised by the guest, because only decrypting the first payload sector
+tells it what the container holds.</p>
 <h3 id="vmdk-split-convert-writes-its-descriptor-last">VMDK split convert writes its descriptor last<a class="headerlink" href="#vmdk-split-convert-writes-its-descriptor-last" title="Permanent link">&para;</a></h3>
 <p><code>convert -O vmdk --subformat twoGbMaxExtentFlat</code> and <code>twoGbMaxExtentSparse</code>
 write every extent first and the descriptor after the last one has been
@@ -16518,7 +16603,9 @@ about the extent:</p>
 <li><strong>A sparse extent whose header capacity is not the span the
   descriptor line declares.</strong> qemu takes the span from the
   extent's own header and ignores the descriptor line; the host
-  has only the line, and writes it into the extent table. Where
+  writes the line into the extent table (<code>info</code> reports the header's
+  capacity, as qemu-img does, see
+  <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk-extents.md</a>). Where
   the two differ every later extent sits at a different virtual
   offset for qemu than in instar's table, so the image is refused
   rather than read in a layout qemu does not see. qemu writes the

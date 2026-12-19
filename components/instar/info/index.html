@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -5599,6 +5627,17 @@
     <span class="md-ellipsis">
       
         VHDX sizes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#split-vmdk-sizes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Split VMDK sizes
       
     </span>
   </a>
@@ -16101,6 +16140,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#split-vmdk-sizes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Split VMDK sizes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differencing-images" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16572,6 +16622,26 @@ required item, an item outside the file, or a block size that is not
 a power of two between 1 MiB and 256 MiB), <code>info</code> reports the file's
 size as the virtual size and no cluster size, rather than a value it
 could not trust.</p>
+<h2 id="split-vmdk-sizes">Split VMDK sizes<a class="headerlink" href="#split-vmdk-sizes" title="Permanent link">&para;</a></h2>
+<p>A <code>twoGbMaxExtentSparse</code> descriptor names one sparse extent file per
+extent, and each of those files carries its own capacity in its VMDK4
+header. <code>info</code> reports each extent's virtual size, and sums them for the
+image's, from those header capacities, as <code>qemu-img info</code> does, and not
+from the span the descriptor's extent line declares (issue #1116). A
+well-formed image has the same number in both places. Where they differ,
+which is damage or hand-editing, <code>info</code> reports qemu-img's figure and
+does not say that the two disagree; the operations that read the image
+refuse the extent. A sparse extent whose header cannot be read is
+reported at its line's span. See
+<a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>.</p>
+<p>The figure is not only <code>info</code>'s. It becomes the descriptor's declared
+virtual size in the chain config, so it is also the size <code>convert</code>,
+<code>compare</code> and <code>bench</code> work from, while the device the guest reads
+through is still laid out from each extent line's span. For a
+disagreeing descriptor the host therefore sizes the operation from the
+headers while the guest routes reads by the lines, which is harmless
+only because the guest refuses such an extent before any read of it
+completes.</p>
 <h2 id="differencing-images">Differencing images<a class="headerlink" href="#differencing-images" title="Permanent link">&para;</a></h2>
 <p>A differencing VHD (<code>disk_type == 4</code>) or differencing VHDX (<code>HasParent</code>
 set) has its parent reported as a backing file, in both human

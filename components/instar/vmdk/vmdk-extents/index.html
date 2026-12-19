@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16814,8 +16842,8 @@ descriptor file is the only descriptor text a split image contains.</p>
   not refuse it; <code>qemu-img info</code> refuses the same file, because its
   block layer opens the extents to describe them and instar resolves
   a descriptor without attaching one. That difference is deliberate
-  here and is the only place these tests do not follow qemu-img.
-  That is the one place chain discovery parses a binary format
+  here and is the only place these tests do not follow qemu-img.</p>
+<p>That is the one place chain discovery parses a binary format
   structure rather than descriptor text, so it is bounded on
   purpose (the in-place operations' header probes are the other
   host-side parses, listed in
@@ -16831,7 +16859,23 @@ descriptor file is the only descriptor text a split image contains.</p>
   of it.
   The record of this as a deviation from "all format parsing runs
   inside the guest" is in
-  <a href="/components/instar/security-audits/#standing-security-properties">security-audits.md</a>.
+  <a href="/components/instar/security-audits/#standing-security-properties">security-audits.md</a>.</p>
+<p>That header read is also where <code>info</code> gets each sparse extent's
+  capacity. <code>info</code> reports that capacity as the extent's virtual size
+  and sums the capacities for the image's, as <code>qemu-img info</code> does,
+  rather than the span the descriptor line declares (issue #1116). The two
+  are the same number in every image a well-formed writer produces
+  and differ only through damage or hand-editing. Measured on
+  qemu-img 10.0.13, halving extent 1's line in a 3 GiB split-sparse
+  descriptor and leaving its header alone gives 3 GiB, with extents
+  of 2 GiB and 1 GiB, from <code>qemu-img info</code>; the line would have
+  given 2 GiB, 1 GiB each. A sparse extent whose header cannot be
+  read keeps its line's span in <code>info</code>, as there is nothing else to
+  report. The extent table the guest reads through still carries the
+  line's span, so every operation that reads the image goes on
+  refusing such an extent as <code>docs/convert.md</code> describes; <code>info</code> is
+  the describing view, and does not say that the descriptor and the
+  header disagree.
 - <strong>A flat descriptor with <code>parentFileNameHint=</code></strong> is followed as
   a backing chain: the hint is validated against the allowlist
   like any backing path, and chain discovery continues with the
@@ -16862,8 +16906,9 @@ thing the guest does not write is VMDK metadata, and
 per-extent writer that places grains the way qemu-img does, so the
 output is byte-identical to qemu-img 10.0.13's apart from the
 descriptor's length. Both write the descriptor last, refuse <code>-c</code> and
-<code>--no-create</code>, and stop at 64 extents; the sparse one also refuses a
-LUKS input. See <a href="/components/instar/convert/#split-vmdk-output">convert.md</a>. <code>measure</code>
+<code>--no-create</code>, and stop at 64 extents; both also refuse a LUKS input,
+as does monolithicFlat. See
+<a href="/components/instar/convert/#split-vmdk-output">convert.md</a>. <code>measure</code>
 refuses both subformats. The remaining operations are tracked by
 <a href="/components/instar/plans/PLAN-multi-extent-vmdk/">PLAN-multi-extent-vmdk.md</a>.</p>
 <p>The on-disk layout a sparse extent must have, identical across all 80

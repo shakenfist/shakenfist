@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16762,6 +16790,8 @@ new module is added here in the same change.</p>
   byte through the guest, which <code>info</code> on a descriptor cannot show: split
   sparse, a stored split-flat fixture, and a generated multi-gigabyte
   split-flat image as sources</li>
+<li><code>tests/test_convert_vmdk_luks_refusal.py</code> - A LUKS input is refused for
+  monolithicFlat and both split subformats, leaving no file behind</li>
 <li><code>tests/test_convert_vmdk_split_flat.py</code> - <code>convert -O vmdk --subformat
   twoGbMaxExtentFlat</code> against qemu-img's own output</li>
 <li><code>tests/test_convert_vmdk_split_sparse.py</code> - <code>convert -O vmdk --subformat
@@ -16807,6 +16837,9 @@ new module is added here in the same change.</p>
   answers its first connection with one object and every later one with a
   different object, which either reports the first whole or fails naming
   the change</li>
+<li><code>tests/test_image_lock.py</code> - mutating subcommands refuse an image another
+  process holds an OFD lock on (<code>Failed to get "write" lock</code>) and leave its
+  bytes alone; the locks are taken by the test process, not by a VM</li>
 <li><code>tests/test_info_chain_sizes.py</code> - <code>info --chain</code> reports a VMDK
   descriptor's allocation as the whole image's, as qemu-img does</li>
 <li><code>tests/test_info_http.py</code> - <code>info</code> over <code>http://</code> and <code>https://</code>, with the

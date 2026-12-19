@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16798,11 +16826,11 @@ IANA special-purpose IPv4 ranges, the reading of
 and the line it prints about having replaced the public roots -- the
 refusal the fetcher owes a peer whose init datagram the socket layer
 would not take, and the shift that chooses the bit a
-reported failure class is recorded by. It is the cheapest of the three
+reported failure class is recorded by. It is the cheapest of the four
 to run: every guard it breaks is reachable from a Rust unit test, so a
 case is a crate rebuild and one test module, with no <code>instar</code> binary, no
 integration suite and no <code>/dev/kvm</code>. It shares
-<code>tools/mutate/backups.sh</code> with the other two and has the same
+<code>tools/mutate/backups.sh</code> with the others and has the same
 <code>--check-patterns</code>, which pre-commit runs.</p>
 <p>Some of its cases widen a range rather than removing a check, because a
 deny list's tests are the ones most likely to be satisfied by a function
@@ -16810,8 +16838,26 @@ that does nothing: a table of refused addresses passes against a screen
 that refuses everything, and a table of permitted ones against a screen
 that refuses nothing, so both halves of the table need a mutant of their
 own.</p>
+<p><code>tools/mutate/image-lock.sh</code> is a fourth harness, for the advisory
+write lock: how a refusal reaches the user, what a refused multi-file
+output leaves behind, the enumeration of lock sites both security pages
+derive their subcommand list from, and the LUKS structured-target
+refusal marker. Some of its cases exist because a weaker check passes
+against the broken tree: a test matching the message's first words
+passes against a Rust <code>Custom { .. }</code> dump, and a documented count of
+lock sites goes stale without any test noticing.
+It shares <code>tools/mutate/backups.sh</code> with the other three and has the
+same <code>--check-patterns</code>, which pre-commit and CI run.</p>
+<p>One of its cases mutates <code>docs/security.md</code> rather than source, and is
+checked by running <code>tools/ci/check-image-lock-sites.py</code> rather than a
+test: the property is that both security pages name every function that
+takes the lock and agree on how many there are, and a script is what
+keeps that true. A harness that could only mutate code could not check
+it. The <code>warn!</code> on a filesystem that cannot lock has no case, because
+reaching it needs a mount whose <code>fcntl</code> answers ENOLCK or EOPNOTSUPP
+and the suite has none to offer.</p>
 <p><code>tools/check-no-capability-claims.py</code> is a related but separate tool,
-not one of the three above: it fails, naming the line, if anything in
+not one of the four above: it fails, naming the line, if anything in
 the tree says instar cannot read or compose a differencing image — a
 claim that was true when it was written and became false once
 five operations learned to compose one. It runs in the <code>ci-tooling</code>

@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -5724,6 +5752,17 @@
     <span class="md-ellipsis">
       
         -b (new backing) semantics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-old-chain-is-resolved-through-the-allowlist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The old chain is resolved through the allowlist
       
     </span>
   </a>
@@ -16078,6 +16117,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-old-chain-is-resolved-through-the-allowlist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The old chain is resolved through the allowlist
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#differencing-images-in-the-backing-chain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16590,6 +16640,26 @@ because adding a record means relaying the extension chain out, and
 that is the same deferred work as long-path relocation. A detach
 leaves the record alone: there is no backing left for it to
 describe.</p>
+<h2 id="the-old-chain-is-resolved-through-the-allowlist">The old chain is resolved through the allowlist<a class="headerlink" href="#the-old-chain-is-resolved-through-the-allowlist" title="Permanent link">&para;</a></h2>
+<p>Safe mode reads the overlay's current chain, so the recorded pointer to
+its parent is a backing reference like any other and is validated
+against <code>security.backing-path-allowlist</code> (<code>$IMAGE_DIR</code> by default) and
+<code>security.max-chain-depth</code> from the
+<a href="/components/instar/configuration/">configuration file</a>, exactly as <code>commit</code> and every
+other chain operation validate one (see
+<a href="/components/instar/chain-discovery/#path-validation">Chain discovery</a>).</p>
+<p>The default allowlist is the overlay's own directory, so an overlay in
+<code>/vms/overlays/</code> recording <code>/vms/bases/base.qcow2</code> is refused by a safe
+<code>instar rebase</code> unless the directory is added to the allowlist, keeping
+<code>$IMAGE_DIR</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">[security]</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">backing-path-allowlist</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"$IMAGE_DIR"</span><span class="p">,</span><span class="w"> </span><span class="s2">"/vms/bases"</span><span class="p">]</span>
+</code></pre></div>
+<p><code>-u</code> discovers none of the overlay's own parents, so neither setting
+constrains the old chain there. They still apply to a new backing that
+exists, whose own chain <code>-u</code> does discover (see
+<a href="#-u-unsafe-semantics"><code>-u</code> (unsafe) semantics</a>); a new backing that
+does not exist yet has no chain to walk.</p>
 <h2 id="differencing-images-in-the-backing-chain">Differencing images in the backing chain<a class="headerlink" href="#differencing-images-in-the-backing-chain" title="Permanent link">&para;</a></h2>
 <p><code>rebase</code> only accepts a qcow2 or vmdk overlay as the image being
 rebased — any other format, VHD and VHDX included, is refused outright
@@ -16606,9 +16676,9 @@ each sector comes from whichever image in the chain actually owns it.</p>
 <p>If that differencing image's own chain has no parent to read, <code>rebase</code>
 refuses the detach with the same typed message the other composing
 operations use:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>rebase: a differencing &lt;VHD|VHDX&gt; image in the chain rebase was given
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>has no parent behind it, so the sectors it leaves to its parent could
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>not be composed
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>rebase: a differencing &lt;VHD|VHDX&gt; image in the chain rebase was given
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>has no parent behind it, so the sectors it leaves to its parent could
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>not be composed
 </code></pre></div>
 <h2 id="known-divergences-from-qemu-img-rebase">Known divergences from <code>qemu-img rebase</code><a class="headerlink" href="#known-divergences-from-qemu-img-rebase" title="Permanent link">&para;</a></h2>
 <p>This section records the measured parity findings and migration notes alongside the divergences.</p>
@@ -16934,19 +17004,19 @@ whitelist applied during cross-version baseline comparison, see
 </ul>
 <h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
 <p>Unsafe rebase to a new backing in the same directory:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>instar rebase -u -b new-backing.qcow2 disk.qcow2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>instar rebase -u -b new-backing.qcow2 disk.qcow2
 </code></pre></div>
 <p>Safe rebase to a new backing of the same virtual size:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>instar rebase -b new-backing.qcow2 -F qcow2 disk.qcow2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>instar rebase -b new-backing.qcow2 -F qcow2 disk.qcow2
 </code></pre></div>
 <p>Detach the overlay (zero its backing pointer):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>instar rebase -u -b "" disk.qcow2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>instar rebase -u -b "" disk.qcow2
 </code></pre></div>
 <p>JSON output for scripting:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>instar rebase -u -b new-backing.qcow2 --output=json disk.qcow2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>instar rebase -u -b new-backing.qcow2 --output=json disk.qcow2
 </code></pre></div>
 <p>Auto-detect the overlay format from the file's magic bytes:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>instar rebase -u -b new-backing.qcow2 disk.qcow2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>instar rebase -u -b new-backing.qcow2 disk.qcow2
 </code></pre></div>
 
 

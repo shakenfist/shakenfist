@@ -2658,6 +2658,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Fork inventory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
@@ -16487,11 +16515,12 @@ descriptor's own allocation -- for all of them.</p>
 <p>Two size figures are involved as well. An extent child's <code>virtual-size</code>
 (<code>file length</code> in the human rendering) is its file's own length rounded up to
 a 512-byte sector, because qemu-img opens an extent as a raw protocol node;
-the span the descriptor's extent line declares is in the format-specific
-<code>extents</code> array instead. The two are the same number for a flat extent, whose
-file is exactly as long as its span, and nothing like each other for a sparse
-one: the last extent of a 33 GiB split-sparse image declares a 1 GiB span in
-a 192 KiB file.</p>
+the extent's size is in the format-specific <code>extents</code> array instead: the
+capacity a sparse extent's own header declares, which is the span its
+descriptor line declares for any image whose two agree. The two are the
+same number for a flat extent, whose file is exactly as long as its span,
+and nothing like each other for a sparse one: the last extent of a 33 GiB
+split-sparse image declares a 1 GiB span in a 192 KiB file.</p>
 <p>A split-sparse image reports a <code>cluster-size</code> and a flat one does not. The
 figure is the grain size the extents' own binary headers declare, and
 qemu-img reports it for the image only when every extent is sparse and all of
