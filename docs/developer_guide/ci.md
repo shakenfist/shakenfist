@@ -1689,6 +1689,16 @@ baseline when you want it tightened, lowering entries and dropping
 files that fell under the threshold, but never raising one. Do not run
 `--init` after adoption: it silently accepts whatever has grown since.
 
+The same script ratchets comment blocks. A block is a run of full-line
+comments with no code between them, and one over fifteen lines is
+oversize. `tools/comment-block-baseline` lists each file holding one,
+with the total length of its oversize blocks and the length of its
+longest; lengthening a block or adding one fails the job until that
+entry is raised by hand, with the reason in the pull request
+description. The baseline is the tree as it stood on adoption, a
+starting point rather than an endorsement. `tools/comment-block-exclude`
+skips the two generated files whose headers a generator writes.
+
 Nothing here forces a split. The baseline in the adopting change is the
 list of files that already owe a stated reason to stay whole, not an
 endorsement of their length, and splitting them is planned work of its
