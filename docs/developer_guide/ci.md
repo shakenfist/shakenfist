@@ -1698,7 +1698,8 @@ entry is raised by hand, with the reason in the pull request
 description. The baseline is the tree as it stood on adoption, a
 starting point rather than an endorsement. `tools/comment-block-exclude`
 skips the two generated files whose headers a generator writes, and
-the byte-identical copies of shakenfist/development templates, whose comments can only change in the template.
+the byte-identical copies of shakenfist/development templates, whose
+comments can only change in the template.
 
 Nothing here forces a split. The baseline in the adopting change is the
 list of files that already owe a stated reason to stay whole, not an
