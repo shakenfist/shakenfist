@@ -218,6 +218,32 @@ that is the same deferred work as long-path relocation. A detach
 leaves the record alone: there is no backing left for it to
 describe.
 
+## The old chain is resolved through the allowlist
+
+Safe mode reads the overlay's current chain, so the recorded pointer to
+its parent is a backing reference like any other and is validated
+against `security.backing-path-allowlist` (`$IMAGE_DIR` by default) and
+`security.max-chain-depth` from the
+[configuration file](/components/instar/configuration/), exactly as `commit` and every
+other chain operation validate one (see
+[Chain discovery](/components/instar/chain-discovery/#path-validation)).
+
+The default allowlist is the overlay's own directory, so an overlay in
+`/vms/overlays/` recording `/vms/bases/base.qcow2` is refused by a safe
+`instar rebase` unless the directory is added to the allowlist, keeping
+`$IMAGE_DIR`:
+
+```toml
+[security]
+backing-path-allowlist = ["$IMAGE_DIR", "/vms/bases"]
+```
+
+`-u` discovers none of the overlay's own parents, so neither setting
+constrains the old chain there. They still apply to a new backing that
+exists, whose own chain `-u` does discover (see
+[`-u` (unsafe) semantics](#-u-unsafe-semantics)); a new backing that
+does not exist yet has no chain to walk.
+
 ## Differencing images in the backing chain
 
 `rebase` only accepts a qcow2 or vmdk overlay as the image being

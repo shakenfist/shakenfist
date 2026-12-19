@@ -46,6 +46,39 @@ across the Shaken Fist projects.
 
 See `.github/workflows/` for implementation details.
 
+### Linting the workflows' inline shell
+
+A workflow's `run:` blocks are shell, and shellcheck cannot read YAML, so
+the only thing that lints them is actionlint, which extracts each block
+and hands it to shellcheck itself. Two properties have to hold for that
+to mean anything, and `tools/ci/check-workflow-shell.sh` asserts both:
+
+- **No shellcheck rule is suppressed for the workflows.**
+  `.github/actionlint.yaml` can `ignore:` message patterns per path, and
+  an ignored rule is not checked. The `Check no shellcheck rule is
+  suppressed for the workflows` step in `check_paths` runs this half
+  (`--config-only`), on docs-only pull requests too.
+- **A working shellcheck is on PATH.** actionlint does not say when it
+  cannot find one: it reports nothing and exits 0, so the hook is green
+  whatever the workflows contain. The guard refuses a missing
+  shellcheck, and refuses one that does not report SC2086 on a script
+  with an unquoted expansion, so a stub of the right name cannot stand
+  in for it. Only the `workflow-shell-lint` pre-commit hook runs this
+  half, beside the actionlint that needs it -- this repository does not
+  run `pre-commit run --all-files` in CI, and no CI job runs actionlint.
+
+There is deliberately no allowlist: a construct that trips a rule is
+rewritten (an array for a deliberate word split) or the guard is
+amended in review. The lint covers the `run:` block itself, not shell
+nested in a quoted `bash -c "..."` argument, which no tool in this
+repository reads.
+
+So: install shellcheck (`apt-get install shellcheck` on Debian) before
+editing a workflow, or the lint on your edit is the one that passes
+whatever you write. `tools/ci/test-check-workflow-shell.sh`, in
+`ci-tooling`, breaks each property in turn and requires the guard to
+notice.
+
 ### Capturing a Claude Code run's output
 
 An automation that runs `claude -p` captures

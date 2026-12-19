@@ -260,10 +260,20 @@ advertised ryll's capabilities, so spice-server could, for example, send
 H.264 streams to a client that had not offered H.264.
 
 If a backend grants fewer channel capabilities than Kerbside offered the
-client (a spice-server built without Opus or LZ4, say), the proxy logs a
-warning naming the missing capability bits; the backend's reply is logged at
-debug level. The client may then send something that backend refuses, which
-cannot be undone once the client leg's reply has been sent.
+client, the proxy names the missing capability bits at one of two levels,
+and logs the backend's full reply at debug level. A capability that
+`caps::optional_channel_caps` lists as one a backend of that channel type
+may legitimately lack is logged at DEBUG. Those are Opus on either sound
+channel, LZ4 on usbredir, port or webdav, and `PREF_COMPRESSION` on a
+streaming-agent display channel. A spice-server built without Opus or LZ4
+is therefore normal, and does not warn. Any other missing capability is a
+WARN: every implementation of that channel type sets it, so the backend is
+not the spice-server the offer assumed. Either way, the client may then send
+something that backend refuses, which cannot be undone once the client leg's
+reply has been sent. A DEBUG gap can still break a session: issue #572 is
+the record channel offering Opus to a backend without it. The
+[direct-qemu harness](/components/kerbside/direct-qemu-harness/) shows how to find these lines
+in a proxy log.
 
 ### Packet Framing and the Relay
 

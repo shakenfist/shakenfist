@@ -208,17 +208,9 @@ came from.
 
 | Key | Type | Default | Effect |
 |-----|------|---------|--------|
-| `security.backing-path-allowlist` | list of strings | `["$IMAGE_DIR"]` | Directories a backing file may be opened from. `$IMAGE_DIR` is the input image's directory and `$CWD` the current directory. Read by every operation that walks a chain except `rebase` (see below). See [chain-discovery.md](/components/instar/chain-discovery/#path-validation) |
-| `security.max-chain-depth` | integer | `16` | Maximum backing chain depth. Read by every operation that walks a chain except `rebase` (see below) |
+| `security.backing-path-allowlist` | list of strings | `["$IMAGE_DIR"]` | Directories a backing file may be opened from. `$IMAGE_DIR` is the input image's directory and `$CWD` the current directory. Read by every operation that walks a chain. See [chain-discovery.md](/components/instar/chain-discovery/#path-validation) |
+| `security.max-chain-depth` | integer | `16` | Maximum backing chain depth. Read by every operation that walks a chain |
 | `convert.sparse` | boolean | `true` | Default for `convert`'s `-S` / `--no-skip-zeros`; see [`-S` / `--skip-zeros`](#-s-skip-zeros-default) |
-
-**`rebase` does not read either `security` key.** It builds its chain
-with the built-in defaults — the allowlist `["$IMAGE_DIR"]` and the
-depth 16 — so widening the allowlist or lowering the depth in a file
-changes every other operation and not that one, silently. The values
-`instar config` prints are the configured ones either way. This is
-[#1086](https://github.com/shakenfist/instar/issues/1086); it is a bug
-rather than a design, and this note goes when it is fixed.
 
 The file format also accepts the keys below, and `instar config` displays
 them, but no operation reads them yet: setting one changes nothing.
@@ -303,10 +295,7 @@ instar's defaults are chosen for security:
    opens a file itself. The host checks each backing reference against
    `security.backing-path-allowlist` (by default, the image's own
    directory) before opening it; see
-   [chain-discovery.md](/components/instar/chain-discovery/#path-validation). `rebase`
-   checks against the default allowlist rather than the configured one
-   ([#1086](https://github.com/shakenfist/instar/issues/1086)), so a
-   configuration that widens it does not widen what `rebase` opens
+   [chain-discovery.md](/components/instar/chain-discovery/#path-validation)
 
 3. **Resource limits**: Operations are bounded by guest memory (32MB) and
    timeout mechanisms

@@ -34,6 +34,14 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   the `Agent context` check.
 - `actionlint` over `.github/workflows/`, and `shellcheck` over
   `scripts/` and `tools/`.
+- `workflow-shell-lint`, which runs `tools/ci/check-workflow-shell.sh`
+  and fails when the shell inside a workflow's `run:` blocks is not
+  really being linted: when `.github/actionlint.yaml` suppresses a
+  shellcheck rule for the workflows, or when no working shellcheck is
+  on PATH for actionlint to call. Without one actionlint reports
+  nothing and exits 0, so install shellcheck before editing a workflow.
+  See "Linting the workflows' inline shell" in
+  [ci.md](/components/instar/development/ci/#linting-the-workflows-inline-shell).
 - `docs-line-references`, which fails when documentation cites a source
   line number, in either the `file.rs:NNN` form or a prose form such as
   "(line NNN)", "lines NNN-NNN" or "at line NNN" -- spelled with
@@ -137,12 +145,17 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   counts occurrences without mutating, building or running anything.
   The `ci-tooling` job runs the same check, but a refactor should not
   have to learn this from CI; see [the differencing mutation harness](/components/instar/testing/differencing/).
-- `output-integrity-mutation-patterns`, which runs
-  `tools/mutate/output-integrity.sh --check-patterns` over the second
-  mutation harness for exactly the same reason, on any `.rs` change and
-  on the harness itself. It is a separate hook because it is a separate
-  set of cases, kept for one change rather than for the differencing
-  writers; see [the differencing mutation harness](/components/instar/testing/differencing/).
+- `output-integrity-mutation-patterns`,
+  `address-policy-mutation-patterns` and
+  `image-lock-mutation-patterns`, which run the same
+  `--check-patterns` over the three per-change mutation harnesses under
+  `tools/mutate/`, for exactly the same reason, on any `.rs` change and
+  on the harness itself. Each is a separate hook because each is a
+  separate set of cases, kept for one change rather than for the
+  differencing writers; see
+  [the differencing mutation harness](/components/instar/testing/differencing/). The
+  image-lock hook also watches `docs/security.md`, one of whose
+  paragraphs a case mutates.
 - `ci-guard-steps`, which runs `tools/ci/check-ci-guard-steps.py`:
   every step in the `ci-tooling` job after `id: setup` must carry the
   condition that makes it run even when an earlier guard failed, so one
@@ -479,6 +492,11 @@ suite). See [running the tests](/components/instar/testing/running/).
   - `docs/testing/coverage-fuzzing.md`, `docs/security-audits.md` or `docs/development/ci.md` states a different number of targets
   - `coverage-fuzz.yml`'s `FUZZ_DEADLINE` is computed from a different number of minutes than the job's `timeout-minutes`, which GitHub cannot read back at runtime
 - `tools/ci/test-check-fuzz-targets.sh` - Tests for the registration guard, against a synthetic four-target tree with the three docs pages; the `ci-tooling` CI job runs it
+- `tools/ci/check-run-guest.py` - Fails if a VMM run loop in `src/vmm/src/main.rs` enters the guest other than through `run_guest`, if `run_guest` no longer mentions the I/O thread's recorded failure, or if it finds no run loop at all (a refactor that moved them would otherwise pass). See "A request the host cannot answer" in [guest-architecture.md](/components/instar/guest-architecture/)
+- `tools/ci/test-check-run-guest.sh` - Mutation tests for that guard; the `ci-tooling` CI job runs both it and the guard
+- `tools/ci/check-vcpu-cpuid.py` - The sibling source-reading guard for vCPU CPUID setup
+- `tools/ci/check-workflow-shell.sh` - Fails when the shell inside a workflow's `run:` blocks is not really being linted: when `.github/actionlint.yaml` has a `paths:` suppression of any kind, when a workflow file mentions a `shellcheck disable` directive anywhere, when there are no workflow files to read, or when PATH holds no shellcheck that reports SC2086 on a script with an unquoted expansion. actionlint is the only thing that reads those blocks as shell and it reports nothing at all when it cannot find shellcheck, so both halves have to hold for its hook to mean anything. `--config-only` is the half that needs nothing installed and runs in `check_paths`; the full check is the `workflow-shell-lint` pre-commit hook, beside the actionlint that needs it. See "Linting the workflows' inline shell" in [ci.md](/components/instar/development/ci/#linting-the-workflows-inline-shell)
+- `tools/ci/test-check-workflow-shell.sh` - Tests for that guard: a re-added suppression with and without `--config-only`, one that names no rule id, an inline directive, an empty workflows directory, an absent shellcheck, a shellcheck of the right name that reports nothing, and `--config-only` needing no shellcheck. It stubs both a working and a silent shellcheck, so it needs neither; the `ci-tooling` CI job runs it
 - `tools/ci/check-doc-phrases.sh` - Fails if any tracked file contains a plan filename mangled by a bad automated replace that spliced the word "work" into it; seven of these in `docs/testing.md` were repaired by hand, and a further 17 had spread to other pages before anything checked. It decides by rejoining the text either side of " work" and asking whether that names a file in `docs/plans/`, so it catches a splice at any offset and cannot false-positive on a real English continuation like "PLAN-differencing workflow", which rejoins to nothing. `docs/plans/` and `tools/ci/` are exempt: the plan pages quote corrupted phrases verbatim as examples when describing the bug, and this guard's own tests build fixtures carrying the pattern on purpose
 - `tools/ci/test-check-doc-phrases.sh` - Tests for that guard, including that it does not false-positive on legitimate strings like "the PLAN-map work" or "PLAN-differencing workflow"; the `ci-tooling` CI job runs it
 - `tools/ci/check-no-runtime-luks-create.sh` - Fails if a Python or shell file under `tests/` mentions `encrypt.format=luks` or `luksFormat`: a test that makes a LUKS image at runtime hits qemu-img's key-derivation timing flake in the merge queue (#905), so tests use the `qcow2-luks` fixture. It matches the option rather than a command shape, which has no bypass but means a file that only mentions it is exempted by name in the script; `tests/test_measure.py` is the one. Runs as the `no-runtime-luks-create` pre-commit hook and in the `ci-tooling` CI job
@@ -499,6 +517,8 @@ suite). See [running the tests](/components/instar/testing/running/).
 - `tools/ci/test_extract_fuzz_corpus.py` - Tests the corpus seed builders in `scripts/extract-fuzz-corpus.py`: that a fixture carrying a hostile locator offset cannot abort the nightly seeding run, that the defect it carries survives the reshape, and that a fixture refused for being over the seed cap is reported rather than counted as an absent file. Run with `python3 -m unittest`; the `ci-tooling` CI job does
 - `tools/ci/check-glibc-floor.sh` - Fails if a built binary needs a glibc above the published floor (`GLIBC_2.31`, Debian 11; see `docs/installation.md`). Takes the binary as its first argument and defaults to `instar`, so each shipped binary needs its own invocation: both call sites check `instar` and then `src/target/release/instar-fetch`, which the packages and the release tarball also carry. Runs immediately after `make instar` in both `build-and-test` and the release workflow. Do not raise the ceiling to make it pass: it means the release image's base moved, and `src/.devcontainer/build/Dockerfile` must stay on `debian:bullseye`
 - `tools/ci/test-check-glibc-floor.sh` - Tests for that check; the `ci-tooling` CI job runs it
+- `tools/ci/collect-prior-ci-failures.sh` - Collects the failure lines from a pull request's already-failed check runs, for `test-drift-fix.yml`'s prompt. The fetch and the filter are separate so that a log that could not be read is distinguishable from a log with nothing in it; otherwise the workflow would post "All tests pass! No fixes needed." on a pull request whose own CI had failed. It reports three states rather than two, adding `prior_failures_unknown` for a head with failed check runs, no failure line found, and a log that could not be read; check runs are fetched with `--paginate`, only genuine failure markers (not the `Passed:` totals line) make a run count as failed, and it emits the counts (`failed_check_runs`, `log_fetch_failures`) so the step log says what the verdict rests on. The workflow's early-exit comment is gated on the unknown state being false; a separate step says what is not known instead
+- `tools/ci/test-collect-prior-ci-failures.sh` - Tests for the collector, with the GitHub API stubbed: failures found, logs read clean, every log unreadable, one of two unreadable (beside a clean log, which is unknown; beside one with failures, which is not), and a head with no failed check run at all. The third case is the one the inline version reported as an all-clear; the `ci-tooling` CI job runs it
 - `tools/ci/claude-result.sh` - Reads the JSONL stream a `claude -p --output-format stream-json --verbose` run leaves behind; `--text` reconstructs the assistant text (plus a diagnostic block when the run reported an error or the stream was truncated), `--trailer` emits the `Assisted-By:`/`Co-Authored-By:` pair naming the model the run actually resolved to. Called from `test-drift-fix.yml`. Why the stream format and not `--output-format text` or plain `json`, and why the model id is emitted verbatim, are under "Capturing a Claude Code run's output" above
 - `tools/ci/test-claude-result.sh` - Tests for that helper; the `ci-tooling` CI job runs it
 - `tools/ci/resparsify-testdata.sh` - Restores the sparse holes git and git-lfs fill with zeros, over `downloaded/` and the five whole-disk image extensions only. Reached through `resparsify-prepared-testdata.sh` after `prepare-testdata.sh` in every job that runs the Python suite over the tree (not `coverage-fuzz.yml`, which compares no allocated sizes), and is also fetched over HTTPS and run by private-ci's testdata image build, which makes its one-argument-whole-tree call a cross-repository interface (see "Test Data Location" in `docs/testing/test-images.md`). Further optional arguments narrow it to named files or to a `--files-from` list, for a tree that is a copy-on-write overlay of an already-sparse image; `--list-extensions` publishes the extension list so a caller filtering its own list cannot carry a second copy
