@@ -2820,6 +2820,9 @@ class Instance(dbowo):
         """Create a config drive"""
 
         # NOTE(mikal): with a big nod at https://gist.github.com/pshchelo/378f3c4e7d18441878b9652e9478233f
+        # NOTE: joliet_path and rr_name are independent arguments. Every file must give a joliet_path whose
+        # basename equals its rr_name, and joliet_path must be unique, or guests that read the Joliet tree
+        # (rather than Rock Ridge) silently get a wrong or missing file.
         iso = pycdlib.PyCdlib()
         iso.new(interchange_level=4,
                 joliet=True,
@@ -2870,10 +2873,10 @@ class Instance(dbowo):
 
         iso.add_fp(io.BytesIO(user_data), len(user_data), '/openstack/latest/user_data',
                    rr_name='user_data',
-                   joliet_path='/openstack/latest/user_data.json')
+                   joliet_path='/openstack/latest/user_data')
         iso.add_fp(io.BytesIO(user_data), len(user_data), '/openstack/2017-02-22/user_data',
                    rr_name='user_data',
-                   joliet_path='/openstack/2017-02-22/user_data.json')
+                   joliet_path='/openstack/2017-02-22/user_data')
 
         # network_data.json
         nd = {
@@ -2954,11 +2957,11 @@ class Instance(dbowo):
         iso.add_fp(io.BytesIO(nd_encoded), len(nd_encoded),
                    '/openstack/latest/network_data.json;3',
                    rr_name='network_data.json',
-                   joliet_path='/openstack/latest/vendor_data.json')
+                   joliet_path='/openstack/latest/network_data.json')
         iso.add_fp(io.BytesIO(nd_encoded), len(nd_encoded),
                    '/openstack/2017-02-22/network_data.json;4',
                    rr_name='network_data.json',
-                   joliet_path='/openstack/2017-02-22/vendor_data.json')
+                   joliet_path='/openstack/2017-02-22/network_data.json')
 
         # empty vendor_data.json and vendor_data2.json
         vd = b'{}'
