@@ -192,7 +192,6 @@
 59 59 tools/claude-model-fallback.sh
 80 38 tools/derive-database-load-budget.py
 25 25 tools/dhcp-probe-against-dnsmasq.sh
-43 43 tools/extract-model-block.sh
 48 48 tools/fix-exceptions-with-claude.sh
 31 31 tools/fix-lint-with-claude.sh
 19 19 tools/fork-exposure.py
@@ -207,13 +206,10 @@
 16 16 tools/idp-lab/lab-down.sh
 21 21 tools/idp-lab/lab-up.sh
 32 32 tools/idp-lab/make-certificates.sh
-49 49 tools/measure-change-size.sh
 128 83 tools/merge-ci-triage.sh
 24 24 tools/merge-triage.py
-29 29 tools/mermaid-lint.sh
 50 34 tools/mutate-agent-dependencies.py
 52 52 tools/mutate-nested-sweep.sh
-31 31 tools/neutralise-pr-body.sh
 70 70 tools/pin-indirect-dependencies.sh
 44 25 tools/queue-wait-report.py
 84 39 tools/wave0-scan.sh
