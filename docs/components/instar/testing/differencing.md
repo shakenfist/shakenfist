@@ -968,11 +968,11 @@ IANA special-purpose IPv4 ranges, the reading of
 and the line it prints about having replaced the public roots -- the
 refusal the fetcher owes a peer whose init datagram the socket layer
 would not take, and the shift that chooses the bit a
-reported failure class is recorded by. It is the cheapest of the three
+reported failure class is recorded by. It is the cheapest of the four
 to run: every guard it breaks is reachable from a Rust unit test, so a
 case is a crate rebuild and one test module, with no `instar` binary, no
 integration suite and no `/dev/kvm`. It shares
-`tools/mutate/backups.sh` with the other two and has the same
+`tools/mutate/backups.sh` with the others and has the same
 `--check-patterns`, which pre-commit runs.
 
 Some of its cases widen a range rather than removing a check, because a
@@ -982,8 +982,28 @@ that refuses everything, and a table of permitted ones against a screen
 that refuses nothing, so both halves of the table need a mutant of their
 own.
 
+`tools/mutate/image-lock.sh` is a fourth harness, for the advisory
+write lock: how a refusal reaches the user, what a refused multi-file
+output leaves behind, the enumeration of lock sites both security pages
+derive their subcommand list from, and the LUKS structured-target
+refusal marker. Some of its cases exist because a weaker check passes
+against the broken tree: a test matching the message's first words
+passes against a Rust `Custom { .. }` dump, and a documented count of
+lock sites goes stale without any test noticing.
+It shares `tools/mutate/backups.sh` with the other three and has the
+same `--check-patterns`, which pre-commit and CI run.
+
+One of its cases mutates `docs/security.md` rather than source, and is
+checked by running `tools/ci/check-image-lock-sites.py` rather than a
+test: the property is that both security pages name every function that
+takes the lock and agree on how many there are, and a script is what
+keeps that true. A harness that could only mutate code could not check
+it. The `warn!` on a filesystem that cannot lock has no case, because
+reaching it needs a mount whose `fcntl` answers ENOLCK or EOPNOTSUPP
+and the suite has none to offer.
+
 `tools/check-no-capability-claims.py` is a related but separate tool,
-not one of the three above: it fails, naming the line, if anything in
+not one of the four above: it fails, naming the line, if anything in
 the tree says instar cannot read or compose a differencing image — a
 claim that was true when it was written and became false once
 five operations learned to compose one. It runs in the `ci-tooling`

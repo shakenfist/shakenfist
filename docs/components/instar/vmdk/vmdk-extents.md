@@ -338,6 +338,7 @@ instar recognises these VMDK input variants:
   block layer opens the extents to describe them and instar resolves
   a descriptor without attaching one. That difference is deliberate
   here and is the only place these tests do not follow qemu-img.
+
   That is the one place chain discovery parses a binary format
   structure rather than descriptor text, so it is bounded on
   purpose (the in-place operations' header probes are the other
@@ -355,6 +356,23 @@ instar recognises these VMDK input variants:
   The record of this as a deviation from "all format parsing runs
   inside the guest" is in
   [security-audits.md](/components/instar/security-audits/#standing-security-properties).
+
+  That header read is also where `info` gets each sparse extent's
+  capacity. `info` reports that capacity as the extent's virtual size
+  and sums the capacities for the image's, as `qemu-img info` does,
+  rather than the span the descriptor line declares (issue #1116). The two
+  are the same number in every image a well-formed writer produces
+  and differ only through damage or hand-editing. Measured on
+  qemu-img 10.0.13, halving extent 1's line in a 3 GiB split-sparse
+  descriptor and leaving its header alone gives 3 GiB, with extents
+  of 2 GiB and 1 GiB, from `qemu-img info`; the line would have
+  given 2 GiB, 1 GiB each. A sparse extent whose header cannot be
+  read keeps its line's span in `info`, as there is nothing else to
+  report. The extent table the guest reads through still carries the
+  line's span, so every operation that reads the image goes on
+  refusing such an extent as `docs/convert.md` describes; `info` is
+  the describing view, and does not say that the descriptor and the
+  header disagree.
 - **A flat descriptor with `parentFileNameHint=`** is followed as
   a backing chain: the hint is validated against the allowlist
   like any backing path, and chain discovery continues with the
@@ -388,8 +406,9 @@ thing the guest does not write is VMDK metadata, and
 per-extent writer that places grains the way qemu-img does, so the
 output is byte-identical to qemu-img 10.0.13's apart from the
 descriptor's length. Both write the descriptor last, refuse `-c` and
-`--no-create`, and stop at 64 extents; the sparse one also refuses a
-LUKS input. See [convert.md](/components/instar/convert/#split-vmdk-output). `measure`
+`--no-create`, and stop at 64 extents; both also refuse a LUKS input,
+as does monolithicFlat. See
+[convert.md](/components/instar/convert/#split-vmdk-output). `measure`
 refuses both subformats. The remaining operations are tracked by
 [PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/).
 

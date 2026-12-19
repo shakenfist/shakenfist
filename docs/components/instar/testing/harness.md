@@ -744,6 +744,8 @@ new module is added here in the same change.
   byte through the guest, which `info` on a descriptor cannot show: split
   sparse, a stored split-flat fixture, and a generated multi-gigabyte
   split-flat image as sources
+- `tests/test_convert_vmdk_luks_refusal.py` - A LUKS input is refused for
+  monolithicFlat and both split subformats, leaving no file behind
 - `tests/test_convert_vmdk_split_flat.py` - `convert -O vmdk --subformat
   twoGbMaxExtentFlat` against qemu-img's own output
 - `tests/test_convert_vmdk_split_sparse.py` - `convert -O vmdk --subformat
@@ -789,6 +791,9 @@ new module is added here in the same change.
   answers its first connection with one object and every later one with a
   different object, which either reports the first whole or fails naming
   the change
+- `tests/test_image_lock.py` - mutating subcommands refuse an image another
+  process holds an OFD lock on (`Failed to get "write" lock`) and leave its
+  bytes alone; the locks are taken by the test process, not by a VM
 - `tests/test_info_chain_sizes.py` - `info --chain` reports a VMDK
   descriptor's allocation as the whole image's, as qemu-img does
 - `tests/test_info_http.py` - `info` over `http://` and `https://`, with the

@@ -150,7 +150,9 @@ refuses both.
   source is refused before any file is created.
 - **Refused:** `-c` (neither subformat compresses), `--no-create` (the
   extents are paths instar derives from the descriptor's name, as for
-  monolithicFlat above), and, for the sparse subformat only, a LUKS input.
+  monolithicFlat above), and a LUKS input (see
+  [A native LUKS container is refused as a structured target](#a-native-luks-container-is-refused-as-a-structured-target),
+  which covers monolithicFlat as well).
 - **A pre-existing extent file is emptied in place**, not refused and not
   unlinked: this is what qemu-img does, and it differs from `create`, which
   refuses (see [create.md](/components/instar/create/#twogbmaxextentflat)). A symlink at a
@@ -420,6 +422,15 @@ as it is written, and such a file is never empty and so is always kept:
 `dd`, `convert -S 0` or `--preallocation` on a raw target, and
 `copy --preallocate-output`.
 
+A fixed VHDX is sized up front too, and its file is opened one output
+sector longer than its layout declares so that the guest's final write
+-- a padded whole sector, where the image ends inside one -- is taken.
+A successful conversion cuts the file back to the declared length; a
+kept partial output is left at the rounded length, which is up to one
+`--sector-size` (64 KiB by default) longer than a complete image of
+that size. A partial output is not a valid image in any case, so
+nothing reads that length, but it is not the length the layout states.
+
 ## Known divergences from `qemu-img convert`
 
 ### `--snapshot` resolves ID-then-name over a bounded 16-entry table
@@ -445,6 +456,36 @@ where `qemu-img convert -l` finds it. This is the same v1
 (see "16-snapshot cap" under
 [v1 limits](/components/instar/snapshot/#v1-limits) in the snapshot page); raising
 it is future work.
+
+### A native LUKS container is refused as a structured target
+
+`qemu-img convert -O vmdk` (or `qcow2`, `vpc`, `vhdx`) from a LUKS
+container opened with its secret writes the requested format. instar
+refuses the combination when the container's payload is not itself a
+qcow2 image: the exit status is non-zero, the error names the LUKS input
+and the requested format, and no output file is left behind. Only raw
+output is written from such a container.
+
+Writing the requested format from a raw payload, rather than refusing
+it, would need a structured writer behind a native LUKS source; whether
+instar should have one is an open question with no tracking issue.
+
+The flat and split VMDK targets -- `monolithicFlat`,
+`twoGbMaxExtentFlat` and `twoGbMaxExtentSparse` -- are refused on the
+host instead, before the conversion starts, because the host declares
+those outputs' sizes before the guest has decrypted anything and for a
+LUKS-wrapped qcow2 the size it has is the payload's rather than the
+inner image's. That refusal covers a raw payload too, by choice: the
+host cannot tell a raw payload from a wrapped one until the container
+is decrypted, which happens in the guest. A flat VMDK of decrypted raw
+sectors is a conversion instar could do and now declines; narrowing the
+refusal to the wrapped case is tracked in
+[#1127](https://github.com/shakenfist/instar/issues/1127).
+
+A container wrapping a qcow2 image is unaffected: the inner image is the
+conversion source and the target format is honoured. The refusal of a
+raw payload is raised by the guest, because only decrypting the first payload sector
+tells it what the container holds.
 
 ### VMDK split convert writes its descriptor last
 
@@ -520,7 +561,9 @@ about the extent:
 - **A sparse extent whose header capacity is not the span the
   descriptor line declares.** qemu takes the span from the
   extent's own header and ignores the descriptor line; the host
-  has only the line, and writes it into the extent table. Where
+  writes the line into the extent table (`info` reports the header's
+  capacity, as qemu-img does, see
+  [vmdk-extents.md](/components/instar/vmdk/vmdk-extents/#instar-support)). Where
   the two differ every later extent sits at a different virtual
   offset for qemu than in instar's table, so the image is refused
   rather than read in a layout qemu does not see. qemu writes the

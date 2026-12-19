@@ -997,6 +997,15 @@ warning, since without it the run would hang again. The vCPU-exit fallback
 so the two queue-service paths now agree; before, which one was active
 decided whether the run hung or failed.
 
+`tools/ci/check-run-guest.py` asserts in CI that every vCPU is entered
+through `run_guest`, for the same reason as the CPUID guard above: no
+pull-request job starts a guest, so a loop that went back to
+`vcpu.run()` would pass every check and show up only as a hang. It also
+asserts that `run_guest` still consults the recorded failure, since a
+passthrough of the same name satisfies every call site while reporting
+nothing. `tools/ci/test-check-run-guest.sh` breaks each property in
+turn on a copy of the source and requires the guard to notice.
+
 Every way to reach this is an instar bug rather than anything a hostile
 image can ask for: the guest builds its own descriptor chains, and the
 addresses in them come from the guest's own fixed DMA pool. Image data

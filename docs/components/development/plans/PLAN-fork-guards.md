@@ -552,22 +552,53 @@ alone, the unit test in `shakenfist/actions`.
    whether the posture is stated, the per-repo copy produces the
    inventory a reviewer reads.
 
-3. `SELF_HOSTED_LABELS` is fleet-wide knowledge now kept in at least
-   five places, three of which disagree. ryll holds it twice -- the
-   script and `.github/actionlint.yaml` -- with `check_label_drift()`
-   holding those two together. `tools/fork-exposure.py` in
-   `shakenfist/shakenfist` carries a different set, adding `persistent`,
-   `ubuntu-22-04`, `ubuntu-24-04`, `s-cloud`, `s-cluster` and `bound-s`
-   while dropping `xl`, `l`, `bound-l` and `bound-debian-13-docker`, so
-   it would read an `l`-sized or bound ryll-style lane as
-   GitHub-hosted. The draft `tools/survey-fork-guards.py` carries a
-   third. This repository's audit has a fourth notion entirely, in
-   `STATIC_ALLOWED_LABELS` and `is_bound_runner_value`
-   (`scripts/audit/text/workflows.py:34`, `:136`). Phase 1 does not
-   resolve this -- its decision 1 only forbids adding a sixth -- and
+3. `SELF_HOSTED_LABELS` is fleet-wide knowledge kept in several
+   places, which disagree. ryll holds it twice -- the script and
+   `.github/actionlint.yaml` -- with `check_label_drift()` holding
+   those two together in one direction only. `tools/fork-exposure.py`
+   in `shakenfist/shakenfist` carries a different set: against ryll's
+   13 it adds `bound-debian-13`, `bound-s`, `persistent`, `s-cloud`,
+   `s-cluster`, `ubuntu-22-04` and `ubuntu-24-04`, and drops
+   `bound-debian-13-docker`, `bound-l`, `l` and `xl`, so it would read
+   an `l`-sized or bound ryll-style lane as GitHub-hosted. An earlier
+   draft of this question listed six additions; `bound-debian-13` was
+   missing from it, and the figure "at least five places, three of
+   which disagree" was never measured. This repository's audit has no
+   equivalent whole-set notion at all: `STATIC_ALLOWED_LABELS`
+   (`scripts/audit/text/workflows.py:34`) is only what may accompany
+   `static`, `is_bound_runner_value` (`:136`) is a prefix test, and
+   `VM_SIZE_LABELS` (`scripts/audit/checks/runners.py:38`) is a size
+   vocabulary. A draft `tools/survey-fork-guards.py` once carried
+   another set; it was deleted in `e3f274d` and replaced by
+   `tools/fork-lane-survey.py`, which defines none.
+
+   Two measurements from the phase 4 survey bear on the answer.
    `private-ci`'s runner-label producer definitions remain the actual
-   source of truth, which `eol-producers` already reads and nothing
-   else does.
+   source of truth, and they are inside the audit's reach -- it is in
+   the matrix (`.github/workflows/consistency-audit.yml:85`), scoped
+   by `only_checks` (`scripts/audit/repo.py:128`), and
+   `VM_SIZE_LABELS` already equals the `CI_SIZES` keys in
+   `conductor/provisioner.py` exactly. And `.github/actionlint.yaml`
+   is *not* a usable substitute, though 22 of the 23 fully-scoped
+   repositories carry one: it is a curated per-repository subset by
+   design, as `teneral`'s own comment in it says, so a reader that
+   derived a label set from it would read an undeclared label as
+   GitHub-hosted, which is the silent direction. Phase 1 does not
+   resolve this -- its decision 1 only forbids adding another set --
+   and phase 4 does not either, because it ships no script that
+   carries one.
+
+4. Which phase ships the fork-safe lane harness, and under what name?
+   `PLAN-merge-process.md:2034-2037` says this plan's phase 6 ships it
+   at `templates/fork-safe-lane/`, and blocks that plan's own phase 4
+   on it. This plan's Execution table calls phase 6 "Scanner lanes",
+   and the answered question 1 above describes it as per-lane
+   treatment work. Phase 4's and phase 7's sections both address
+   phase 6 as the lane phase. Nothing is wrong in any code and nothing
+   is urgent, but phase 6 cannot be planned until it is one thing, and
+   the path name is already fixed from the other side of the seam.
+   Settling it needs the neighbouring plan's session as well as this
+   one.
 
 ## Execution
 
@@ -606,17 +637,20 @@ this file. `docs/plans/index.md` records that no plan in this
 repository uses separate phase files, so phase 5 will be a section with
 a batch table inside it rather than one phase plan per batch. Phases 5
 and 6 are table rows only until phase 1 closes: they depend on its
-verdicts (and phase 5 on phase 4's template), and are planned then.
+verdicts, and are planned then. Phase 5's dependency was on phase 4's
+template; it now reads phase 7, which is where the extraction went
+when phase 4 was re-scoped to the entry contract alone.
 
 | Phase | Status | Merged |
 |-------|--------|--------|
 | 1. Per-lane verdicts | Complete | 1c34745 |
 | 2. Export and assert the approval policy | Blocked | |
-| 3. The posture criterion | In progress | |
-| 4. The inventory template | Not started | |
+| 3. The posture criterion | Complete | 8fd5e1b |
+| 4. The inventory entry contract | In progress | |
 | 5. The guard sweep | Not started | |
 | 6. Scanner lanes | Not started | |
-| 7. Push audit | Not started | |
+| 7. The inventory template | Not started | |
+| 8. Push audit | Not started | |
 
 Phase 2 is `Blocked` on a decision only the operator can take: whether
 the fleet gains a standing admin-scoped credential. See that phase.
@@ -2165,140 +2199,576 @@ implement split normally gives it. That was asked for deliberately and
 is recorded here rather than left to be inferred from the commit
 dates.
 
-### Phase 4: the inventory template
+### Phase 4: the inventory entry contract
 
-The per-repository half, and it takes its shape from
-`tools/fork-exposure.py` (913 lines on `develop`, 571 when this plan
-was written), which landed in shakenfist/shakenfist#5311 alongside
-`tools/wave0-scan.sh` and `MERGE-TEMPLATE.md`. Read it there before
-writing anything here, and cite the pull request rather than a local
-path, which will not survive. An earlier draft attributed it to
-`shakenfist/shakenfist#5306`; that pull request is "state: make every
-state_targets value a collection of states" on branch
-`state-targets-collections` and is not the work.
+Planning effort: **high**. The phase decides what an inventory entry
+is and who is allowed to be asked for one, and both answers bind
+every later phase that reads an entry.
 
-Two rules arrive here from phase 3, which could not implement them
-against an inventory no repository had yet. A `pull_request_target`
-job joins the reachability set and needs an entry, because nothing
-gates it at all. And an entry recording `RUNS_PR_CODE` under that
-trigger is itself a finding -- not because the job is unsafe, but
-because the entry was written about a different trigger and nobody
-re-read it. The worked example belongs in this phase's
-specification: switching `shakenfist`'s `agent-context.yml` skillsaw
-lane to `pull_request_target` passes a step scan *honestly*, since
-under that trigger the checkout really is `develop` and the script
-that runs really is `develop`'s. Only the stale entry gives away that
-the lane's description no longer matches the lane. A step scan is a
-parse; the accounting is what catches what a parse cannot see.
+Phase 3 shipped the posture half of this plan's criterion: whether a
+repository declares how it handles fork pull requests. It handed
+forward two rules it could not implement, because neither can be
+checked against an inventory no repository has. This phase is those
+two rules and the contract they need in order to mean anything.
+
+#### Scope
+
+In: a declared location and shape for a fork-exposure inventory, as a
+contract a repository can satisfy; a criterion that reads it and
+reports a self-hosted fork-reachable job with no entry, and an entry
+recording `RUNS_PR_CODE` under `pull_request_target`; the tests, the
+mutations that prove them, and the measurement that shows the
+criterion cannot cry wolf on the day it lands; and the corrections
+this plan's own phase 4 text and open question 3 needed, which the
+planning commit has already made.
+
+Out, and each for a stated reason:
+
+* **`templates/fork-exposure/`.** The extraction is phase 7. The
+  reference script has exactly one adopter -- `shakenfist`, which
+  wrote it -- and grew from 571 to 913 lines while this plan was
+  being written. Extracting a template from a single moving copy is
+  the thing note n4 already forbids for `MERGE-TEMPLATE.md`, in the
+  same words, and the argument does not change because the artefact
+  is a script.
+* **Reconciling `SELF_HOSTED_LABELS` across the fleet.** The
+  divergence is measured and recorded below so that phase 7 need not
+  measure it again, but a label set only has to be right inside a
+  script that ships to adopters, and this phase ships no such script.
+  Open question 3 stays open.
+* **The fork guard disjunction over-credit** (development#594). Both
+  readers still credit a guard inside a `||`. Fixing it changes what
+  the phase 1 corpus asserts, so it is its own change.
+* **The fork-safe lane, and its path.** Phase 6, and see the naming
+  disagreement below.
+* **Changing anything in another repository.** This phase reads the
+  fleet and writes only here.
+
+#### What the survey found
+
+The survey verified every factual claim in this section as it stood,
+against `development` at `d748670`, `shakenfist` `develop` at
+`34dff2e6`, and `ryll` `develop` at `98741d3b`. Six claims were wrong
+or stale. All six are corrected in place above and below; this table
+records what they were, so a reader who remembers the old text can
+see what moved.
+
+| Claim as it stood | Verdict | What is true |
+|---|---|---|
+| `wave0-scan.sh:384-388` copies the base branch's script in and runs it | Stale | The behaviour is real, in `fork_exposure()` at `:397`; the copy is `:414-415` and the run `:416`. The file is 434 lines and those line numbers moved once already, so this plan now cites the function |
+| Phase 4 lifts four `pull_request_target` case shapes from `test_fork_exposure.py` | Partly false | Three are there. "A data-only lane **without** an entry" is tested only under plain `pull_request` (`:79`). The case this phase most needs is the one case the reference lacks |
+| `check_control_path_coupling()` is mutation-tested glob by glob | False | `test_missing_wave0_build_paths_fails` (`:410`) removes both globs at once and asserts one message. No test removes `**/requirements*.txt` alone |
+| `fork-exposure.py` adds six labels to ryll's set | Stale | Seven. `bound-debian-13` was omitted. The drops are right |
+| A draft `tools/survey-fork-guards.py` carries a third label set | Stale | Deleted in `e3f274d`, replaced by `tools/fork-lane-survey.py`, which defines no label set at all |
+| development#574 "defers to this plan in its own text" | False | Its body says both "this criterion owns process and lane" and "anything workflow-shaped is the fork-guards criterion's". A lane is workflow-shaped, so the two sentences contradict each other |
+
+Four things the survey found that this section had not claimed at
+all, and which change the work:
+
+**The audit has no inventory concept whatsoever.** `EXPOSURE`,
+`RUNS_PR_CODE` and the word "inventory" appear nowhere in
+`scripts/audit/`. Phase 3's `ForkGuards`
+(`scripts/audit/checks/ci_workflows.py:3062`) reads a posture
+declaration and a job list and nothing else. So this phase's scope is
+entirely unshipped, exactly as the hand-forward describes, and there
+is no half-built thing to finish.
+
+**`.github/actionlint.yaml` is not a label vocabulary, and the
+obvious design that uses it is wrong.** 22 of the 23 fully-scoped
+repositories carry one (`cloudgood` is the exception). It would be
+tempting to have a fork-exposure reader take its self-hosted label
+set from the adopter's own copy, since that file has to be right for
+`actionlint` to pass, and it would retire the duplication open
+question 3 is about. It is wrong: the file is a **curated
+per-repository subset** by design, and `teneral`'s own comment says
+so -- "Only labels in use are declared". A repository that forgets to
+declare a label would then have its job read as GitHub-hosted, which
+is the silent direction and the exact failure `check_label_drift()`
+exists to catch. Recorded here because the option looks good enough
+that the next reader will think of it.
+
+**`private-ci` is inside the audit's reach.** It is in the matrix
+(`.github/workflows/consistency-audit.yml:85`), scoped by
+`only_checks` to seven criteria including `eol-producers`
+(`scripts/audit/repo.py:128`). So the producer definitions this
+plan's Future work calls "the right answer" are readable from a check
+in this repository: `CI_SIZES` in `conductor/provisioner.py` and
+`STATIC_LABELS` in `conductor/staticrunners.py`. `VM_SIZE_LABELS`
+(`scripts/audit/checks/runners.py:38`) already equals the `CI_SIZES`
+keys exactly. That makes the derivation cheaper than the Future work
+entry assumes, and it is still not this phase's, because no script
+shipped here carries a label set.
+
+**The two plans disagree about what phase 6 is.**
+`PLAN-merge-process.md:2034-2037` says this plan's phase 6 ships a
+harness at `templates/fork-safe-lane/`, and blocks its own phase 4 on
+it. This plan's Execution table calls phase 6 "Scanner lanes", and
+the answered open question 1 describes it as per-lane treatment work.
+Both readings are present in this file: the paragraphs below, written
+for phase 4, address phase 6 as the lane phase. Nothing is wrong in
+the code and nothing is urgent, but phase 6 cannot be planned until
+it is one thing, and the neighbouring plan has already fixed the path
+name from the other side. Recorded as open question 4 rather than
+settled here, because it is the neighbouring session's seam too.
+
+#### Decisions
+
+1. **The inventory is a file at a declared path, not prose.**
+   `.github/fork-exposure.json`, beside the `.github/fork-posture.json`
+   phase 3 landed. This is not a fresh judgement: phase 3 planned the
+   prose-heading rule, measured it, and found 1 of the 10
+   repositories that state a posture had a heading a reader could
+   find -- and not `ryll`, the worked example. The measurement is in
+   phase 3's decisions 1 and 2. Repeating the experiment to get the
+   same answer is the only way this decision could be wrong.
+
+2. **The criterion asks only a repository whose declared posture is
+   `approval` or `both`.** A `guards`-posture repository answers the
+   same question with a guard on every job, which phase 3 already
+   measures; asking it for an inventory as well bills it twice for
+   one assurance. A repository that has declared nothing fails
+   `fork-guards` already, and a second finding adds nothing a
+   maintainer can act on separately.
+
+   This is also what keeps the criterion inside the plan's own
+   sequencing rule: it fires on non-adoption rather than on the
+   absence of something to adopt, and that falls out of the posture
+   gate rather than having to be arranged.
+
+   **The day-one count this decision predicted was wrong, and step 4d
+   measured it.** The prediction was `not_applicable` everywhere and
+   zero failures, on the premise that no repository carried a
+   `fork-posture.json`. That premise was true when this phase was
+   planned and false by the time it was built: `instar` declared
+   `approval` in `a4d9cb6` on 2026-12-18, the day between, and it has
+   no inventory, so it fails with 17 jobs listed. The 22 others are
+   `not_applicable`. The design is unaffected -- `instar` opted in,
+   the finding is true of it, and the specification carries a worked
+   example to copy -- but the phase lands filing one issue rather than
+   none, which is not what was approved on the understanding that it
+   would report nothing. The lesson is narrower than the design: a
+   day-one count measured at planning time is a fact about a fleet
+   that moves, and this plan has now been overtaken by its own fleet
+   twice.
+
+3. **An entry is keyed by workflow file and job id, and carries an
+   exposure level and a reason.** The five levels are phase 1's --
+   `RUNS_PR_CODE`, `READS_PR_CODE`, `NO_CHECKOUT`, `ELSEWHERE`,
+   `UNREACHABLE` -- and a test asserts the accepted set equals the
+   one `tools/fork-lane-survey.py` uses, so the two cannot drift into
+   separate vocabularies for the same question.
+
+4. **The audit reads an entry; it does not evaluate it.** Whether the
+   entry is *true* of the job is a person reading it against the
+   rubric. This is phase 3's limit restated -- its spec page says "A
+   guard is matched, not evaluated" -- and the spec page here has to
+   say the same in as many words, because the failure to avoid is a
+   green check read as "this lane is safe" when it means "somebody
+   wrote a sentence about this lane".
+
+5. **A separate criterion, `fork-inventory`, not an extension of
+   `fork-guards`.** The remedies differ: one is "declare a posture",
+   a paragraph and a file; the other is "describe every
+   fork-reachable job", which is real work. The issue title is the
+   fleet-wide idempotency key, so folding the second rule into the
+   first would change what an already-open `Consistency: Fork guards`
+   issue means to whoever is reading it. The two cannot double-file:
+   a repository that has declared `approval` passes `fork-guards` and
+   is the only kind this criterion asks anything of. They do not
+   share a spec page, so neither declares a `column`.
+
+6. **No YAML parser, and the job inventory comes from the shared
+   parse.** `AGENTS.md:191` holds this repository to the standard
+   library plus the `git` and `gh` CLIs; the reference implementation
+   uses `yaml.safe_load`, which is available to it and not to us. So
+   the declaration is JSON, and "is this job self-hosted, and can a
+   fork's `pull_request` reach it" is taken from
+   `scripts/audit/text/workflows.py`, as phase 1's decision 1
+   requires of both sides of the seam. Note the trap that phase 3
+   already hit twice: `GITHUB_HOSTED_LABEL_RE` must be used with
+   `fullmatch`, never `search`, because `search` finds `ubuntu-22`
+   inside the self-hosted label `ubuntu-22-04`.
+
+#### Step plan
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 4a | high | opus | none | Write `docs/audits/fork-inventory.md` and settle the entry schema. Read this phase's decisions first, and phase 3's `docs/audits/fork-guards.md` as the structural model -- same heading shape, same wrap at 72, same closing `## Projects` section. The schema is JSON at `.github/fork-exposure.json`: a mapping of `"<workflow file>:<job id>"` to an object with `exposure` (one of phase 1's five levels) and `reason` (a non-empty string). Say on the page, in as many words, that an entry is read and not evaluated, and that a pass means somebody wrote a sentence about the lane rather than that the lane is safe -- decision 4 exists because that misreading is the expensive one. Do not cite this plan's phase or decision numbers in the page: `docs/audits/plan-history-in-source.md` forbids it. Change no Python. |
+| 4b | high | opus | none | Add the criterion. **It is six files, and naming five is the characteristic defect here.** (1) A `ForkInventory` class in `scripts/audit/checks/ci_workflows.py`, mirroring `ForkGuards` at `:3062`: `id = 'fork-inventory'`, `spec = 'docs/audits/fork-inventory.md'`, `template = None`, `issue_title = 'Fork inventory'` -- **bare**, because `audit_common.ISSUE_TITLE_PREFIX` prepends `'Consistency: '` (`scripts/audit_common.py:63,75`) and a prefixed attribute files `Consistency: Consistency: ...`. Declare **no** `column`: `test_criteria_sharing_a_spec_page_all_declare_a_column` (`scripts/tests/test_metadata.py:697`) requires one only of criteria that share a spec page, and this one does not. (2) Register it in `CHECKS` in `scripts/audit/registry.py` beside `ForkGuards`. (3) Its lines in `FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and `FROZEN_CHECK_ORDER` in `scripts/tests/test_metadata.py`. (4) Its row in `docs/audits/README.md`. (5) Tests in `scripts/tests/test_ci_workflows.py` using `CheckTestCase` (`scripts/tests/base.py:303`), covering pass, fail and `not_applicable`-with-a-reason for each declared posture. (6) `tools/source-size-baseline` if the ratchet refuses -- raise it by hand and say why in the report, never silently. Report a record with `status` one of `pass`, `fail`, `not_applicable`, `error` (`scripts/audit/check.py:23-35`); an omitted check renders as `unknown`, so a criterion that does not apply says so with a reason. |
+| 4c | high | opus | none | Write the test case the reference implementation lacks, and the ones phase 3's review rounds show are worth having. The gap: every `pull_request_target` test in `shakenfist/tests/test_fork_exposure.py` supplies an entry, so "a data-only `pull_request_target` lane with **no** entry" is covered only under plain `pull_request` (`:79`). Copy the shape of the reference's `_tree()` and `_run()` helpers rather than citing them. Then widen: a job whose `runs-on` is a flow-style mapping, a matrix-resolved runner, and an entry naming a job that does not exist -- phase 3 found two false passes in exactly this kind of gap at its step 3e. Leave the work uncommitted and report which file each test is in. |
+| 4d | high | opus | worktree | Prove the tests would fail, and prove the criterion cannot cry wolf. Write the mutations as a runnable script under this session's scratchpad, carried forward in the same style as phase 3's -- mutate a **copy**, never the checkout, restore from the copy and never with `git checkout <dir>`, run each mutant under `timeout`, and count a timeout as killed. At minimum: drop the posture gate, accept an exposure level outside the five, accept an entry with an empty reason, stop reporting a job with no entry, and stop reporting `RUNS_PR_CODE` under `pull_request_target`. Separately, measure the day-one verdict across the 23 fully-scoped repositories and report the counts of `pass`, `fail` and `not_applicable` with reasons -- decision 2 predicts `not_applicable` everywhere and zero `fail`, and a single `fail` falsifies the sequencing argument, so report the number you get rather than the number predicted. Confirm the file is byte-identical after each mutation. |
+
+Steps run in order. 4a settles the schema that 4b implements and 4c
+tests, and 4d needs 4b and 4c in the tree. None of them may run in
+parallel, because all four write to one worktree and three of them
+run `pre-commit`.
+
+#### Risks and mitigations
+
+* **A criterion that fires nowhere is a criterion nobody tests.**
+  Decision 2 means the first fleet run reports `not_applicable`
+  across the board, which looks identical to a criterion that is
+  broken. Mitigation: 4d measures the day-one verdict and reports the
+  reason strings, and 4b's tests carry a fixture for every posture
+  including the ones that do not exist in the fleet yet, so the
+  firing paths are exercised in tests even though nothing in the
+  fleet exercises them.
+* **Two inventories, one subject.** An adopter of phase 7's template
+  would carry the reference's Python `EXPOSURE` dict *and* this
+  phase's JSON file, and nothing holds them together. Mitigation:
+  this is recorded as phase 7's inheritance rather than solved here
+  -- phase 7 either generates one from the other or picks one -- and
+  the risk is stated on the spec page so an early adopter is not
+  surprised. It is a real cost of landing the contract before the
+  template, and the alternative cost was extracting a template from a
+  single moving copy.
+* **The exposure vocabulary drifts.** Two files would then describe
+  the same lane in different words. Mitigation: the test in decision
+  3 asserts set equality against `tools/fork-lane-survey.py`, so a
+  level added on one side fails on the other.
+* **The posture gate is a permissive default.** A repository that
+  declares `guards` is never asked for an inventory, so a job of its
+  that no guard actually covers is invisible to this criterion.
+  Mitigation: that is `fork-guards`' job and it already does it;
+  phase 5's sweep is where an uncovered job is found. The spec page
+  says which criterion owns which half, so neither is read as
+  covering both.
+
+#### Definition of done
+
+Every item is a command, and the number reported is the number the
+command printed:
+
+- [ ] `docs/audits/fork-inventory.md` exists, has exactly one row in
+      `docs/audits/README.md`, and contains no hand-written
+      `consistency-audit` marker block.
+- [ ] `ForkInventory` is registered: `python3 -c` over
+      `scripts/audit/registry.py` prints its position in `CHECKS`.
+- [ ] `issue_title` is `'Fork inventory'` with no prefix, and the
+      filed title is `'Consistency: Fork inventory'`.
+- [ ] `'column' in ForkInventory.__dict__` is `False`.
+- [ ] `FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and
+      `FROZEN_CHECK_ORDER` each carry a `fork-inventory` line.
+- [ ] `python3 -m unittest discover -s scripts/tests -t scripts`
+      passes, with a count at or above the 3,518 main reports at
+      `d748670` plus this phase's additions. (pytest is not installed
+      here; do not reach for it.)
+- [ ] `pre-commit run --all-files` exits 0 with every hook passing.
+- [ ] `scripts/audit-check.py --repo-path . --repo-name development`
+      reports `fork-inventory` as `not_applicable`, and the reason
+      names the absent declaration rather than being empty.
+- [ ] Across the 23 fully-scoped repositories, every `fork-inventory`
+      verdict is one the gate explains: `not_applicable` where no
+      posture is declared, and a `fail` only where one is declared and
+      no inventory answers it. **Measured 2026-12-19: 22
+      `not_applicable`, 1 `fail` (`instar`).** This criterion as first
+      written asked for zero failures, which was a prediction rather
+      than a property and is recorded in decision 2 as overtaken.
+- [ ] Every mutation in 4d's script is killed, each run under
+      `timeout`, and the mutated file is byte-identical to its
+      original afterwards.
+- [ ] No count anywhere in this phase's text is stated without the
+      command that produced it.
+
+#### Back brief
+
+Before any step runs, put these to the operator in one question:
+
+1. **The posture gate.** Decision 2 means this criterion reports
+   nothing at all until a repository declares a posture. That is
+   deliberate, and it is the sequencing rule working, but it also
+   means the phase ships a check with no fleet-wide effect on the day
+   it lands. Confirm that is wanted rather than a criterion that asks
+   every repository for an inventory and fails the ones with none.
+2. **`.github/fork-exposure.json` as the path.** It sits beside
+   `.github/fork-posture.json`, and a repository adopting phase 7's
+   template later would carry a third artefact in `tools/`. Confirm
+   the path before 4a writes it into a specification, because moving
+   it afterwards means moving an adopter's file.
+3. **Whether this session may open the pull request** for the phase.
+
+#### Execution notes
+
+Phase 4 was re-scoped on 2026-12-18, before any step ran, from "the
+inventory template" to "the inventory entry contract". The operator
+chose it from three options after the planning run measured that
+`tools/fork-exposure.py` has exactly one adopter and had grown 571 to
+913 lines during this plan's own writing. The extraction became phase
+7; the push audit moved from 7 to 8, which nothing cited. The
+sentence in the Execution table's preamble that made phase 5 depend
+on phase 4's template now names phase 7.
+
+The planning run also reopened development#594. It had been closed
+automatically when #595 merged, by a sentence in `6ebf68d` that
+opened with the word `Fixes` immediately followed by the issue's
+number and went on to say the issue was *not* resolved there.
+GitHub's close-keyword matcher reads the keyword and the number and
+ignores the sentence. The defect it tracks is unfixed, so the Future
+work entry below stands as written; only the tracker had drifted.
+
+**Execution, 2026-12-19 (AEDT).** The back brief was answered before
+any step ran: the posture gate kept, `.github/fork-exposure.json`
+confirmed as the path, and this session given leave to open the pull
+request.
+
+Steps 4a and 4b landed as one commit. A specification page that links
+a compliance section while its check is unregistered fails
+`test_unmeasured_specs_link_no_section` and
+`test_the_documented_list_is_the_real_one` by design, so the page
+cannot land before the code; 4a established that against a brief that
+claimed both would pass. The `docs/audits/README.md` row moved from
+4b to 4a for the same reason, so the index is never inconsistent
+between two commits. Phase 3 combined three steps on the same
+argument.
+
+Three corrections the steps made to their own briefs, each verified
+here before being accepted. 4a's, above. 4c was told that every
+`pull_request_target` test in this repository supplies an entry --
+true of the reference implementation, false here. 4c was also told
+that the fork lane reader resolves a matrix the way the reference
+does; it does not, and `fork_lane_self_hosted` returns `None` for any
+expression so the job stays in scope unjudged. The sibling
+scarce-runner reader in the same file does resolve one, so the two
+answer adjacent questions differently on purpose. The consequence --
+a matrix resolving only to GitHub-hosted images is asked for an entry
+it does not need -- was measured rather than argued: no lane among
+the 148 the verdict file records is affected, because all three with
+an expression in `runs-on` carry a literal `self-hosted` label or are
+bound runners.
+
+One design change was kept. 4b split `fork_posture_value()` out of
+`fork_posture_declaration()` so a criterion gated on the posture can
+read it without also requiring the documentation pointer. Every
+message and behaviour of the original is unchanged and it now
+delegates. Reusing it whole would have made a repository with a valid
+posture and a broken pointer `not_applicable` here, suppressing this
+question for a defect that belongs to `fork-guards`.
+
+Two corrections were the management session's own. The specification
+said an entry naming no job is ignored, flat, while the code
+shape-checks every entry; the code is right, because a malformed
+entry is a malformed file whether or not its key resolves, so the
+page now says so. And a comment on 4c's matrix test claimed the test
+shows the matrix is not read, which it cannot, since the assertion
+holds either way.
+
+**Mutation testing: eleven mutants, all killed, the file restored
+byte-identical after each.** The running total for this plan goes
+from twelve to twenty-three. The script is
+`scratchpad/step-4d/mutate.py` under this session's scratchpad. The
+mutants covered the posture gate, each field rule, both findings,
+both halves of the population filter, the `guards` exclusion, the
+unresolvable-runner case and the `fullmatch` trap.
+
+**Mutation 6 found a test that could not fail.**
+`test_the_hosted_label_pattern_is_matched_whole` asserted that
+`GITHUB_HOSTED_LABEL_RE.search` matches `ubuntu-22-04` and
+`fullmatch` does not -- both true whatever the reader calls, so
+changing the reader from `fullmatch` to `search` left the test green
+while other tests caught it. It now goes through
+`fork_lane_self_hosted`, where the mutation lives, and was confirmed
+to fail against that mutant and to pass once restored. A test named
+for a trap that cannot catch it is worse than no test, because the
+name is what a later reader trusts.
+
+**The day-one measurement was taken from the gate rather than from a
+fleet sweep.** `applies()` reads the posture declaration first and
+returns a reason when it is absent, so absence implies
+`not_applicable` with nothing else run, and
+`test_no_posture_declaration_is_not_applicable_and_names_fork_guards`
+asserts that link. Checking the file's presence across the 23 by API
+therefore settles the fleet verdict without 23 clones, which is how
+phases 1 and 3 answered the same question. One repository was then
+cloned shallow and run end to end, because the API check alone cannot
+show what a real tree reports.
+
+That measurement falsified this phase's own prediction, and decision
+2 and the definition of done both record it rather than being
+quietly adjusted: `instar` declared `approval` in `a4d9cb6` on
+2026-12-18, between this phase being planned and being built, so the
+criterion lands failing one repository with 17 jobs listed, not zero.
+
+`tools/source-size-baseline` rose by hand in two entries, each to
+exactly the new line count: `scripts/audit/checks/ci_workflows.py`
+3160 to 3312, and `scripts/tests/test_ci_workflows.py` 4805 to 5174.
+Both files grow rather than split because the criterion lives beside
+its sibling and shares that family's fixtures.
+
+### Phase 7: the inventory template
+
+Table row and research only -- not planned. What follows is what the
+survey established while phase 4 was being planned, kept because it
+is the expensive half of planning this phase and it is already done.
+
+The phase extracts `templates/fork-exposure/` from
+`shakenfist/shakenfist`'s `tools/fork-exposure.py`, which landed in
+shakenfist/shakenfist#5311 alongside `tools/wave0-scan.sh` and
+`MERGE-TEMPLATE.md`. Read it there, and cite the pull request rather
+than a local path, which will not survive. An earlier draft
+attributed it to shakenfist/shakenfist#5306; that pull request is
+"state: make every state_targets value a collection of states" on
+branch `state-targets-collections`, and is the withdrawn contributor
+change that occasioned the work rather than the work.
+
+**It does not start until there is a second adopter.** On 2026-12-18
+`tools/fork-exposure.py` existed in one repository of the 23.
+`tools/wave0-scan.sh` existed in three -- `shakenfist`,
+`client-python-k3s` and `ryll` -- but neither of the other two calls
+`fork_exposure()`, so they carry an earlier harness and are not
+adopters of this script. Note n4 sets the bar for the neighbouring
+`MERGE-TEMPLATE.md` at "two landed adopters, not one-and-a-draft",
+and the same bar applies here.
 
 It is an inventory rather than a guard audit. For every job a
 `pull_request` event can reach it prints the runner class, whether a
 guard makes the job skip, and what the job does with the checkout --
 from a curated `EXPOSURE` table with a reason per entry, not from a
-regular expression over `run:` steps, which is exactly the caveat this
-plan's survey table records about itself. What it enforces is the one
-thing that must not be silent: every self-hosted fork-reachable job has
-to have an entry, so a pull request that adds a job, or moves one onto
-a self-hosted runner, has none and is reported -- the case a fork would
-create. `wave0-scan.sh:384-388` copies the base branch's
-`tools/fork-exposure.py` into the pull request tree and runs it, so a
-fork cannot edit the entry that describes its own job. Two caveats a
-reader of this plan's earlier draft needs: it now has committed tests,
-`shakenfist/tests/test_fork_exposure.py` in the same pull request, which
-cover its `pull_request_target` rule -- a data-only lane with and
-without an `EXPOSURE` entry, a head checkout, a `RUNS_PR_CODE` entry
-that disagrees with the job, and a checkout in a `run:` step -- so
-phase 4 lifts the case shapes from there rather than writing them
-afresh, and copies them rather than citing a branch that may be
-rewritten. And
-its `SELF_HOSTED_LABELS` is not ryll's: it adds `persistent`,
-`ubuntu-22-04`, `ubuntu-24-04`, `s-cloud`, `s-cluster` and `bound-s`
-and drops `xl`, `l`, `bound-l` and `bound-debian-13-docker`, so as it
-stands it would read an `l`-sized or bound ryll-style lane as
-GitHub-hosted and report nothing about it. That has to be reconciled
-before the script is a template, and it is open question 3.
+regular expression over `run:` steps, which is exactly the caveat
+this plan's survey table records about itself. What it enforces is
+the one thing that must not be silent: every self-hosted
+fork-reachable job has to have an entry, so a pull request that adds
+a job, or moves one onto a self-hosted runner, has none and is
+reported -- the case a fork would create. `fork_exposure()` in
+`tools/wave0-scan.sh:397` copies the base branch's
+`tools/fork-exposure.py` over the pull request tree (`:414-415`) and
+runs it with `python3 -I` (`:416`), so a fork cannot edit the entry
+that describes its own job; `:96-97` dies if the base ref carries no
+copy.
+
+Three things a reader of this plan's earlier draft needs. It has
+committed tests, `shakenfist/tests/test_fork_exposure.py` in the same
+pull request, 33 of them, which cover the `pull_request_target` rule
+for a head checkout (`:185`), a fork `repository:` without a `ref:`
+(`:245`), a data-only fetch with an entry (`:260`), a checkout in a
+`run:` step (`:273`), head materialised by other verbs (`:286`), a
+`RUNS_PR_CODE` entry that disagrees with the job (`:301`) and a head
+passed to a reusable workflow (`:314`). Phase 4 writes the one case
+the file lacks. Second, the coupling check's own test
+(`:410`) removes both of `COUPLED_BUILD_PATHS` at once and asserts a
+single message, so "delete each glob in turn and confirm it goes red"
+is still to be done rather than already done. Third, its
+`SELF_HOSTED_LABELS` (`:155-171`) is not ryll's
+(`tools/check-fork-guards.py:81-95`): against ryll's 13 it adds
+`bound-debian-13`, `bound-s`, `persistent`, `s-cloud`, `s-cluster`,
+`ubuntu-22-04` and `ubuntu-24-04`, and drops `bound-debian-13-docker`,
+`bound-l`, `l` and `xl`, so as it stands it would read an `l`-sized
+or bound ryll-style lane as GitHub-hosted and report nothing about
+it. That has to be reconciled before the script is a template, and it
+is open question 3.
+
+**The coupling check travels with the template, and is not
+re-derived per adopter.** `check_control_path_coupling()`
+(`tools/fork-exposure.py:633`) fails when `wave0-scan.sh`'s
+`BUILD_PATHS` (`:136-146`) stops carrying the globs the CodeQL
+entry's reasoning depends on, which are `COUPLED_BUILD_PATHS` at
+`:143`. Every adopter of `templates/fork-exposure/` inherits that
+reasoning, so every adopter needs the check; a template that ships
+the entry without the check ships an argument whose premise nothing
+holds. Ship both or neither, and mutation-test the check glob by
+glob rather than asserting it works. Note its limit in the template's
+README: it proves the globs are still listed, not that the list is
+complete, and nothing in it knows what a later extractor will add to
+its root identifiers.
+
+`check_label_drift()` is one-directional in both copies
+(`ryll/tools/check-fork-guards.py:289-316` and
+`tools/fork-exposure.py:606-630`): it fails when `actionlint.yaml`
+names a label the script lacks, and says nothing when the script
+carries one `actionlint` does not. That direction is the deliberate
+one -- the silent failure is a job read as GitHub-hosted -- but both
+copies also read the file with `yaml.safe_load`, which this
+repository may not use, so a criterion here that wanted the same
+assurance would need its own reader.
+
+That shape is a better fit for the fleet than ryll's
+`check-fork-guards.py`, because it works under either posture: the
+table describes what a job does whether or not a guard stops it.
+`templates/fork-exposure/` would carry it with its test and a README
+naming its adopters, for `template-resync` to push. ryll keeps its
+own checker as well, since per-job refusal is its stated posture and
+the checker is what holds it.
 
 **This phase has a neighbour, and it is filed.** `development#574`,
 "Audit that a repository taking external contributions has a merge
 process and a fork-safe lane", covers `MERGE-TEMPLATE.md` and the
 fork-safe lane, written by the session that wrote `fork-exposure.py`
-and deferring to this plan in its own text. An earlier draft of this
-paragraph handed the neighbouring audit "the template and the lane's
-existence". That was written before the division was settled, and it
-names neither template clearly -- it reads as `MERGE-TEMPLATE.md` from
-one side of the seam and `templates/fork-exposure/` from the other.
-**Settled on 2026-12-17 with that session: the lane is this plan's.**
-This plan owns anything workflow-shaped -- whether a posture is stated,
-whether the job inventory matches it, and the fork-safe lane itself,
-template and all. `development#574` owns `MERGE-TEMPLATE.md`, the human
-process, and one coupling assertion that its Step 7 names the lane this
-plan's template ships, so that the document cannot send a reviewer to
-read a verdict that does not exist. The seam that keeps them from
-contradicting each other is the parse rather than the policy: both take
-"is this job self-hosted, and can a fork's `pull_request` reach it"
-from `scripts/audit/text/workflows.py`, so two criteria may require
-different things of a job but cannot disagree about which jobs exist.
-That is the same reasoning as phase 1's decision 1, and it is why the
-label-set reconciliation above is this phase's problem rather than a
-tidiness exercise.
+and naming this plan in its own text. An earlier draft of this
+paragraph said the issue "defers to this plan"; it does not, quite.
+Its body says both "this criterion owns process and lane: the merge
+template, and the unattended lane" and "anything workflow-shaped is
+the fork-guards criterion's", and a lane is workflow-shaped, so the
+two sentences contradict each other. Amending the issue is the
+operator's, and `PLAN-merge-process.md:342-357` says the same from
+the other side.
 
-**The lane artefact is named as a path, because a criterion in another
-plan has to assert it from the base branch alone.** That session asked
-for this and offered to drop its Step 7 row if the only honest
-assertion were behavioural. It is not, provided the lane is shaped like
-`templates/mermaid-lint/mermaid-lint.yml`: a harness file
+**Settled on 2026-12-17 with that session: the lane is this plan's.**
+This plan owns anything workflow-shaped -- whether a posture is
+stated, whether the job inventory matches it, and the fork-safe lane
+itself, template and all. `development#574` owns `MERGE-TEMPLATE.md`,
+the human process, and one coupling assertion that its Step 7 names
+the lane this plan's template ships, so that the document cannot send
+a reviewer to read a verdict that does not exist. The seam that keeps
+them from contradicting each other is the parse rather than the
+policy: both take "is this job self-hosted, and can a fork's
+`pull_request` reach it" from `scripts/audit/text/workflows.py`, so
+two criteria may require different things of a job but cannot
+disagree about which jobs exist. That is the same reasoning as phase
+1's decision 1, and it is why the label-set reconciliation above is
+this phase's problem rather than a tidiness exercise.
+
+**The lane artefact is named as a path, because a criterion in
+another plan has to assert it from the base branch alone.** That
+session asked for this and offered to drop its Step 7 row if the only
+honest assertion were behavioural. It is not, provided the lane is
+shaped like `templates/mermaid-lint/mermaid-lint.yml`: a harness file
 byte-identical to the template, asserted on bytes the way
 `ReviewTrackingTemplates` asserts its three copies
-(`scripts/audit/checks/review.py:360`), plus a per-repository hole at a
-path the harness names, as that workflow names
-`tools/mermaid-lint-exclude`. Both halves are paths, and neither reads
-behaviour.
+(`scripts/audit/checks/review.py:360`), plus a per-repository hole at
+a path the harness names, as that workflow names
+`tools/mermaid-lint-exclude`. Both halves are paths, and neither
+reads behaviour. The neighbouring plan has already fixed that path as
+`templates/fork-safe-lane/` (`PLAN-merge-process.md:2034-2037`), so
+whichever phase ships the harness no longer has a free choice of
+name.
 
-Byte-identity carries only half of phase 1's four-part safety test, and
-no criterion may let a green check stand for the other half. A matching
-harness carries (a) and (b) -- tool, entry point and configuration from
-the base branch -- because those live in the harness. It carries
-neither (c) nor (d): if the per-repository hole is a script, that
-script can import the fork's code or install a dependency the fork
-chose, and ryll's checker and `visual-digest-rust`'s
-`tools/gitleaks-scan.sh` are both code. So existence is assertable and
-safety is not. Phase 6 asserts existence; safety stays a person reading
-an inventory entry against the rubric, and both criteria's spec pages
-say so, because the failure to avoid is a passing check meaning "a file
-is there" read as "the lane is trustworthy".
+Byte-identity carries only half of phase 1's four-part safety test,
+and no criterion may let a green check stand for the other half. A
+matching harness carries (a) and (b) -- tool, entry point and
+configuration from the base branch -- because those live in the
+harness. It carries neither (c) nor (d): if the per-repository hole
+is a script, that script can import the fork's code or install a
+dependency the fork chose, and ryll's checker and
+`visual-digest-rust`'s `tools/gitleaks-scan.sh` are both code. So
+existence is assertable and safety is not. The lane phase asserts
+existence; safety stays a person reading an inventory entry against
+the rubric, and both criteria's spec pages say so, because the
+failure to avoid is a passing check meaning "a file is there" read as
+"the lane is trustworthy".
 
-**When phase 6 is planned it pushes as much into the harness as it can
-and makes the hole data-shaped wherever possible.** Every part of the
-four-part test that lives in the harness is verified once; every part
-that lives in an adopter's script is re-read by a person, per adopter.
-An allow-list or a configuration file keeps (c) and (d) in the
-template. Where a lane genuinely needs per-repository code, its
-inventory entry says so and gets a human. This is recorded while phase
-6 is still a table row because it is the one thing the neighbouring
-plan's Execution table depends on.
+**When the lane phase is planned it pushes as much into the harness
+as it can and makes the hole data-shaped wherever possible.** Every
+part of the four-part test that lives in the harness is verified
+once; every part that lives in an adopter's script is re-read by a
+person, per adopter. An allow-list or a configuration file keeps (c)
+and (d) in the template. Where a lane genuinely needs per-repository
+code, its inventory entry says so and gets a human. This is recorded
+while the phase is still a table row because it is the one thing the
+neighbouring plan's Execution table depends on.
 
-**The coupling check travels with the template, and is not re-derived
-per adopter.** `fork-exposure.py`'s `check_control_path_coupling()`
-fails when `wave0-scan.sh`'s `BUILD_PATHS` stops carrying the globs the
-CodeQL entry's reasoning depends on. Every adopter of
-`templates/fork-exposure/` inherits that reasoning, so every adopter
-needs the check; a template that ships the entry without the check
-ships an argument whose premise nothing holds. Ship both or neither,
-and mutation-test the check the way its author tested the trigger rule
--- delete each glob in turn and confirm it goes red -- rather than
-asserting it works. Note its limit in the template's README: it proves
-the globs are still listed, not that the list is complete, and nothing
-in it knows what a later extractor will add to its root identifiers.
+The worked example for phase 4's second rule belongs here too:
+switching `shakenfist`'s `agent-context.yml` skillsaw lane to
+`pull_request_target` would pass a step scan *honestly*, since under
+that trigger the checkout really is `develop` and the script that
+runs really is `develop`'s. Only the stale entry gives away that the
+lane's description no longer matches the lane. A step scan is a
+parse; the accounting is what catches what a parse cannot see. As of
+2026-12-18 that lane is job `skillsaw` on `[self-hosted, static]`
+(`agent-context.yml:67-69`) under `push`, `pull_request` and
+`workflow_dispatch` (`:29-53`), and `fork-exposure.py:203` records it
+as `RUNS_PR_CODE`; the switch is a thought experiment, not a change
+anyone has made.
 
-That is a better fit for the fleet than ryll's `check-fork-guards.py`,
-because it works under either posture: the table describes what a job
-does whether or not a guard stops it. `templates/fork-exposure/` would
-carry it with its test and a README naming its adopters, for
-`template-resync` to push. ryll keeps its own checker as well, since
-per-job refusal is its stated posture and the checker is what holds
-it.
-
-### Phase 7: push audit
+### Phase 8: push audit
 
 <!-- shared-block: plan-push-audit-phase v5 -->
 Push audit phase (shared block; do not edit -- the canonical
@@ -2799,6 +3269,25 @@ We should list obvious extensions, known issues, unrelated bugs we
 encountered, and anything else we should one day do but have
 chosen to defer to here, so that we do not forget them.
 
+* The reference implementation's own test gaps, found by the phase 4
+  survey and not filed, because they are in
+  `shakenfist/shakenfist`'s tree rather than this one. Every
+  `pull_request_target` test in `shakenfist/tests/test_fork_exposure.py`
+  supplies an `EXPOSURE` entry, so a data-only lane under that trigger
+  with *no* entry is untested; and
+  `test_missing_wave0_build_paths_fails` removes both coupled globs at
+  once and asserts a single message, so no test shows that dropping
+  `**/requirements*.txt` alone goes red. Phase 4 writes the first case
+  on this side of the seam; neither is fixed where it was found.
+
+* `development#574`'s body contradicts itself about who owns the
+  fork-safe lane -- it says both that the merge-process criterion owns
+  "process and lane" and that "anything workflow-shaped is the
+  fork-guards criterion's". The division was settled in this plan's
+  favour on 2026-12-17, so the issue text is what is stale. Amending
+  it is the operator's, since the issue is theirs and the neighbouring
+  plan records the same thing from its own side.
+
 * The `issue_comment` lanes rest on `pr-bot-trigger`'s outputs with
   nothing red behind them -- ryll's checker says so in its own scope
   note. A criterion that measures that gate is a sibling of this one
@@ -2806,7 +3295,13 @@ chosen to defer to here, so that we do not forget them.
 * `private-ci` holds the runner-label producer definitions that
   `SELF_HOSTED_LABELS` duplicates. Reading them rather than copying
   them is the right answer for both this check and ryll's
-  `check_label_drift()`, and neither does it today.
+  `check_label_drift()`, and neither does it today. The phase 4
+  survey found this cheaper than it looks: `private-ci` is already
+  cloned by the audit, so a criterion here can read `CI_SIZES` in
+  `conductor/provisioner.py` and `STATIC_LABELS` in
+  `conductor/staticrunners.py` directly. What it cannot do is read
+  them from an adopter's own CI, which is why a template still has to
+  carry a copy and still needs a drift check.
 * The CodeQL guard drift is filed, not carried: development issue
   #585. Six repositories (`divergulent`, `kerbside`,
   `kerbside-patches`, `sfui`, `shakenfist` and `visual-digest-rust`)

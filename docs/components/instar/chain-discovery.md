@@ -166,13 +166,6 @@ backing-path-allowlist = [
 max-chain-depth = 16
 ```
 
-`rebase` is the exception: it reads neither key and uses the built-in
-`["$IMAGE_DIR"]` and 16, so a file that widens the allowlist does not
-widen what `rebase` opens. That is
-[#1086](https://github.com/shakenfist/instar/issues/1086), not a
-deliberate narrowing. See
-[configuration.md](/components/instar/configuration/#sections-and-keys).
-
 ### Chain Depth Limit
 
 To prevent infinite loops from circular references, the chain discovery

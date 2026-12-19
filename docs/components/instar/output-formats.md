@@ -342,11 +342,12 @@ descriptor's own allocation -- for all of them.
 Two size figures are involved as well. An extent child's `virtual-size`
 (`file length` in the human rendering) is its file's own length rounded up to
 a 512-byte sector, because qemu-img opens an extent as a raw protocol node;
-the span the descriptor's extent line declares is in the format-specific
-`extents` array instead. The two are the same number for a flat extent, whose
-file is exactly as long as its span, and nothing like each other for a sparse
-one: the last extent of a 33 GiB split-sparse image declares a 1 GiB span in
-a 192 KiB file.
+the extent's size is in the format-specific `extents` array instead: the
+capacity a sparse extent's own header declares, which is the span its
+descriptor line declares for any image whose two agree. The two are the
+same number for a flat extent, whose file is exactly as long as its span,
+and nothing like each other for a sparse one: the last extent of a 33 GiB
+split-sparse image declares a 1 GiB span in a 192 KiB file.
 
 A split-sparse image reports a `cluster-size` and a flat one does not. The
 figure is the grain size the extents' own binary headers declare, and

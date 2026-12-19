@@ -16,6 +16,7 @@ National Vulnerability Database record.
    - [The KVM sandbox](#the-kvm-sandbox)
    - [Parser vulnerability containment](#parser-vulnerability-containment)
    - [The host/fetcher partition](#the-hostfetcher-partition)
+   - [Concurrent writers](#concurrent-writers)
 2. [Format auto-detection](#format-auto-detection)
 3. [Disclosed vulnerabilities](#disclosed-vulnerabilities)
 4. [Cross-Platform qemu-img Vulnerabilities](#cross-platform-qemu-img-vulnerabilities)
@@ -202,6 +203,80 @@ resolution without anything noticing (see
 [info.md](/components/instar/info/#known-limitation-a-source-pinned-by-its-modification-date-has-one-second-resolution)).
 And the partition says nothing about what the guest does with the bytes,
 which is the previous section's subject.
+
+### Concurrent writers
+
+The sandbox protects the host from an image's contents. It does not
+protect an image from a second writer, so every subcommand that writes
+an image -- `resize`, `rebase`, `commit`, `amend`, `snapshot` (when it
+changes the image), `bitmap`, `check --repair`, `copy`, `bench -w`,
+`create`, `convert`'s output and `dd`'s output -- takes an advisory
+write lock on it, as `qemu-img` does, and refuses to run when another
+process holds a conflicting lock:
+
+```
+Error: "Failed to get \"write\" lock on 'disk.qcow2': is another process using the image?"
+```
+
+The quotes around the message, and the backslashes inside it, are how
+every fatal error leaves instar: it is printed escaped so that a name
+taken from an image cannot drive the terminal (see
+[output-formats.md](/components/instar/output-formats/)). qemu-img's own wording has the
+`"write"` in it, which is what the backslashes are escaping.
+
+The lock is an open file description lock (`fcntl(F_OFD_SETLK)`, not
+blocking, so the refusal is immediate) over the whole file. A running
+QEMU holds exclusive locks on the permission bytes of its disk (and
+takes read locks on them when it checks another process's), both of
+which conflict with it, so `instar resize` against a running VM's disk is
+refused, and a QEMU started while an instar command is writing is
+refused in turn. `create` and `convert` take the lock before truncating
+an output that already exists, so a refusal leaves its contents untouched (a split
+output's earlier extents have their timestamps moved by the
+extendability probe). A split
+VMDK output is locked in full before any of its extent files is emptied,
+for the same reason: a refusal on the last extent must not arrive with
+the first already destroyed.
+
+The list above is the set of subcommands that reach one of the five
+places the lock is taken, rather than a list maintained beside the code:
+`BackingStore::open` in write mode, `BackingStore::open_rw_existing`,
+`BackingStore::open_concatenated_rw`, `CreatedOutputFiles::open_with`
+(behind `open` and `open_read_write`), and `run_resize_raw`, which
+resizes a raw image through its own descriptor because it preallocates
+and syncs through the same one. A subcommand that opens an image for
+writing goes through one of them and is locked; one that does not, is
+not.
+
+That enumeration is checked rather than trusted:
+`tools/ci/check-image-lock-sites.py`, run by pre-commit and in CI, finds
+every call of the locking helpers in the vmm crate and fails unless this
+section and
+[security-audits.md](/components/instar/security-audits/#standing-security-properties)
+both name each of them and agree on how many there are. A sixth site
+cannot be added without updating both.
+
+What the lock does not do:
+
+* The read-only subcommands (`info`, `check` without `--repair`,
+  `compare`, `map`, `measure`) take no lock, so a writer is not
+  detected underneath a reader, and `qemu-img`'s `-U`/`--force-share`
+  has no equivalent because there is nothing to share past.
+* It is advisory. It stops QEMU, `qemu-img` and other instar runs; it
+  does not stop a process that never asks.
+* The lock is one write lock over the whole file, not qemu's
+  per-permission byte ranges, so qemu-img's distinction between a
+  writer and a reader that tolerates one is not reproduced. A
+  concurrent `qemu-img info` against an output during a long conversion
+  is refused, where it would be allowed beside `qemu-img convert`.
+* A filesystem that cannot lock (some network and FUSE filesystems)
+  gets no lock and no refusal. Refusing there would make every output
+  on such a filesystem unwritable, so the command goes on, and says so
+  at warning level: the image is not protected from a second writer and
+  an operator relying on the refusal has no other way to find out.
+* The descriptor of a split or flat VMDK is written after its extents
+  and is not itself locked; the extents are, so a running VM using the
+  image is still refused.
 
 ## Format auto-detection
 
