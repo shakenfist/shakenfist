@@ -2773,6 +2773,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: External contribution merge process
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/fork-guards/" class="md-nav__link">
         
   
@@ -9203,6 +9231,34 @@
     
   
     Consistency audit compliance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-06-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consistency audit compliance -- phase 6: push audit
   
 
     
@@ -16294,6 +16350,21 @@ nothing. Any other difference, including trailing whitespace on a line
 inside the body, is an edit.
 Hand edits to a body are not preserved -- anything worth saying to the
 next reader belongs in a comment.</p>
+<p><strong>A criterion's issues can be withheld.</strong> <code>ISSUES_WITHHELD</code> in
+<code>scripts/audit-manage-issues.py</code> names criteria whose verdicts are
+reported but whose issues are not filed: the check runs, the result
+JSON and the compliance page carry its <code>fail</code>, and neither the create
+nor the body rewrite happens. Every entry states why and names what
+clears it, because an unexplained one cannot be told from a hidden
+failure, and a run prints a line per withheld check giving the verdict
+and the reason -- in a dry run too, and in the same words, so the
+rehearsal still describes the run it rehearses. Only the filing is held
+back: a later <code>pass</code> or <code>not_applicable</code> still closes an issue that
+somebody filed by hand, and a duplicate of one is still closed. Use it
+for a criterion that measures something real which nothing can act on
+yet. <code>only_checks</code> in <code>scripts/audit/repo.py</code> is the other tool and a
+different statement -- that a repository is outside the criterion
+altogether, rather than failing it with the work queued.</p>
 <h3 id="what-each-status-means">What each status means<a class="headerlink" href="#what-each-status-means" title="Permanent link">&para;</a></h3>
 <p>Every result carries one of four statuses. The first three are
 verdicts about the audited repository; the fourth is a statement about
@@ -16735,11 +16806,11 @@ over a throwaway checkout (<code>write()</code>, <code>write_all()</code>, <code
 <code>self.fresh_fixture()</code>, which replaces it with an empty one;
 <code>self.check(**props)</code>, which runs <code>check_class</code> against the fixture
 with repository properties supplied directly rather than detected;
-<code>check_args=</code> on <code>self.check()</code> for the four checks whose
+<code>check_args=</code> on <code>self.check()</code> for the five checks whose
 constructors take an argument (<code>PushAudit</code>, <code>PlanTemplate</code>,
-<code>PlanSharedBlocks</code> and <code>SfuiVendor</code> -- a set <code>ContractTest</code> pins
-against the registry, so a fifth cannot appear without this sentence
-failing); and the
+<code>PlanSharedBlocks</code>, <code>MergeProcess</code> and <code>SfuiVendor</code> -- a set
+<code>ContractTest</code> pins against the registry, so a sixth cannot appear
+without this sentence failing); and the
 <code>assert_pass(result)</code> / <code>assert_fail(result, containing=)</code> /
 <code>assert_skip(result, containing=)</code> triple in place of a bare
 <code>assertEqual</code> against <code>result['status']</code>. A class that tests a pure

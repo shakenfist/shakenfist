@@ -2602,6 +2602,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: External contribution merge process
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/fork-guards/" class="md-nav__link">
         
   
@@ -9287,6 +9315,34 @@
     
   
     Consistency audit compliance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-06-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consistency audit compliance -- phase 6: push audit
   
 
     
@@ -16702,8 +16758,10 @@ new module is added here in the same change.</p>
   LUKS-wrapping-QCOW2 conversion, snapshot extraction,
   extended L2 output with <code>--extended-l2</code>,
   LUKS-encrypted output with <code>--luks-encrypt-passphrase</code>)</li>
-<li><code>tests/test_convert_split_sparse.py</code> - Split-sparse VMDK images read byte
-  for byte through the guest, which <code>info</code> on a descriptor cannot show</li>
+<li><code>tests/test_convert_split_sparse.py</code> - Split VMDK images read byte for
+  byte through the guest, which <code>info</code> on a descriptor cannot show: split
+  sparse, a stored split-flat fixture, and a generated multi-gigabyte
+  split-flat image as sources</li>
 <li><code>tests/test_convert_vmdk_split_flat.py</code> - <code>convert -O vmdk --subformat
   twoGbMaxExtentFlat</code> against qemu-img's own output</li>
 <li><code>tests/test_convert_vmdk_split_sparse.py</code> - <code>convert -O vmdk --subformat
@@ -16827,10 +16885,16 @@ new module is added here in the same change.</p>
   contain, and what instar reads from them</li>
 <li><code>tests/test_vhdx_structure.py</code> - Checks the structural VHDX parser in
   <code>tests/helpers/vhdx_structure.py</code> against qemu-img, never against instar</li>
+<li><code>tests/test_vmdk_descriptor_refusal.py</code> - <code>map</code> and <code>measure</code> refuse a
+  descriptor-driven VMDK source host-side and point at <code>qemu-img</code>, against the
+  stored qemu-img-written split fixtures; pins what
+  <code>TestMapBaselineSource</code> discards under its non-zero-exit skip</li>
 <li><code>tests/test_vmdk_split.py</code> - Unit tests for the split-flat VMDK generator
   in <code>tests/helpers/vmdk_split.py</code>, which needs a pinned qemu-img build</li>
 <li><code>tests/test_vmdk_structure.py</code> - Checks the structural VMDK parser in
-  <code>tests/helpers/vmdk_structure.py</code> against qemu-img, never against instar</li>
+  <code>tests/helpers/vmdk_structure.py</code> against qemu-img, never against instar,
+  and <code>check_consistency</code>, which reports where one image disagrees with
+  itself, one test per rule</li>
 </ul>
 <p>Supporting files:</p>
 <ul>

@@ -2706,6 +2706,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: External contribution merge process
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/fork-guards/" class="md-nav__link">
         
   
@@ -9136,6 +9164,34 @@
     
   
     Consistency audit compliance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-06-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consistency audit compliance -- phase 6: push audit
   
 
     
@@ -15832,9 +15888,11 @@ the state this convention exists to end. A third shape exists for a
 template that ships no document: a criterion comparing inside
 delimited shared-wording regions. It is weaker than both, because it
 says nothing about text no block covers;
-<code>templates/merge-process/README.md</code> describes it, and no criterion
-enforces it yet, so for that template the README is the whole of the
-answer.</p>
+<code>templates/merge-process/README.md</code> describes it, and the criterion
+<code>merge-process</code> enforces it in every repository that has ever taken a
+pull request from a fork. Where none has, that README is the whole of
+the answer for the copy its maintainer writes anyway, because the
+criterion reports <code>not_applicable</code> rather than comparing it.</p>
 <h2 id="how-the-convention-is-held">How the convention is held<a class="headerlink" href="#how-the-convention-is-held" title="Permanent link">&para;</a></h2>
 <p>Two mechanisms, and they do different jobs.</p>
 <p><code>CONVERTED_TEMPLATES</code> in <code>scripts/tests/test_templates.py</code> lists every

@@ -2604,6 +2604,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../audits/merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: External contribution merge process
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../audits/fork-guards/" class="md-nav__link">
         
   
@@ -4587,6 +4615,17 @@
     <span class="md-ellipsis">
       
         Step plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3a-measurement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3a measurement
       
     </span>
   </a>
@@ -9653,6 +9692,34 @@
     
   
     Consistency audit compliance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-06-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consistency audit compliance -- phase 6: push audit
   
 
     
@@ -16553,6 +16620,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#3a-measurement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3a measurement
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#risks-and-mitigations_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -18964,43 +19042,59 @@ records that page as generated 2026-12-14.</p>
 <li><strong>Existence and command-ness are decided separately, by
     position.</strong> Existence of a named path is answered by
     <code>repo.exists()</code> (<code>scripts/audit/repo.py:310</code>), which refuses a
-    link out of the clone and has no size cap; <code>read_blob()</code> is
-    used only where the bytes are compared, because a file over
-    <code>READ_MAX_BYTES</code> (2 MiB) reads as <code>None</code> and would otherwise be
-    reported missing. A path is <em>invoked as a command</em> only when it
-    is the command word of a line in a fenced <code>sh</code> block of the
-    Wave 0 section, or the script argument to <code>bash</code>, <code>sh</code> or
-    <code>python3</code> there, including through <code>git show &lt;ref&gt;:&lt;path&gt;</code> as
-    in <code>bash &lt;(git show origin/develop:tools/wave0-scan.sh)</code>, which
-    is the form ryll's and shakenfist's copies use. Such a path
-    must exist and carry the executable bit. A path named in
-    prose or in a table cell, such as <code>.gitleaks.toml</code> or
-    <code>tools/check-bidi.sh</code>, is data: existence only. The executable
-    bit is read with <code>os.stat(repo.join(path))</code> only after
-    <code>repo.exists(path)</code> has returned true, the ordering
-    <code>scripts/audit/repo.py:310</code> and <code>release_rust.py:852</code> (which
-    separates a link from a regular file) both follow, and a path
-    invoked as a command must also be a regular file, tested with
-    <code>os.path.isfile(repo.join(path))</code> because <code>exists()</code> admits a
-    directory. Not <code>repo.isfile()</code>, which is <code>read() is not None</code>
-    (<code>scripts/audit/repo.py:319-327</code>) and so reports an oversize
-    file as no file, the misreport <code>exists()</code> was chosen to avoid.
-    The
-    harvested text reaches issue bodies authored by the bot, where
-    <code>defuse_item()</code> (<code>scripts/audit-manage-issues.py:171-193</code>) and
-    <code>audit_common.defuse()</code> neutralise it. A path inside a
-    fenced block that fits neither shape is reported as a <code>fail</code>
-    saying the check cannot classify it, never passed silently,
-    which is the same answer as a path it cannot read. Choosing
-    <code>exists()</code> makes this criterion an exception to the reading rule
-    <code>docs/audits/README.md:31-37</code> states on behalf of every
-    criterion, where a directory and a file over 2 MiB are both
-    absent: here a data path over <code>READ_MAX_BYTES</code> is present, and
-    <code>exists()</code> admits a directory, which only the command-path
-    <code>isfile()</code> test excludes. The exception is deliberate -- the
-    alternative misreports a large data file as missing -- so 3b
-    states it on both pages rather than leaving two documents
-    disagreeing.</li>
+    link out of the clone and has no size cap, and never by a read,
+    because a file over <code>READ_MAX_BYTES</code> (2 MiB) reads as <code>None</code> and
+    would otherwise be reported missing. The document itself is read
+    with <code>repo.read()</code>, not <code>read_blob()</code>: <code>read_blob()</code> returns bytes
+    for the checks that compare a copy with its template byte for
+    byte, while <code>validate_shared_blocks</code> compares normalised text, and
+    <code>plans.py</code>'s two callers read it the same way (<code>:1869</code>). Corrected
+    here during 3b, which found this sentence named the wrong reader;
+    containment is inside <code>read_within()</code>, which both go through, so
+    nothing about containment changes. A path is <em>invoked as a
+    command</em> only when it is the command word of a line in a fenced
+    <code>sh</code> block of the Wave 0 section, or the script argument to
+    <code>bash</code>, <code>sh</code> or <code>python3</code> there, including through <code>git show
+    &lt;ref&gt;:&lt;path&gt;</code> as in <code>bash &lt;(git show
+    origin/develop:tools/wave0-scan.sh)</code>, which is the form ryll's and
+    shakenfist's copies use. Such a path must exist and carry the
+    executable bit. A path the step <em>reads</em>, such as <code>.gitleaks.toml</code>
+    or <code>tools/check-bidi.sh</code>, is data: existence only, and is taken
+    from the Tool column of the Wave 0 scanner table and from nowhere
+    else. This decision first said "prose or a table cell"; 3b
+    implemented that, measured it against all three copies and
+    narrowed it. The prose around the table is about the
+    <em>contributor's</em> branch -- its scanner configuration, the files a
+    reviewer should watch for being added, and scanner rule names that
+    are not paths -- so reading it reports a repository missing files
+    it is right not to have. On shakenfist's copy, harvesting the
+    prose as well yields 17 further path-shaped spans, 9 of them
+    absent from the repository, including <code>p/security-audit</code> and
+    <code>core.hooksPath=/dev/null</code>. Both of this decision's own examples
+    are in the Tool column. The executable bit is read with
+    <code>os.stat(repo.join(path))</code> only after <code>repo.exists(path)</code> has
+    returned true, the ordering <code>scripts/audit/repo.py:310</code> and
+    <code>release_rust.py:852</code> (which separates a link from a regular file)
+    both follow, and a path invoked as a command must also be a
+    regular file, tested with <code>os.path.isfile(repo.join(path))</code>
+    because <code>exists()</code> admits a directory. Not <code>repo.isfile()</code>, which
+    is <code>read() is not None</code> (<code>scripts/audit/repo.py:319-327</code>) and so
+    reports an oversize file as no file, the misreport <code>exists()</code> was
+    chosen to avoid. The harvested text reaches issue bodies authored
+    by the bot, where <code>defuse_item()</code>
+    (<code>scripts/audit-manage-issues.py:171-193</code>) and
+    <code>audit_common.defuse()</code> neutralise it. A path inside a fenced
+    block that fits neither shape is reported as a <code>fail</code> saying the
+    check cannot classify it, never passed silently, which is the same
+    answer as a path it cannot read. Choosing <code>exists()</code> makes this
+    criterion an exception to the reading rule
+    <code>docs/audits/README.md:31-37</code> states on behalf of every criterion,
+    where a directory and a file over 2 MiB are both absent: here a
+    data path over <code>READ_MAX_BYTES</code> is present, and <code>exists()</code> admits
+    a directory, which only the command-path <code>isfile()</code> test excludes.
+    The exception is deliberate -- the alternative misreports a large
+    data file as missing -- so 3b states it on both pages rather than
+    leaving two documents disagreeing.</li>
 <li><strong>A <code>MERGE-TEMPLATE.md</code> with no Wave 0 anchor at all is a
     <code>fail</code>.</strong> The three states each have a verdict: anchor absent is a
     <code>fail</code> saying the Wave 0 step is missing, naming the anchor and
@@ -19034,7 +19128,7 @@ records that page as generated 2026-12-14.</p>
 <td>high</td>
 <td>opus</td>
 <td>none</td>
-<td>Add <code>scripts/audit/checks/contribution.py</code> with a <code>MergeProcess</code> check: id <code>merge-process</code>, <code>spec</code> <code>docs/audits/merge-process.md</code>, <code>issue_title</code> <code>External contribution merge process</code>, which is never renamed -- it is the fleet-wide idempotency key, and 3c freezes it in <code>FROZEN_ISSUE_TITLES</code> (<code>scripts/tests/test_metadata.py:368</code>). Declare <code>template = 'templates/merge-process/'</code>, with the trailing slash <code>build_issue_body()</code> assumes (<code>scripts/audit-manage-issues.py:310,324-329</code>), so every filed issue links the page naming the twelve blocks; 3c freezes it in <code>FROZEN_METADATA</code>. Declare no <code>column</code>: the spec page carries one criterion, so <code>FROZEN_COLUMN_NAMES</code> (<code>:538</code>) stays untouched. Define no <code>applies()</code>; decide applicability in <code>run()</code> with <code>return self.skip(reason)</code> (<code>scripts/audit/check.py:164</code>, which returns <code>NOT_APPLICABLE</code>), exactly as <code>BypassActorIdentity</code> does at <code>scripts/audit/checks/github_config.py:615</code>, whose docstring at <code>:637-666</code> and skip at <code>:691</code> are the model. The convention in <code>docs/consistency-audits.md</code> keeps <code>applies()</code> for cheap questions and this one is not cheap, so the docstring must say why the test is in <code>run()</code>. Decision 2 fixes two behaviours you must implement exactly: a pull request whose <code>head.repo</code> is null counts as fork provenance, because a base-repository branch always has a head repository and comparing <code>full_name</code> without that case reports <code>not_applicable</code> and closes the open issue; and any incomplete read -- API error, timeout, or a scan that exhausts its page cap -- raises <code>ToolFailure</code> (<code>scripts/audit/check.py:38</code>), which <code>registry.run_check()</code> reports as <code>error</code> and which touches no issue. <code>GitHubClient.answer()</code> already raises <code>ToolFailure</code> on a non-zero exit or a timeout (<code>scripts/audit/github.py:80-109</code>), so the error path for a failed query is partly free; the page-cap case is yours to add. Any paging or GraphQL helper goes in <code>GitHubClient</code> (<code>scripts/audit/github.py</code>), not in <code>contribution.py</code>, so the check has one way to talk to <code>gh</code>: add cases for it to <code>scripts/tests/test_audit_seams.py</code>, beside <code>GitHubClientTest</code> (<code>:458</code>) and the <code>answer()</code> class (<code>:533</code>), including one that it stops at the cap and raises rather than looping, and keep its <code>FakeGitHub</code> key greppable. Return on the first fork-provenance pull request found, and where 3a reports no single query that answers provenance, choose the enumeration order from 3a's per-repository positions of the earliest and latest fork-provenance pull request, not from an assumption. The expectation 3a confirms or refutes, and which nothing here may rely on, is that contributions sit near the newest end of a history, so that oldest-first would not exit early: the <em>Situation</em> table records counts per repository and nothing about position, so no measurement stands behind it yet. Take the query shape and the page cap from what 3a recorded, and match the retry and backoff posture of <code>api_get()</code> (<code>scripts/github_api.py</code>, just above <code>api_get_all()</code>) or record why not; <code>api_get_all()</code> is not the paging model, because its <code>while url:</code> loop has no cap. Set the cap above the largest pull-request history among the repositories with no fork contribution with the margin stated in this plan, and name in the docstring any repository the cap can reach today. <code>run()</code> fails when <code>MERGE-TEMPLATE.md</code> is absent; when a block from the required-block list is missing, carries a stale version, or does not match canonically; or when a path the adopter's own Wave 0 step names is missing, or is not executable where the step invokes it as a command. The required-block list is a module constant in <code>contribution.py</code> whose prose description is <code>templates/merge-process/README.md</code>'s table; 3c writes the test that holds the two together, and note that <code>REVIEW_TRACKING_TEMPLATE_COPIES</code> (<code>scripts/audit/checks/review.py:107</code>) has no such test to copy. Wave 0 paths are checked as Decision 11 fixes: existence through <code>repo.exists()</code> (not <code>read_blob()</code>, which returns <code>None</code> over <code>READ_MAX_BYTES</code>), the executable bit only for a path invoked as a command by Decision 11's positional rule, and a fenced-block path that fits neither shape is a <code>fail</code> saying it cannot be classified. Wave 0 paths are recognised by a named constant for the anchor plus a guard, as <code>scripts/audit/scope.py:38,47-53,175-226</code> does with <code>ScopeParseError</code>; a guard that trips is a <code>fail</code> naming the anchor and the file (Decision 10), not an <code>error</code>. Containment is already inside <code>exists()</code>, so do not reach for <code>path_is_within</code> (<code>scripts/audit/repo.py:202</code>) directly. Use <code>read_blob()</code> (<code>scripts/audit/repo.py:352</code>) only for the block comparison. Each failure names the file here to copy from. Write <code>docs/audits/merge-process.md</code> in this step, not 3d, following the file structure at <code>docs/audits/README.md:39-66</code>, saying in its own words that existence of a Wave 0 path means the path is present in the clone rather than "a regular file the audit will read", which is Decision 11's deliberate exception to <code>docs/audits/README.md:31-37</code>; qualify that paragraph in the same commit so the statement it makes for every criterion stays true with one named exception, linking to <code>compliance.md#merge-process</code>, with no <code>consistency-audit</code> marker block, and add its row to the <code>| File | Criterion |</code> table at <code>docs/audits/README.md:205</code> (the <code>fork-guards</code> row at <code>:245</code> is the most recent example); its <em>How to fix it</em> section names the blocks and the file to copy each from. <code>test_every_spec_file_exists</code> (<code>scripts/tests/test_metadata.py:628</code>) fails any registration whose spec is missing, so registration and spec must land together. Register the instance in <code>CHECKS</code> (<code>scripts/audit/registry.py:33</code>) as a new family group appended at the end, per Decision 6. Add <code>merge-process</code> to <code>NETWORK_CHECKS</code> (<code>scripts/audit_snapshot.py:42</code>), because the criterion reaches the network; <code>NetworkCheckListTest</code> (<code>scripts/tests/test_audit_snapshot.py:232</code>) re-derives network use from source and fails the suite in both directions without the line. Reword the module docstring at <code>scripts/audit/text/shared_blocks.py:5</code>, which says three criteria check their copies: the check is the fourth such criterion, and the third caller of <code>validate_shared_blocks</code> (<code>:123</code>) -- its only callers today are <code>push-audit</code> (<code>scripts/audit/checks/plans.py:1870</code>) and <code>plan-template</code> (<code>:1933</code>), because <code>plan-shared-blocks</code> scans markers itself and never calls it. It inherits the unanchored marker regex recorded under <em>Bugs fixed</em>: that is <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/583" title="GitHub Issue: shakenfist/development #583">development#583</a>, not something to work around in adopters' documents. Before the check is registered anywhere a scheduler will reach it, run it with <code>scripts/audit-check.py</code> against each selected repository locally and rehearse the filing with <code>scripts/audit-manage-issues.py --dry-run</code> (<code>:599</code>), and record the predicted issue list in this plan.</td>
+<td>Add <code>scripts/audit/checks/contribution.py</code> with a <code>MergeProcess</code> check: id <code>merge-process</code>, <code>spec</code> <code>docs/audits/merge-process.md</code>, <code>issue_title</code> <code>External contribution merge process</code>, which is never renamed -- it is the fleet-wide idempotency key, and 3c freezes it in <code>FROZEN_ISSUE_TITLES</code> (<code>scripts/tests/test_metadata.py:368</code>). Declare <code>template = 'templates/merge-process/'</code>, with the trailing slash <code>build_issue_body()</code> assumes (<code>scripts/audit-manage-issues.py:310,324-329</code>), so every filed issue links the page naming the twelve blocks; 3c freezes it in <code>FROZEN_METADATA</code>. Declare no <code>column</code>: the spec page carries one criterion, so <code>FROZEN_COLUMN_NAMES</code> (<code>:538</code>) stays untouched. Define no <code>applies()</code>; decide applicability in <code>run()</code> with <code>return self.skip(reason)</code> (<code>scripts/audit/check.py:164</code>, which returns <code>NOT_APPLICABLE</code>), exactly as <code>BypassActorIdentity</code> does at <code>scripts/audit/checks/github_config.py:615</code>, whose docstring at <code>:637-666</code> and skip at <code>:691</code> are the model. The convention in <code>docs/consistency-audits.md</code> keeps <code>applies()</code> for cheap questions and this one is not cheap, so the docstring must say why the test is in <code>run()</code>. Decision 2 fixes two behaviours you must implement exactly: a pull request whose <code>head.repo</code> is null counts as fork provenance, because a base-repository branch always has a head repository and comparing <code>full_name</code> without that case reports <code>not_applicable</code> and closes the open issue; and any incomplete read -- API error, timeout, or a scan that exhausts its page cap -- raises <code>ToolFailure</code> (<code>scripts/audit/check.py:38</code>), which <code>registry.run_check()</code> reports as <code>error</code> and which touches no issue. <code>GitHubClient.answer()</code> already raises <code>ToolFailure</code> on a non-zero exit or a timeout (<code>scripts/audit/github.py:80-109</code>), so the error path for a failed query is partly free; the page-cap case is yours to add. Any paging or GraphQL helper goes in <code>GitHubClient</code> (<code>scripts/audit/github.py</code>), not in <code>contribution.py</code>, so the check has one way to talk to <code>gh</code>: add cases for it to <code>scripts/tests/test_audit_seams.py</code>, beside <code>GitHubClientTest</code> (<code>:458</code>) and the <code>answer()</code> class (<code>:533</code>), including one that it stops at the cap and raises rather than looping, and keep its <code>FakeGitHub</code> key greppable. Return on the first fork-provenance pull request found, and where 3a reports no single query that answers provenance, choose the enumeration order from 3a's per-repository positions of the earliest and latest fork-provenance pull request, not from an assumption. The expectation 3a confirms or refutes, and which nothing here may rely on, is that contributions sit near the newest end of a history, so that oldest-first would not exit early: the <em>Situation</em> table records counts per repository and nothing about position, so no measurement stands behind it yet. Take the query shape and the page cap from what 3a recorded, and match the retry and backoff posture of <code>api_get()</code> (<code>scripts/github_api.py</code>, just above <code>api_get_all()</code>) or record why not; <code>api_get_all()</code> is not the paging model, because its <code>while url:</code> loop has no cap. Set the cap above the largest pull-request history among the repositories with no fork contribution with the margin stated in this plan, and name in the docstring any repository the cap can reach today. <code>run()</code> fails when <code>MERGE-TEMPLATE.md</code> is absent; when a block from the required-block list is missing, carries a stale version, or does not match canonically; or when a path the adopter's own Wave 0 step names is missing, or is not executable where the step invokes it as a command. The required-block list is a module constant in <code>contribution.py</code> whose prose description is <code>templates/merge-process/README.md</code>'s table; 3c writes the test that holds the two together, and note that <code>REVIEW_TRACKING_TEMPLATE_COPIES</code> (<code>scripts/audit/checks/review.py:107</code>) has no such test to copy. Wave 0 paths are checked as Decision 11 fixes: existence through <code>repo.exists()</code> (not <code>read_blob()</code>, which returns <code>None</code> over <code>READ_MAX_BYTES</code>), the executable bit only for a path invoked as a command by Decision 11's positional rule, and a fenced-block path that fits neither shape is a <code>fail</code> saying it cannot be classified. Wave 0 paths are recognised by a named constant for the anchor plus a guard, as <code>scripts/audit/scope.py:38,47-53,175-226</code> does with <code>ScopeParseError</code>; a guard that trips is a <code>fail</code> naming the anchor and the file (Decision 10), not an <code>error</code>. Containment is already inside <code>exists()</code>, so do not reach for <code>path_is_within</code> (<code>scripts/audit/repo.py:202</code>) directly. Read the document with <code>repo.read()</code>; <code>read_blob()</code> returns bytes and is for byte-for-byte template comparisons, which this is not. Each failure names the file here to copy from. Write <code>docs/audits/merge-process.md</code> in this step, not 3d, following the file structure at <code>docs/audits/README.md:39-66</code>, saying in its own words that existence of a Wave 0 path means the path is present in the clone rather than "a regular file the audit will read", which is Decision 11's deliberate exception to <code>docs/audits/README.md:31-37</code>; qualify that paragraph in the same commit so the statement it makes for every criterion stays true with one named exception, linking to <code>compliance.md#merge-process</code>, with no <code>consistency-audit</code> marker block, and add its row to the <code>| File | Criterion |</code> table at <code>docs/audits/README.md:205</code> (the <code>fork-guards</code> row at <code>:245</code> is the most recent example); its <em>How to fix it</em> section names the blocks and the file to copy each from. <code>test_every_spec_file_exists</code> (<code>scripts/tests/test_metadata.py:628</code>) fails any registration whose spec is missing, so registration and spec must land together. Register the instance in <code>CHECKS</code> (<code>scripts/audit/registry.py:33</code>) as a new family group appended at the end, per Decision 6. Add <code>merge-process</code> to <code>NETWORK_CHECKS</code> (<code>scripts/audit_snapshot.py:42</code>), because the criterion reaches the network; <code>NetworkCheckListTest</code> (<code>scripts/tests/test_audit_snapshot.py:232</code>) re-derives network use from source and fails the suite in both directions without the line. Reword the module docstring at <code>scripts/audit/text/shared_blocks.py:5</code>, which says three criteria check their copies: the check is the fourth such criterion, and the third caller of <code>validate_shared_blocks</code> (<code>:123</code>) -- its only callers today are <code>push-audit</code> (<code>scripts/audit/checks/plans.py:1870</code>) and <code>plan-template</code> (<code>:1933</code>), because <code>plan-shared-blocks</code> scans markers itself and never calls it. It inherits the unanchored marker regex recorded under <em>Bugs fixed</em>: that is <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/583" title="GitHub Issue: shakenfist/development #583">development#583</a>, not something to work around in adopters' documents. Before the check is registered anywhere a scheduler will reach it, run it with <code>scripts/audit-check.py</code> against each selected repository locally and rehearse the filing with <code>scripts/audit-manage-issues.py --dry-run</code> (<code>:599</code>), and record the predicted issue list in this plan.</td>
 </tr>
 <tr>
 <td>3c</td>
@@ -19056,6 +19150,338 @@ records that page as generated 2026-12-14.</p>
 frozen lines and test module fails
 <code>test_check_order_matches_the_frozen_list</code>, the other frozen-table
 tests and <code>test_every_check_is_reachable_from_a_test_module</code>.</p>
+<h4 id="3a-measurement">3a measurement<a class="headerlink" href="#3a-measurement" title="Permanent link">&para;</a></h4>
+<p>Measured 2026-12-18 with <code>GhCli</code> from <code>scripts/audit/github.py</code>, one
+GraphQL query per page (100 pull requests, oldest first, selecting
+<code>headRepository { nameWithOwner }</code>; fork provenance is a null
+<code>headRepository</code> or a <code>nameWithOwner</code> different from the base
+repository's). Each history was fully enumerated so the positions are
+exact; a real scan would stop earlier. Sequential, one process, no
+retries. Scripts are in the 3a scratch directory, not in the tree.
+Counts moved while measuring: shakenfist is 3,667 here against the
+3,662 recorded in <em>What the survey found</em>, five newer pull requests
+and not a disagreement.</p>
+<p>Position is the pull request's ordinal divided by the history size,
+counting from the oldest (0.00) to the newest (1.00). "Pages to first
+hit" is the number of 100-pull-request pages an early-exit scan reads
+before it can stop, oldest-first / newest-first.</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th>PRs</th>
+<th>Provenance</th>
+<th>Author-exclusion</th>
+<th>Calls (= pages)</th>
+<th>Wall s</th>
+<th>Earliest / latest position</th>
+<th>Pages to first hit (old / new)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actions</td>
+<td>228</td>
+<td>1</td>
+<td>1</td>
+<td>3</td>
+<td>1.9</td>
+<td>1.00 / 1.00</td>
+<td>3 / 1</td>
+</tr>
+<tr>
+<td>agent-python</td>
+<td>151</td>
+<td>1</td>
+<td>1</td>
+<td>2</td>
+<td>1.2</td>
+<td>0.25 / 0.25</td>
+<td>1 / 2</td>
+</tr>
+<tr>
+<td>client-python</td>
+<td>367</td>
+<td>22</td>
+<td>2</td>
+<td>4</td>
+<td>2.8</td>
+<td>0.01 / 0.99</td>
+<td>1 / 1</td>
+</tr>
+<tr>
+<td>client-python-k3s</td>
+<td>122</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>1.3</td>
+<td>0.97 / 0.98</td>
+<td>2 / 1</td>
+</tr>
+<tr>
+<td>kerbside</td>
+<td>602</td>
+<td>3</td>
+<td>3</td>
+<td>7</td>
+<td>4.6</td>
+<td>0.00 / 0.00</td>
+<td>1 / 6</td>
+</tr>
+<tr>
+<td>kerbside-patches</td>
+<td>2133</td>
+<td>3</td>
+<td>3</td>
+<td>22</td>
+<td>17.3</td>
+<td>0.00 / 0.09</td>
+<td>1 / 20</td>
+</tr>
+<tr>
+<td>ryll</td>
+<td>617</td>
+<td>9</td>
+<td>9</td>
+<td>7</td>
+<td>4.4</td>
+<td>0.02 / 0.82</td>
+<td>1 / 2</td>
+</tr>
+<tr>
+<td>shakenfist</td>
+<td>3667</td>
+<td>181</td>
+<td>15</td>
+<td>37</td>
+<td>25.1</td>
+<td>0.01 / 1.00</td>
+<td>1 / 1</td>
+</tr>
+<tr>
+<td>development</td>
+<td>457</td>
+<td>0</td>
+<td>0</td>
+<td>5</td>
+<td>3.1</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>instar</td>
+<td>407</td>
+<td>0</td>
+<td>0</td>
+<td>5</td>
+<td>3.1</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>andris</td>
+<td>143</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>1.2</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>clingwrap</td>
+<td>149</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>1.5</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>hunkydory</td>
+<td>151</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>1.3</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>occystrap</td>
+<td>179</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>1.2</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>divergulent</td>
+<td>113</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>1.3</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>library-utilities</td>
+<td>93</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0.6</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>visual-digest-rust</td>
+<td>70</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0.6</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>sfui</td>
+<td>68</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0.5</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>client-python-ova</td>
+<td>59</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0.5</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>cloudgood</td>
+<td>30</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0.6</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>kerbside-client</td>
+<td>29</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0.6</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>uncalibrated-sextant</td>
+<td>25</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0.5</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>teneral</td>
+<td>17</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0.5</td>
+<td>-</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>The Author-exclusion column is the <em>Situation</em> table; repositories
+absent from it are 0 (the fork-count prose below it gives occystrap
+one, which is a fork and not a pull request).</p>
+<ul>
+<li><strong>Selected set.</strong> Provenance selects eight repositories: actions,
+  agent-python, client-python, client-python-k3s, kerbside,
+  kerbside-patches, ryll and shakenfist. That is the same eight the
+  author list found and below the twelve at which the plan offers
+  its two fallbacks, so neither fallback is triggered. The management
+  session owns that decision; this records only that the threshold is
+  not reached. <code>development</code> is not selected (0).</li>
+<li><strong>Where the counts disagree.</strong> Six repositories agree exactly.
+  shakenfist is 181 against 15 and client-python 22 against 2. Every
+  one of the extras is a pull request from an organisation member
+  working from a personal fork (165 of 181 and 20 of 22; the
+  organisation has six members); the non-member residue is 16 and 2,
+  against 15 and 2. The one extra in shakenfist is most likely a
+  pull request opened after the <em>Situation</em> count. No fork was found
+  under the base repository's own owner, and no pull request had a
+  null <code>headRepository</code>, so neither of Decision 2's edge cases is
+  exercised by live data; both stay covered by 3c's fixtures only.
+  The disagreement changes the count and not the set today, so it
+  does not move applicability now.</li>
+<li><strong>What that disagreement is a fragility about.</strong> Because members
+  work from personal forks, the applicability test keys on a
+  behaviour that is not external contribution: 165 of shakenfist's
+  181 and 20 of client-python's 22 are members. The sets agree only
+  because no repository's fork pull requests are <em>all</em> from members.
+  One member fork pull request against any of the fifteen selects
+  it, and the issue it then files is titled "External contribution
+  merge process" on a repository that has received none -- the
+  cry-wolf the back brief's first question is about. Recorded, not
+  fixed: the narrowing to non-member authors at measurement time is
+  already written as Decision 2's first fallback, and the trigger
+  for reaching for it is a repository selected whose provenance
+  count and author-exclusion count differ by its whole count.</li>
+<li><strong>Worst single history.</strong> shakenfist: 3,667 pull requests, 37
+  calls, 25.1 s to enumerate in full. It has fork contributions at
+  both ends, so an early exit reads one page either way.</li>
+<li><strong>Worst steady-state weekly cost.</strong> The largest history among the
+  fifteen repositories with no fork contribution is <code>development</code> at
+  457 pull requests, 5 pages, 3.1 s. These cannot exit early. All
+  fifteen together are 28 calls and 17.1 s; the whole fleet in full
+  is 112 calls and 75.7 s. <strong>3b's page cap must exceed 5 pages of 100
+  with margin</strong> (<code>instar</code>, 407, is next).</li>
+<li><strong>Order.</strong> The expectation that contributions sit near the newest
+  end is refuted. kerbside, kerbside-patches, client-python, ryll and
+  shakenfist have their earliest hit in the oldest 2 percent;
+  actions, client-python-k3s and agent-python are late or mid. Worst
+  case across the eight selected repositories is 3 pages oldest-first
+  (actions) and 20 newest-first (kerbside-patches), so oldest-first
+  is the cheaper order on this data. It is not safe in general: a
+  repository whose only contribution is recent costs a full read, as
+  actions nearly does.</li>
+<li><strong>No single query.</strong> None found. GraphQL <code>pullRequests</code> takes
+  <code>states</code>, <code>labels</code>, <code>headRefName</code>, <code>baseRefName</code>, <code>orderBy</code> and
+  <code>after</code>, with no head-repository filter, and the REST pulls list's
+  <code>head</code> filter needs a <code>user:branch</code>. <code>totalCount</code> is available
+  without paging, so the cap can be checked in the first call and
+  raised as an error before reading further. Aliasing several
+  repositories into one GraphQL document would cut calls, not pages.</li>
+<li><strong>What 3b adds to the seam.</strong> <code>GitHubClient</code> has no GraphQL
+  helper, no cursor loop and no pull-request listing method;
+  everything above was a loop of <code>answer(['api', 'graphql', '-f',
+  'query=...', '-F', ...], what, timeout=...)</code> in a scratch script,
+  with cursor and owner passed as <code>-F</code> variables. Nothing was done
+  outside the seam, but 3b needs a method that owns the loop, the
+  cap and the cursor, and <code>FakeGitHub</code> keys on the joined argument
+  list, so each page's cursor needs to be scriptable. No call failed
+  or needed a retry, so retry behaviour is unmeasured.</li>
+</ul>
 <h4 id="risks-and-mitigations_2">Risks and mitigations<a class="headerlink" href="#risks-and-mitigations_2" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>The provenance scan is expensive enough to matter weekly.</strong>
@@ -19208,6 +19634,89 @@ tests and <code>test_every_check_is_reachable_from_a_test_module</code>.</p>
    reinstating it is a one-line change to this section and touches
    nothing else in the phase.</li>
 </ol>
+<p><strong>Execution notes</strong> (2026-12-18, AEDT).</p>
+<ul>
+<li>This phase landed as two pull requests rather than one. The plan
+  itself merged as <code>d748670</code> (#597), which carried the close-out of
+  phase 2 and this section but no implementation, because the pull
+  request was opened at planning time and then drew seven rounds of
+  automated review. The implementation is a second branch and a
+  second pull request. Every earlier phase here put the close-out,
+  the plan and the work on one branch; a phase whose plan is
+  reviewed on its own needs the second branch, which is worth
+  knowing before the next phase is opened early.</li>
+<li>The back brief was answered before any step ran. The criterion is
+  registered but withheld from filing until the fleet sweep can
+  clear what it finds, rather than filing in eight repositories that
+  cannot act on it; Decision 1 stands, so the criterion asserts no
+  heading skeleton; and this session may open the pull request.</li>
+<li>Withholding needed a mechanism that did not exist. Nothing could
+  register a criterion and hold its issues: <code>audit-check.py</code> takes
+  no check filter, <code>audit-manage-issues.py</code> files on any <code>fail</code>, and
+  <code>REPO_OVERRIDES</code>'s <code>only_checks</code> is a per-repository allowlist
+  that would have to be stated in eight entries and then removed
+  again. <code>ISSUES_WITHHELD</code> in <code>audit-manage-issues.py</code> is the
+  answer, and it is this phase's one piece of work that is in no
+  step of the table above.</li>
+<li>Steps ran strictly in sequence: 3a, then the filing gate, then 3b,
+  then 3c, then 3d. All but 3a write to one worktree and most run
+  <code>pre-commit</code> over it, and 3b consumes 3a's measurement for its
+  page cap and scan order. 3b and 3c are one commit, as the step
+  plan requires.</li>
+<li>3a answered the back brief's first question rather than leaving
+  it: provenance selects the same eight repositories the author list
+  found, so neither fallback is needed, and <code>development</code> is not
+  selected, so this repository is not audited against a document it
+  does not have.</li>
+<li>3a also refuted the expectation this section had asked it to
+  confirm. Contributions do not sit near the newest end: five of the
+  eight have their earliest fork pull request in the oldest two per
+  cent, so the walk runs oldest first. The expectation had been
+  written here as a fact during review and was corrected to an
+  expectation before 3a ran, which is the only reason the measured
+  answer was allowed to contradict it.</li>
+<li>Decision 11 was wrong twice and is corrected above, both found by
+  implementing it. It named <code>read_blob()</code> as the reader for the
+  block comparison, but <code>read_blob()</code> returns bytes for
+  byte-for-byte template comparisons while <code>validate_shared_blocks</code>
+  compares normalised text, so the document is read with
+  <code>repo.read()</code> as <code>plans.py</code>'s two callers read it. And it took a
+  data path from "prose or a table cell"; 3b implemented that,
+  measured it against all three copies and narrowed it to the
+  scanner table's Tool column, because the prose is about the
+  contributor's branch. On shakenfist's copy the prose yields
+  seventeen further path-shaped spans, nine of them files the
+  repository is right not to have.</li>
+<li>The withholding mechanism shipped without a test that its listed
+  ids are registered checks, because with an empty list such a test
+  could only pass vacuously and no mutation could kill it. 3b added
+  it with the first real entry.</li>
+<li><strong>The rehearsal.</strong> <code>audit-check.py</code> was run against all eight
+  selected repositories and against this one, and
+  <code>audit-manage-issues.py --dry-run</code> was run over the nine results.
+  Every selected repository reports <code>fail</code> and this one reports
+  <code>not_applicable</code>, so the predicted issue list names every repository
+  the applicability test selects and no others. The rehearsal files
+  nothing: each of the eight prints <code>FAIL -- no issue filed, issue
+  filing withheld</code> with the reason, which is the withholding working
+  end to end rather than only in its unit tests.</li>
+<li><strong>What the eight fail on splits as the plan expected.</strong> Five have no
+  <code>MERGE-TEMPLATE.md</code> at all and are told so with the pull request and
+  fork that selected them, which for <code>agent-python</code> is #38 from a
+  contributor's own fork. The three that carry the document fail on
+  all thirteen blocks, each named with the canonical file to copy it
+  from, because phase 2 extracted the blocks here and no adopter has
+  taken them yet. That is the fleet sweep's work, and it is why the
+  issues are withheld.</li>
+<li><strong>A stale clone changes the reason, not the verdict.</strong> The local
+  <code>client-python-k3s</code> checkout predates its <code>MERGE-TEMPLATE.md</code>, so
+  the first rehearsal reported the document absent there. Re-run
+  against the current head it reports the thirteen missing blocks
+  instead, joining the other two adopters. The verdict is <code>fail</code>
+  either way and the predicted issue list is unchanged, but the body
+  is not: a rehearsal of what the scheduled run would say needs
+  current checkouts, because the scheduled run clones fresh.</li>
+</ul>
 <h3 id="phase-4-the-step-7-coupling-and-the-fleet-sweep">Phase 4: the Step 7 coupling and the fleet sweep<a class="headerlink" href="#phase-4-the-step-7-coupling-and-the-fleet-sweep" title="Permanent link">&para;</a></h3>
 <p>Two unrelated-looking pieces that land together because the sweep
 is what proves the criterion files a fixable issue.</p>

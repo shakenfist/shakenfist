@@ -16,7 +16,7 @@
         <link rel="prev" href="../">
       
       
-        <link rel="next" href="../PLAN-consistency-audit-phase-01-blocks-and-stamp/">
+        <link rel="next" href="../PLAN-consistency-audit-phase-06-push-audit/">
       
       
         
@@ -2582,6 +2582,34 @@
     
   
     Audit: Exporting repo configuration changes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/audits/merge-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: External contribution merge process
   
 
     
@@ -9163,6 +9191,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PLAN-consistency-audit-phase-06-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consistency audit compliance -- phase 6: push audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -16061,7 +16117,7 @@ to forcing it.</p>
 <td>3. Skillsaw CI detection, upstream</td>
 <td><a href="/components/kerbside/plans/PLAN-consistency-audit-phase-03-skillsaw-detection/">PLAN-consistency-audit-phase-03-skillsaw-detection.md</a></td>
 <td>Complete</td>
-<td>16e6173</td>
+<td>development 223373f (#73); kerbside 16e6173 (plan only)</td>
 </tr>
 <tr>
 <td>4. Review scope and session scaffolding</td>
@@ -16077,8 +16133,8 @@ to forcing it.</p>
 </tr>
 <tr>
 <td>6. Push audit</td>
-<td>PLAN-consistency-audit-phase-06-push-audit.md</td>
-<td>Not started</td>
+<td><a href="/components/kerbside/plans/PLAN-consistency-audit-phase-06-push-audit/">PLAN-consistency-audit-phase-06-push-audit.md</a></td>
+<td>Complete</td>
 <td></td>
 </tr>
 </tbody>
@@ -16215,15 +16271,25 @@ on a pull request it skips and blocks it forever. The new
 <code>.github/actionlint.yaml</code>, which otherwise fails on the
 workflow.</p>
 <p><strong>Phase 6 -- push audit.</strong> Work through <code>PUSH-AUDIT.md</code> over
-the accumulated diff of phases 1, 2 and 4 against <code>develop</code>
--- phase 3 lands in another repository and is audited there,
-as part of the pull request that lands it. Name the commit
-range explicitly, from the <code>Merged</code> column above, and
-substitute it wherever <code>PUSH-AUDIT.md</code> says <code>git diff
-develop...HEAD</code>. Note the ordering hazard: phase 1 adds
-three criteria to <code>PUSH-AUDIT.md</code>, so this phase runs a
-checklist that phase 1 changed, and must be run from the
-version of the file that phase 1 produced.</p>
+the accumulated work of phases 1, 2, 4 and 5 against
+<code>develop</code>. Phase 3's code lands in another repository, so it
+is audited there; its kerbside merge <code>16e6173</code> is plan-only
+and carries no shipped change. Name the commit range
+explicitly, from the <code>Merged</code> column above, and substitute it
+wherever <code>PUSH-AUDIT.md</code> says <code>git diff develop...HEAD</code>.</p>
+<p>Two corrections to this sketch, made by the phase 6 survey on
+2026-11-04 and set out in full in that phase's plan. The
+sketch was written when the plan had five phases, so it
+omitted phase 5 -- which has the largest shipped surface of
+any phase and the range's only security finding. And the
+ordering hazard it names resolves the other way round: phase
+1 does add three criteria to <code>PUSH-AUDIT.md</code>, but phase 5
+later added a fourth block to the same file, and the
+<code>plan-push-audit-phase</code> block in <code>PLAN-TEMPLATE.md</code> has since
+moved on again, and was at v5 when phase 6 ran. The audit
+therefore runs from the copy on <code>develop</code> today, a strict
+superset of the one phase 1 produced, rather than from phase
+1's.</p>
 <h3 id="phase-status">Phase status<a class="headerlink" href="#phase-status" title="Permanent link">&para;</a></h3>
 <!-- shared-block: plan-status-vocabulary v1 -->
 <p>Plan status vocabulary (shared block; do not edit -- the canonical
@@ -16373,7 +16439,12 @@ passes a repository running no linter at all is worse than
 the false negative it fixes. Phase 4 was planned at high effort,
 because the scope configuration it writes is load-bearing
 for an audit and expensive to redo once reading has started
-against it. Phase 5 follows <code>PUSH-AUDIT.md</code>.</p>
+against it. Phase 5 was planned at medium effort: a template
+adoption whose correctness is a byte-for-byte comparison.
+Phase 6 follows <code>PUSH-AUDIT.md</code>, and was planned at high
+effort, because deciding the audit range and proving it
+against the tree is the judgment-heavy part of a push audit
+and a wrong range makes the whole audit worthless.</p>
 <h3 id="step-level-guidance">Step-level guidance<a class="headerlink" href="#step-level-guidance" title="Permanent link">&para;</a></h3>
 <p>Each phase plan includes the step table described in
 <code>PLAN-TEMPLATE.md</code> (step, effort, model, isolation, brief),
@@ -16422,9 +16493,18 @@ implemented because the following statements will be true:</p>
   shared blocks, byte-identical to their canonical copies.</li>
 <li><code>PLAN-TEMPLATE.md</code> carries the <code>plan-push-audit-phase</code>
   shared block, byte-identical to its canonical copy.</li>
-<li><code>kerbside/api/static/sfui/.sfui-commit</code> names the commit
-  at sfui's <code>develop</code> HEAD, and <code>tools/vendor.sh --check</code>
-  from a checkout at that commit reports no difference.</li>
+<li><code>kerbside/api/static/sfui/.sfui-commit</code> named the commit
+  at sfui's <code>develop</code> HEAD when this plan's work landed, and
+  <code>tools/vendor.sh --check</code> from a checkout at that commit
+  reported no difference. The criterion is satisfied by the
+  state at that moment rather than durably: sfui takes
+  commits, the stamp goes stale within days, and the
+  <code>sfui-vendor</code> audit has filed and closed nine issues
+  against it since phase 1. Holding it green is #715's job --
+  <em>Automate the sfui re-vendor instead of waiting for the
+  audit to notice</em>, open -- not this plan's. Measured at the
+  phase 6 push audit on 2026-12-18: stamp <code>10f61a6</code>, equal to
+  sfui's <code>develop</code> HEAD.</li>
 <li>No file matching <code>pr-address-comments.yml</code>,
   <code>address-comments-with-claude.sh</code>, <code>render-review.py</code> or
   <code>review-schema.json</code> exists anywhere in the tree, and
