@@ -54,8 +54,13 @@ class FakeInstance:
         self.power_on_while_locked = []
 
         # The restore powers on an instance in state created which the
-        # database records as running.
+        # database records as running. ``writes`` records every power and
+        # agent state write in order, because a writer of a "not running"
+        # power state must write power_state before agent_state -- see
+        # docs/developer_guide/agent_protocol.md.
         self.power_state = {'power_state': power_state}
+        self._agent_state = 'ready'
+        self.writes = []
         self.state = mock.MagicMock()
         self.state.value = state
         self.locked = False
@@ -93,6 +98,22 @@ class FakeInstance:
         finally:
             self.locked = False
 
+    @property
+    def agent_state(self):
+        return self._agent_state
+
+    @agent_state.setter
+    def agent_state(self, new_value):
+        self._agent_state = new_value
+        self.writes.append(('agent_state', new_value))
+
+    def update_power_state(self, state):
+        if self.power_state.get('power_state') == state:
+            return False
+        self.power_state = {'power_state': state}
+        self.writes.append(('power_state', state))
+        return True
+
     def power_on(self):
         self.power_on_calls += 1
         self.power_on_while_locked.append(self.locked)
@@ -101,6 +122,7 @@ class FakeInstance:
 
     def add_event(self, event_type, message, extra=None):
         self.events.append((event_type, message, extra))
+        self.writes.append(('event', message))
 
     def enqueue_delete_due_error(self, error_msg):
         self.delete_errors.append(error_msg)
@@ -112,9 +134,13 @@ class FakeInstance:
 class FakeDomain:
     def __init__(self, active):
         self._active = active
+        self.autostart_calls = []
 
     def isActive(self):
         return self._active
+
+    def setAutostart(self, flag):
+        self.autostart_calls.append(flag)
 
 
 class FakeLibvirtConnection:
@@ -376,6 +402,57 @@ class RestoreTellsNotYetFromNeverTestCase(base.ShakenFistTestCase):
         # comes back unrecoverable, which is worse than the state the
         # incident left behind.
         self.assertEqual([], inst.delete_errors)
+
+    def test_an_instance_which_will_not_start_is_recorded_off(self):
+        """The decision not to try is recorded, not just logged.
+
+        This is the only writer which can record it: the cleaner's
+        inactive domain pass exempts a domain which failed to start,
+        deliberately, so that this restore decides (issue 4625). When this
+        path recorded nothing, an instance libvirt had shut off and which
+        could never start again was served as power state on, agent state
+        ready and no error, for as long as the blob stayed missing (issue
+        5351) -- so the tooling written to find instances which did not
+        survive a reboot reported the reboot clean.
+        """
+        inst = FakeInstance('uuid-blobless', power_state='on')
+        inst.block_devices = _backing(
+            '/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID)
+
+        self._run(inst)
+
+        self.assertEqual('off', inst.power_state['power_state'])
+        self.assertEqual('not ready (instance powered off)', inst.agent_state)
+
+        # power_state before agent_state, and both before the event
+        # callers wait on.
+        self.assertEqual(
+            [('power_state', 'off'),
+             ('agent_state', 'not ready (instance powered off)'),
+             ('event',
+              'instance cannot start until its backing blobs are restored')],
+            inst.writes)
+
+    def test_the_autostart_flag_is_left_to_the_cleaner(self):
+        """Recording the power state does not reach for libvirt here.
+
+        An inactive domain recorded off with its autostart flag still set
+        is exactly what the cleaner's _clear_autostart_of_powered_off()
+        exists for, and it does that under the instance lock on a domain
+        it looked up itself. Clearing the flag here as well would be a
+        second writer of it on a path which has no domain in hand.
+        """
+        inst = FakeInstance('uuid-blobless', power_state='on')
+        inst.block_devices = _backing(
+            '/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID)
+        domain = FakeDomain(False)
+
+        with mock.patch.object(
+                startup_tasks, 'util_libvirt',
+                fake_libvirt({inst.uuid: domain})):
+            startup_tasks._restore_powered_on_instances([inst])
+
+        self.assertEqual([], domain.autostart_calls)
 
     def test_a_whole_chain_is_reported(self):
         """A thin snapshot's parents are backing files too.

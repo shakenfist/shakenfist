@@ -480,6 +480,52 @@ class TestStateChanges(base.BaseNamespacedTestCase):
         self._assert_power_state(inst['uuid'], 'on', 'after restored power on')
         self._await_instance_ready(inst['uuid'])
 
+        # And again from a ready agent, which is the shape issue 5351
+        # reported: the instance is running with its agent ready, its
+        # domain goes away underneath it, and the power on which should
+        # bring it back cannot. Recording 'off' without invalidating the
+        # agent state left the API answering power state off and agent
+        # state ready, which no later pass corrects -- the guest is not
+        # there to talk to, and the cleaner finds the power state already
+        # written and does no more.
+        #
+        # The disk is moved aside before the domain is destroyed so that
+        # only one command separates the destroy from the power on: the
+        # cleaner may still notice the inactive domain first and record
+        # the instance off itself, which is a correct outcome too.
+        moved = False
+        try:
+            self._node_exec(node, ['mv', disk_path, aside_path], sudo=True)
+            moved = True
+            self._node_exec(
+                node, ['virsh', 'destroy', 'sf:%s' % inst['uuid']], sudo=True)
+            self._emit_tracing_event({
+                'msg': 'Destroyed domain of a ready instance',
+                'instance_uuid': inst['uuid']
+            })
+
+            self.assertRaises(
+                apiclient.InternalServerError,
+                self.test_client.power_on_instance, inst['uuid'])
+            self._assert_power_state(
+                inst['uuid'], 'off', 'after failed power on of a ready guest')
+
+            agent_state = self.system_client.get_instance(
+                inst['uuid'])['agent_state']
+            self.assertFalse(
+                agent_state.startswith('ready'),
+                'Instance %s reports agent state %r after a power on which '
+                'never started the guest' % (inst['uuid'], agent_state))
+            self._emit_tracing_event({
+                'msg': 'Agent state invalidated by failed power on',
+                'instance_uuid': inst['uuid'],
+                'agent_state': agent_state
+            })
+
+        finally:
+            if moved:
+                self._node_exec(node, ['mv', aside_path, disk_path], sudo=True)
+
     def _detected_poweroff_reason(self, instance_uuid, after):
         """Return the libvirt shutoff reason on a 'detected poweroff' event.
 

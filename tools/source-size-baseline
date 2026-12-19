@@ -21,7 +21,7 @@
 4139 shakenfist/external_api/auth.py
 3921 shakenfist/external_api/base.py
 3381 shakenfist/external_api/instance.py
-4326 shakenfist/instance.py
+4335 shakenfist/instance.py
 35430 shakenfist/mariadb.py
 1518 shakenfist/operations/baseoperation.py
 2328 shakenfist/scheduler.py
@@ -43,7 +43,7 @@
 2101 shakenfist/tests/test_events_storage.py
 3020 shakenfist/tests/test_external_api.py
 1714 shakenfist/tests/test_federation.py
-6413 shakenfist/tests/test_instance.py
+6436 shakenfist/tests/test_instance.py
 3743 shakenfist/tests/test_mariadb_capacity_admission.py
 2173 shakenfist/tests/test_mariadb_capacity_admission_live.py
 3285 shakenfist/tests/test_mariadb_capacity_holds.py
