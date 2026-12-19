@@ -888,6 +888,49 @@ cluster means the node is on more networks than the budget reaches,
 which is a choice between rotating through them and raising the budget;
 seeing it during an incident is the bound doing its job.
 
+## Floating addresses which are not plumbed
+
+A floating address is two things at once: a row in the floating
+network's IPAM, and a veth pair whose inner end carries the address
+inside the network's namespace. The floating IP reaper audits both.
+
+The IPAM half is a comparison of the database with itself -- a
+reservation with no owner is a leak, and an owner with no reservation
+is rescued. The host half compares the namespace with the database,
+and it runs on the network node only, because that is the only node
+with the namespaces in it. Once every thirty second sweep each network
+which has a floating address at all has its namespace read once, and
+any floating address the database says exists and the namespace does
+not have gets a `network_add_floating_ip` operation enqueued for it,
+at background priority. In the log stream:
+
+```
+Floating address is not plumbed, repairing
+```
+
+and the event `floating address missing from namespace, reinstalling`
+is recorded on the network.
+
+Two things hold the repair back. A cluster operation already targeting
+the network installs the float on its way past, so the audit stays out
+of its way rather than queueing a second operation behind the first;
+and an address which has just had a repair enqueued is left alone for
+five minutes, so an address which cannot be installed costs one
+operation per five minutes rather than one per sweep. The repair is
+idempotent, so the cost of waiting is latency and nothing else.
+
+This exists because nothing else looks. `is_okay()`, the health check
+the network maintainer drives its reconciliation from, audits the
+bridge, dnsmasq and the namespace NAT rules, and has never audited
+floating addresses -- so before this audit a float which failed to land
+stayed absent indefinitely, with the cluster's own state saying it was
+configured, and the only way to find it was to diff
+`ip netns exec <netns> ip addr` against the floating addresses the API
+reports. Expect to see a repair after a network node reboot, where
+every floating address on every network is re-installed at once;
+repeated repairs of the same address mean the add itself is failing,
+and the operation's error report says why.
+
 ## Stray vxlan reaping
 
 Which networks a node should be carrying is a closed question: a network

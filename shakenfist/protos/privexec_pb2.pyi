@@ -330,12 +330,26 @@ class AddFloatingIPReply(_message.Message):
         CREATE_INTERFACE_FAILED: AddFloatingIPReply._Errors.ValueType  # 1
         ADD_ADDRESS_FAILED: AddFloatingIPReply._Errors.ValueType  # 2
         IPTABLES_FAILED: AddFloatingIPReply._Errors.ValueType  # 3
+        VERIFICATION_FAILED: AddFloatingIPReply._Errors.ValueType  # 4
+        """Every step reported success and the address still is not on
+        the inner end inside the network's namespace. An OK reply is
+        recorded as a completed operation which nothing revisits, so
+        the handler reads the end state back rather than trusting the
+        commands it issued (issue 5346).
+        """
 
     class Errors(_Errors, metaclass=_ErrorsEnumTypeWrapper): ...
     OK: AddFloatingIPReply.Errors.ValueType  # 0
     CREATE_INTERFACE_FAILED: AddFloatingIPReply.Errors.ValueType  # 1
     ADD_ADDRESS_FAILED: AddFloatingIPReply.Errors.ValueType  # 2
     IPTABLES_FAILED: AddFloatingIPReply.Errors.ValueType  # 3
+    VERIFICATION_FAILED: AddFloatingIPReply.Errors.ValueType  # 4
+    """Every step reported success and the address still is not on
+    the inner end inside the network's namespace. An OK reply is
+    recorded as a completed operation which nothing revisits, so
+    the handler reads the end state back rather than trusting the
+    commands it issued (issue 5346).
+    """
 
     NETWORK_UUID_FIELD_NUMBER: _builtins.int
     FLOATING_ADDRESS_FIELD_NUMBER: _builtins.int
