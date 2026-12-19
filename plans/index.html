@@ -16204,6 +16204,13 @@ maintained document, so it may state things a later phase overturned.</p>
 <td>Complete</td>
 <td>2 of 2</td>
 </tr>
+<tr>
+<td>2026-12-19</td>
+<td><a href="PLAN-floating-ip-reconciliation/">Floating IP reconciliation</a></td>
+<td>Floating IPs are the one network drift class nothing audits. <code>Network.is_okay()</code> checks the bridge, dnsmasq's liveness, dnsmasq's DHCP answers and the namespace NAT hairpin; <code>is_mesh_okay()</code> checks the VXLAN flood FDB; the maintainer checks the in-namespace routes of <em>routed</em> addresses. Per-interface floating IPs are checked by nothing, so they are installed only on demand or by the network-node recreate branch, and a float missed in that one batch is missing permanently rather than until the next pass -- an ansible deploy on 2026-12-19 recreated a network on all six nodes and enqueued not one <code>network_add_floating_ip</code>, which is the design working as written. That is also why #5346 is invisible: nothing in Shaken Fist disagrees with itself about its floats because no code looks at them, and a monitoring check has nothing to ask. #5346's own hypothesis is ruled out before the plan starts -- the <code>f10a7f10</code> sentinel it reads as a clue is <code>FLOATING_NETWORK_UUID</code>, passed deliberately as the second target of a multi-target audit event, and coalescing cannot fold the batch because <code>network_add_floating_ip</code> is excluded from <code>COALESCIBLE_TASKS</code> and both dedup paths key on task name -- as are a dispatch-side parameter mix-up and a privexec hard failure, which would have produced seven error reports rather than the one ERROR counted since boot. What remains is that privexec returned OK without installing anything, or that the pairs were created and then destroyed, and the live state cannot decide between them: CI recycled the affected runners twenty minutes after the issue was filed, the second affected network was deleted outright, and <code>sf-net</code> has restarted twice since. So phase 1 is a deliberate reproduction whose most informative datum is one nobody has looked at -- whether the outer <code>flt-*</code> ends survive in the root namespace, since a veth dies with its peer. Phase 2 lands the auditor regardless of what phase 1 finds, because an unaudited drift class is a defect on its own, and phase 3 makes an add that installs nothing stop reporting success</td>
+<td>Not started</td>
+<td>0 of 5</td>
+</tr>
 </tbody>
 </table>
 
