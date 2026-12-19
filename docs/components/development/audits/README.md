@@ -36,6 +36,18 @@ file over 2 MiB, which is declined rather than judged on a prefix. A
 repository can therefore neither point the audit at a file it does not
 contain nor make it read without end.
 
+One criterion departs from that, and says so on its own page:
+[merge-process.md](/components/development/audits/merge-process/) asks whether a path the audited
+document names is *present in the clone* rather than whether the audit
+would read it, so a file over the cap is present and a directory
+occupying the name is too. It reads none of them; it only asks whether
+the name is occupied, and a path resolving out of the clone is still
+refused. The reason is that the paths in question are a scanner's
+configuration files, which can be larger than the cap, and reporting
+one missing would be a false finding. Where that criterion needs a
+regular file -- a path its document invokes as a command -- it asks for
+one separately.
+
 ## File structure
 
 Each audit file follows this structure:
@@ -275,6 +287,7 @@ attached rather than quietly disappearing from the table.
 | [eol-producers.md](/components/development/audits/eol-producers/) | No runner label is offered for a distribution release that has reached end of life |
 | [source-size-ratchet.md](/components/development/audits/source-size-ratchet/) | The source size ratchet is adopted verbatim, hooked into pre-commit, and reached by CI |
 | [rust-function-length-lint.md](/components/development/audits/rust-function-length-lint/) | Rust projects lint against over-long functions, and explain each exemption |
+| [merge-process.md](/components/development/audits/merge-process/) | A repository that has ever had a pull request opened from a fork carries MERGE-TEMPLATE.md, with the current shared blocks and a Wave 0 step naming tools it has |
 
 ## Beyond the audits
 

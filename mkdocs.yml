@@ -147,6 +147,7 @@ nav:
                 - "Audit: End-of-life runner labels offered": components/development/audits/eol-producers.md
                 - "Audit: Expensive lane path filtering": components/development/audits/expensive-lane-path-filter.md
                 - "Audit: Exporting repo configuration changes": components/development/audits/export-repo-config.md
+                - "Audit: External contribution merge process": components/development/audits/merge-process.md
                 - "Audit: Fork guards": components/development/audits/fork-guards.md
                 - "Audit: Fuzz nightly reporting": components/development/audits/fuzz-nightly-reporting.md
                 - "Audit: Generated version file": components/development/audits/version-file-gitignore.md
@@ -360,6 +361,7 @@ nav:
             - Plans:
                 - "Plans index": components/kerbside/plans/index.md
                 - "Consistency audit compliance": components/kerbside/plans/PLAN-consistency-audit.md
+                - "Consistency audit compliance -- phase 6: push audit": components/kerbside/plans/PLAN-consistency-audit-phase-06-push-audit.md
                 - "Consistency audit phase 1: shared blocks, vendor stamp and settings closeout": components/kerbside/plans/PLAN-consistency-audit-phase-01-blocks-and-stamp.md
                 - "Consistency audit phase 2: retire the comment addresser": components/kerbside/plans/PLAN-consistency-audit-phase-02-retire-addresser.md
                 - "Consistency audit phase 3: skillsaw CI detection, upstream": components/kerbside/plans/PLAN-consistency-audit-phase-03-skillsaw-detection.md
