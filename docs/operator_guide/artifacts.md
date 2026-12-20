@@ -351,8 +351,8 @@ it again. There are three answers:
 - **A copy exists, but in a state nothing will replicate.** A blob which
   is deleted or errored is one `ensure_local()` refuses to copy, so no
   operation would move it even though other nodes still hold it. This is
-  logged at `error` as `A blob instances on this node need is not in a
-  replicable state`, with the blob's state and the number of other
+  logged once at `error` as `A blob instances on this node need is not
+  in a replicable state`, with the blob's state and the number of other
   locations, and recorded as an event on the node, the blob and each
   affected instance. **This is not data loss**: the copies are still
   there, and restoring the blob's state -- usually by finding out what
@@ -360,20 +360,27 @@ it again. There are three answers:
   back without going to backups.
 
 - **No copy exists anywhere.** The data is gone and nothing in the
-  cluster can bring it back. This is logged at `error`, every pass, as
-  `No copy remains of a blob instances on this node need`, and is
-  recorded as an event on the node (which also names the affected
-  instances), on the blob, and on each affected instance.
+  cluster can bring it back. This is logged once at `error` as `No copy
+  remains of a blob instances on this node need`, and is recorded as an
+  event on the node (which also names the affected instances), on the
+  blob, and on each affected instance.
 
 Both of the last two write the same event on the affected instances --
 *instance cannot start until its backing blob is restored* -- because the
 instance cannot start either way and the blob's state is not something a
 tenant can act on. That is what a tenant asking "why will my instance not
-boot?" needs to see. Those events are written once per discovery rather
-than once per pass, because an event is durable; the `error` log line is
-the thing that repeats. A blob which moves from the second answer to the
-third -- its last other copy goes too -- is a new discovery and is
-reported again.
+boot?" needs to see.
+
+Both the events and the `error` log line are written once per discovery
+rather than once per pass. A gap only an operator can close lasts as long
+as they take to close it, so a line per pass is 288 a day per blob, which
+buries the discovery rather than repeating it; the events are the durable
+record that the gap is still open, and the log line is the notice that it
+opened. A blob which moves from the second answer to the third -- its last
+other copy goes too -- is a new discovery and is reported again, and so is
+one which is restored and lost a second time. Restarting `sf-cleaner`
+forgets what it has reported, so each gap which is still open is reported
+once more.
 
 The affected instances are not errored or deleted. Every instance error
 state is terminal, so erroring one would make an instance unrecoverable

@@ -1150,6 +1150,23 @@ queryable, auditable reference system. Blob reference counts are computed
 dynamically from this table via `mariadb.count_references_to()`. Blob locations
 are queried via `mariadb.get_references_to()` filtered by `BLOB_LOCATION`.
 
+A `disk` reference is written twice, from two different structures, and
+both are needed. `Instance._populate_block_devices()` writes one for every
+disk whose *specification* already names a blob -- a snapshot restore, or
+a disk given as `sf://blob/<uuid>` -- which pins that blob while the
+instance is being built. `Instance._record_disk_blob_references()` writes
+one for every disk the *finalized* block devices name, which is where a
+disk given as an image URL gets its reference at all: `create()` resolves
+that URL to the artifact's most recent index long after the first pass
+ran, and without the second pass nothing referenced the image the instance
+boots from ([#5326](https://github.com/shakenfist/shakenfist/issues/5326)).
+Both index by position in `disk_spec`, so the second refreshes the first's
+row rather than adding a second row for one disk; a config drive is not a
+`disk_spec` entry and consumes no index. Neither pass runs again for an
+instance whose block devices are already finalized, so an instance created
+before the second pass existed has no such reference and is protected by
+the reaper's instance-usage check instead.
+
 Because a reference counts against its target for as long as the row exists,
 a deleted object must not hold any. Each type removes the references it
 holds when it is deleted: `Instance._delete_globally()`, `Artifact.delete()`
@@ -1168,8 +1185,8 @@ a blob comes to hold (container members, chunks) has to be cleared in
 Two sweeps delete an unreferenced blob: `_cluster_wide_cleanup()` in the
 cluster daemon and `_process_per_blob_queue()` in its scheduled tasks.
 Both read `Blob.ref_count` and both delete the blob and every replica of
-it 300 seconds after `last_used or fetched_at`. Three rules keep that
-from destroying work which has not finished:
+it 300 seconds after `last_used or fetched_at`. Four rules keep that
+from destroying work which has not finished, or data which is in use:
 
 * **A count which did not happen is not a count of zero.**
   `count_references_to()` raises `DatabaseUnavailable` rather than
@@ -1245,6 +1262,28 @@ from destroying work which has not finished:
   in `shakenfist/tests/test_hard_delete_batch_parity.py` asserts the
   pairing over the class rather than over the three types that have it
   today.
+* **A blob a running instance is booted from is not unused.** Both
+  sweeps consult `instance.instance_blob_usage()` and refuse to delete a
+  blob any healthy instance's disk names, directly or through its
+  dependency chain, whatever the reference count says
+  ([#5326](https://github.com/shakenfist/shakenfist/issues/5326)). This
+  is a corroborating check rather than a redundant one: the count really
+  can be zero for a blob two instances are running on, because a disk
+  given as an image URL resolves to a blob only during
+  `Instance.create()` and the instance created before
+  `_record_disk_blob_references()` wrote that reference never held one,
+  while `Artifact.delete_old_versions()` drops the artifact's own
+  reference as soon as a newer version of the image lands.
+
+  The two sweeps pay for the answer differently.
+  `_cluster_wide_cleanup()` already computes the map once per pass for
+  its replication arithmetic, so the check is free and is asked first.
+  `_process_per_blob_queue()` has no map, and the walk reads every
+  healthy instance and each of its disks' dependency chains (#3502,
+  #3876), so `_instance_usage_defers_reaping()` computes it lazily, at
+  most once per call to the sweep, and is asked after the cheaper gates.
+  A walk which fails answers "in use", because an answer which did not
+  arrive is not "nothing needs this".
 * **A writer may also heartbeat.** `http_fetch()` calls `record_usage()`
   on every progress tick, which keeps `last_used` moving while data
   flows (#4000). That is belt and braces now rather than the only thing
@@ -1252,7 +1291,7 @@ from destroying work which has not finished:
   forgotten heartbeat meant silent data loss.
 
 The error-state deletion in `_process_per_blob_queue()` is deliberately
-not guarded by either of the first two: it fires on
+not guarded by the first two: it fires on
 `BLOB_ERROR_RETENTION` rather than on a reference count, and an errored
 blob has no data behind it for an operation to still be writing.
 

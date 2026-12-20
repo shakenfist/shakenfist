@@ -119,6 +119,9 @@ class BlobSweepPendingOperationMockedTestCase(base.ShakenFistTestCase):
             'shakenfist.daemons.cluster.scheduled_tasks.mariadb'
             '.has_pending_cluster_operation_target',
             return_value=False).start()
+        self.mock_usage = mock.patch(
+            'shakenfist.daemons.cluster.scheduled_tasks'
+            '.instance_blob_usage', return_value={}).start()
         self.addCleanup(mock.patch.stopall)
 
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.nbo_schema.create_and_enqueue')

@@ -577,20 +577,28 @@ class Monitor(daemon.Daemon):
                        'replicable state')
             extra = {'blob': blob_uuid, 'instances': users,
                      'state': b.state.value, 'locations': len(peers)}
-            log_ctx.with_fields({
-                'state': b.state.value, 'locations': len(peers)}).error(
-                'A blob instances on this node need is not in a replicable '
-                'state')
+            log_ctx = log_ctx.with_fields({
+                'state': b.state.value, 'locations': len(peers)})
+            log_message = ('A blob instances on this node need is not in a '
+                           'replicable state')
         else:
             reported = 'lost'
             message = 'blob lost, no copy remains in the cluster'
             extra = {'blob': blob_uuid, 'instances': users}
-            log_ctx.error(
-                'No copy remains of a blob instances on this node need')
+            log_message = ('No copy remains of a blob instances on this node '
+                           'need')
 
+        # The log line goes out with the events, once per gap, rather than
+        # ahead of the memo on every pass. A gap only an operator can close
+        # lasts for as long as they take -- 36 hours and 860 ERRORs in
+        # issue 5326 -- and a discovery repeated 288 times a day is buried
+        # rather than reported. "Events and logs are different channels":
+        # the eventlogs below are the durable record that the gap is open,
+        # and this is the notice that it opened.
         if self._reported_unfetchable_blobs.get(blob_uuid) == reported:
             return
         self._reported_unfetchable_blobs[blob_uuid] = reported
+        log_ctx.error(log_message)
 
         # The node's events are admin only, so they carry the detail. The
         # blob's are readable by any authenticated caller and the

@@ -1,20 +1,15 @@
 # Copyright 2026 Michael Still and contributors
 #
 # The cluster maintainer reaps blobs with no references which have not
-# been used for 300 seconds. A blob under fetch has no references (the
-# artifact index reference is only created once the fetch succeeds),
-# so the only thing standing between an in-flight fetch and the reaper
-# is a fresh last_used: http_fetch() persists one as a heartbeat while
-# data is flowing (issue 4000, and see test_blob_http_fetch.py). These
-# tests pin the reaper side of that contract -- a fresh last_used
-# survives the pass, a stale one is reaped, and a never-used blob gets
-# its grace period from fetched_at.
+# been used for 300 seconds. A blob under fetch has no references, so
+# only a fresh last_used protects it: http_fetch() persists one as a
+# heartbeat (issue 4000, and see test_blob_http_fetch.py). These tests
+# pin the reaper side -- a fresh last_used survives, a stale one is
+# reaped, and a never-used blob gets its grace period from fetched_at.
 #
-# The heartbeat is not the whole protection, because it only covers a
-# writer which is already running: a blob whose operation is still
-# queued has nothing ticking for it. So the reaper also refuses to
-# delete a blob which is the target of a pending mutating cluster
-# operation, however long that operation takes (issue 5182).
+# The heartbeat only covers a running writer, so the reaper also refuses
+# a blob targeted by a pending mutating cluster operation (issue 5182)
+# or one a healthy instance is booted from (issue 5326).
 
 import threading
 import time
@@ -29,6 +24,8 @@ from shakenfist.tests import base
 
 BLOB_UUID_1 = '11111111-1111-4111-8111-111111111111'
 BLOB_UUID_2 = '22222222-2222-4222-8222-222222222222'
+INSTANCE_UUID_1 = '44444444-4444-4444-8444-444444444444'
+INSTANCE_UUID_2 = '55555555-5555-4555-8555-555555555555'
 
 
 class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
@@ -50,7 +47,7 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
 
     def _run_pass(self, mock_mariadb, mock_ipam, mock_network, mock_artifact,
                   mock_instance, mock_blob, mock_low_disk, mock_nodes,
-                  the_blob, pending_operation=False):
+                  the_blob, pending_operation=False, blob_usage=None):
         """Run one cleanup pass over one blob, or over a list of them."""
         blobs = the_blob if isinstance(the_blob, list) else [the_blob]
         # The orphan artifact sweep lists namespaces once per pass and
@@ -63,7 +60,10 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
         mock_ipam.IPAMs.return_value = []
         mock_network.floating_network.return_value = None
         mock_artifact.Artifacts.return_value = []
-        mock_instance.instance_blob_usage.return_value = {}
+        # Which instances are using which blobs. An empty map is "no
+        # instance is using anything", which every reaping test below
+        # needs; a test which wants the guard says so.
+        mock_instance.instance_blob_usage.return_value = blob_usage or {}
         mock_low_disk.return_value = []
         mock_nodes.return_value = []
 
@@ -81,7 +81,11 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
         # uuid from the list above and a side_effect list would couple
         # the test to how many times the pass happens to call from_db().
         by_uuid = {str(b.uuid): b for b in blobs}
-        mock_blob.from_db.side_effect = lambda u: by_uuid.get(str(u))
+        # Keyword arguments are swallowed because the later phases of the
+        # pass -- the in-use heartbeat in particular -- read the same
+        # blobs back with suppress_failure_audit set.
+        mock_blob.from_db.side_effect = (
+            lambda u, **kwargs: by_uuid.get(str(u)))
 
         m = self._make_monitor()
         m._cluster_wide_cleanup(last_loop_run=0)
@@ -408,3 +412,57 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
             mock_mariadb, mock_ipam, mock_network, mock_artifact,
             mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
         mock_mariadb.has_pending_cluster_operation_target.assert_not_called()
+
+    @mock.patch('shakenfist.daemons.cluster.main.Nodes')
+    @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
+    @mock.patch('shakenfist.daemons.cluster.main.Blob')
+    @mock.patch('shakenfist.daemons.cluster.main.instance')
+    @mock.patch('shakenfist.daemons.cluster.main.artifact')
+    @mock.patch('shakenfist.daemons.cluster.main.remove_abandoned_uploads')
+    @mock.patch('shakenfist.daemons.cluster.main.network')
+    @mock.patch('shakenfist.daemons.cluster.main.ipam')
+    @mock.patch('shakenfist.daemons.cluster.main.mariadb')
+    def test_zero_ref_blob_an_instance_is_using_survives(
+            self, mock_mariadb, mock_ipam, mock_network,
+            mock_remove_uploads, mock_artifact, mock_instance, mock_blob,
+            mock_low_disk, mock_nodes):
+        # Issue 5326. This is what a running instance's backing image
+        # looked like on sfcbr: an instance created from an image URL
+        # never referenced the blob it boots from, and the artifact which
+        # supplied it dropped its own reference when a newer version of
+        # the image landed. Everything the reaper looked at said reap it,
+        # and two healthy instances were booted from it.
+        b = self._make_blob(
+            last_used=time.time() - 400, fetched_at=time.time() - 600)
+        self._run_pass(
+            mock_mariadb, mock_ipam, mock_network, mock_artifact,
+            mock_instance, mock_blob, mock_low_disk, mock_nodes, b,
+            blob_usage={BLOB_UUID_1: [INSTANCE_UUID_1, INSTANCE_UUID_2]})
+        self.assertNotEqual(dbo.STATE_DELETED, b.state)
+        self._assert_count_was_read(b)
+        b.add_event.assert_not_called()
+
+    @mock.patch('shakenfist.daemons.cluster.main.Nodes')
+    @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
+    @mock.patch('shakenfist.daemons.cluster.main.Blob')
+    @mock.patch('shakenfist.daemons.cluster.main.instance')
+    @mock.patch('shakenfist.daemons.cluster.main.artifact')
+    @mock.patch('shakenfist.daemons.cluster.main.remove_abandoned_uploads')
+    @mock.patch('shakenfist.daemons.cluster.main.network')
+    @mock.patch('shakenfist.daemons.cluster.main.ipam')
+    @mock.patch('shakenfist.daemons.cluster.main.mariadb')
+    def test_an_instance_using_another_blob_does_not_protect_this_one(
+            self, mock_mariadb, mock_ipam, mock_network,
+            mock_remove_uploads, mock_artifact, mock_instance, mock_blob,
+            mock_low_disk, mock_nodes):
+        # The guard is per blob, not "are there instances at all". A
+        # cluster with running instances must still reclaim the blobs
+        # none of them are using, or the reaper stops working the moment
+        # anything is running.
+        b = self._make_blob(
+            last_used=time.time() - 400, fetched_at=time.time() - 600)
+        self._run_pass(
+            mock_mariadb, mock_ipam, mock_network, mock_artifact,
+            mock_instance, mock_blob, mock_low_disk, mock_nodes, b,
+            blob_usage={BLOB_UUID_2: [INSTANCE_UUID_1]})
+        self.assertEqual(dbo.STATE_DELETED, b.state)

@@ -509,6 +509,27 @@ class Monitor(daemon.Daemon):
                 last_used = b.last_used or b.fetched_at
                 age = time.time() - last_used
                 if age > 300:
+                    # A blob a running instance is booted from is not
+                    # unused, whatever the count says -- an instance
+                    # created before _record_disk_blob_references()
+                    # landed never referenced the image it boots from,
+                    # and the artifact which supplied it drops its own
+                    # reference when a newer version of the image lands.
+                    # The heartbeat below this loop is all that kept such
+                    # a blob alive, and a timer is not a guard (issue
+                    # 5326, and the per-blob sweep's
+                    # _instance_usage_defers_reaping()). Free here: the
+                    # map was read once for the pass, above.
+                    if instances:
+                        LOG.with_fields({
+                            'blob': b,
+                            'last_used': last_used,
+                            'age': age,
+                            'instances': instances
+                        }).info('Not reaping unreferenced blob, instances '
+                                'are using it')
+                        continue
+
                     # The heartbeat only covers a writer which is
                     # running and remembers to tick, so a blob which is
                     # the target of a pending mutating cluster operation

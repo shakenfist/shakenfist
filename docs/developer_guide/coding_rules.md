@@ -1211,6 +1211,15 @@ which only measures what is already there is not the work which will attach a
 missing reference, and because such sweeps are scheduled on a cadence against
 every object, counting them would stop the reaper reclaiming anything at all.
 
+The same argument reaches past work in flight to data in use. A blob a
+healthy instance is booted from is not unused however the count reads, and
+issue 5326 is the case where the count was genuinely zero and the blob
+genuinely in use -- see
+[A reference is written where the value is resolved](#a-reference-is-written-where-the-value-is-resolved).
+Both reapers now ask `instance_blob_usage()` as well, for the same reason
+and on the same terms: only of a blob they would otherwise delete, and a
+walk which fails answers "in use".
+
 ## An arm which blames the caller catches the caller's own exception type
 
 The database servicer's `GetNamespaceClaims` validates `coverage_state` and
@@ -1802,3 +1811,45 @@ And where several places ask the same question of a node, put the answer on
 `Node` once (`Node.in_service`) rather than spelling the state test out
 again: a predicate with one home cannot drift into three, and three were
 what made this worth a rule.
+
+## A reference is written where the value is resolved
+
+An instance's `disk` references were written from `disk_spec`, the request
+as the tenant made it. For the overwhelmingly common instance -- one
+booted from an image URL -- that specification has no blob uuid in it at
+all: `Instance.create()` resolves the URL to the artifact's most recent
+index, and writes the result onto the *finalized* block devices, long
+after `_populate_block_devices()` has written the references. So the
+reference was written for the disks that happened to name a blob already,
+and the image every other instance boots from was never referenced by
+anything.
+
+Nothing failed, because something else was keeping those blobs alive: the
+artifact which supplied the image holds its own `artifact_index`
+reference. That is not a guarantee, it is a coincidence of lifetime.
+`Artifact.delete_old_versions()` drops the reference the moment a newer
+version of the image lands, and on a cluster which refreshes its images
+that happens routinely -- leaving a blob two healthy instances were
+running on with a reference count of zero, and nothing but a 300-second
+`last_used` timer between it and an irreversible delete. On sfcbr the
+reaper took it 396 seconds after the last recorded use, and the cleaners
+then reported two running instances as having lost their backing image,
+once every five minutes for a day and a half (issue 5326).
+
+So write the reference from the structure the rest of the system reads,
+not from the request. `instance_blob_usage()` reads `block_devices`, the
+backing chain is built from `block_devices`, and the reference now comes
+from `block_devices` too; the earlier pass over `disk_spec` stays, because
+it pins a blob named directly in a request while the instance is still
+being built, and the two agree because both index by position in
+`disk_spec`.
+
+Two corollaries. A reference written only at creation is never written
+for an object which already exists, so a fix of this shape leaves every
+object created before it landed uncovered -- which is why the reapers
+also ask `instance_blob_usage()` directly, and why a deletion this
+irreversible should corroborate rather than take one signal's word (see
+[A grace period is not a guard](#a-grace-period-is-not-a-guard)). And a
+lifetime which depends on somebody else's reference is a bug waiting for
+a scheduling change: say which reference keeps a thing alive, and check
+that it is the one being written.

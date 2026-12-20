@@ -140,7 +140,6 @@
 19 19 shakenfist/tests/test_arg_is_ref_namespace_scoping.py
 22 22 shakenfist/tests/test_blob_reaper_pending_operations.py
 17 17 shakenfist/tests/test_ci_agentop_waiters.py
-17 17 shakenfist/tests/test_daemon_cluster_blob_reaper.py
 19 19 shakenfist/tests/test_daemon_cluster_blob_replication.py
 16 16 shakenfist/tests/test_daemon_cluster_schedule_anchoring.py
 18 18 shakenfist/tests/test_federation.py

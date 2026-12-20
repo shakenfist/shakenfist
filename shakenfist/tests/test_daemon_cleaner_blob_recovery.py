@@ -482,24 +482,54 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         self.assertEqual([], self.node.events)
         self.assertEqual([], self.instance_obj.events)
 
-    def test_the_loss_is_evented_once_and_logged_every_pass(self):
-        """Events are durable; the error log is the thing which repeats.
+    def test_the_loss_is_evented_and_logged_once(self):
+        """One discovery, one report, on both channels.
 
         A lost blob is rediscovered every pass for as long as it stays
-        lost, which at a five minute cadence is 288 discoveries a day. The
-        error log says so each time -- that is the loud channel the issue
-        asked for -- but writing the durable events again each time would
-        fill the eventlog with one fact.
+        lost, which at a five minute cadence is 288 discoveries a day, and
+        a gap only an operator can close lasts as long as they take: issue
+        5326 ran 36 hours and about 860 ERRORs. So the log line goes with
+        the events rather than ahead of the memo. "Events and logs are
+        different channels": the eventlogs are where the still-open gap
+        lives, and the ERROR is the notice that it opened.
         """
         b = FakeBlob([])
-        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+        with self.assertLogs(
+                'shakenfist.daemons.cleaner.main', level='ERROR') as logs:
+            m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
 
-        m._find_missing_blobs()
-        m._find_missing_blobs()
+            m._find_missing_blobs()
+            m._find_missing_blobs()
 
         self.assertEqual(1, len(self.node.events))
         self.assertEqual(1, len(b.events))
         self.assertEqual(1, len(self.instance_obj.events))
+        self.assertEqual(
+            1, len([r for r in logs.records
+                    if r.funcName == '_recover_one_needed_blob']),
+            'the loss was logged more than once')
+
+    def test_a_restored_blob_is_logged_again_when_it_is_lost_again(self):
+        """The log follows the memo, so a second gap is a second ERROR.
+
+        Quietening the repeat must not quieten a rediscovery: a blob
+        lost, restored and lost again is two discoveries, and an operator
+        who fixed it needs telling that it broke a second time.
+        """
+        b = FakeBlob([])
+        with self.assertLogs(
+                'shakenfist.daemons.cleaner.main', level='ERROR') as logs:
+            m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+            self.blob_present = True
+            m._find_missing_blobs()
+
+            self.blob_present = False
+            m._find_missing_blobs()
+
+        self.assertEqual(
+            2, len([r for r in logs.records
+                    if r.funcName == '_recover_one_needed_blob']))
 
     def test_a_restored_blob_can_be_reported_lost_again(self):
         """The memo is cleared when the blob comes back.
