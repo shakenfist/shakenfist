@@ -45,9 +45,9 @@ crates/fetch-protocol/
 ├── Cargo.toml
 └── src/
     ├── lib.rs            # Crate overview and re-exports
-    ├── wire.rs           # The four fixed headers, Status, block-size negotiation
+    ├── wire.rs           # The fixed headers, Status, block-size negotiation
     ├── wire/
-    │   ├── remote.rs     # OpenRequest, ReconnectRequest, ReconnectReply, Scheme
+    │   ├── remote.rs     # OpenRequest, ReconnectRequest/Reply, DrainRequest/Reply, Scheme
     │   └── tests.rs      # The layout, decode and status tests
     ├── socket.rs         # The SOCK_SEQPACKET socketpair and descriptor passing
     ├── reconnect.rs      # The Reconnector seam and the shared attempt bound
@@ -82,10 +82,17 @@ status field be a real enum rather than an arbitrary integer.
 | OpenRequest | 24 + body | magic 0, version 4, scheme 8, host_len 12, target_len 14, anchor_len 16, flags 20 |
 | ReconnectRequest | 24 | opcode 0, attempt 4, id 8, flags 16 |
 | ReconnectReply | 24 | opcode 0, status 4, id 8, flags 16 |
+| DrainRequest | 16 | opcode 0, flags 4, id 8 |
+| DrainReply | 32 | opcode 0, status 4, id 8, written 16, flags 24 |
 
-All fields are `u32` except `capacity`, `flags` (InitReply, ReadRequest,
-ReconnectRequest and ReconnectReply), `id` and `offset`, which are `u64`, and
-OpenRequest's `host_len` and `target_len`, which are `u16`.
+All fields are `u32` except `capacity`, `written`, `flags` (InitReply,
+ReadRequest, ReconnectRequest, ReconnectReply and DrainReply), `id` and
+`offset`, which are `u64`, and OpenRequest's `host_len` and `target_len`,
+which are `u16`. A DrainRequest's `flags` is a `u32` and sits beside the
+opcode rather than last, as every other message's does: the request carries
+only an opcode and an id, so putting it last would mean either four bytes of
+implicit padding or a filler field and a larger header around the same twelve
+bytes of content.
 
 **The layout tests in the `wire` module are the authority.** They assert
 `size_of` and the offset of every field of every header against these
@@ -97,14 +104,16 @@ Further rules that apply to every message:
 - The **magic** is the little-endian encoding of the bytes `INFT`, so that it
   reads as text in a hexdump of the datagram. It is on both init messages and
   on OpenRequest.
-- **`flags` is reserved and must be zero** in every message. A peer that sets
-  a bit this build does not know is refused rather than guessed at.
+- **`flags` is reserved and must be zero** in every message but one. An
+  OpenRequest's may carry the one bit this build defines, which says the
+  source is to be drained whole (see below). A peer that sets a bit this build
+  does not know is refused rather than guessed at.
 - **Trailing bytes are an error.** InitRequest, InitReply, ReadRequest,
-  ReconnectRequest and ReconnectReply are exactly their header length. A
-  ReadReply is its 24-byte header followed by exactly `length` bytes of
-  payload in the same datagram. An OpenRequest is its 24-byte header followed
-  by its `Host`, its request target and its trust anchor, in that order and
-  with exactly the lengths the header declares.
+  ReconnectRequest, ReconnectReply, DrainRequest and DrainReply are exactly
+  their header length. A ReadReply is its 24-byte header followed by exactly
+  `length` bytes of payload in the same datagram. An OpenRequest is its
+  24-byte header followed by its `Host`, its request target and its trust
+  anchor, in that order and with exactly the lengths the header declares.
 
 ### The variable-length message, and its bounds
 
@@ -127,10 +136,14 @@ rather than read as `http`.
 
 ### Descriptors
 
-Two messages carry a descriptor as `SCM_RIGHTS` ancillary data rather than in
-their payload: an OpenRequest carries the connected socket the fetcher is to
-speak over, and a successful ReconnectReply carries its replacement. A
-refusing ReconnectReply carries none.
+Three messages carry a descriptor as `SCM_RIGHTS` ancillary data rather than
+in their payload: an OpenRequest carries the connected socket the fetcher is
+to speak over, a successful ReconnectReply carries its replacement, and a
+DrainRequest carries the file a whole body is to be appended to. A refusing
+ReconnectReply carries none, and a DrainReply carries none. That zero is
+checked like the others, and the receive that reads a DrainReply accepts
+descriptors only so that a fetcher which attached one is refused by the count
+it sent rather than having it discarded by the kernel unseen.
 
 **The descriptor count is part of each message's definition and is checked
 against it.** The count is chosen by the sender, so a receiver that adopted
@@ -150,6 +163,7 @@ set close-on-exec as it is adopted.
 | InitRequest | Says who is speaking and what the host can carry | magic, version, max_datagram, flags |
 | ReadRequest | Asks for a range of the source | opcode, length, id, offset, flags |
 | ReconnectReply | Answers a request for a replacement connection, matched by id | opcode, status, id, flags, plus one descriptor when it succeeds |
+| DrainRequest | Asks the fetcher to read the whole body of an already-open source into a file | opcode, flags, id, plus one descriptor |
 
 ### Fetcher to host
 
@@ -158,12 +172,15 @@ set close-on-exec as it is adopted.
 | InitReply | Accepts or refuses the init; settles block size and reports capacity | magic, version, status, block_size, capacity, flags |
 | ReadReply | Answers one request, matched by id | opcode, status, id, length, flags, then payload |
 | ReconnectRequest | Asks for a replacement connection to the pinned address | opcode, attempt, id, flags |
+| DrainReply | Answers a drain, matched by id | opcode, status, id, written, flags |
 
 Opcode `1` is read, used in both ReadRequest and ReadReply. Opcode `4` is
 reconnect, used in both ReconnectRequest and ReconnectReply; it is `4` rather
 than `2` because 2 and 3 were already reserved for a future flush and a
 capacity re-query, and a number documented as meaning something else is worse
-than a gap. A request carrying 2 or 3 is refused today.
+than a gap. A request carrying 2 or 3 is refused today. Opcode `5` is drain,
+used in both DrainRequest and DrainReply, and it is `5` for the same reason
+`4` is not `2`.
 
 ### Status vocabulary
 
@@ -188,12 +205,12 @@ the host, from a number.
 | 12 | NotPinnable | The source offers nothing to pin it to, so it is refused when it is opened |
 | 13 | Redirected | The source answered with a redirect, which is never followed, so it is refused when it is opened |
 | 14 | Overloaded | The source asked to be asked again later: it is rate-limiting requests (`429`) or is temporarily unable to serve them (`503`) |
+| 15 | NoContentLength | The source did not say how large the object is, so there is nothing to check a copy of it against, and a drain of it is refused with nothing written |
 
 Values 6 to 11 were reserved, in that order, for a fetcher that speaks to
-something further away than a file, and all six are now defined. 12, 13
-and 14 were defined after them, without having been reserved first, because
-three further things a remote source can do turned out to need a sentence
-each.
+something further away than a file, and all six are now defined. 12 to 15
+were defined after them, without having been reserved first, because four
+further things a remote source can do turned out to need a sentence each.
 
 **The reserved range is now empty**: there is nothing between the last
 defined status and the first value a peer may not send. The two
@@ -203,12 +220,12 @@ enum, and the test that walks the range keeps working whether it is empty or
 not. Adding a status is a deliberate change to three things: the enum, its
 decode, and the sentence the privileged side renders from the number.
 
-Nine of the fifteen describe a remote source, and **none of them carries
+Ten of the sixteen describe a remote source, and **none of them carries
 anything the source said**. A server's status line, its reason phrase, its
 headers and its body all stop at the fetcher; what crosses the socket is one
 of these numbers.
 
-Two pairs are worth telling apart, because one status for either would mean
+Three pairs are worth telling apart, because one status for either would mean
 one sentence for both:
 
 - `RangeUnsupported` against `Unsupported`. The second is this fetcher
@@ -224,6 +241,13 @@ one sentence for both:
   `Retry-After` header is not honoured: the delay a limiter asks for is longer
   than the time a read has, and the next read would meet the same limit, so
   the answer is returned at once for the user to read again later.
+- `NoContentLength` against `RangeUnsupported`. The second is a source that
+  will not serve a window of a body whose size it did state; the first is a
+  source that never stated the size. A source can be either, both or neither,
+  and they are answered differently: the second is lifted by `--spool`, the
+  first never is, because a copy of a body of unknown length cannot be told
+  from a truncated one and reading it would mean decoding a chunked transfer
+  inside the confined process.
 - `Redirected` against `NotPinnable`. Both are refused at open and they have
   nothing else in common. `Redirected` had been `Unsupported`, which it
   shared with a version mismatch and an unknown opcode, so nothing told the
@@ -231,8 +255,8 @@ one sentence for both:
 
 The client maps each non-Ok status to an `io::ErrorKind` chosen by this crate:
 BadRequest and OutOfRange to `InvalidInput`, Unsupported, RangeUnsupported,
-NotPinnable and Redirected to `Unsupported`, ShortRead to `UnexpectedEof`,
-IoError and SourceChanged to `Other`, NotFound to `NotFound`, Forbidden to
+NotPinnable, Redirected and NoContentLength to `Unsupported`, ShortRead to
+`UnexpectedEof`, IoError and SourceChanged to `Other`, NotFound to `NotFound`, Forbidden to
 `PermissionDenied`, Network to `ConnectionAborted`, Timeout to `TimedOut`,
 and Overloaded to `Other`, because nothing above the client acts on it and
 none of the kinds that describe this side's own sockets would be true of a
@@ -277,6 +301,51 @@ exactly the limit on a fetcher that does not keep to its own. A reply that
 the client has checked, carrying the bytes it asked for, is what starts the
 count again — a connection merely being established is not progress, or a
 server that accepts and hangs up would be retried for ever.
+
+**A source that cannot serve ranges is opened with a bit saying so.** A
+source that answers a ranged request with its whole body is refused when it
+is opened, and a fetcher that refuses it never reaches the one thing that can
+be done with it. The OpenRequest's `flags` therefore carries one defined bit,
+`OPEN_FLAG_DRAIN`, which says the privileged side will read this source whole
+and once. It lifts both refusals a range-less source meets: the status where a
+range was asked for, and the absence of a validator. One request is made, so
+the copy is what pins the object and there is nothing left for a validator to
+protect. Any other bit is refused.
+
+**A drain is a request the host sends after the init exchange.** The host
+sends a DrainRequest carrying the file to write, and the fetcher reads the
+body of the request it opened with in block-sized pieces, writes each to the
+descriptor, and answers with a DrainReply carrying the count that reached the
+file. The count is the fetcher's belief and the host does not act on it alone:
+it checks it against the length the source declared and against its own
+`fstat` of the file, and a disagreement is a failure. A source that stated no
+length opens with a capacity of zero and its drain is answered
+`NoContentLength` with nothing written. The reply does not arrive until the
+last byte has been written, so the host gives this exchange a deadline of its
+own, described under "How the reply timeout is derived". A fetcher can be
+drained once: the body is consumed by the first, and a second is refused.
+
+**The file is the host's, and the fetcher is not given a way to do more than write
+into it.** The host creates, names, bounds and removes the file; the fetcher
+receives a descriptor to it. The fetcher has no call that could open a path,
+seek, shorten or grow a file cheaply, so it appends from where it was left. It
+can still rewrite bytes already in the copy, for instance through a shared
+mapping (`mmap` is allowed); that gains it nothing, since the bytes are its own
+remote body, and the host reaps it before measuring the copy. That is why the
+confinement does not move for this: a descriptor that arrives over a socket
+was never opened by the fetcher and is outside a path-based Landlock ruleset
+by construction, `write` is on the allowlist for diagnostics, and `recvmsg`
+was already there for the connection. The size limit is the kernel's,
+`RLIMIT_FSIZE`, and not something the fetcher counts.
+
+**A file source cannot be drained, and does not receive the descriptor.** Its
+measured syscall list has `recvfrom` and no `recvmsg`, because no message it
+can be sent carries anything but a header. It therefore keeps the plain
+receive, and a descriptor sent to it is closed by the kernel as the datagram
+is delivered, so the drain it is asked for arrives with no file and is
+refused as a bad request. Nothing a file source could be sent would have used
+the descriptor had it survived, which is a narrower outcome than any check in
+the loop could produce.
 
 ## Init Negotiation
 
@@ -601,12 +670,24 @@ child's `RLIMIT_NPROC`, `RLIMIT_CORE` and `RLIMIT_NOFILE` are set to 0, 0 and
 8, hard limit and soft alike so the child cannot raise them, and
 `PR_SET_NO_NEW_PRIVS` is set, which is also what lets an unprivileged process
 install a seccomp filter on itself. These are `setrlimit` and `prctl` calls,
-so the closure stays free of allocation, locks and formatting. There is
-deliberately no file-size limit, because the fetcher's stderr is whatever the
-caller chose and a regular file under a zero limit kills the fetcher on its
-first diagnostic line. The child is not made undumpable either, because that
-would make `/proc/<pid>` of the child unreadable to its own parent, which is
-how the descriptor set above is asserted.
+so the closure stays free of allocation, locks and formatting. A fourth,
+`RLIMIT_FSIZE`, is set only when there is a spool file for the fetcher to
+fill, and is then exactly the size limit on that copy; the host refuses a
+spool directory with under 8 MiB free rather than flooring the limit, so the
+figure in a message is the figure enforced. It is deliberately not set
+otherwise, and not set to zero: the limit bounds the size of a file and not
+the bytes a process writes, and the fetcher's stderr is whatever the caller
+chose, so a regular file under a zero limit kills the fetcher on its first
+diagnostic line, and under any small floor on the first append past it. There
+is no value that hardens the case with nothing to spool without breaking
+redirected diagnostics. At the limit a write fails and the kernel ends the
+process with `SIGXFSZ`, which the host recognises and reports as the size
+limit having stopped the fetcher; an unexpected fetcher death is otherwise
+read as a policy violation.
+
+The child is not made undumpable either, because that would make `/proc/<pid>`
+of the child unreadable to its own parent, which is how the descriptor set
+above is asserted.
 
 *After its setup and before its first read from the peer, the fetcher applies
 the rest to itself.* A Landlock ruleset that handles every filesystem access
@@ -664,8 +745,9 @@ made by somebody else and arrived as a descriptor. The file policy has none
 of the remote one's additions. `recvfrom` and `sendto` are what the C library
 issues for `recv` and `send` on this architecture, for the control socket and
 for the connection alike, which is why the remote backend needs no `read` and
-no `write` for the network; `recvmsg` is there for the descriptor hand-over
-and nothing else. `getrandom` is the TLS handshake's randomness, several
+no `write` for the network; `recvmsg` is there for the descriptor hand-over,
+which is the connection and, for a drain, the file, and nothing else. `write`
+is for diagnostics and for appending a drained body to that file. `getrandom` is the TLS handshake's randomness, several
 times per connection, and `rt_sigprocmask` sits beside it because a recent C
 library's fast path for `getrandom` blocks signals while it sets up a
 per-thread area in a droppable mapping — an older one issues a plain
@@ -842,6 +924,15 @@ pausing 0.1, 0.4 and 1.6 seconds, with every retry still inside the request's
 any status the server actually answered with are returned as they are, since
 asking the same question again over a connection that is working would get
 the same answer.
+
+A drain is the exception to the 60 seconds, for the reason above: its reply
+comes only after the last byte, so 60 seconds ends a healthy transfer of
+anything over a few dozen megabytes. The host sets its deadline from the size
+limit on the copy, as the 60 seconds plus that limit divided by a floor of
+1 MiB a second, which is 16444 seconds at the 16 GiB ceiling and less where
+free space binds. It bounds a transfer that is moving and will not finish. A
+server that has gone quiet is caught by the fetcher's own bound on each read
+of the body, long before it.
 
 ### What it does for a reader
 

@@ -69,6 +69,11 @@ Error: "check: instar cannot repair an image over a URL, because a repair writes
 The command exits 1 and has created nothing: in particular, `https://host/out.img`
 given as an output does not create a directory called `https:`.
 
+These are the refusals of where a URL may be used. What a server does when it
+is asked, such as serving no byte ranges or no length, is refused when the
+source is opened and in different words; the ones that `--spool` bears on are
+under [a source that cannot serve byte ranges](#a-source-that-cannot-serve-byte-ranges).
+
 **The refusals are permanent.** None of them says "yet", because none of them
 is waiting on something. An operation that writes cannot write to a URL, and
 instar does not intend to learn to. A backing reference stays local whatever
@@ -112,6 +117,123 @@ operation's answer about one object -- a source pins the version it is serving
 when it opens, so two opens of one URL can be two different objects with
 nothing comparing them. `compare` over two URLs runs two fetchers at once, one
 per input, which is two objects by definition.
+
+## A source that cannot serve byte ranges
+
+Reading an image a window at a time needs a server that answers a request for
+a range of bytes. Some do not: they answer every request with the whole
+object. instar refuses such a source when it is opened, and the refusal says
+what to do about it:
+
+```
+fetch https://images.example.com/disk.qcow2: the source cannot serve a byte range and offered its whole body instead; pass --spool DIRECTORY to read it once into a copy in DIRECTORY and work from that copy
+```
+
+`--spool DIRECTORY` is how a whole-body source is read. instar makes one
+request for the object, writes the body into a file in `DIRECTORY` before the
+guest starts, and then works from that file as if it had been given a local
+path. It is accepted by every operation that reads a URL -- `info`,
+`convert`, `dd`, `compare`, `measure`, `map`, `bench`, `check`,
+`snapshot --list` and `copy` -- and by none of the others, where a URL is
+refused outright. A path or a `file://` URL given alongside it is read as it
+would have been without it, since both are already a local file and copying
+one would be a slower way to read it. The flag changes nothing about reading those
+inputs, so a script can pass it for whatever input it is handed. The
+directory is still checked whenever the flag is given, so a bad one is
+refused whatever the input turns out to be. For `dd` the flag goes before
+the operands: after them it is taken as an operand and refused.
+
+A URL, though, is copied whatever its server can do. The flag says to read
+the object once rather than asking instar to decide, so a server that serves
+ranges perfectly well is still read whole, and a run that would have fetched
+a few windows fetches everything. Pass the flag for a source that needs it,
+not for every source: the cost is the object's size, every time.
+
+**The flag takes a directory and has no default.** The copy is as large as the
+object, and the object's size is whatever the remote server says it is, so the
+filesystem that holds it is yours to name rather than something instar picks.
+The directory must already exist and be writable, and instar does not create
+it: a typo in the path is a refusal and not a new directory. That refusal
+arrives while the command line is parsed, before a name is resolved or a
+connection made.
+
+**A copy is not a way around the other refusals.** What a spooled image's
+own header names is still refused: a backing file, an external data file, or
+a VMDK descriptor naming its extents as siblings. The copy has a directory
+where the URL had none, but it is instar's own temporary one rather than
+wherever the image came from, so resolving a sibling against it would find
+the wrong object or nothing. Those refusals read the copy's bytes and say
+what they found, as they do for any remote input.
+
+**The copy is the pin.** A source normally has to offer a strong `ETag` or a
+`Last-Modified` so that every later read can be made conditional on it, which
+is how instar notices that an object changed under a read. A spooled source is
+requested once and read from the copy, so there is no second read for a
+validator to guard, and `--spool` also reads a source that offers neither.
+What the guest reads is the object as it was when the one request was
+answered, whatever the server does afterwards.
+
+**Where the file is.** It is created in `DIRECTORY` as
+`instar-spool-<pid>-<random>.tmp`, where `<pid>` is the process id of the
+instar that made it and the rest is eight random bytes, with mode `0600`. It
+is created exclusively and without following a symlink, so a name that is
+already taken is a refusal and never a write into somebody else's file. It
+stays linked for the length of the run and is removed when the run ends,
+whether the run succeeded, was refused or failed part-way through. A
+`SIGKILL` is the one exit that cannot be covered, and it leaves the file
+behind. It is not unlinked at creation to avoid that, because a leftover file
+with instar's name and the id of the process that made it is something you can
+find and recognise, and gigabytes of space consumed with nothing to show for
+it is not. If `DIRECTORY` has an `instar-spool-*.tmp` in it and no instar is
+running, it is safe to delete. With `--verbose` the run says where the file is
+and how large it is.
+
+**There is a size limit, and it is the smaller of two numbers.** One is a
+ceiling of 16 GiB per input. `compare` over two URLs spools both, so a run can use twice it. The other is
+the space free to an unprivileged user on the filesystem holding `DIRECTORY`,
+measured before the fetcher starts, which is what keeps a disk that is too
+small a refusal rather than an `ENOSPC` from the middle of a transfer. An
+object whose declared size is over the limit is refused before a byte is
+copied, by a sentence that gives both sizes and says whose limit it is:
+
+```
+instar will not read https://images.example.com/disk.raw into /srv/spool: the source says the object is 21474836480 bytes (20 GiB) and at most 17179869184 bytes (16 GiB) may be spooled there, which is the most instar will spool anywhere
+```
+
+If the ceiling is the limit, fetch the object yourself and give instar the
+file. If free space is, name a directory on a larger filesystem. A directory with
+less than 16 MiB free is refused outright, and 8 MiB of free space is always left
+unspent, so the limit quoted is never below 8 MiB and a copy that fits cannot take
+the filesystem to zero. The kernel
+enforces the limit on the fetcher as well, so a server that declares a small
+object and sends a larger one is stopped at the limit and reported in terms of
+the limit; it is not mistaken for the fetcher having misbehaved.
+
+**A source that states no length is refused by name.** The copy is checked
+against three figures before it is used: the size the server declared in
+`Content-Length` (as the fetcher reports it), the count the fetcher reports
+having written, and the size of the file as measured by instar itself, which is
+the one that is believed because it is the only figure that does not pass
+through the fetcher.
+Without a declared length a truncated object could not be told from a whole
+one, so a server that sends none is refused with a sentence naming the header.
+Chunked transfer encoding is not decoded. A copy whose three figures disagree
+is a failure, not a warning.
+
+**What it costs.** The whole object is transferred before anything else
+happens, however little of it the operation wants. That is invisible for
+`convert`, which reads nearly all of it anyway, and it is the whole cost for
+`info` and `check`, which read a header or a set of tables and would normally
+touch a few kilobytes: `instar info --spool /srv/spool <url>` over a 10 GiB
+object copies 10 GiB to learn its virtual size. The flag is accepted on them
+regardless, because whether it is available cannot depend on how much of the
+object an operation happens to read, and the refusal it lifts is raised when
+the source is opened, before anything knows.
+
+`--spool` copies a source that could have been read a window at a time just
+as it copies one that could not: the flag decides what instar does with an
+`http` or `https` input, not whether the server was found wanting. Leave it
+off for a server that serves ranges.
 
 ## What you see while it runs
 
@@ -214,10 +336,20 @@ seconds for any reply, which is the 45 plus the 10 with 5 seconds to spare
 for the round trip itself. Past any of these the read fails with a message
 naming what happened, and the run exits non-zero.
 
-There is no deadline on the whole operation, and no cap on the bytes or
-requests a run may use. A local `convert` has neither, and a server that
-answers every block slowly but correctly is indistinguishable from a slow
-disk. The derivation is in [fetch-protocol.md](/components/instar/crates/fetch-protocol/).
+A spooled copy is the exception to the 60 seconds, because the reply to a copy
+does not arrive until the last byte is written. Its deadline is derived from
+the size limit: 60 seconds plus the limit at a floor of 1 MiB a second, which
+is four and a half hours at the 16 GiB ceiling and less wherever free space is
+the limit. No progress is drawn while a copy is made; `--verbose` reports the
+finished copy. It bounds a transfer that is moving and will not finish. A server
+that has gone quiet is caught long before it, by the fetcher's own bound on
+each read of the body.
+
+There is no deadline on the whole of any other operation, and no cap on the
+bytes or requests a run may use. A local `convert` has neither, and a server
+that answers every block slowly but correctly is indistinguishable from a slow
+disk. The only cap is the one on a spooled copy, which is above. The
+derivation is in [fetch-protocol.md](/components/instar/crates/fetch-protocol/).
 
 ## Two environment variables
 

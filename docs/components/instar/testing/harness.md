@@ -791,6 +791,13 @@ new module is added here in the same change.
   answers its first connection with one object and every later one with a
   different object, which either reports the first whole or fails naming
   the change
+- `tests/test_http_spool.py` - A remote `convert`, `info` and `check` of a
+  server that cannot serve byte ranges, read once into a copy with
+  `--spool DIRECTORY`: the output matches a local conversion of the same
+  bytes, the refusal without the flag names it, an object over the size
+  limit and one with no `Content-Length` are refused by name, and the
+  directory is listed to prove no copy outlives a success, a refusal or a
+  transfer that fails part-way through
 - `tests/test_image_lock.py` - mutating subcommands refuse an image another
   process holds an OFD lock on (`Failed to get "write" lock`) and leave its
   bytes alone; the locks are taken by the test process, not by a VM

@@ -3,7 +3,7 @@
 `instar check` validates image structural integrity, as a drop-in
 replacement for `qemu-img check`.
 
-A check accepts an `http://` or `https://` URL and `--repair` refuses one; see [remote-input.md](/components/instar/remote-input/).
+A check accepts an `http://` or `https://` URL and `--repair` refuses one. A server that cannot serve byte ranges is read with `--spool DIRECTORY`, which copies the whole object first, so a check of one costs the object's size; see [remote-input.md](/components/instar/remote-input/#a-source-that-cannot-serve-byte-ranges).
 
 ```bash
 # Validate image structural integrity (matches qemu-img check output)
