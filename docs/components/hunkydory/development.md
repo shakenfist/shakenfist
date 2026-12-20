@@ -113,14 +113,16 @@ baseline when you want it tidied.
 
 The same script runs a second ratchet over comment blocks: a run of
 line-comment lines with no code between them, longer than 15 lines. Its
-baseline is `tools/comment-block-baseline`, which this repository does not
-have, so that half is note-only: it reports oversize blocks but cannot fail
-CI. To adopt it, run `python3 -I tools/source-size-ratchet.py --init comments`
-and commit the result; from then on neither the count of oversize blocks in
-a file nor its longest block may rise. `--report` lists the oversize blocks
-without judging them, and `--init length` or `--init both` writes the
-length baseline too. Both halves read an optional exclude file
-(`tools/source-size-exclude` and its comment counterpart). The script is a
+baseline is `tools/comment-block-baseline`, which lists every file holding
+such a block with the total length of its oversize blocks and the length of
+its longest. Either number rising past its entry fails the hook, so
+lengthening one of those comments, or adding a new one, is a hand edit to
+the baseline with the reason in the pull request description. The baseline
+is a starting point rather than an endorsement: rewriting a block to the
+`comment-proportion` rule is welcome, and `--update` then tightens its
+entry. `--report` lists the oversize blocks without judging them. Both
+halves read an optional exclude file (`tools/source-size-exclude` and its
+comment counterpart); this repository has neither. The script is a
 byte-identical copy of shakenfist/development's
 `templates/source-size-ratchet/`, whose README says what it counts and why,
 so change it there rather than here.

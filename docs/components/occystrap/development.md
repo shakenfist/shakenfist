@@ -76,13 +76,17 @@ paths to skip; it applies to the comment pass alone, so a generated
 tree needs a pattern in both exclude files. Docstrings, `/* */`
 comments and `;` comments in `.cfg` are not measured.
 
-That half is not adopted in this repository yet: while
-`tools/comment-block-baseline` is absent the script prints a note with
-the current block count and enforces nothing, so the note is expected
-output. `python3 -I tools/source-size-ratchet.py --report` lists the
-oversize blocks. `--init comments` adopts the half, `--init length`
-re-adopts only the length ratchet, and a bare `--init` (which means
-`both`) writes both baselines, so it turns the comment half on.
+That half is enforced in this repository: lengthening a block over 15
+lines, or adding one, fails the hook and the CI job until its entry in
+`tools/comment-block-baseline` is raised by hand, with the reason in the
+pull request description. The baseline is a starting point rather than
+an endorsement of every long comment in it. Shrinking a block needs no
+edit: `--update` lowers entries. `python3 -I tools/source-size-ratchet.py
+--report` lists the oversize blocks. Like the length half, `--init` is
+for adoption only. `tools/comment-block-exclude` holds the template
+copies whose oversize comments would otherwise need a baseline edit on
+every re-sync; `test-drift-fix.yml`, which is deliberately not identical
+to its template, is in the baseline instead.
 
 The hook gates commits made by somebody who has pre-commit installed.
 The `Source size ratchet` job in `python-unit-tests.yml` is what gates
@@ -398,6 +402,10 @@ kept that way so that drift is a `diff` rather than a judgement:
 | `tools/mermaid-lint.sh` | `templates/mermaid-lint/mermaid-lint.sh` | `5279ac3` |
 | `tools/source-size-ratchet.py` | `templates/source-size-ratchet/source-size-ratchet.py` | `fdff717` |
 | `.github/workflows/codeql-analysis.yml` | `templates/codeql/codeql-analysis.yml` | `37bd666` |
+
+The same seven paths are listed in `tools/comment-block-exclude`, so
+adding a copy here means adding it there too, and a copy that stops
+being byte-identical moves to `tools/comment-block-baseline` instead.
 
 Fix them upstream and re-copy, rather than editing them here: the
 comments they carry are the template's, and the reason the bot trigger
