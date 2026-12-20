@@ -60,7 +60,16 @@ Two rules follow for anyone adding a writer:
   `agent_state`.** That order is what lets the monitor's write be reconciled
   without a lock: it re-reads `power_state` after writing, so either it sees
   the new power state and corrects itself, or the power method's own
-  `agent_state` write is still to come and wins.
+  `agent_state` write is still to come and wins. It must write both: a guest
+  which is not running has no monitor connection to correct a stale reading,
+  and the cleaner's reconciliation does nothing once the power state it would
+  have written is already recorded, so a writer which skips `agent_state`
+  leaves `ready` in place for good — which is how an instance that could not
+  start was served as power state `off`, agent state `ready`
+  ([issue 5351](https://github.com/shakenfist/shakenfist/issues/5351)). The
+  value each power state demands is `instance.AGENT_STATE_WHEN_NOT_RUNNING`,
+  which has no entry for `crashed`, so that power state leaves `agent_state`
+  alone.
 - **The monitor does not cache a reading which was refused.** `power_state` is
   a cache as well, and can be stale in the other direction — a guest resumed
   with `virsh` is running while `power_state` still says paused — so the

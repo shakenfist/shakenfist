@@ -6,6 +6,7 @@ import time
 
 from shakenfist_utilities import logs  # noreorder
 
+from shakenfist.constants import AGENT_INSTANCE_OFF
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist import instance
 from shakenfist import locks
@@ -274,10 +275,21 @@ def _report_unstartable_instance(inst, missing, log_ctx):
       transcode and nothing else does either, so this one needs an
       operator (issue 5279).
 
-    The instance is left powered off rather than errored. Every instance
-    error state is terminal, so erroring it would make a recoverable
-    instance unrecoverable the moment its blob came back -- the opposite
-    of what this is for.
+    The instance is recorded powered off rather than errored. Every
+    instance error state is terminal, so erroring it would make a
+    recoverable instance unrecoverable the moment its blob came back --
+    the opposite of what this is for. The power state is recorded though,
+    because this is the decision not to try again and autostart has
+    already failed, so nothing is going to start the guest -- and nothing
+    else can record it, since the cleaner exempts an inactive domain which
+    failed to start precisely so that this restore decides (issue 4625).
+    Without it an instance whose blob was gone read power state on, agent
+    state ready and no error for as long as the blob stayed missing, which
+    is healthy to every operator and tool that looks (issue 5351).
+
+    The autostart flag is left to the cleaner's
+    _clear_autostart_of_powered_off(), which already handles a domain
+    recorded off whose flag is still set.
     """
     blob_uuids = []
     transcode_only = []
@@ -292,6 +304,8 @@ def _report_unstartable_instance(inst, missing, log_ctx):
         'paths': missing, 'blobs': blob_uuids,
         'transcode_only': transcode_only}).error(
         'Not restoring instance, its backing files are missing from this node')
+    inst.update_power_state('off')
+    inst.agent_state = AGENT_INSTANCE_OFF
     inst.add_event(
         EVENT_TYPE_AUDIT,
         'instance cannot start until its backing blobs are restored',

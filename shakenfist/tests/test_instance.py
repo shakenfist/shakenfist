@@ -1020,10 +1020,29 @@ class InstancePowerOnTestCase(InstanceLibvirtTestCase):
             instance.POWER_ON_ATTEMPTS, domain.calls.count('create'))
         # The generic error undefined the domain, so there is none to read.
         self.assertEqual('off', self.inst.power_state['power_state'])
-        # Nothing started, so what the agent last said still stands.
         self.assertEqual(
             constants.AGENT_INSTANCE_OFF, self.inst.agent_state.value)
         self.assertEqual([], domain.autostart_calls)
+
+    def test_every_attempt_failing_invalidates_a_ready_agent_state(self):
+        # The guest never ran, so nothing the agent said before can still
+        # be true -- and nothing else corrects it: there is no guest for
+        # the monitor to talk to, and the cleaner's inactive domain pass
+        # finds 'off' already recorded and does no more. So an instance
+        # whose restore could not start it served agent state 'ready' with
+        # power state 'off', for good (issue 5351).
+        domain = PowerOnDomain(create_errors=[
+            _start_error('failure')] * instance.POWER_ON_ATTEMPTS)
+        self._mock_power_on(domain)
+        self.inst.update_power_state('on')
+        self.inst.agent_state = constants.AGENT_READY
+
+        with testtools.ExpectedException(exceptions.InstancePowerOnFailed):
+            self.inst.power_on()
+
+        self.assertEqual('off', self.inst.power_state['power_state'])
+        self.assertEqual(
+            constants.AGENT_INSTANCE_OFF, self.inst.agent_state.value)
 
     def test_every_attempt_failing_records_the_remaining_domain_state(self):
         domain = PowerOnDomain(
@@ -1031,11 +1050,15 @@ class InstancePowerOnTestCase(InstanceLibvirtTestCase):
             state='crashed', undefine_removes=False)
         self._mock_power_on(domain)
         self.inst.update_power_state('on')
+        self.inst.agent_state = constants.AGENT_READY
 
         with testtools.ExpectedException(exceptions.InstancePowerOnFailed):
             self.inst.power_on()
 
         self.assertEqual('crashed', self.inst.power_state['power_state'])
+        # 'crashed' has no entry in AGENT_STATE_WHEN_NOT_RUNNING, so the
+        # agent state is left exactly as it was rather than invented here.
+        self.assertEqual(constants.AGENT_READY, self.inst.agent_state.value)
 
     def test_later_attempt_succeeding_returns_and_sets_agent_state(self):
         domain = PowerOnDomain(create_errors=[
