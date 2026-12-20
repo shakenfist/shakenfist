@@ -16023,7 +16023,16 @@ the agent operation endpoints gate on
   <code>agent_state</code>.</strong> That order is what lets the monitor's write be reconciled
   without a lock: it re-reads <code>power_state</code> after writing, so either it sees
   the new power state and corrects itself, or the power method's own
-  <code>agent_state</code> write is still to come and wins.</li>
+  <code>agent_state</code> write is still to come and wins. It must write both: a guest
+  which is not running has no monitor connection to correct a stale reading,
+  and the cleaner's reconciliation does nothing once the power state it would
+  have written is already recorded, so a writer which skips <code>agent_state</code>
+  leaves <code>ready</code> in place for good — which is how an instance that could not
+  start was served as power state <code>off</code>, agent state <code>ready</code>
+  (<a href="https://github.com/shakenfist/shakenfist/issues/5351">issue 5351</a>). The
+  value each power state demands is <code>instance.AGENT_STATE_WHEN_NOT_RUNNING</code>,
+  which has no entry for <code>crashed</code>, so that power state leaves <code>agent_state</code>
+  alone.</li>
 <li><strong>The monitor does not cache a reading which was refused.</strong> <code>power_state</code> is
   a cache as well, and can be stale in the other direction — a guest resumed
   with <code>virsh</code> is running while <code>power_state</code> still says paused — so the
