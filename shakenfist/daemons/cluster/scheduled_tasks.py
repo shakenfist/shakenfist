@@ -33,6 +33,7 @@ from shakenfist.schema.operations import baseclusteroperation as bco_schema
 from shakenfist.schema.operations import node_blob_op as nbo_schema
 from shakenfist.schema.operations import node_inst_op as nio_schema
 from shakenfist.instance import Instance
+from shakenfist.instance import instance_blob_usage
 from shakenfist.ipam import IPAMs
 from shakenfist.namespace import Namespaces
 from shakenfist.namespace import revoke_trusts_naming_missing_namespaces
@@ -732,9 +733,56 @@ def _pending_operation_defers_reaping(b):
     return True
 
 
+def _instance_usage_defers_reaping(b, usage_cache):
+    """True if a healthy instance is using this blob, so it must not be reaped.
+
+    The reference count is not the whole of "is this blob in use". A disk
+    named by image URL has no blob uuid until create() resolves it, so an
+    instance created before _record_disk_blob_references() landed never
+    referenced the image it boots from, and delete_old_versions() drops the
+    artifact's own reference the moment a newer version of that image
+    lands. The blob then reaches this sweep unreferenced while instances
+    run on it, protected by nothing but the cluster pass refreshing
+    last_used inside the 300 second window (issue 5326, and "A grace period
+    is not a guard" in coding_rules.md).
+
+    The instance walk is expensive -- every healthy instance, and every
+    disk's dependency chain (issues 3502 and 3876) -- so it is done at most
+    once per call to the sweep, and only for a blob the sweep would
+    otherwise delete. It is asked last for the same reason: the cheaper
+    gates above it settle most candidates with a single indexed query. A
+    read which fails answers "in use": the question is whether anything
+    still needs the blob, and an unreadable answer is not the same as
+    nothing needing it.
+    """
+    if 'usage' not in usage_cache:
+        try:
+            usage_cache['usage'] = instance_blob_usage()
+        except DatabaseUnavailable as e:
+            LOG.with_fields({'error': str(e)}).warning(
+                'Could not read which instances use the cluster\'s blobs, '
+                'leaving reap candidates alone this pass')
+            usage_cache['usage'] = None
+
+    if usage_cache['usage'] is None:
+        return True
+
+    users = usage_cache['usage'].get(str(b.uuid), [])
+    if not users:
+        return False
+
+    LOG.with_fields({'blob': b.uuid, 'instances': users}).info(
+        'Not reaping unreferenced blob, instances are using it')
+    return True
+
+
 def _process_per_blob_queue(execution_limit=10):
     processed = 0
     start_time = time.time()
+
+    # Lazily filled by _instance_usage_defers_reaping(), at most once per
+    # call, and only if something is a candidate for reaping.
+    usage_cache = {}
     while True:
         # Limit how long we spend in this loop
         if time.time() - start_time > execution_limit:
@@ -804,6 +852,8 @@ def _process_per_blob_queue(execution_limit=10):
             if age <= 300:
                 continue
             if _pending_operation_defers_reaping(b):
+                continue
+            if _instance_usage_defers_reaping(b, usage_cache):
                 continue
             b.add_event(
                 EVENT_TYPE_AUDIT,

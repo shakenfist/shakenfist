@@ -80,6 +80,7 @@ metrics. The headlines:
 - A claim name is configuration, not a literal.
 - A node's name is not a node, and the collection of them is not a
   set.
+- A reference is written where the value is resolved.
 
 ## Things that will bite you
 

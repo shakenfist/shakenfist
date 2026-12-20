@@ -1448,8 +1448,11 @@ class Instance(dbowo):
 
         block_devices['finalized'] = False
 
-        # Record blob references in the object_references table
-        # Each disk gets its own reference with the disk index as the value
+        # Record blob references in the object_references table. Each disk
+        # gets its own reference with the disk index as the value. A disk
+        # named by image URL rather than by blob has no blob to reference
+        # yet, so it is recorded again by _record_disk_blob_references()
+        # once create() has resolved it.
         for disk_idx, disk in enumerate(self.disk_spec):
             disk_blob_uuid = disk.get('blob_uuid')
             if disk_blob_uuid:
@@ -1464,6 +1467,35 @@ class Instance(dbowo):
                 nvram_blob.add_nvram_template_reference(self.uuid)
 
         return block_devices
+
+    def _record_disk_blob_references(self, block_devices):
+        """Reference the blobs the finalized block devices actually name.
+
+        A disk given as an image URL carries no blob uuid in disk_spec --
+        create() resolves it from the artifact's most recent index, long
+        after _populate_block_devices() recorded its references -- so for
+        the common case of an instance booted from an image nothing ever
+        referenced the backing blob. The blob then lived on the artifact
+        index alone, and delete_old_versions() drops that the moment a
+        newer version of the image lands, leaving a running instance's
+        backing image with a reference count of zero and only the reapers'
+        300 second last_used timer to protect it (issue 5326).
+
+        Indexes are disk_spec indexes, matching the references written in
+        _populate_block_devices(), so a disk which was already referenced
+        there is refreshed rather than duplicated. A config drive is not a
+        disk_spec entry and holds no index.
+        """
+        disk_idx = 0
+        for device in block_devices.get('devices', []):
+            if device.get('is_configdrive'):
+                continue
+            disk_blob_uuid = device.get('blob_uuid')
+            if disk_blob_uuid:
+                disk_blob = blob.Blob.from_db(disk_blob_uuid)
+                if disk_blob:
+                    disk_blob.add_disk_reference(self.uuid, disk_idx)
+            disk_idx += 1
 
     def _record_domain_xml(self):
         with util_libvirt.LibvirtConnection() as lc:
@@ -2815,6 +2847,11 @@ class Instance(dbowo):
                 block_devices['devices'] = modified_disks
                 block_devices['finalized'] = True
                 self._db_set_attribute('block_devices', block_devices)
+
+                # The attribute is what instance_blob_usage() reads, so the
+                # references have to agree with it. See
+                # _record_disk_blob_references().
+                self._record_disk_blob_references(block_devices)
 
     def _make_config_drive_openstack_disk(self, disk_path):
         """Create a config drive"""

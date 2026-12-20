@@ -12,8 +12,8 @@
 
 1635 shakenfist/blob.py
 1772 shakenfist/config.py
-1599 shakenfist/daemons/cluster/main.py
-2700 shakenfist/daemons/cluster/scheduled_tasks.py
+1620 shakenfist/daemons/cluster/main.py
+2750 shakenfist/daemons/cluster/scheduled_tasks.py
 7734 shakenfist/daemons/database/main.py
 3203 shakenfist/daemons/sidechannel/main.py
 1930 shakenfist/deploy/collection/plugins/modules/sf_instance.py
@@ -21,7 +21,7 @@
 4139 shakenfist/external_api/auth.py
 3921 shakenfist/external_api/base.py
 3381 shakenfist/external_api/instance.py
-4338 shakenfist/instance.py
+4375 shakenfist/instance.py
 35430 shakenfist/mariadb.py
 1518 shakenfist/operations/baseoperation.py
 2328 shakenfist/scheduler.py
@@ -35,7 +35,7 @@
 3245 shakenfist/tests/test_ci_headroom_report.py
 1592 shakenfist/tests/test_cluster_operation_targets.py
 2877 shakenfist/tests/test_daemon_cleaner.py
-4537 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
+4545 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
 2432 shakenfist/tests/test_daemon_network_maintain.py
 1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py
 2763 shakenfist/tests/test_daemon_sidechannel_executor.py
