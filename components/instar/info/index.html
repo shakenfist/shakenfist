@@ -5696,6 +5696,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-read-that-fails-during-the-parse-fails-the-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A read that fails during the parse fails the command
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-windows-convention-parent-has-no-actual-path" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16202,6 +16213,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-read-that-fails-during-the-parse-fails-the-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A read that fails during the parse fails the command
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-windows-convention-parent-has-no-actual-path" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16705,6 +16727,10 @@ data — it can name an absolute path, a relative traversal, a UNC share
 or a URL — so treat <code>backing-filename</code> on a differencing image as a
 string the image claims, not a file instar has validated.</p>
 <h2 id="known-limitations">Known limitations<a class="headerlink" href="#known-limitations" title="Permanent link">&para;</a></h2>
+<h3 id="a-read-that-fails-during-the-parse-fails-the-command">A read that fails during the parse fails the command<a class="headerlink" href="#a-read-that-fails-during-the-parse-fails-the-command" title="Permanent link">&para;</a></h3>
+<p>If a read fails while <code>instar info</code> parses an image, the command fails and
+names the read, even when the parse still produced a result. <code>qemu-img info</code>
+may print what it could read from a damaged but parsable file.</p>
 <h3 id="a-windows-convention-parent-has-no-actual-path">A Windows-convention parent has no "actual path"<a class="headerlink" href="#a-windows-convention-parent-has-no-actual-path" title="Permanent link">&para;</a></h3>
 <p><code>info</code> shows where a relative backing reference resolves, joined onto
 the image's directory, as qemu-img does. A parent recorded as a Windows

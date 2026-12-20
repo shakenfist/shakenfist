@@ -15927,6 +15927,10 @@ wired so that it gates a merge:</p>
 <td><code>tools/source-size-ratchet.py</code>, byte-identical to <code>source-size-ratchet.py</code> in the template</td>
 </tr>
 <tr>
+<td>The comment baseline</td>
+<td><code>tools/comment-block-baseline</code>, a regular file, even if it holds only the header <code>--init comments</code> writes</td>
+</tr>
+<tr>
 <td>The hook</td>
 <td>A <code>.pre-commit-config.yaml</code> hook whose <code>entry:</code> runs <code>tools/source-size-ratchet.py</code></td>
 </tr>
@@ -15936,6 +15940,14 @@ wired so that it gates a merge:</p>
 </tr>
 </tbody>
 </table>
+<p>The comment baseline is required because the script reads its absence
+as the comment pass not being adopted: it counts the oversize comment
+blocks, prints a note and passes. A repository with every other row in
+place, and no comment baseline, therefore enforces the length ratchet
+and nothing about comments -- the state fifteen of the fleet's
+repositories were found in when this row was added. A link or a
+special file at the name counts as missing, because the script refuses
+to read one.</p>
 <p>The hook and the lane are required together, and each is judged on its
 own. A repository with a lane and no hook is told only that the hook is
 missing, and one with a hook and no lane only that CI does not reach
@@ -16007,11 +16019,15 @@ reviewer cannot scroll past.</p>
 <p>The ratchet is not re-run here. Whether the baseline is honoured is
 the hook's job on every pull request, and an audit that re-judged it
 would only disagree with CI.</p>
-<p>Neither <code>tools/source-size-baseline</code> nor <code>tools/source-size-exclude</code>
-is required to exist. A missing baseline is an empty one, so a
-repository with nothing over the threshold is compliant without the
-file, and the exclude file is for a repository that has a generated or
-vendored tree to leave out.</p>
+<p><code>tools/source-size-baseline</code> is not required to exist. The script
+reads a missing length baseline as an empty one and fails any file over
+the threshold, so a repository with nothing that long is compliant
+without the file. Neither exclude file is required: each is for a
+repository that has a generated or vendored tree to leave out.</p>
+<p>Nor is the comment baseline compared with the tree. A repository can
+commit only the header while its tree holds oversize blocks; the
+script then fails every pull request until the baseline lists them, so
+that state does not survive the first push.</p>
 <p>A fork-guarded CI job satisfies the lane requirement while reporting
 no verdict on a pull request from a fork. That is the trade the
 template's job snippet makes deliberately -- the alternative is
@@ -16044,8 +16060,8 @@ guard's is above.</p>
 <h2 id="how-to-fix-it">How to fix it<a class="headerlink" href="#how-to-fix-it" title="Permanent link">&para;</a></h2>
 <p>Follow "Adopting it" in the template's README: copy the script
 unmodified and check it with <code>git hash-object</code> against the template,
-merge the hook stanza into <code>.pre-commit-config.yaml</code>, write the
-baseline with <code>tools/source-size-ratchet.py --init</code>, and -- if CI
+merge the hook stanza into <code>.pre-commit-config.yaml</code>, write both
+baselines with <code>python3 -I tools/source-size-ratchet.py --init</code>, and -- if CI
 runs hooks individually rather than with <code>pre-commit run --all-files</code>
 -- paste the template's CI job snippet into the workflow that gates
 merges.</p>
@@ -16054,6 +16070,11 @@ the copies: the script's threshold is a constant rather than a flag so
 that one review of the template is a review of every copy, and a copy
 differing by a byte is a blob that has to be reviewed again everywhere
 it is carried.</p>
+<p>A repository that already has the length baseline and is missing only
+the comment one runs <code>python3 -I tools/source-size-ratchet.py --report</code>
+first, to look for generated or vendored paths that belong in
+<code>tools/comment-block-exclude</code>, then <code>--init comments</code>, which writes the
+comment baseline and leaves the length baseline alone.</p>
 <h2 id="template">Template<a class="headerlink" href="#template" title="Permanent link">&para;</a></h2>
 <p><a href="https://github.com/shakenfist/development/tree/main/templates/source-size-ratchet">templates/source-size-ratchet/</a>.
 Its README describes what the script counts, what it does not, and
