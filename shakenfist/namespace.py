@@ -52,6 +52,11 @@ class Namespace(dbo):
     state_targets: dict[Optional[str], tuple[str, ...]] = {  # type: ignore[assignment]
         None: (dbo.STATE_CREATED,),
         dbo.STATE_CREATED: (dbo.STATE_DELETED,),
+        # Declared with no targets rather than left out. A missing key and an
+        # empty tuple answer transition_permitted() identically, so only the
+        # declared entry says this is the end of the line -- which is what the
+        # published diagram draws as the edge to the end pseudo-state.
+        dbo.STATE_DELETED: (),
     }
 
     def __init__(self, data: Union[NamespaceData, dict[str, Any]]) -> None:
