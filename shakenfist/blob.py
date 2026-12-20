@@ -61,6 +61,7 @@ from shakenfist.node import Node
 from shakenfist.util.access_tokens import request_namespace
 from shakenfist.util import callstack as util_callstack
 from shakenfist.node import Nodes
+from shakenfist.node import in_service_fqdn_by_mesh_ip
 from shakenfist.node import nodes_by_free_disk_descending
 from shakenfist.util import general as util_general
 from shakenfist.util import image as util_image
@@ -315,7 +316,7 @@ class Blob(dbowo):
             out['locations'] = self.locations
             for loc in self.incomplete_locations:
                 out['locations'].append(
-                    f'{loc["node"]} ({loc["percentage"]:.1f}%)')
+                    f'{loc["node_ip"]} ({loc["percentage"]:.1f}%)')
 
         # Include information about the blob
         out.update(self.info)
@@ -440,21 +441,38 @@ class Blob(dbowo):
         """Return list of in-progress transfers for this blob.
 
         Each transfer is represented as a dict with:
-            - node: The node name receiving the blob
+            - node_ip: The mesh IP of the node receiving the blob, which is
+              what blob_transfers records as the transfer's client. It is a
+              different spelling of "which node" to the node names in
+              locations, and the key says so.
             - percentage: Transfer progress (0.0-100.0)
         """
         transfers = mariadb.get_blob_transfers_for_blob(str(self.uuid))
-        return [{'node': t.requesting_node, 'percentage': t.percentage}
+        return [{'node_ip': t.requesting_node, 'percentage': t.percentage}
                 for t in transfers]
 
     @property
     def incomplete_healthy_locations(self) -> list[dict[str, Any]]:
-        """Return incomplete_locations filtered to only active nodes."""
-        absent_nodes = Nodes([], prefilter='inactive')
+        """Return the in-progress transfers to nodes which are in service.
+
+        A transfer row outlives the node which requested it, so a transfer to
+        a node which has gone away must not count as a pending replica: the
+        cluster daemon adds these to the completed copies before deciding
+        whether a blob needs replicating, and a stale row left in makes an
+        under-replicated blob look adequately replicated for as long as it
+        survives.
+
+        Each transfer carries the extra 'node' key the resolution produces --
+        the receiving node's FQDN, named the way blob locations are named --
+        so that a caller which compares these against locations is comparing
+        one spelling.
+        """
+        in_service: dict[str, str] = in_service_fqdn_by_mesh_ip()
         out: list[dict[str, Any]] = []
         for loc in self.incomplete_locations:
-            if loc['node'] not in absent_nodes:
-                out.append(loc)
+            fqdn = in_service.get(loc['node_ip'])
+            if fqdn:
+                out.append(dict(loc, node=fqdn))
         return out
 
     @property
@@ -987,25 +1005,24 @@ class Blob(dbowo):
     def request_replication(self, allow_excess: int = 0) -> None:
         present_nodes = list(Nodes([], prefilter='active'))
         present_nodes_len = len(present_nodes)
-        absent_nodes = list(Nodes([], prefilter='inactive'))
 
         with self.get_lock_attr('locations', 'Request replication'):
             # We take current transfers into account when replicating, to avoid
-            # over replicating very large blobs
-            current_transfers = 0
-            for loc in self.incomplete_locations:
-                if loc['node'] not in absent_nodes:
-                    current_transfers += 1
+            # over replicating very large blobs. A transfer whose client is no
+            # longer in service will never produce a replica, so it is not
+            # counted -- incomplete_healthy_locations is the one place which
+            # decides that.
+            current_transfers = len(self.incomplete_healthy_locations)
 
-            locations = self.locations
-
-            # Filter out absent locations
+            # Only a copy on a node which is in service is a copy we can
+            # replicate from, and Node.in_service is the single definition of
+            # that, so the states this skips cannot drift from the states the
+            # fetch path skips when it picks a source.
+            locations: list[str] = []
             for node_name in self.locations:
                 n = Node.from_db(node_name)
-                if not n:
-                    locations.remove(node_name)
-                elif n.state.value != Node.STATE_CREATED:
-                    locations.remove(node_name)
+                if n and n.in_service:
+                    locations.append(node_name)
 
             replica_count = len(locations)
             if replica_count == 0:

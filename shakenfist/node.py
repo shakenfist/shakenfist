@@ -858,6 +858,18 @@ class Node(dbo):
     def fqdn(self):
         return self.__fqdn
 
+    @property
+    def in_service(self) -> bool:
+        """Whether this node is in service, and so its copy of a blob counts.
+
+        ACTIVE_STATES is the single definition of "in service", and the blob
+        replicator, the fetch path and the transfer accounting all ask this
+        rather than each listing the states they exclude. The inverse is not
+        INACTIVE_STATES: stopping and stopped are in neither set, and a node
+        whose daemons are going down cannot serve a transfer.
+        """
+        return self.state.value in self.ACTIVE_STATES
+
     # Attribute-backed properties (from NodeAttributesData in MariaDB)
     @property
     def last_seen(self):
@@ -1048,6 +1060,20 @@ class Nodes(dbo_iter):
             out = self.apply_filters(n)
             if out:
                 yield out
+
+
+def in_service_fqdn_by_mesh_ip() -> dict[str, str]:
+    """Map the mesh IP of every node which is in service to its FQDN.
+
+    A node names itself differently depending on which table recorded it, and
+    blob_transfers records its client by mesh IP -- the address the transfers
+    daemon checks the incoming connection against. There is no lookup from an
+    IP to a node, so a caller holding that spelling asks for this map: a
+    missing key is a node which is not in service, and the value is the node
+    named the way blob locations name it, so a caller comparing against those
+    compares like with like.
+    """
+    return {n.ip: n.fqdn for n in Nodes([], prefilter='active')}
 
 
 def _sort_by_key(d):
