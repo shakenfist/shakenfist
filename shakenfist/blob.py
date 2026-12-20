@@ -853,28 +853,59 @@ class Blob(dbowo):
         add_event_multi(
             EVENT_TYPE_AUDIT, affected_objects, 'attempting transfer')
 
+        # A source must be a node which is in service and whose transfers
+        # daemon is running, and it takes both tests because of who writes
+        # each fact. A node_daemon_states row is only ever written by the
+        # node it describes, so a node which loses power never retracts its
+        # last claim to be running and only its node state -- which the
+        # cluster daemon maintains on its behalf -- says it has gone. A node
+        # degraded for the transfers daemon alone is the other way around:
+        # in service, and unable to serve. Node.in_service is the shared
+        # definition of the first half. Asked per location rather than of an
+        # iterator, because an iterator's empty result cannot be told from a
+        # read which did not happen, and a read which did not happen must
+        # raise here rather than report that the blob is nowhere.
+        locations = []
+        for node_name in self.locations:
+            # A node which no longer exists cannot hold a copy of anything,
+            # so its absence is this loop's answer and not a lookup failure
+            # to audit on every fetch.
+            n = Node.from_db(node_name, suppress_failure_audit=True)
+            if not n:
+                LOG.with_fields({
+                    'node': node_name}).debug(
+                    'Node no longer exists, ignoring blob location')
+                continue
+            if not n.in_service:
+                LOG.with_fields({
+                    'node': node_name,
+                    'state': n.state.value}).debug(
+                    'Node is not in service, ignoring blob location')
+                continue
+            daemon_state = n.get_daemon_state('transfers')
+            if daemon_state.value != Node.DAEMON_STATE_RUNNING:
+                LOG.with_fields({
+                    'node': node_name,
+                    'transfers daemon': daemon_state.value}).debug(
+                    'Node cannot serve a transfer, ignoring blob location')
+                continue
+            locations.append(node_name)
+
+        if len(locations) == 0:
+            add_event_multi(
+                EVENT_TYPE_AUDIT, affected_objects,
+                'there are no online sources for this blob')
+            raise BlobMissing(
+                f'There are no online sources for blob {self.uuid}')
+
         # ensure_local() derived partial_path with filepath(), which does
         # not create anything, so the shard directory is provisioned here
         # -- immediately before the write which needs it, and not on the
-        # existence checks which got this far.
+        # existence checks which got this far. It comes after the source
+        # filter so a refused fetch leaves no zero byte .partial behind for
+        # ensure_local() to read as a download in progress.
         Blob.ensure_filedir(self.uuid)
         with open(partial_path, 'wb') as f:
-            locations = self.locations
-            for n in Nodes([], prefilter='inactive'):
-                if n.fqdn in locations:
-                    LOG.with_fields({
-                        'node': n,
-                        'state': n.state.value}).debug(
-                        'Node is inactive, ignoring '
-                        'blob location')
-                    locations.remove(n.fqdn)
-            if len(locations) == 0:
-                add_event_multi(
-                    EVENT_TYPE_AUDIT, affected_objects,
-                    'there are no online sources for this blob')
-                raise BlobMissing(
-                    f'There are no online sources for blob {self.uuid}')
-
             random.shuffle(locations)
             transfer_name = sf_random.random_id()
             # The transfer's bearer credential: whoever holds it can read
