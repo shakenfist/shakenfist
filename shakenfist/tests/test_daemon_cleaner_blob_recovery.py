@@ -261,9 +261,9 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         n.blobs through the tolerant get_references_from(), which answers
         an empty list for a read which did not happen. Acting on a
         surviving self location would enqueue an operation whose
-        _attempt_transfer() filters its sources for inactive nodes rather
-        than for the local one, so it would pick this node as the source
-        and fail.
+        _attempt_transfer() filters its sources for nodes which cannot
+        serve rather than for the local one, so it would pick this node as
+        the source and fail.
         """
         b = FakeBlob([THIS_NODE])
 

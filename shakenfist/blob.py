@@ -853,21 +853,34 @@ class Blob(dbowo):
         add_event_multi(
             EVENT_TYPE_AUDIT, affected_objects, 'attempting transfer')
 
-        # A source has to be a node which can serve the transfer: a stopped
-        # node keeps its BLOB_LOCATION rows and has no daemon to answer, and
-        # 'stopping' and 'stopped' are in neither Node.ACTIVE_STATES nor
-        # Node.INACTIVE_STATES, so a denylist cannot say it. Asked of each
-        # location rather than of an iterator, because an iterator's empty
-        # result cannot be told from a read which did not happen, and a read
-        # which did not happen must raise here rather than report that the
-        # blob is nowhere.
+        # A source must be a node which is in service and whose transfers
+        # daemon is running, and it takes both tests because of who writes
+        # each fact. A node_daemon_states row is only ever written by the
+        # node it describes, so a node which loses power never retracts its
+        # last claim to be running and only its node state -- which the
+        # cluster daemon maintains on its behalf -- says it has gone. A node
+        # degraded for the transfers daemon alone is the other way around:
+        # in service, and unable to serve. Node.in_service is the shared
+        # definition of the first half. Asked per location rather than of an
+        # iterator, because an iterator's empty result cannot be told from a
+        # read which did not happen, and a read which did not happen must
+        # raise here rather than report that the blob is nowhere.
         locations = []
         for node_name in self.locations:
-            n = Node.from_db(node_name)
+            # A node which no longer exists cannot hold a copy of anything,
+            # so its absence is this loop's answer and not a lookup failure
+            # to audit on every fetch.
+            n = Node.from_db(node_name, suppress_failure_audit=True)
             if not n:
                 LOG.with_fields({
                     'node': node_name}).debug(
                     'Node no longer exists, ignoring blob location')
+                continue
+            if not n.in_service:
+                LOG.with_fields({
+                    'node': node_name,
+                    'state': n.state.value}).debug(
+                    'Node is not in service, ignoring blob location')
                 continue
             daemon_state = n.get_daemon_state('transfers')
             if daemon_state.value != Node.DAEMON_STATE_RUNNING:
