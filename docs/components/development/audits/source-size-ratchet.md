@@ -10,8 +10,18 @@ wired so that it gates a merge:
 | What | Where |
 |------|-------|
 | The script | `tools/source-size-ratchet.py`, byte-identical to `source-size-ratchet.py` in the template |
+| The comment baseline | `tools/comment-block-baseline`, a regular file, even if it holds only the header `--init comments` writes |
 | The hook | A `.pre-commit-config.yaml` hook whose `entry:` runs `tools/source-size-ratchet.py` |
 | The CI lane | At least one workflow that runs every hook, as `pre-commit run --all-files` does, that runs the hook by the `id:` the repository's own config gives it, or that invokes `tools/source-size-ratchet.py` itself |
+
+The comment baseline is required because the script reads its absence
+as the comment pass not being adopted: it counts the oversize comment
+blocks, prints a note and passes. A repository with every other row in
+place, and no comment baseline, therefore enforces the length ratchet
+and nothing about comments -- the state fifteen of the fleet's
+repositories were found in when this row was added. A link or a
+special file at the name counts as missing, because the script refuses
+to read one.
 
 The hook and the lane are required together, and each is judged on its
 own. A repository with a lane and no hook is told only that the hook is
@@ -97,11 +107,16 @@ The ratchet is not re-run here. Whether the baseline is honoured is
 the hook's job on every pull request, and an audit that re-judged it
 would only disagree with CI.
 
-Neither `tools/source-size-baseline` nor `tools/source-size-exclude`
-is required to exist. A missing baseline is an empty one, so a
-repository with nothing over the threshold is compliant without the
-file, and the exclude file is for a repository that has a generated or
-vendored tree to leave out.
+`tools/source-size-baseline` is not required to exist. The script
+reads a missing length baseline as an empty one and fails any file over
+the threshold, so a repository with nothing that long is compliant
+without the file. Neither exclude file is required: each is for a
+repository that has a generated or vendored tree to leave out.
+
+Nor is the comment baseline compared with the tree. A repository can
+commit only the header while its tree holds oversize blocks; the
+script then fails every pull request until the baseline lists them, so
+that state does not survive the first push.
 
 A fork-guarded CI job satisfies the lane requirement while reporting
 no verdict on a pull request from a fork. That is the trade the
@@ -139,8 +154,8 @@ guard's is above.
 
 Follow "Adopting it" in the template's README: copy the script
 unmodified and check it with `git hash-object` against the template,
-merge the hook stanza into `.pre-commit-config.yaml`, write the
-baseline with `tools/source-size-ratchet.py --init`, and -- if CI
+merge the hook stanza into `.pre-commit-config.yaml`, write both
+baselines with `python3 -I tools/source-size-ratchet.py --init`, and -- if CI
 runs hooks individually rather than with `pre-commit run --all-files`
 -- paste the template's CI job snippet into the workflow that gates
 merges.
@@ -150,6 +165,12 @@ the copies: the script's threshold is a constant rather than a flag so
 that one review of the template is a review of every copy, and a copy
 differing by a byte is a blob that has to be reviewed again everywhere
 it is carried.
+
+A repository that already has the length baseline and is missing only
+the comment one runs `python3 -I tools/source-size-ratchet.py --report`
+first, to look for generated or vendored paths that belong in
+`tools/comment-block-exclude`, then `--init comments`, which writes the
+comment baseline and leaves the length baseline alone.
 
 ## Template
 

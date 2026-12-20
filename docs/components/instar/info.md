@@ -528,6 +528,12 @@ string the image claims, not a file instar has validated.
 
 ## Known limitations
 
+### A read that fails during the parse fails the command
+
+If a read fails while `instar info` parses an image, the command fails and
+names the read, even when the parse still produced a result. `qemu-img info`
+may print what it could read from a damaged but parsable file.
+
 ### A Windows-convention parent has no "actual path"
 
 `info` shows where a relative backing reference resolves, joined onto

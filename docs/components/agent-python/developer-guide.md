@@ -142,13 +142,16 @@ where it will be edited.
 
 The tool also ratchets line-comment blocks longer than 15 lines, as a
 total and a longest block per file, against `tools/comment-block-baseline`
-with exclusions in `tools/comment-block-exclude`. That half is not
-adopted here: while the baseline file is absent, comment blocks are
-noted in the output ("comment blocks are not enforced here") and never
-fail the run. Creating the baseline -- `--init comments` or a bare
-`--init` -- is the act of adopting it, and belongs in its own pull
-request with a reviewed baseline. `--report` lists every oversize
-block, longest first, and reads no baseline.
+with exclusions in `tools/comment-block-exclude`, which holds the
+`codeql-analysis.yml` and `source-size-ratchet.py` copies of
+shakenfist/development templates, whose comments can only change in the
+template. That half is enforced: lengthening a block, or adding one,
+fails the run until the file's baseline entry is raised by hand, with
+the reason in the pull request description. The baseline was written
+from the tree as it stood on adoption and is a starting point rather
+than an endorsement; `--update` lowers an entry after a block is
+shortened. `--report` lists every oversize block, longest first, and
+reads no baseline.
 
 The script comes from `templates/source-size-ratchet/` in
 shakenfist/development and is byte-identical to the copy there, which
