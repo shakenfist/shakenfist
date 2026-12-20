@@ -1855,6 +1855,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/ci-review-automation/" class="md-nav__link">
         
   
@@ -2059,10 +2087,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_10" id="__nav_3_6_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
             
   
   
@@ -2080,8 +2108,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4158,10 +4186,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -4179,8 +4207,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15846,10 +15874,10 @@ distributable list (<code>README.md</code>, <code>tokens.css</code>, <code>sf.cs
 <code>morphdom-umd.js</code>, plus <code>components/</code>). Expect a one-line diff.
 If any asset changes, stop: something else has drifted and the
 phase's assumption is wrong.</p>
-<p><strong>The local sfui checkout is stale and shared.</strong>
-<code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/sfui</code> sits at
-<code>190383a</code> with no local <code>origin/develop</code> ref. It is a working
-checkout, not scratch space. Do not check it out to a new
+<p><strong>The local sfui checkout is stale and shared.</strong> The
+sibling shakenfist/sfui checkout alongside this clone sits at <code>190383a</code> with
+no local <code>origin/develop</code> ref. It is a working checkout, not
+scratch space. Do not check it out to a new
 commit and leave it there; see decision 2 below.</p>
 <h2 id="decisions">Decisions<a class="headerlink" href="#decisions" title="Permanent link">&para;</a></h2>
 <p><strong>Decision 1 -- the blocks go where the audit's own sections
@@ -15911,35 +15939,35 @@ audit, which is the whole reason the audit exists.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Add the <code>plan-push-audit-phase</code> shared block to <code>PLAN-TEMPLATE.md</code> in the kerbside repository, and delete the hand-written paragraph it replaces. Copy the block <strong>verbatim</strong>, including its <code>&lt;!-- shared-block: plan-push-audit-phase v2 --&gt;</code> opening marker and <code>&lt;!-- shared-block-end --&gt;</code> closing marker, from <code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/development/templates/shared-blocks/plan-push-audit-phase.md</code> (66 lines). Place it inside the <code>## Execution</code> section (line 87), before the <code>### Phase status</code> sub-heading and its <code>plan-status-vocabulary</code> block, matching <code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/ryll-wt-push-audit/PLAN-TEMPLATE.md</code> where the same block sits at line 68. Then <strong>delete lines 123-134</strong>, the paragraph starting "The last row of every master plan's phase table is a push audit:" and ending "worth having." -- it is a hand-written predecessor of the block and would otherwise state the policy twice, in conflicting terms, since it never mentions the <code>Merged</code> column. Finally add a short project-specific note after the block, in the style of ryll's (see lines immediately after its block), saying that in kerbside the Execution phases are a table and <code>Merged</code> is its last column, after <code>Status</code>. Do not reflow or reword the block; <code>diff</code> against the canonical file must be empty.</td>
+<td>Add the <code>plan-push-audit-phase</code> shared block to <code>PLAN-TEMPLATE.md</code> in the kerbside repository, and delete the hand-written paragraph it replaces. Copy the block <strong>verbatim</strong>, including its <code>&lt;!-- shared-block: plan-push-audit-phase v2 --&gt;</code> opening marker and <code>&lt;!-- shared-block-end --&gt;</code> closing marker, from <code>templates/shared-blocks/plan-push-audit-phase.md</code> in shakenfist/development (66 lines). Place it inside the <code>## Execution</code> section (line 87), before the <code>### Phase status</code> sub-heading and its <code>plan-status-vocabulary</code> block, matching ryll's <code>PLAN-TEMPLATE.md</code>, where the same block sits at line 68. Then <strong>delete lines 123-134</strong>, the paragraph starting "The last row of every master plan's phase table is a push audit:" and ending "worth having." -- it is a hand-written predecessor of the block and would otherwise state the policy twice, in conflicting terms, since it never mentions the <code>Merged</code> column. Finally add a short project-specific note after the block, in the style of ryll's (see lines immediately after its block), saying that in kerbside the Execution phases are a table and <code>Merged</code> is its last column, after <code>Status</code>. Do not reflow or reword the block; <code>diff</code> against the canonical file must be empty.</td>
 </tr>
 <tr>
 <td>1b</td>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Add three shared blocks to <code>PUSH-AUDIT.md</code> in the kerbside repository, each copied <strong>verbatim</strong> including both markers, from <code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/development/templates/shared-blocks/</code>: <code>path-traversal-review.md</code> (26 lines) into <code>### 2d. Security review</code> (line 372); <code>functional-test-coverage.md</code> (25 lines) into <code>### 2b. Test review</code> (line 227); <code>python-version-discipline.md</code> (22 lines) into <code>### 2a. Code quality</code> (line 166). Read each block first -- if one plainly belongs in a different section than the one named here, put it where it reads correctly and note the deviation in the commit message; the audit checks presence and byte-equality, not section. Follow the placement style of the blocks already in the file: <code>comment-proportion</code> at line 201, <code>readme-discipline</code> at 277, <code>llm-doc-discipline</code> at 295, <code>plan-phase-references</code> at 340 -- each sits as its own paragraph within its section, with a blank line either side. Do not modify <code>AGENTS.md</code>; its reference to <code>PUSH-AUDIT.md</code> at line 29 already satisfies the other half of this audit.</td>
+<td>Add three shared blocks to <code>PUSH-AUDIT.md</code> in the kerbside repository, each copied <strong>verbatim</strong> including both markers, from <code>templates/shared-blocks/</code> in shakenfist/development: <code>path-traversal-review.md</code> (26 lines) into <code>### 2d. Security review</code> (line 372); <code>functional-test-coverage.md</code> (25 lines) into <code>### 2b. Test review</code> (line 227); <code>python-version-discipline.md</code> (22 lines) into <code>### 2a. Code quality</code> (line 166). Read each block first -- if one plainly belongs in a different section than the one named here, put it where it reads correctly and note the deviation in the commit message; the audit checks presence and byte-equality, not section. Follow the placement style of the blocks already in the file: <code>comment-proportion</code> at line 201, <code>readme-discipline</code> at 277, <code>llm-doc-discipline</code> at 295, <code>plan-phase-references</code> at 340 -- each sits as its own paragraph within its section, with a blank line either side. Do not modify <code>AGENTS.md</code>; its reference to <code>PUSH-AUDIT.md</code> at line 29 already satisfies the other half of this audit.</td>
 </tr>
 <tr>
 <td>1c</td>
 <td>low</td>
 <td>haiku</td>
 <td>none</td>
-<td>Re-vendor the sfui design system into kerbside. Work from a throwaway clone, not from <code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/sfui</code>, which is a shared working checkout that must be left untouched. In the scratchpad directory: <code>git clone https://github.com/shakenfist/sfui</code>, <code>git checkout c3f65ae0aa0d793e62537e139bc06bf605be1218</code>, then from that clone run <code>tools/vendor.sh &lt;kerbside-worktree&gt;/kerbside/api/static/sfui</code>. Then run <code>tools/vendor.sh --check &lt;same path&gt;</code> from the same clone and confirm it exits zero. Delete the clone. The expected result in kerbside is a <strong>one-line diff</strong>: <code>.sfui-commit</code> changing from <code>190383aecb319eddb0f586a567c460fe545bb86b</code> to <code>c3f65ae0aa0d793e62537e139bc06bf605be1218</code>. If <code>git status</code> shows any other file changed, stop and report -- the two upstream commits touch only <code>.github/workflows/renovate.yml</code>, which is not distributed, so an asset change means something has drifted and needs a human.</td>
+<td>Re-vendor the sfui design system into kerbside. Work from a throwaway clone, not from the sibling shakenfist/sfui checkout alongside this clone, which is a shared working checkout that must be left untouched. In the scratchpad directory: <code>git clone https://github.com/shakenfist/sfui</code>, <code>git checkout c3f65ae0aa0d793e62537e139bc06bf605be1218</code>, then from that clone run <code>tools/vendor.sh &lt;kerbside-worktree&gt;/kerbside/api/static/sfui</code>. Then run <code>tools/vendor.sh --check &lt;same path&gt;</code> from the same clone and confirm it exits zero. Delete the clone. The expected result in kerbside is a <strong>one-line diff</strong>: <code>.sfui-commit</code> changing from <code>190383aecb319eddb0f586a567c460fe545bb86b</code> to <code>c3f65ae0aa0d793e62537e139bc06bf605be1218</code>. If <code>git status</code> shows any other file changed, stop and report -- the two upstream commits touch only <code>.github/workflows/renovate.yml</code>, which is not distributed, so an asset change means something has drifted and needs a human.</td>
 </tr>
 <tr>
 <td>1d</td>
 <td>low</td>
 <td>haiku</td>
 <td>none</td>
-<td>Confirm the <code>github-security</code> consistency audit covers the three GitHub settings the old standalone plan ticked by hand in July: Dependabot security updates, secret scanning, and secret scanning push protection. Read <code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/development/docs/audits/github-security.md</code> and the corresponding <code>check_github_security</code> function in that repository's <code>scripts/audit-check.py</code>. Report which of the three the audit actually checks and which, if any, it does not. Change no files -- this is a research step whose output goes into the master plan's Future work bullet, which currently asserts the audit covers them without having checked. If the audit does not cover all three, say so and the bullet gets rewritten rather than removed.</td>
+<td>Confirm the <code>github-security</code> consistency audit covers the three GitHub settings the old standalone plan ticked by hand in July: Dependabot security updates, secret scanning, and secret scanning push protection. Read <code>docs/audits/github-security.md</code> in shakenfist/development and the corresponding <code>check_github_security</code> function in that repository's <code>scripts/audit-check.py</code>. Report which of the three the audit actually checks and which, if any, it does not. Change no files -- this is a research step whose output goes into the master plan's Future work bullet, which currently asserts the audit covers them without having checked. If the audit does not cover all three, say so and the bullet gets rewritten rather than removed.</td>
 </tr>
 <tr>
 <td>1e</td>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Verify the phase. Run, from the kerbside worktree: (1) <code>pre-commit run --all-files</code>; (2) <code>tox -e py3</code> and <code>tox -e flake8</code>; (3) the block-equality check in the Definition of done below, which must print nothing; (4) <code>python3 /srv/kasm_profiles/mikal/vscode/src/shakenfist/development/scripts/audit-check.py --repo-path &lt;worktree&gt; --repo-name kerbside</code>, and confirm the failure count has dropped from 6 to 3 with <code>push-audit</code>, <code>plan-template</code> and <code>sfui-vendor</code> now passing. Report each result verbatim, including failures. Do not fix anything found here without reporting it first -- a check that newly fails is information about steps 1a-1c, not a nuisance to be silenced.</td>
+<td>Verify the phase. Run, from the kerbside worktree: (1) <code>pre-commit run --all-files</code>; (2) <code>tox -e py3</code> and <code>tox -e flake8</code>; (3) the block-equality check in the Definition of done below, which must print nothing; (4) shakenfist/development's <code>scripts/audit-check.py --repo-path &lt;worktree&gt; --repo-name kerbside</code>, and confirm the failure count has dropped from 6 to 3 with <code>push-audit</code>, <code>plan-template</code> and <code>sfui-vendor</code> now passing. Report each result verbatim, including failures. Do not fix anything found here without reporting it first -- a check that newly fails is information about steps 1a-1c, not a nuisance to be silenced.</td>
 </tr>
 </tbody>
 </table>
@@ -15998,7 +16026,7 @@ audit, which is the whole reason the audit exists.</p>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Every embedded block is byte-identical to its canonical
       copy. This command prints nothing:</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">DEV</span><span class="o">=</span>/srv/kasm_profiles/mikal/vscode/src/shakenfist/development
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">DEV</span><span class="o">=</span><span class="si">${</span><span class="nv">DEV</span><span class="p">:?set DEV to a shakenfist/development checkout</span><span class="si">}</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="k">for</span><span class="w"> </span>f<span class="w"> </span><span class="k">in</span><span class="w"> </span>PLAN-TEMPLATE.md<span class="w"> </span>PUSH-AUDIT.md<span class="p">;</span><span class="w"> </span><span class="k">do</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>grep<span class="w"> </span>-o<span class="w"> </span><span class="s1">'shared-block: [a-z-]*'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$f</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>cut<span class="w"> </span>-d<span class="s1">' '</span><span class="w"> </span>-f2<span class="w"> </span><span class="p">|</span><span class="w"> </span><span class="k">while</span><span class="w"> </span><span class="nb">read</span><span class="w"> </span>-r<span class="w"> </span>b<span class="p">;</span><span class="w"> </span><span class="k">do</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span>awk<span class="w"> </span><span class="s2">"/&lt;!-- shared-block: </span><span class="nv">$b</span><span class="s2"> v/,/&lt;!-- shared-block-end --&gt;/"</span><span class="w"> </span><span class="s2">"</span><span class="nv">$f</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>

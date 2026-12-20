@@ -1855,6 +1855,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/ci-review-automation/" class="md-nav__link">
         
   
@@ -2059,10 +2087,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_10" id="__nav_3_6_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
             
   
   
@@ -2080,8 +2108,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4158,10 +4186,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -4179,8 +4207,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -8458,6 +8486,17 @@
     <span class="md-ellipsis">
       
         Why the gates are shaped this way
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fork-pull-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fork pull requests
       
     </span>
   </a>
@@ -16198,6 +16237,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fork-pull-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fork pull requests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bypassing-the-queue" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16738,7 +16788,7 @@ nothing worth saving.</p>
 </tr>
 <tr>
 <td><code>mermaid-lint.yml</code></td>
-<td>pull_request and push to <code>develop</code>, path-filtered to <code>**.md</code> excluding <code>REVIEWS.md</code>; workflow_dispatch</td>
+<td>pull_request, and push to <code>develop</code> and <code>main</code> (the template ships both branch names, and the one a repository does not have never matches), both path-filtered to <code>**.md</code>, the workflow itself and <code>tools/mermaid-lint-exclude</code>, excluding <code>REVIEWS.md</code>; workflow_dispatch</td>
 <td>neither (advisory)</td>
 </tr>
 <tr>
@@ -17068,20 +17118,47 @@ a tempting simplification that breaks it.</p>
   unquoted</strong>, byte-identical with the shakenfist/shakenfist template.
   It fails closed either way, so review has declined to change one
   copy on its own.</li>
-<li><strong>Which jobs are fork-guarded is not yet a rule, and a new job
-  should not guess at one.</strong> <code>source_size_ratchet</code> is skipped on a
-  fork's pull request (<code>head.repo.full_name == github.repository</code>),
-  as <code>proxmox-functional.yml</code>, <code>mermaid-lint.yml</code> and
-  <code>pin-indirect-dependencies.yml</code> are; <code>sanity_checks</code>, which runs
-  <code>tox</code> from the branch, and <code>docs_checks</code>, which runs a script from
-  the checkout, are not. A guarded job reports nothing on a fork pull
-  request, and because the gates count a skipped need as satisfied,
-  such a pull request can still enqueue without that verdict. That
-  inconsistency is real and is tracked in
-  <a href="https://github.com/shakenfist/kerbside/issues/797">kerbside#797</a>;
-  until it is settled, copy the neighbouring job in the same tier and
-  say in a comment which one you copied.</li>
+<li><strong>A fork-guarded job's verdict is missing from a fork's pull
+  request, and the gates do not notice.</strong> A guarded job is skipped
+  on a fork's pull request, and the gates count a skipped need as
+  satisfied, so such a pull request can enqueue without that
+  verdict. Which jobs carry a guard on top of the approval gate is
+  described under <a href="#fork-pull-requests">Fork pull requests</a>.</li>
 </ul>
+<h3 id="fork-pull-requests">Fork pull requests<a class="headerlink" href="#fork-pull-requests" title="Permanent link">&para;</a></h3>
+<p><strong>Every workflow run a fork's pull request starts waits for a
+maintainer to approve it.</strong> The repository's Actions
+contributor-approval policy is <code>all_external_contributors</code>, not the
+default that holds only first-time contributors, so one merged
+pull request does not clear the gate for later ones. The policy
+applies to each run, so approving one push does not approve the
+next. A held run appears on the pull request with the conclusion
+<code>action_required</code>, and none of its jobs has started.</p>
+<p>Approving a run means choosing to execute the contributor's code on
+this fleet's self-hosted runners. Most of the lanes here run code
+from the checkout: <code>sanity_checks</code> runs the branch's <code>tox</code>, the
+Rust lanes build the branch's crates, and the end-to-end lanes run
+the branch's scripts on machines holding <code>/srv/github/id_ci</code>, the
+key to every node in the CI mesh. Read the diff, including every
+change under <code>.github/</code> and <code>tools/</code>, before approving. The
+approval screen does not say which jobs will start or what each
+one does with the checkout. That is recorded in
+<code>.github/fork-exposure.json</code>, one entry per self-hosted job a
+fork's pull request can reach, and <code>.github/fork-posture.json</code>
+declares this posture for the consistency audit. A new job that a
+pull request can reach needs an entry there.</p>
+<p>Four jobs also carry a fork guard
+(<code>head.repo.full_name == github.repository</code>), so they skip on a
+fork's pull request even after approval: <code>source_size_ratchet</code>,
+<code>proxmox</code>, <code>mermaid-lint</code> and <code>indirect-dependencies</code>. A guard is
+defence in depth rather than the boundary, because it lives in a
+workflow file the pull request itself can edit; the approval gate
+is the boundary. Whether the remaining lanes should carry guards
+too, or the existing guards be dropped so a fork gets those
+verdicts back, is tracked in
+<a href="https://github.com/shakenfist/kerbside/issues/797">kerbside#797</a>.
+Until that is settled, copy the neighbouring job in the same tier
+and say in a comment which one you copied.</p>
 <h3 id="bypassing-the-queue">Bypassing the queue<a class="headerlink" href="#bypassing-the-queue" title="Permanent link">&para;</a></h3>
 <p>The develop ruleset has two bypass actors: the
 <code>shakenfist-review-marks</code> GitHub App, which <code>prune-reviews.yml</code> pushes

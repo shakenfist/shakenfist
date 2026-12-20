@@ -1855,6 +1855,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/ci-review-automation/" class="md-nav__link">
         
   
@@ -2059,10 +2087,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_10" id="__nav_3_6_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
             
   
   
@@ -2080,8 +2108,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4158,10 +4186,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -4179,8 +4207,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16356,8 +16384,8 @@ first phase.</p>
 <tr>
 <td>2. qemu damage path: prototype and measure; carry qemu, submit the kernel fix</td>
 <td></td>
-<td>In progress</td>
-<td>kerbside-patches b53aa39c7e (#1748)</td>
+<td>Complete</td>
+<td>kerbside-patches b53aa39c7e (#1748), kerbside-patches b54ff4f4fc (#2170)</td>
 </tr>
 <tr>
 <td>3. Display transcoding in Kerbside: feasibility spike (verdict: no-go)</td>
@@ -16430,7 +16458,17 @@ virtio-gpu damage-clip bug have all reported (below). Both
 series and their rigs were imported into kerbside-patches
 (<code>upstream/</code>), which merged on 2026-09-24 as b53aa39c7e (#1748).
 What remains is the dri-devel submission of the kernel fix;
-qemu is carried downstream, not submitted (below).</p>
+qemu is carried downstream, not submitted (below).
+  - <em>Outcome:</em> the kernel fix went to dri-devel on 2026-11-30, as
+    a single patch with no cover letter, which closes the phase.
+    The send was recorded in kerbside-patches as b54ff4f4fc
+    (#2170), and the <code>submitted</code> block in that repository's
+    <code>upstream/linux/config.yaml</code> is the authority for where and
+    when it went. The phase delivered the submission rather than
+    the landing, so its <code>Merged</code> cell names that pull request
+    instead of a <code>linux &lt;sha&gt;</code>. The dri-devel review is upstream's
+    to give, and anything it asks for is staged from
+    <code>upstream/linux/</code> in kerbside-patches (see Future work).</p>
 <p>Its <code>Merged</code> cell records <code>kerbside-patches &lt;sha&gt; (#pr)</code> for the
 import, and <code>linux &lt;sha&gt;</code> once the kernel fix lands. The push
 audit cites the dri-devel review for the kernel fix. The carried
@@ -17490,6 +17528,12 @@ same four there itself.</p>
   has since landed, so there is one renderer and one key list to
   change. The direct <code>.vv</code> is the harder half, its expiry being
   the source's rather than ours. Filed in #767 (2026-11-25).</li>
+<li><strong>The kernel fix's dri-devel review</strong> (phase 2). The patch went
+  out on 2026-11-30 and had no replies when #2170 merged. A v2, a
+  vmwgfx-only variant or a stable backport request for the
+  drm-misc-next pair would be staged as a new series under
+  kerbside-patches <code>upstream/linux/</code>, whose <code>config.yaml</code> and
+  README carry the sending mechanics; it needs no phase here.</li>
 </ul>
 <h2 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h2>
 <ul>

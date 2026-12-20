@@ -1855,6 +1855,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/ci-review-automation/" class="md-nav__link">
         
   
@@ -2059,10 +2087,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_10" id="__nav_3_6_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
             
   
   
@@ -2080,8 +2108,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4158,10 +4186,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -4179,8 +4207,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16038,7 +16066,7 @@ post-merge workflow keeps the branch internally consistent, so
 <td>low</td>
 <td>haiku</td>
 <td>none</td>
-<td>In the kerbside worktree at <code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/kerbside-wt-consistency-p2</code>, <code>git rm</code> exactly five files in one commit: <code>.github/workflows/pr-address-comments.yml</code>, <code>tools/address-comments-with-claude.sh</code>, <code>tools/render-review.py</code>, <code>tools/review-schema.json</code> and <code>kerbside/tests/unit/test_render_review.py</code>. Change nothing else -- the dangling references in other files are step 2b's job, and touching them here would break the audit's "all four in one commit" requirement into something harder to review. The commit message body must state the security reason: the workflow granted <code>contents: write</code> at workflow scope while checking out pull request code, for automation superseded by <code>shakenfist/actions/review-pr-with-claude@main</code> and never authorised past its trigger gate in practice. Then run <code>tox -e py3</code> and confirm it still collects and passes -- before this commit it would have failed at collection had <code>render-review.py</code> gone alone.</td>
+<td>In this phase's kerbside worktree, <code>git rm</code> exactly five files in one commit: <code>.github/workflows/pr-address-comments.yml</code>, <code>tools/address-comments-with-claude.sh</code>, <code>tools/render-review.py</code>, <code>tools/review-schema.json</code> and <code>kerbside/tests/unit/test_render_review.py</code>. Change nothing else -- the dangling references in other files are step 2b's job, and touching them here would break the audit's "all four in one commit" requirement into something harder to review. The commit message body must state the security reason: the workflow granted <code>contents: write</code> at workflow scope while checking out pull request code, for automation superseded by <code>shakenfist/actions/review-pr-with-claude@main</code> and never authorised past its trigger gate in practice. Then run <code>tox -e py3</code> and confirm it still collects and passes -- before this commit it would have failed at collection had <code>render-review.py</code> gone alone.</td>
 </tr>
 <tr>
 <td>2b</td>
@@ -16059,7 +16087,7 @@ post-merge workflow keeps the branch internally consistent, so
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Verify the phase. From the worktree run, and report each result verbatim including failures: (1) <code>grep -rn -E 'pr-address-comments\|address-comments-with-claude\|render-review\|review-schema' --exclude-dir=.git .</code> and confirm the only remaining hits are in <code>docs/plans/</code>, which are historical records; (2) <code>pre-commit run --all-files</code>; (3) <code>tox -e py3</code> and <code>tox -e flake8</code>; (4) <code>python3 /srv/kasm_profiles/mikal/vscode/src/shakenfist/development/scripts/audit-check.py --repo-path &lt;worktree&gt; --repo-name kerbside</code>, confirming the failure count has dropped from 3 to 2 and that <code>ci-review-automation</code> now passes; (5) <code>grep -n "user.type != 'Bot'" .github/workflows/pr-re-review.yml</code> returns a hit, proving step 2b did not remove the guard along with its comment. Fix nothing you find here without reporting it first.</td>
+<td>Verify the phase. From the worktree run, and report each result verbatim including failures: (1) <code>grep -rn -E 'pr-address-comments\|address-comments-with-claude\|render-review\|review-schema' --exclude-dir=.git .</code> and confirm the only remaining hits are in <code>docs/plans/</code>, which are historical records; (2) <code>pre-commit run --all-files</code>; (3) <code>tox -e py3</code> and <code>tox -e flake8</code>; (4) shakenfist/development's <code>scripts/audit-check.py --repo-path &lt;worktree&gt; --repo-name kerbside</code>, confirming the failure count has dropped from 3 to 2 and that <code>ci-review-automation</code> now passes; (5) <code>grep -n "user.type != 'Bot'" .github/workflows/pr-re-review.yml</code> returns a hit, proving step 2b did not remove the guard along with its comment. Fix nothing you find here without reporting it first.</td>
 </tr>
 </tbody>
 </table>

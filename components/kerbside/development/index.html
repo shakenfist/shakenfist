@@ -1855,6 +1855,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/ci-review-automation/" class="md-nav__link">
         
   
@@ -2059,10 +2087,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_10" id="__nav_3_6_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
             
   
   
@@ -2080,8 +2108,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4158,10 +4186,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -4179,8 +4207,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16639,11 +16667,16 @@ type is a decision somebody makes rather than a silent omission.</p>
 <a href="https://github.com/shakenfist/development/blob/main/docs/code-review-tracking.md">shakenfist/development</a>
 repository. In a clone it is run by hand, not from git hooks: <code>prune</code>
 after a pull to discard reviews of files that have since changed,
-<code>stamp</code> before committing new review marks, <code>regen</code> to rebuild
-<code>REVIEWS.md</code>, <code>next</code> to pick an unreviewed file, and <code>status</code> to
-report effective coverage at HEAD. On develop itself the
-<code>prune-reviews</code> workflow runs <code>prune</code> automatically after every push,
-committing the result back as shakenfist-bot, and the daily
+<code>stamp</code> before committing new review marks, <code>import</code> to claim files
+byte-identical to ones already reviewed in shakenfist/development,
+<code>regen</code> to rebuild <code>REVIEWS.md</code>, <code>next</code> to pick an unreviewed file,
+and <code>status</code> to report effective coverage at HEAD. A seventh,
+<code>scope-orphans</code>, belongs to maintaining the scope rather than to a
+session: it lists tracked files that are in neither the include nor
+the exclude list of <code>.vscode/review-scope.toml</code>, so nobody has
+decided about them. On develop itself the <code>prune-reviews</code> workflow
+runs <code>prune</code> and <code>import</code> after every push and once a day,
+committing the result back as shakenfist-bot, and the weekly
 consistency audit in shakenfist/development files an issue when five
 or more in-scope files need review.</p>
 <h3 id="a-review-session">A review session<a class="headerlink" href="#a-review-session" title="Permanent link">&para;</a></h3>
@@ -16658,13 +16691,56 @@ commit that conflicts on push. If VSCode was already open, reload the
 window so weAudit re-reads its state file -- it does not watch the
 file for external changes.</p>
 <p>Then pick files, read them, and mark each one reviewed with weAudit's
-<em>Mark File as Reviewed</em>. The review scope and scaffolding plan
-(<a href="/components/kerbside/plans/PLAN-consistency-audit-phase-04-review-coverage/">PLAN-consistency-audit-phase-04-review-coverage.md</a>)
-groups the outstanding files into tranches, ordered so the files
-most likely to repay a reading come first. Prefer working through
-a tranche over <code>review-tracking.sh next</code>, which picks at random
-and will scatter that order. This lists what is still outstanding in a
-tranche, with the prefix changed to suit:</p>
+<em>Mark File as Reviewed</em>. Read in tranches, in the order below, which
+puts the sessions most likely to find something first. Prefer working
+through a tranche over <code>review-tracking.sh next</code>, which picks at
+random and will scatter that order.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Tranche</th>
+<th>Why here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Application code: <code>kerbside/*.py</code>, <code>kerbside/sources/</code>, <code>kerbside/rpc/</code></td>
+<td>Every open security issue against this repository points somewhere in here, so it is the highest yield per line read.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The web surface: <code>kerbside/api/templates/</code>, <code>kerbside/rpc/kerbside.proto</code></td>
+<td>Autoescape and <code>\|safe</code> live here, and these files render what tranche 1 serves. Read them while that code is fresh.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Configuration that is executable in practice</td>
+<td><code>.gitleaks.toml</code> first: it decides what the credential scan catches, so an over-broad allow rule there is a hole that hides holes. Then <code>.pre-commit-config.yaml</code> and the workflows.</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>tools/</code></td>
+<td>Shell and Python that CI executes, several with repository write access. <code>gitleaks-scan.sh</code>, <code>flake8wrap.sh</code> and <code>shellcheck-wrap.sh</code> gate other checks, and a bug in one of those is a silently disabled check.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Prose: repository root, <code>docs/</code>, <code>.claude/</code></td>
+<td>Drift here is real but not exploitable, and reading it after the code is what lets a reader tell that a document has gone stale.</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>docs/spice/</code> and the unit tests</td>
+<td>The protocol documents describe an external protocol rather than this repository's decisions, and the tests are read constantly in the course of other work. Last, honestly.</td>
+</tr>
+</tbody>
+</table>
+<p>Counts are deliberately not given: they move as marks land, as scope
+changes and as <code>prune-reviews</code> runs, so each session derives its own
+list rather than working from a number somebody wrote down. This
+lists what is still outstanding in a tranche, with the prefix changed
+to suit:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>./tools/review-tracking.sh<span class="w"> </span>status<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s1">'never reviewed'</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">    </span><span class="p">|</span><span class="w"> </span>sed<span class="w"> </span><span class="s1">'s/.*: //'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s1">'^kerbside/'</span>
 </code></pre></div>
@@ -16760,10 +16836,11 @@ consistency audit compares <code>.sfui-commit</code> against canonical
 feature branch commit -- or an ancestor of a merge commit -- is
 flagged even when every vendored file is byte for byte correct.</p>
 <p>Kerbside's own CI deliberately does not run <code>tools/vendor.sh --check</code>.
-It would clone sfui on every run to check what the daily <code>sfui-vendor</code>
-audit in shakenfist/development already checks, and its "behind
-canonical" verdict would depend on whatever sfui's <code>develop</code> happened
-to be that minute, so the same commit could pass and then fail. The
+It would clone sfui on every run to check what the weekly
+<code>sfui-vendor</code> audit in shakenfist/development already checks, and
+its "behind canonical" verdict would depend on whatever sfui's
+<code>develop</code> happened to be that minute, so the same commit could pass
+and then fail. The
 <code>trailing-whitespace</code> and <code>end-of-file-fixer</code> hooks exclude the
 directory for a related reason: a hook that tidied a vendored file
 would make it read, to that audit and to <code>vendor.sh --check</code>, as a

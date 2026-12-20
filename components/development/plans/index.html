@@ -1857,6 +1857,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../ci-review-automation/" class="md-nav__link">
         
   
@@ -2061,10 +2089,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_10" id="__nav_3_6_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
             
   
   
@@ -2082,8 +2110,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4162,10 +4190,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" checked>
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -4183,8 +4211,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15885,7 +15913,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-12-16</td>
 <td><a href="/components/development/plans/PLAN-fork-guards/">Fork guards across the audited fleet</a></td>
-<td>Have every repository state its fork posture in its own CI documentation, and measure that its job inventory matches what it states, rather than asserting that every self-hosted job carries ryll's guard -- two postures are legitimate and both end at a maintainer reading before clicking approve. Written after CI was approved by accident on a fork pull request to client-python-k3s. Phase 1 built the per-lane inventory the later phases work from -- 175 classified lanes over 23 repositories, reconciled against a committed snapshot by a pre-commit hook -- after the plan's own first survey proved not to be reproducible: it missed twelve repositories running CodeQL <code>autobuild</code> unguarded on the mesh-key static pool, against a template that already carries the guard. Phase 3 shipped the posture criterion, which holds each repository's declared posture against the jobs it actually has, and fails a repository that has a fork-reachable self-hosted job and no declaration -- which this repository itself is, on the day it landed. Phase 4 is writing the inventory entry contract -- where an entry lives and what it has to say -- for the approval-posture repositories that phase 3's census counted; extracting the reference script as a template waits for a second adopter and is now phase 7. Phase 2 stays blocked on whether the fleet gains an admin-scoped credential for configuration export</td>
+<td>Have every repository state its fork posture in its own CI documentation, and measure that its job inventory matches what it states, rather than asserting that every self-hosted job carries ryll's guard -- two postures are legitimate and both end at a maintainer reading before clicking approve. Written after CI was approved by accident on a fork pull request to client-python-k3s. Phase 1 built the per-lane inventory the later phases work from -- 175 classified lanes over 23 repositories, reconciled against a committed snapshot by a pre-commit hook -- after the plan's own first survey proved not to be reproducible: it missed twelve repositories running CodeQL <code>autobuild</code> unguarded on the mesh-key static pool, against a template that already carries the guard. Phase 3 shipped the posture criterion, which holds each repository's declared posture against the jobs it actually has, and fails a repository that has a fork-reachable self-hosted job and no declaration -- which this repository itself is, on the day it landed. Phase 4 shipped the inventory entry contract -- where an entry lives and what it has to say -- gated so that only a repository declaring <code>approval</code> or <code>both</code> is asked for one; it landed failing a single repository, <code>instar</code>, which declared that posture between the phase being planned and being built. Phase 5 is the guard sweep: 29 fork-reachable jobs in seven repositories execute pull request code on a host with no <code>vm</code> label, and each is asked to move to an ephemeral runner or to say in writing why it stays -- beginning with this repository's own two, since it fails the posture criterion itself today. Extracting the reference script as a template still waits for a second adopter and is phase 7. Phase 2 stays blocked on whether the fleet gains an admin-scoped credential for configuration export</td>
 <td>In progress</td>
 </tr>
 <tr>

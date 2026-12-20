@@ -1855,6 +1855,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/ci-review-automation/" class="md-nav__link">
         
   
@@ -2059,10 +2087,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_10" id="__nav_3_6_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
             
   
   
@@ -2080,8 +2108,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4158,10 +4186,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -4179,8 +4207,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16026,7 +16054,7 @@ merges and the next daily audit runs.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>worktree</td>
-<td>In the <strong>shakenfist/development</strong> repository at <code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/development</code>, create a worktree off the default branch and widen <code>check_llm_context_lint_ci()</code> in <code>scripts/audit-check.py</code> (line 6020). Today its CI half is satisfied only by <code>named_in_ci</code> (a workflow naming <code>SKILLSAW_SOURCE</code>, line 6052) or <code>via_pre_commit</code> (a workflow running <code>pre-commit run</code> with the hook configured, line 6057). Add a third route: a workflow that runs skillsaw as a command. Define <code>SKILLSAW_RUN_RE = re.compile(r'^\s*skillsaw\b')</code> beside <code>SKILLSAW_SOURCE</code> (line 5844) and test it with the existing <code>file_matches()</code> helper (line 5856), which already skips full-line comments. The anchor is load-bearing: <code>skillsaw --no-custom-rules .</code> must match and <code>uv pip install skillsaw==0.18.0</code> must not, because installing is not running. Update the function's docstring to say all three routes count. Do <strong>not</strong> touch <code>docs/audits/llm-context-lint-ci.md</code> -- the specification already describes the intended behaviour and this change brings the code to it, which is the argument for the change and should be stated in the commit message.</td>
+<td>In the <strong>shakenfist/development</strong> repository, create a worktree off the default branch and widen <code>check_llm_context_lint_ci()</code> in <code>scripts/audit-check.py</code> (line 6020). Today its CI half is satisfied only by <code>named_in_ci</code> (a workflow naming <code>SKILLSAW_SOURCE</code>, line 6052) or <code>via_pre_commit</code> (a workflow running <code>pre-commit run</code> with the hook configured, line 6057). Add a third route: a workflow that runs skillsaw as a command. Define <code>SKILLSAW_RUN_RE = re.compile(r'^\s*skillsaw\b')</code> beside <code>SKILLSAW_SOURCE</code> (line 5844) and test it with the existing <code>file_matches()</code> helper (line 5856), which already skips full-line comments. The anchor is load-bearing: <code>skillsaw --no-custom-rules .</code> must match and <code>uv pip install skillsaw==0.18.0</code> must not, because installing is not running. Update the function's docstring to say all three routes count. Do <strong>not</strong> touch <code>docs/audits/llm-context-lint-ci.md</code> -- the specification already describes the intended behaviour and this change brings the code to it, which is the argument for the change and should be stated in the commit message.</td>
 </tr>
 <tr>
 <td>3b</td>
@@ -16040,7 +16068,7 @@ merges and the next daily audit runs.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Prove the blast radius. The sibling repository checkouts live under <code>/srv/kasm_profiles/mikal/vscode/src/shakenfist/</code> and <code>/srv/kasm_profiles/mikal/vscode/src/mach33labs/</code>. For every one that is a git checkout, run <code>python3 scripts/audit-check.py --repo-path &lt;path&gt; --repo-name &lt;name&gt;</code> twice -- once from the unmodified checker at the default branch, once from the 3a worktree -- capture the <code>llm-context-lint-ci</code> verdict for each, and diff the two sets. <strong>The expected difference is exactly one repository: kerbside, fail to pass.</strong> Report the full before/after table, not just the diff. If any other repository changes verdict, stop and report it without adjusting anything; that means the regex is matching something unintended and the design needs revisiting, not tuning. If the audit script is refused by a sandbox permission classifier, report that as blocked rather than as a result.</td>
+<td>Prove the blast radius. The sibling repository checkouts live under the workspace's <code>shakenfist/</code> and <code>mach33labs/</code> directories, alongside this clone. For every one that is a git checkout, run <code>python3 scripts/audit-check.py --repo-path &lt;path&gt; --repo-name &lt;name&gt;</code> twice -- once from the unmodified checker at the default branch, once from the 3a worktree -- capture the <code>llm-context-lint-ci</code> verdict for each, and diff the two sets. <strong>The expected difference is exactly one repository: kerbside, fail to pass.</strong> Report the full before/after table, not just the diff. If any other repository changes verdict, stop and report it without adjusting anything; that means the regex is matching something unintended and the design needs revisiting, not tuning. If the audit script is refused by a sandbox permission classifier, report that as blocked rather than as a result.</td>
 </tr>
 <tr>
 <td>3d</td>
