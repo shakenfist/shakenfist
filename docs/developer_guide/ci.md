@@ -1695,7 +1695,11 @@ oversize. `tools/comment-block-baseline` lists each file holding one,
 with the total length of its oversize blocks and the length of its
 longest; lengthening a block or adding one fails the job until that
 entry is raised by hand, with the reason in the pull request
-description. The baseline is the tree as it stood on adoption, a
+description. A change adding no comment line can still fail, because
+removing the code between two blocks merges them into one measured
+block; `python3 -I tools/source-size-ratchet.py --report` lists every
+oversize block as `<path>:<line> <length>`. The baseline is the tree as
+it stood on adoption, a
 starting point rather than an endorsement. `tools/comment-block-exclude`
 skips the two generated files whose headers a generator writes, and
 the byte-identical copies of shakenfist/development templates, whose

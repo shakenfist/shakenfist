@@ -1,7 +1,9 @@
 # Paths the comment-block pass skips, one pattern per line, in the format of
-# tools/source-size-ratchet.py's exclude files. Only generated files belong
-# here: their comment blocks are written by a generator, so the place to
-# review them is the generator, not a baseline entry.
+# tools/source-size-ratchet.py's exclude files. Two kinds of path belong
+# here: a generated file, whose blocks are reviewed in its generator, and
+# a byte-for-byte copy of a shakenfist/development template, whose blocks
+# are reviewed and measured there. Anything this repository writes and
+# can change belongs in the baseline instead.
 
 # Written by tools/generate-database-load-rules.py; its header says
 # "GENERATED FILE".
@@ -15,7 +17,8 @@ shakenfist/data/database_load_budget.yaml
 # comments are measured by development's own ratchet and can only be
 # changed there and re-synced, so an entry here would fail every
 # re-sync that lengthens one. A copy edited away from its template
-# is this repository's own again and belongs in the baseline.
+# is this repository's own again and belongs in the baseline; drift is
+# reported by development's source-size-ratchet audit, not here.
 tools/extract-model-block.sh
 tools/measure-change-size.sh
 tools/mermaid-lint.sh

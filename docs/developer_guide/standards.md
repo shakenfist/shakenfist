@@ -677,7 +677,9 @@ directory behind for any of them.
   declared at the location it actually arrives at
 - `source-size-ratchet` - No source file over 1,500 lines grows, and no
   new file crosses that line, unless the same change edits
-  `tools/source-size-baseline`. `tools/source-size-ratchet.py` is a
+  `tools/source-size-baseline`. The same hook ratchets comment blocks
+  over fifteen lines against `tools/comment-block-baseline`, with
+  exclusions in `tools/comment-block-exclude`. `tools/source-size-ratchet.py` is a
   byte-for-byte copy of the template in `shakenfist/development`, so
   fix it there and re-sync rather than editing this copy. The
   `Source size ratchet` job in `functional-tests.yml` runs the same
