@@ -1098,6 +1098,30 @@ executes in our CI and decides whether a merge is allowed, so a copy
 that has drifted from the template is what a local reviewer should be
 the one to notice.
 
+### Comment blocks
+
+The same script ratchets comment blocks. A block is a run of full-line
+`#` or `//` comments (not `///` or `//!` doc comments) with no code
+line between them, and one over 15 lines is oversize.
+`tools/comment-block-baseline` lists every file holding one, with the
+total length of its oversize blocks and the length of its longest.
+Either number rising past its entry fails the hook and the
+`source_size_ratchet` job, so lengthening a long comment, or adding a
+new one, is the same hand edit as growing a long file, with the reason
+in the pull request description. The baseline was written from the
+tree as it stood on adoption and is a starting point rather than an
+endorsement: rewriting a block to the `comment-proportion` rule is
+welcome, and `--update` then tightens its entry. After a failure,
+`tools/source-size-ratchet.py --report` lists every oversize block as
+`<path>:<line> <length>`, longest first.
+
+`tools/comment-block-exclude` is the comment pass's own exclude file,
+in the format of `tools/source-size-exclude`, and holds the vendored
+sfui tree and the byte-identical copies of shakenfist/development
+templates, whose comments can only change in the template. Like the
+length baseline, the comment baseline is out of review scope and the
+exclude file is in it.
+
 ### Keeping the threshold and the prose in step
 
 `AGENTS.md`, this page, `.pre-commit-config.yaml` and
@@ -1107,9 +1131,13 @@ here may edit. A template bump therefore arrives as a re-sync and
 would leave every one of them quietly wrong, so
 `kerbside/tests/unit/test_source_size_ratchet.py` fails when any of
 them disagrees with the script, or stops naming the threshold at all.
-The baseline's own header needs no such check: the tool rewrites it.
-`PUSH-AUDIT.md` states the threshold inside a shared block, which
-arrives from the same re-sync.
+`BLOCK_THRESHOLD`, the comment-block length spelled "15 lines" in
+`AGENTS.md` and this page, is held by the same test. The baseline's own
+header needs no such check: the tool rewrites it.
+`PUSH-AUDIT.md` states the 1,500-line threshold inside a shared block,
+which arrives from the same re-sync; the comment-block length in its
+"In this project" note is local prose, which a `BLOCK_THRESHOLD` bump
+must be read against by hand.
 
 The same test asserts every pattern in `tools/source-size-exclude`
 still matches a tracked source file, which the script itself reports
@@ -1120,8 +1148,9 @@ holes.
 same way `tools/mutate-backend-tls-claims.py` proves the documentation
 guard's. It breaks each property in turn -- in the working tree, with
 a restore that survives `SIGTERM` -- and asserts the suite notices
-each one. Ten mutations now; add one whenever a file starts spelling
-the threshold out. It is a manual proof and no CI lane runs it. What
+each one. Thirteen mutations now; add one whenever a file starts
+spelling either threshold out, or a pattern is added to either exclude
+file. It is a manual proof and no CI lane runs it. What
 CI enforces is the unit test.
 
 ## Dependency pinning

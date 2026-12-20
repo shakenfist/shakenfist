@@ -230,13 +230,18 @@ data is read:
 
 - **A server that cannot serve a byte range**, which answers the probe `200`
   with its whole body: *"the source cannot serve a byte range and offered its
-  whole body instead; reading a source whole needs `--spool`, which instar
-  does not have yet"*.
+  whole body instead; pass --spool DIRECTORY to read it once into a copy in
+  DIRECTORY and work from that copy"*. `--spool` copies the whole object before
+  anything is read from it, so on `info` it costs the size of the object to read
+  a header; see [a source that cannot serve byte
+  ranges](/components/instar/remote-input/#a-source-that-cannot-serve-byte-ranges).
 - **A source with nothing to pin it to** — no strong `ETag` and no
   `Last-Modified`: *"so a change to it part-way through a read could not be
   detected, and instar will not read it"*. A weak entity tag does not count,
   because `If-Range` compares strongly, so a weak tag sent back would never
   match and every read would look like a changed source.
+  `--spool` lifts this refusal too: a spooled source is requested once, so
+  the copy is what pins it.
 - **A redirect**, which is never followed: *"the address a redirect names was
   never resolved or screened — so pass the URL the redirect leads to
   instead"*. Following one would mean requesting from a host the privileged

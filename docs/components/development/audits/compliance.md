@@ -26,7 +26,7 @@ many manual runs came before it. See
 does.
 
 <!-- consistency-audit:begin -->
-*Generated 2026-12-14T07:20:08.815072+00:00 from `scripts/audit-check.py`; do not edit.*
+*Generated 2026-12-20T20:57:36.563075+00:00 from `scripts/audit-check.py`; do not edit.*
 
 ## bypass-actor-identity
 
@@ -551,6 +551,107 @@ Criterion: [export-repo-config.md](/components/development/audits/export-repo-co
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
+## fork-guards
+
+Criterion: [fork-guards.md](/components/development/audits/fork-guards/)
+
+| Project | Status | Issue |
+|---------|--------|--------|
+| actions | non-compliant | shakenfist/actions#327 |
+| agent-python | non-compliant | shakenfist/agent-python#178 |
+| andris | non-compliant | shakenfist/andris#211 |
+| client-python | non-compliant | shakenfist/client-python#494 |
+| client-python-k3s | non-compliant | shakenfist/client-python-k3s#202 |
+| client-python-ova | non-compliant | shakenfist/client-python-ova#80 |
+| clingwrap | non-compliant | shakenfist/clingwrap#177 |
+| cloudgood | non-compliant | shakenfist/cloudgood#47 |
+| development | compliant | - |
+| divergulent | non-compliant | shakenfist/divergulent#170 |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
+| hunkydory | non-compliant | shakenfist/hunkydory#201 |
+| images | N/A | - |
+| instar | compliant | - |
+| kerbside | compliant | - |
+| kerbside-client | non-compliant | shakenfist/kerbside-client#65 |
+| kerbside-patches | non-compliant | shakenfist/kerbside-patches#2220 |
+| library-utilities | non-compliant | shakenfist/library-utilities#117 |
+| occystrap | non-compliant | shakenfist/occystrap#247 |
+| private-ci | N/A | - |
+| reproducables | N/A | - |
+| ryll | non-compliant | shakenfist/ryll#956 |
+| sfui | non-compliant | shakenfist/sfui#98 |
+| shakenfist | non-compliant | shakenfist/shakenfist#5369 |
+| sonobouy | N/A | - |
+| teneral | non-compliant | shakenfist/teneral#42 |
+| uefi-latency-guest | N/A | - |
+| uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#60 |
+| visual-digest-rust | non-compliant | shakenfist/visual-digest-rust#103 |
+
+Details for non-compliant projects:
+
+- **actions** (Status): This repository has 8 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **agent-python** (Status): This repository has 8 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **andris** (Status): This repository has 10 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **client-python** (Status): This repository has 9 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **client-python-k3s** (Status): This repository has 7 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **client-python-ova** (Status): This repository has 7 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **clingwrap** (Status): This repository has 8 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **cloudgood** (Status): This repository has 2 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **divergulent** (Status): This repository has 5 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **hunkydory** (Status): This repository has 9 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **kerbside-client** (Status): This repository has 6 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **kerbside-patches** (Status): This repository has 14 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **library-utilities** (Status): This repository has 5 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **occystrap** (Status): This repository has 12 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **ryll** (Status): This repository has 20 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **sfui** (Status): This repository has 4 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **shakenfist** (Status): This repository has 15 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **teneral** (Status): This repository has 10 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **uncalibrated-sextant** (Status): This repository has 6 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+- **visual-digest-rust** (Status): This repository has 6 fork-reachable job(s) this criterion measures and no readable statement of how it handles fork pull requests: there is no .github/fork-posture.json. Declare posture "guards", "approval" or "both" in .github/fork-posture.json, pointing "documented" at the prose that says so for a contributor
+
+## fork-inventory
+
+Criterion: [fork-inventory.md](/components/development/audits/fork-inventory/)
+
+| Project | Status | Issue |
+|---------|--------|--------|
+| actions | N/A | - |
+| agent-python | N/A | - |
+| andris | N/A | - |
+| client-python | N/A | - |
+| client-python-k3s | N/A | - |
+| client-python-ova | N/A | - |
+| clingwrap | N/A | - |
+| cloudgood | N/A | - |
+| development | compliant | - |
+| divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
+| hunkydory | N/A | - |
+| images | N/A | - |
+| instar | non-compliant | shakenfist/instar#1154 |
+| kerbside | compliant | - |
+| kerbside-client | N/A | - |
+| kerbside-patches | N/A | - |
+| library-utilities | N/A | - |
+| occystrap | N/A | - |
+| private-ci | N/A | - |
+| reproducables | N/A | - |
+| ryll | N/A | - |
+| sfui | N/A | - |
+| shakenfist | N/A | - |
+| sonobouy | N/A | - |
+| teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
+| uncalibrated-sextant | N/A | - |
+| visual-digest-rust | N/A | - |
+
+Details for non-compliant projects:
+
+- **instar** (Status): Posture "approval" needs an entry for each of 17 self-hosted job(s) a fork pull request reaches, and there is no .github/fork-exposure.json
+
 ## fuzz-nightly-reporting
 
 Criterion: [fuzz-nightly-reporting.md](/components/development/audits/fuzz-nightly-reporting/)
@@ -756,7 +857,7 @@ Criterion: [llm-doc-structure.md](/components/development/audits/llm-doc-structu
 | homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
-| instar | compliant | - |
+| instar | non-compliant | shakenfist/instar#1153 |
 | kerbside | compliant | - |
 | kerbside-client | compliant | - |
 | kerbside-patches | compliant | - |
@@ -766,7 +867,7 @@ Criterion: [llm-doc-structure.md](/components/development/audits/llm-doc-structu
 | reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
-| shakenfist | non-compliant | shakenfist/shakenfist#5290 |
+| shakenfist | compliant | - |
 | sonobouy | N/A | - |
 | teneral | compliant | - |
 | uefi-latency-guest | N/A | - |
@@ -775,8 +876,8 @@ Criterion: [llm-doc-structure.md](/components/development/audits/llm-doc-structu
 
 Details for non-compliant projects:
 
+- **instar** (Status): AGENTS.md is 306 lines / 2319 words (limits: 300 lines, 2500 words); move detail into docs/ and leave a summary and a link
 - **occystrap** (Status): AGENTS.md is 305 lines / 1945 words (limits: 300 lines, 2500 words); move detail into docs/ and leave a summary and a link
-- **shakenfist** (Status): AGENTS.md is 307 lines / 2347 words (limits: 300 lines, 2500 words); move detail into docs/ and leave a summary and a link
 
 ## llm-tooling
 
@@ -815,6 +916,43 @@ Criterion: [llm-tooling.md](/components/development/audits/llm-tooling/)
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
+## mach33labs-links
+
+Criterion: [mach33labs-links.md](/components/development/audits/mach33labs-links/)
+
+| Project | GitHub Website | Package URLs | Issue |
+|---------|--------|--------|--------|
+| actions | compliant | N/A | - |
+| agent-python | compliant | compliant | - |
+| andris | compliant | compliant | - |
+| client-python | compliant | compliant | - |
+| client-python-k3s | compliant | compliant | - |
+| client-python-ova | compliant | compliant | - |
+| clingwrap | compliant | compliant | - |
+| cloudgood | compliant | N/A | - |
+| development | compliant | N/A | - |
+| divergulent | compliant | compliant | - |
+| divergulent-reviews | N/A | N/A | - |
+| homebrew-tap | N/A | N/A | - |
+| hunkydory | compliant | N/A | - |
+| images | N/A | N/A | - |
+| instar | compliant | compliant | - |
+| kerbside | compliant | compliant | - |
+| kerbside-client | compliant | compliant | - |
+| kerbside-patches | compliant | N/A | - |
+| library-utilities | compliant | compliant | - |
+| occystrap | compliant | compliant | - |
+| private-ci | N/A | N/A | - |
+| reproducables | N/A | N/A | - |
+| ryll | compliant | compliant | - |
+| sfui | compliant | N/A | - |
+| shakenfist | compliant | compliant | - |
+| sonobouy | N/A | N/A | - |
+| teneral | compliant | compliant | - |
+| uefi-latency-guest | N/A | N/A | - |
+| uncalibrated-sextant | compliant | N/A | - |
+| visual-digest-rust | compliant | compliant | - |
+
 ## merge-group-cancellation
 
 Criterion: [merge-group-cancellation.md](/components/development/audits/merge-group-cancellation/)
@@ -851,6 +989,54 @@ Criterion: [merge-group-cancellation.md](/components/development/audits/merge-gr
 | uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
+
+## merge-process
+
+Criterion: [merge-process.md](/components/development/audits/merge-process/)
+
+| Project | Status | Issue |
+|---------|--------|--------|
+| actions | non-compliant | - |
+| agent-python | non-compliant | - |
+| andris | N/A | - |
+| client-python | non-compliant | - |
+| client-python-k3s | non-compliant | - |
+| client-python-ova | N/A | - |
+| clingwrap | N/A | - |
+| cloudgood | N/A | - |
+| development | N/A | - |
+| divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
+| hunkydory | N/A | - |
+| images | N/A | - |
+| instar | N/A | - |
+| kerbside | non-compliant | shakenfist/kerbside#852 |
+| kerbside-client | N/A | - |
+| kerbside-patches | non-compliant | - |
+| library-utilities | N/A | - |
+| occystrap | N/A | - |
+| private-ci | N/A | - |
+| reproducables | N/A | - |
+| ryll | non-compliant | - |
+| sfui | N/A | - |
+| shakenfist | non-compliant | - |
+| sonobouy | N/A | - |
+| teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
+| uncalibrated-sextant | N/A | - |
+| visual-digest-rust | N/A | - |
+
+Details for non-compliant projects:
+
+- **actions** (Status): no MERGE-TEMPLATE.md, and pull request #323 came from a fork that has since been deleted, so nothing says how work from outside this repository is reviewed and merged (see templates/merge-process/README.md in the development repository)
+- **agent-python** (Status): no MERGE-TEMPLATE.md, and pull request #38 came from linsomniac/agent-python, so nothing says how work from outside this repository is reviewed and merged (see templates/merge-process/README.md in the development repository)
+- **client-python** (Status): no MERGE-TEMPLATE.md, and pull request #9 came from mandoonandy/client-python, so nothing says how work from outside this repository is reviewed and merged (see templates/merge-process/README.md in the development repository)
+- **client-python-k3s** (Status): missing shared block fork-safe-check (copy it verbatim from templates/shared-blocks/fork-safe-check.md in the development repository); missing shared block merge-process-philosophy (copy it verbatim from templates/shared-blocks/merge-process-philosophy.md in the development repository); missing shared block merge-process-teachy-level (copy it verbatim from templates/shared-blocks/merge-process-teachy-level.md in the development repository); missing shared block merge-process-state-file-setup (copy it verbatim from templates/shared-blocks/merge-process-state-file-setup.md in the development repository); missing shared block merge-process-wave0-tooling (copy it verbatim from templates/shared-blocks/merge-process-wave0-tooling.md in the development repository); missing shared block merge-process-scanner-self-match (copy it verbatim from templates/shared-blocks/merge-process-scanner-self-match.md in the development repository); missing shared block merge-process-injection-brief (copy it verbatim from templates/shared-blocks/merge-process-injection-brief.md in the development repository); missing shared block merge-process-injection-reporting (copy it verbatim from templates/shared-blocks/merge-process-injection-reporting.md in the development repository); missing shared block merge-process-triage (copy it verbatim from templates/shared-blocks/merge-process-triage.md in the development repository); missing shared block merge-process-followup-plan-sections (copy it verbatim from templates/shared-blocks/merge-process-followup-plan-sections.md in the development repository); missing shared block merge-process-fork-ci-approval (copy it verbatim from templates/shared-blocks/merge-process-fork-ci-approval.md in the development repository); missing shared block merge-process-state-file-moments (copy it verbatim from templates/shared-blocks/merge-process-state-file-moments.md in the development repository); missing shared block merge-process-state-file-habits (copy it verbatim from templates/shared-blocks/merge-process-state-file-habits.md in the development repository)
+- **kerbside** (Status): no MERGE-TEMPLATE.md, and pull request #1 came from fifieldt/kerbside, so nothing says how work from outside this repository is reviewed and merged (see templates/merge-process/README.md in the development repository)
+- **kerbside-patches** (Status): no MERGE-TEMPLATE.md, and pull request #1 came from fifieldt/kerbside-patches, so nothing says how work from outside this repository is reviewed and merged (see templates/merge-process/README.md in the development repository)
+- **ryll** (Status): missing shared block fork-safe-check (copy it verbatim from templates/shared-blocks/fork-safe-check.md in the development repository); missing shared block merge-process-philosophy (copy it verbatim from templates/shared-blocks/merge-process-philosophy.md in the development repository); missing shared block merge-process-teachy-level (copy it verbatim from templates/shared-blocks/merge-process-teachy-level.md in the development repository); missing shared block merge-process-state-file-setup (copy it verbatim from templates/shared-blocks/merge-process-state-file-setup.md in the development repository); missing shared block merge-process-wave0-tooling (copy it verbatim from templates/shared-blocks/merge-process-wave0-tooling.md in the development repository); missing shared block merge-process-scanner-self-match (copy it verbatim from templates/shared-blocks/merge-process-scanner-self-match.md in the development repository); missing shared block merge-process-injection-brief (copy it verbatim from templates/shared-blocks/merge-process-injection-brief.md in the development repository); missing shared block merge-process-injection-reporting (copy it verbatim from templates/shared-blocks/merge-process-injection-reporting.md in the development repository); missing shared block merge-process-triage (copy it verbatim from templates/shared-blocks/merge-process-triage.md in the development repository); missing shared block merge-process-followup-plan-sections (copy it verbatim from templates/shared-blocks/merge-process-followup-plan-sections.md in the development repository); missing shared block merge-process-fork-ci-approval (copy it verbatim from templates/shared-blocks/merge-process-fork-ci-approval.md in the development repository); missing shared block merge-process-state-file-moments (copy it verbatim from templates/shared-blocks/merge-process-state-file-moments.md in the development repository); missing shared block merge-process-state-file-habits (copy it verbatim from templates/shared-blocks/merge-process-state-file-habits.md in the development repository)
+- **shakenfist** (Status): missing shared block fork-safe-check (copy it verbatim from templates/shared-blocks/fork-safe-check.md in the development repository); missing shared block merge-process-philosophy (copy it verbatim from templates/shared-blocks/merge-process-philosophy.md in the development repository); missing shared block merge-process-teachy-level (copy it verbatim from templates/shared-blocks/merge-process-teachy-level.md in the development repository); missing shared block merge-process-state-file-setup (copy it verbatim from templates/shared-blocks/merge-process-state-file-setup.md in the development repository); missing shared block merge-process-wave0-tooling (copy it verbatim from templates/shared-blocks/merge-process-wave0-tooling.md in the development repository); missing shared block merge-process-scanner-self-match (copy it verbatim from templates/shared-blocks/merge-process-scanner-self-match.md in the development repository); missing shared block merge-process-injection-brief (copy it verbatim from templates/shared-blocks/merge-process-injection-brief.md in the development repository); missing shared block merge-process-injection-reporting (copy it verbatim from templates/shared-blocks/merge-process-injection-reporting.md in the development repository); missing shared block merge-process-triage (copy it verbatim from templates/shared-blocks/merge-process-triage.md in the development repository); missing shared block merge-process-followup-plan-sections (copy it verbatim from templates/shared-blocks/merge-process-followup-plan-sections.md in the development repository); missing shared block merge-process-fork-ci-approval (copy it verbatim from templates/shared-blocks/merge-process-fork-ci-approval.md in the development repository); missing shared block merge-process-state-file-moments (copy it verbatim from templates/shared-blocks/merge-process-state-file-moments.md in the development repository); missing shared block merge-process-state-file-habits (copy it verbatim from templates/shared-blocks/merge-process-state-file-habits.md in the development repository)
 
 ## merge-queue-config
 
@@ -899,7 +1085,7 @@ Criterion: [mermaid-lint-ci.md](/components/development/audits/mermaid-lint-ci/)
 | agent-python | N/A | - |
 | andris | N/A | - |
 | client-python | N/A | - |
-| client-python-k3s | N/A | - |
+| client-python-k3s | non-compliant | shakenfist/client-python-k3s#201 |
 | client-python-ova | N/A | - |
 | clingwrap | compliant | - |
 | cloudgood | non-compliant | shakenfist/cloudgood#42 |
@@ -928,6 +1114,7 @@ Criterion: [mermaid-lint-ci.md](/components/development/audits/mermaid-lint-ci/)
 
 Details for non-compliant projects:
 
+- **client-python-k3s** (Status): mermaid diagrams are not linted: no CI workflow calls shakenfist/actions/mermaid-lint@main (copy templates/mermaid-lint/ from the development repository)
 - **cloudgood** (Status): mermaid diagrams are linted by a local copy of tools/mermaid-lint.sh, in mermaid-lint.yml, rather than by the shared checker: replace that step with "uses: shakenfist/actions/mermaid-lint@main" (copy templates/mermaid-lint/ from the development repository)
 - **occystrap** (Status): mermaid diagrams are linted by a local copy of tools/mermaid-lint.sh, in mermaid-lint.yml, rather than by the shared checker: replace that step with "uses: shakenfist/actions/mermaid-lint@main" (copy templates/mermaid-lint/ from the development repository)
 
@@ -1178,14 +1365,14 @@ Criterion: [plan-history-in-source.md](/components/development/audits/plan-histo
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
-| kerbside | non-compliant | shakenfist/kerbside#827 |
+| kerbside | compliant | - |
 | kerbside-client | compliant | - |
 | kerbside-patches | compliant | - |
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
 | reproducables | N/A | - |
-| ryll | non-compliant | shakenfist/ryll#936 |
+| ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
 | sonobouy | N/A | - |
@@ -1197,8 +1384,6 @@ Criterion: [plan-history-in-source.md](/components/development/audits/plan-histo
 Details for non-compliant projects:
 
 - **client-python-k3s** (Status): 64 plan history reference(s) in source, in 15 file(s) (write the reason the code is this way instead of citing the plan step that produced it)
-- **kerbside** (Status): 1 plan history reference(s) in source, in 1 file(s) (write the reason the code is this way instead of citing the plan step that produced it)
-- **ryll** (Status): 2 plan history reference(s) in source, in 2 file(s) (write the reason the code is this way instead of citing the plan step that produced it)
 
 ## plan-index
 
@@ -1245,7 +1430,7 @@ Criterion: [plan-phase-references.md](/components/development/audits/plan-phase-
 |---------|--------|--------|
 | actions | compliant | - |
 | agent-python | compliant | - |
-| andris | non-compliant | shakenfist/andris#175 |
+| andris | non-compliant | shakenfist/andris#210 |
 | client-python | compliant | - |
 | client-python-k3s | compliant | - |
 | client-python-ova | compliant | - |
@@ -1276,7 +1461,7 @@ Criterion: [plan-phase-references.md](/components/development/audits/plan-phase-
 
 Details for non-compliant projects:
 
-- **andris** (Status): 10 plan phase reference(s) in documentation (describe the current behaviour, or link the master plan in docs/plans/ instead of citing a phase number): docs/performance/flow-control-baseline.md:608, docs/performance/flow-control-baseline.md:612, docs/performance/flow-control-baseline.md:650, docs/performance/flow-control-baseline.md:652, docs/performance/flow-control-baseline.md:694, docs/performance/flow-control-baseline.md:696, docs/performance/flow-control-baseline.md:698, docs/performance/flow-control-baseline.md:711, docs/performance/flow-control-baseline.md:765, docs/performance/flow-control-baseline.md:777
+- **andris** (Status): 1 plan phase reference(s) in documentation (describe the current behaviour, or link the master plan in docs/plans/ instead of citing a phase number): docs/performance/flow-control-baseline.md:95
 
 ## plan-retirement
 
@@ -1292,7 +1477,7 @@ Criterion: [plan-retirement.md](/components/development/audits/plan-retirement/)
 | client-python-ova | compliant | - |
 | clingwrap | N/A | - |
 | cloudgood | N/A | - |
-| development | compliant | - |
+| development | non-compliant | shakenfist/development#608 |
 | divergulent | non-compliant | shakenfist/divergulent#160 |
 | divergulent-reviews | N/A | - |
 | homebrew-tap | N/A | - |
@@ -1317,10 +1502,11 @@ Criterion: [plan-retirement.md](/components/development/audits/plan-retirement/)
 
 Details for non-compliant projects:
 
-- **client-python** (Status): 2 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines-phase-06-client.md (Complete, at least 102 days), PLAN-vdi-console-tokens.md (Complete, at least 102 days); 1 terminal plan(s) not yet eligible
-- **divergulent** (Status): 4 plan(s) terminal for more than 90 days: PLAN-initial.md (Complete, at least 95 days), PLAN-patch-classification.md (Complete, at least 95 days), PLAN-prompt-injection-screening.md (Complete, at least 95 days), PLAN-published-cache.md (Complete, at least 95 days); 3 row(s) already retired: PLAN-faster-full-run.md, PLAN-full-machine-run.md, PLAN-generated-marking.md
-- **library-utilities** (Status): 1 plan(s) terminal for more than 90 days: PLAN-loki.md (Superseded, at least 102 days)
-- **occystrap** (Status): 7 plan(s) terminal for more than 90 days: PLAN-info-check.md (Complete, at least 94 days), PLAN-make-the-speed.md (Complete, at least 94 days), PLAN-post-write-verification.md (Complete, at least 94 days), PLAN-quay-label-search.md (Complete, at least 94 days), PLAN-registry-proxy.md (Complete, at least 94 days) (+2 more); 1 terminal plan(s) not yet eligible
+- **client-python** (Status): 2 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines-phase-06-client.md (Complete, at least 109 days), PLAN-vdi-console-tokens.md (Complete, at least 109 days); 1 terminal plan(s) not yet eligible
+- **development** (Status): 3 plan(s) terminal for more than 90 days: PLAN-push-audit-phase.md (Complete, at least 90 days), PLAN-review-coverage.md (Complete, at least 90 days), PLAN-review-unit-size.md (Complete, at least 90 days); 13 terminal plan(s) not yet eligible; 4 row(s) already retired: PLAN-audit-scripts-restructure.md, PLAN-consistency.md, PLAN-llm-doc-structure.md, PLAN-scope-coverage.md
+- **divergulent** (Status): 4 plan(s) terminal for more than 90 days: PLAN-initial.md (Complete, at least 102 days), PLAN-patch-classification.md (Complete, at least 102 days), PLAN-prompt-injection-screening.md (Complete, at least 102 days), PLAN-published-cache.md (Complete, at least 102 days); 3 row(s) already retired: PLAN-faster-full-run.md, PLAN-full-machine-run.md, PLAN-generated-marking.md
+- **library-utilities** (Status): 1 plan(s) terminal for more than 90 days: PLAN-loki.md (Superseded, at least 108 days)
+- **occystrap** (Status): 7 plan(s) terminal for more than 90 days: PLAN-info-check.md (Complete, at least 100 days), PLAN-make-the-speed.md (Complete, at least 100 days), PLAN-post-write-verification.md (Complete, at least 100 days), PLAN-quay-label-search.md (Complete, at least 100 days), PLAN-registry-proxy.md (Complete, at least 100 days) (+2 more); 1 terminal plan(s) not yet eligible
 
 ## plan-shared-blocks
 
@@ -1343,8 +1529,8 @@ Criterion: [plan-shared-blocks.md](/components/development/audits/plan-shared-bl
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | compliant | - |
-| kerbside | compliant | - |
-| kerbside-client | compliant | - |
+| kerbside | N/A | - |
+| kerbside-client | N/A | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
 | occystrap | compliant | - |
@@ -1491,42 +1677,36 @@ Criterion: [push-audit.md](/components/development/audits/push-audit/)
 | agent-python | N/A | - |
 | andris | compliant | - |
 | client-python | N/A | - |
-| client-python-k3s | non-compliant | shakenfist/client-python-k3s#175 |
+| client-python-k3s | compliant | - |
 | client-python-ova | N/A | - |
 | clingwrap | N/A | - |
 | cloudgood | N/A | - |
 | development | compliant | - |
-| divergulent | non-compliant | shakenfist/divergulent#157 |
+| divergulent | compliant | - |
 | divergulent-reviews | N/A | - |
 | homebrew-tap | N/A | - |
-| hunkydory | non-compliant | shakenfist/hunkydory#187 |
+| hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
 | kerbside | compliant | - |
 | kerbside-client | N/A | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
-| occystrap | non-compliant | shakenfist/occystrap#236 |
+| occystrap | compliant | - |
 | private-ci | N/A | - |
 | reproducables | N/A | - |
 | ryll | compliant | - |
-| sfui | non-compliant | shakenfist/sfui#91 |
+| sfui | compliant | - |
 | shakenfist | compliant | - |
 | sonobouy | N/A | - |
 | teneral | non-compliant | shakenfist/teneral#29 |
 | uefi-latency-guest | N/A | - |
-| uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#52 |
+| uncalibrated-sextant | compliant | - |
 | visual-digest-rust | N/A | - |
 
 Details for non-compliant projects:
 
-- **client-python-k3s** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository); shared block source-file-size is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/source-file-size.md in the development repository)
-- **divergulent** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository); shared block source-file-size is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/source-file-size.md in the development repository)
-- **hunkydory** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
-- **occystrap** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
-- **sfui** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
-- **teneral** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
-- **uncalibrated-sextant** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
+- **teneral** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository); shared block readme-discipline is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/readme-discipline.md in the development repository)
 
 ## pyproject-usage
 
@@ -1546,7 +1726,7 @@ Criterion: [pyproject-usage.md](/components/development/audits/pyproject-usage/)
 | divergulent | compliant | - |
 | divergulent-reviews | N/A | - |
 | homebrew-tap | N/A | - |
-| hunkydory | non-compliant | shakenfist/hunkydory#188 |
+| hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
 | kerbside | compliant | - |
@@ -1564,10 +1744,6 @@ Criterion: [pyproject-usage.md](/components/development/audits/pyproject-usage/)
 | uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
-
-Details for non-compliant projects:
-
-- **hunkydory** (Status): 1 Python file(s) but no pyproject.toml
 
 ## python-version
 
@@ -1626,7 +1802,7 @@ Criterion: [readme-absolute-links.md](/components/development/audits/readme-abso
 | homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
-| instar | non-compliant | shakenfist/instar#1105 |
+| instar | compliant | - |
 | kerbside | compliant | - |
 | kerbside-client | compliant | - |
 | kerbside-patches | compliant | - |
@@ -1642,10 +1818,6 @@ Criterion: [readme-absolute-links.md](/components/development/audits/readme-abso
 | uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
-
-Details for non-compliant projects:
-
-- **instar** (Status): 31 relative link target(s) in README.md (use absolute URLs so the README renders off the repo landing page): .claude/skills, AGENTS.md, ARCHITECTURE.md, ARCHITECTURE.md#instars-approach, SECURITY.md, docs/amend.md, docs/bench.md, docs/bitmap.md, docs/check.md, docs/commentary/index.md (+21 more)
 
 ## readme-structure
 
@@ -1706,7 +1878,7 @@ Criterion: [release-artifacts-exclude-plans.md](/components/development/audits/r
 | images | N/A | - |
 | instar | N/A | - |
 | kerbside | compliant | - |
-| kerbside-client | non-compliant | shakenfist/kerbside-client#49 |
+| kerbside-client | compliant | - |
 | kerbside-patches | N/A | - |
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
@@ -1720,10 +1892,6 @@ Criterion: [release-artifacts-exclude-plans.md](/components/development/audits/r
 | uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
-
-Details for non-compliant projects:
-
-- **kerbside-client** (Status): 1 release artifact(s) would ship docs/plans/, which is working history rather than source; exclude it with the mechanism each finding names
 
 ## release-environment-protection
 
@@ -1960,13 +2128,13 @@ Criterion: [review-coverage.md](/components/development/audits/review-coverage/)
 |---------|--------|--------|
 | actions | compliant | - |
 | agent-python | N/A | - |
-| andris | non-compliant | shakenfist/andris#58 |
+| andris | compliant | - |
 | client-python | N/A | - |
 | client-python-k3s | N/A | - |
 | client-python-ova | N/A | - |
 | clingwrap | N/A | - |
 | cloudgood | N/A | - |
-| development | non-compliant | shakenfist/development#449 |
+| development | compliant | - |
 | divergulent | N/A | - |
 | divergulent-reviews | N/A | - |
 | homebrew-tap | N/A | - |
@@ -1991,13 +2159,11 @@ Criterion: [review-coverage.md](/components/development/audits/review-coverage/)
 
 Details for non-compliant projects:
 
-- **andris** (Status): 9 of 155 in-scope files reviewed at HEAD (9 imported from shakenfist/development); 146 need review (threshold 5)
-- **development** (Status): 275 of 283 in-scope files reviewed at HEAD; 8 need review (threshold 5)
-- **kerbside** (Status): 135 of 390 in-scope files reviewed at HEAD (6 imported from shakenfist/development); 255 need review (threshold 5)
-- **kerbside-client** (Status): 8 of 37 in-scope files reviewed at HEAD (8 imported from shakenfist/development); 29 need review (threshold 5)
-- **ryll** (Status): 289 of 358 in-scope files reviewed at HEAD (4 imported from shakenfist/development); 69 need review (threshold 5)
-- **sfui** (Status): 6 of 50 in-scope files reviewed at HEAD (6 imported from shakenfist/development); 44 need review (threshold 5)
-- **teneral** (Status): 12 of 257 in-scope files reviewed at HEAD (12 imported from shakenfist/development); 245 need review (threshold 5)
+- **kerbside** (Status): 135 of 393 in-scope files reviewed at HEAD (5 imported from shakenfist/development); 258 need review (threshold 5)
+- **kerbside-client** (Status): 8 of 40 in-scope files reviewed at HEAD (8 imported from shakenfist/development); 32 need review (threshold 5)
+- **ryll** (Status): 306 of 361 in-scope files reviewed at HEAD (2 imported from shakenfist/development); 55 need review (threshold 5)
+- **sfui** (Status): 7 of 51 in-scope files reviewed at HEAD (7 imported from shakenfist/development); 44 need review (threshold 5)
+- **teneral** (Status): 12 of 258 in-scope files reviewed at HEAD (12 imported from shakenfist/development); 246 need review (threshold 5)
 
 ## review-scope-completeness
 
@@ -2276,11 +2442,11 @@ Criterion: [security-policy.md](/components/development/audits/security-policy/)
 | divergulent | non-compliant | shakenfist/divergulent#167 |
 | divergulent-reviews | non-compliant | shakenfist/divergulent-reviews#2 |
 | homebrew-tap | non-compliant | shakenfist/homebrew-tap#1 |
-| hunkydory | non-compliant | shakenfist/hunkydory#189 |
+| hunkydory | non-compliant | shakenfist/hunkydory#202 |
 | images | non-compliant | shakenfist/images#81 |
 | instar | compliant | - |
 | kerbside | compliant | - |
-| kerbside-client | non-compliant | shakenfist/kerbside-client#51 |
+| kerbside-client | non-compliant | shakenfist/kerbside-client#66 |
 | kerbside-patches | non-compliant | shakenfist/kerbside-patches#2188 |
 | library-utilities | non-compliant | shakenfist/library-utilities#113 |
 | occystrap | non-compliant | shakenfist/occystrap#239 |
@@ -2304,9 +2470,9 @@ Details for non-compliant projects:
 - **divergulent** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **divergulent-reviews** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **homebrew-tap** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **hunkydory** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **hunkydory** (Status): SECURITY.md differs from templates/security-policy/SECURITY.md outside its per-repository section
 - **images** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **kerbside-client** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **kerbside-client** (Status): SECURITY.md differs from templates/security-policy/SECURITY.md outside its per-repository section
 - **kerbside-patches** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **library-utilities** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **occystrap** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
@@ -2375,14 +2541,14 @@ Criterion: [sfui-vendor.md](/components/development/audits/sfui-vendor/)
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
-| kerbside | compliant | - |
+| kerbside | non-compliant | shakenfist/kerbside#864 |
 | kerbside-client | N/A | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | non-compliant | shakenfist/private-ci#343 |
 | reproducables | N/A | - |
-| ryll | compliant | - |
+| ryll | non-compliant | shakenfist/ryll#957 |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
 | sonobouy | N/A | - |
@@ -2393,7 +2559,9 @@ Criterion: [sfui-vendor.md](/components/development/audits/sfui-vendor/)
 
 Details for non-compliant projects:
 
-- **private-ci** (Status): conductor/static/sfui: 6 commit(s) behind canonical; re-run tools/vendor.sh from an up to date sfui checkout
+- **kerbside** (Status): kerbside/api/static/sfui: 5 commit(s) behind canonical; re-run tools/vendor.sh from an up to date sfui checkout
+- **private-ci** (Status): conductor/static/sfui: 19 commit(s) behind canonical; re-run tools/vendor.sh from an up to date sfui checkout
+- **ryll** (Status): ryll/src/web/assets/sfui: 5 commit(s) behind canonical; re-run tools/vendor.sh from an up to date sfui checkout
 
 ## source-size-ratchet
 
@@ -2401,59 +2569,43 @@ Criterion: [source-size-ratchet.md](/components/development/audits/source-size-r
 
 | Project | Status | Issue |
 |---------|--------|--------|
-| actions | non-compliant | shakenfist/actions#319 |
-| agent-python | non-compliant | shakenfist/agent-python#172 |
-| andris | non-compliant | shakenfist/andris#176 |
-| client-python | non-compliant | shakenfist/client-python#484 |
+| actions | compliant | - |
+| agent-python | compliant | - |
+| andris | compliant | - |
+| client-python | compliant | - |
 | client-python-k3s | non-compliant | shakenfist/client-python-k3s#184 |
-| client-python-ova | non-compliant | shakenfist/client-python-ova#74 |
-| clingwrap | non-compliant | shakenfist/clingwrap#173 |
-| cloudgood | non-compliant | shakenfist/cloudgood#43 |
+| client-python-ova | compliant | - |
+| clingwrap | compliant | - |
+| cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | non-compliant | shakenfist/divergulent#163 |
 | divergulent-reviews | N/A | - |
 | homebrew-tap | N/A | - |
-| hunkydory | non-compliant | shakenfist/hunkydory#182 |
+| hunkydory | compliant | - |
 | images | N/A | - |
-| instar | compliant | - |
+| instar | non-compliant | shakenfist/instar#1155 |
 | kerbside | compliant | - |
-| kerbside-client | non-compliant | shakenfist/kerbside-client#50 |
+| kerbside-client | compliant | - |
 | kerbside-patches | non-compliant | shakenfist/kerbside-patches#2165 |
-| library-utilities | non-compliant | shakenfist/library-utilities#112 |
-| occystrap | non-compliant | shakenfist/occystrap#238 |
+| library-utilities | compliant | - |
+| occystrap | compliant | - |
 | private-ci | N/A | - |
 | reproducables | N/A | - |
-| ryll | non-compliant | shakenfist/ryll#937 |
-| sfui | non-compliant | shakenfist/sfui#92 |
-| shakenfist | non-compliant | shakenfist/shakenfist#5291 |
+| ryll | compliant | - |
+| sfui | compliant | - |
+| shakenfist | compliant | - |
 | sonobouy | N/A | - |
-| teneral | non-compliant | shakenfist/teneral#30 |
+| teneral | compliant | - |
 | uefi-latency-guest | N/A | - |
-| uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#53 |
-| visual-digest-rust | non-compliant | shakenfist/visual-digest-rust#98 |
+| uncalibrated-sextant | compliant | - |
+| visual-digest-rust | compliant | - |
 
 Details for non-compliant projects:
 
-- **actions** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **agent-python** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **andris** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **client-python** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **client-python-k3s** (Status): tools/source-size-ratchet.py is missing; .pre-commit-config.yaml does not invoke tools/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **client-python-ova** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **clingwrap** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **cloudgood** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **divergulent** (Status): tools/source-size-ratchet.py is missing; .pre-commit-config.yaml does not invoke tools/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **hunkydory** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **kerbside-client** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **kerbside-patches** (Status): tools/source-size-ratchet.py is missing; .pre-commit-config.yaml does not invoke tools/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **library-utilities** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **occystrap** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **ryll** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **sfui** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **shakenfist** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **teneral** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **uncalibrated-sextant** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **visual-digest-rust** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
+- **client-python-k3s** (Status): tools/source-size-ratchet.py is missing; tools/comment-block-baseline is missing or not a regular file, so the comment-block pass counts oversize comment blocks and enforces nothing; .pre-commit-config.yaml does not invoke tools/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, give CI a lane that reaches it, and write tools/comment-block-baseline with `python3 -I tools/source-size-ratchet.py --init comments`
+- **divergulent** (Status): tools/source-size-ratchet.py is missing; tools/comment-block-baseline is missing or not a regular file, so the comment-block pass counts oversize comment blocks and enforces nothing; .pre-commit-config.yaml does not invoke tools/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, give CI a lane that reaches it, and write tools/comment-block-baseline with `python3 -I tools/source-size-ratchet.py --init comments`
+- **instar** (Status): tools/comment-block-baseline is missing or not a regular file, so the comment-block pass counts oversize comment blocks and enforces nothing. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, give CI a lane that reaches it, and write tools/comment-block-baseline with `python3 -I tools/source-size-ratchet.py --init comments`
+- **kerbside-patches** (Status): tools/source-size-ratchet.py is missing; tools/comment-block-baseline is missing or not a regular file, so the comment-block pass counts oversize comment blocks and enforces nothing; .pre-commit-config.yaml does not invoke tools/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, give CI a lane that reaches it, and write tools/comment-block-baseline with `python3 -I tools/source-size-ratchet.py --init comments`
 
 ## undeclared-direct-dependency
 

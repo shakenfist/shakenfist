@@ -599,8 +599,8 @@ there is a confined process to put it in.
 | 8. Failure semantics and UX | [PLAN-http-input-phase-08-failures.md](/components/instar/plans/PLAN-http-input-phase-08-failures/) | Complete | 1159aa5a |
 | 9. Tests and fuzzing | [PLAN-http-input-phase-09-tests.md](/components/instar/plans/PLAN-http-input-phase-09-tests/) | Complete | 98c5a483 |
 | 10. Documentation and threat model | [PLAN-http-input-phase-10-docs.md](/components/instar/plans/PLAN-http-input-phase-10-docs/) | Complete | 17ee09e4 |
-| 11. Chain fetcher reuse | [PLAN-http-input-phase-11-reuse.md](/components/instar/plans/PLAN-http-input-phase-11-reuse/) | In progress | |
-| 12. Whole-body sources and `--spool` | PLAN-http-input-phase-12-spool.md | Not started | |
+| 11. Chain fetcher reuse | [PLAN-http-input-phase-11-reuse.md](/components/instar/plans/PLAN-http-input-phase-11-reuse/) | Complete | 669488f6 |
+| 12. Whole-body sources and `--spool` | [PLAN-http-input-phase-12-spool.md](/components/instar/plans/PLAN-http-input-phase-12-spool/) | In progress | |
 | 13. Push audit | - | Not started | |
 
 A `Merged` cell naming more than one commit means the phase landed in
@@ -1569,30 +1569,42 @@ audit is referred to by number nowhere, so appending renumbers nothing.
 Open question 6 resolved on 2026-11-18 that a server which cannot serve
 a byte range is refused by name, "with `--spool` as an explicit opt-in
 that says what it is doing and where it is writing", and phase 5
-shipped the refusal with that promise in its text. Honouring it is not
-a flag. Three things have to be built underneath it.
+shipped the refusal naming the flag. Honouring it is not a flag. Three
+things have to be built underneath it.
 
-The fetcher cannot write a file: phase 4 gave it a deny-all Landlock
-ruleset and a syscall allowlist with no `open`, and widening either for
-this would undo a confinement boundary for a convenience feature, which
-phases 4 and 6 have each declined once already. So the bytes come back
-over the protocol and the privileged side writes them, which gives that
-side a new job it has never had -- creating a file whose size a remote
-server dictates -- and with it a size cap, a disk-full path, a cleanup
-path and `O_EXCL`-and-no-symlink temp-file handling. Second,
-`refusal_at_open` (`src/fetch/src/remote.rs:228-244`) refuses a `200`
-outright, so there is no code path on which a whole body is read at
-all; a sequential-only source is a new mode with its own `Status`.
-Third, the client's reads are random-access by construction, so a
-sequential source has to be drained to a file before the guest starts
-rather than served through the same seam.
+The fetcher cannot *open* a file: phase 4 gave it a deny-all Landlock
+ruleset and a syscall allowlist with no `open`. It can nonetheless write
+one, which phase 12's survey established and this paragraph originally
+denied: `write`, `writev`, `close` and `recvmsg` are all in the remote
+backend's allowlist (`src/fetch/src/confine.rs:393-402`, `:451`), the
+Landlock ruleset adds no rule anywhere but governs path-based access and
+so does not reach a descriptor that arrived over a socket, and
+`SCM_RIGHTS` passing is already how the fetcher comes to hold the
+connection it serves (`src/crates/fetch-protocol/src/wire.rs:49-56`). So
+the body can be drained straight to a descriptor the privileged side
+creates, caps and removes, without either confinement layer moving.
+Either way that side gains a job it has never had -- creating a file
+whose size a remote server dictates -- and with it a size cap, a
+disk-full path, a cleanup path and `O_EXCL`-and-no-symlink temp-file
+handling. Second, `refusal_at_open`
+(`src/fetch/src/remote.rs:279-299`) refuses a `200` outright, so there is
+no code path on which a whole body is read at all. Third, the client's
+reads are random-access by construction, so a sequential source has to be
+drained to a file before the guest starts rather than served through the
+same seam -- which is also why it needs no sequential read mode once
+drained, only a status for the drain's own outcome.
 
-Phase 8's survey found the promise is load-bearing in three places --
-`client.rs:143`, `docs/info.md:233` and
-`tests/test_info_http.py:482-500`, which asserts `--spool` appears in
-stderr -- so the alternative to building it is reversing open question
-6 and rewording all three. The operator chose on 2026-12-12 to build
-it, later.
+Phase 8's survey found the promise load-bearing in three places; phase
+12's found a fourth and corrected two of the line numbers. They are
+`client.rs:176`, the sentence itself; `client.rs:1010-1017`, a unit test
+asserting that the sentence names the flag; `docs/info.md:229-234`; and
+`tests/test_info_http.py:494-517`, whose `--spool` assertion is at
+`:512`. So the alternative to building it is reversing open question 6
+and rewording all four. What shipped also promises less than the question
+settled on: the text says only that `--spool` is something instar "does
+not have yet", and nothing about what it does or where it writes, so the
+flag's contract is designed in phase 12 rather than inherited. The
+operator chose on 2026-12-12 to build it, later.
 
 !!! note "In this project"
 

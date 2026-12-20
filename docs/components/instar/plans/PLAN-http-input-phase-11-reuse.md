@@ -1,6 +1,6 @@
 # HTTP input phase 11: chain fetcher reuse
 
-## Status: In progress
+## Status: Complete
 
 ## Planning effort
 
