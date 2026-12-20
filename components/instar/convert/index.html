@@ -16229,7 +16229,10 @@ own file length rounded up to a 512-byte sector, which is what
 <code>qemu-img info</code> reports for one and what <code>instar info</code> prints: a
 1536-byte raw file converts to a 1536-byte raw image, and to a qcow2
 whose virtual size is 1536. A file shorter than one sector rounds up,
-so a 100-byte source converts to 512 bytes.</p>
+so a 100-byte source converts to 512 bytes. A length within 511 bytes of
+<code>u64::MAX</code> cannot be rounded without wrapping to zero, so it is refused
+with "cannot be rounded up to a whole 512-byte sector" rather than
+converted; <code>instar info</code> refuses it the same way.</p>
 <p><code>dd</code> is the exception, because its <code>count</code>, <code>skip</code> and <code>seek</code> operands
 describe a window of the source rather than the whole of it; see
 <a href="/components/instar/dd/">dd.md</a>.</p>
@@ -16283,6 +16286,16 @@ resized: its length is the user's, not the conversion's.</p>
 <td>a structured image whose own file is small</td>
 <td>written into, and the file grows</td>
 <td>the same</td>
+</tr>
+<tr>
+<td>a structured image declaring a smaller virtual size than the source</td>
+<td>refused, target untouched</td>
+<td>refused ("output file is smaller than input file")</td>
+</tr>
+<tr>
+<td>a file that is not an image of the <code>-O</code> format</td>
+<td>refused, target untouched</td>
+<td>refused ("Image is not in qcow2 format")</td>
 </tr>
 <tr>
 <td>a symlink to a target large enough</td>
@@ -16417,16 +16430,24 @@ larger than a sector less 512.</p>
 smaller than its virtual size -- a freshly created 1 MiB qcow2 is a
 couple of hundred kilobytes -- so the file has to be allowed to grow,
 and the comparison qemu-img makes is against the target's <em>declared</em>
-virtual size rather than its length.</p>
+virtual size rather than its length. instar makes the same comparison,
+and refuses a target that is not an image of the <code>-O</code> format at all, as
+qemu-img does: both are read by the sandboxed <code>info</code> operation before
+the target is opened, the way chain discovery reads an input, so the
+host parses nothing of the target itself. A target whose format is
+wrong, or whose declared size is smaller than the source's, is left
+exactly as it was.</p>
 <blockquote>
-<p><strong>Divergence.</strong> instar does not read a structured <code>-n</code> target's
-declared virtual size, so it does not make that comparison: it writes
-a fresh image over the target from offset zero, which rewrites the
-header the size would have been read from. A target whose virtual size
-is smaller than the source's is therefore converted where qemu-img
-refuses it. The result is a well-formed image of the source, not a
-damaged one, which is why this is recorded rather than refused.
-Tracked as <a href="https://github.com/shakenfist/instar/issues/995">#995</a>.</p>
+<p><strong>Divergence.</strong> Only a regular file is read this way. A structured
+image written onto a block device is not, because the probe measures
+its input with <code>stat</code>, which reports 0 for a device node
+(<a href="https://github.com/shakenfist/instar/issues/1045">#1045</a>); such a
+target is written into unchecked, as every structured <code>-n</code> target was
+before. qemu-img checks the target whatever it is.</p>
+<p><strong>Divergence.</strong> Converting into a target in the right format that
+declares <em>more</em> than the source: qemu writes through the target's own
+metadata and keeps its declared size, where instar writes a fresh
+image of the source's size over it.</p>
 <p><strong>Divergence.</strong> A structured <code>-n</code> target longer than the image this
 run writes keeps its trailing bytes, which are the previous image's.
 instar writes from offset zero and never truncates a structured

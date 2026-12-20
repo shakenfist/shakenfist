@@ -17216,8 +17216,13 @@ Makefile, which mounts the repo root so the crate can reach
 <code>kerbside/rpc/kerbside.proto</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>make<span class="w"> </span>-C<span class="w"> </span>rust/kerbside-proxy<span class="w"> </span>build<span class="w">   </span><span class="c1"># cargo build in the kerbside-proxy-dev image</span>
 <a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>make<span class="w"> </span>-C<span class="w"> </span>rust/kerbside-proxy<span class="w"> </span><span class="nb">test</span><span class="w">    </span><span class="c1"># cargo test</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>make<span class="w"> </span>-C<span class="w"> </span>rust/kerbside-proxy<span class="w"> </span>lint<span class="w">    </span><span class="c1"># cargo fmt --check + clippy -D warnings</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>make<span class="w"> </span>-C<span class="w"> </span>rust/kerbside-proxy<span class="w"> </span>fmt<span class="w">     </span><span class="c1"># cargo fmt, rewriting in place</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>make<span class="w"> </span>-C<span class="w"> </span>rust/kerbside-proxy<span class="w"> </span>lint<span class="w">    </span><span class="c1"># cargo fmt --check + clippy -D warnings</span>
 </code></pre></div>
+<p>The <code>rustfmt</code> pre-commit hook runs <code>make -C rust/kerbside-proxy fmt-check</code>
+on any commit touching the crate's <code>.rs</code> files, so it needs Docker but no
+host Rust toolchain. It is the same check that opens the CI job, which
+otherwise fails there before clippy or a test has run.</p>
 <p>Add <code>FEATURES=transcode</code> to any of them to include the experimental
 transcoding display channel, which is off by default and never in release
 wheels; see
@@ -17242,10 +17247,19 @@ three crates (plus <code>prost</code>) <strong>must be bumped together</strong> 
 crate that moves without its code generator emits stubs that will not
 compile. The <code>tonic-prost-rust</code> group in <code>renovate.json</code> keeps Renovate
 proposing them as one PR.</p>
-<p>The crate depends on the ryll <code>shakenfist-spice-protocol</code> crate as a
-git dependency pinned to a specific rev in <code>Cargo.toml</code>; bump the <code>rev</code>
-(and commit the updated <code>Cargo.lock</code>) when picking up ryll changes. CI
-runs fmt/clippy/test/build via <code>.github/workflows/rust.yml</code>; end-to-end
+<p>The crate depends on ryll's <code>shakenfist-spice-protocol</code> crate, and the
+<code>transcode</code> feature on its <code>shakenfist-spice-renderer</code> and
+<code>shakenfist-spice-compression</code> crates. All three are pinned exactly (<code>=</code>)
+to the same crates.io release, and the <code>ryll</code> group in <code>renovate.json</code>
+proposes each new ryll release as one pull request that moves all three
+and the <code>Cargo.lock</code>. The exact pin is load-bearing: <code>dev-proxy-wheel.yml</code>
+does not publish on a lockfile-only change, so a ryll update has to edit
+<code>Cargo.toml</code>. To take ryll work that is not yet released, cut a ryll
+release; a temporary git <code>rev</code> pin works too (rev-pin all three, or the
+transcode build resolves two copies of the protocol crate), but Renovate
+cannot bring it forward to the next release, so replace it with the release
+once there is one.</p>
+<p>CI runs fmt/clippy/test/build via <code>.github/workflows/rust.yml</code>; end-to-end
 verification against qemu is <a href="/components/kerbside/direct-qemu-harness/">direct-qemu-harness.md</a>.</p>
 <h3 id="packaging-and-release">Packaging and release<a class="headerlink" href="#packaging-and-release" title="Permanent link">&para;</a></h3>
 <p>How the wheel is built and how it reaches <code>PATH</code> in a deployment is

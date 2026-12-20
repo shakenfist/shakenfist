@@ -5580,6 +5580,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sector-rounding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sector rounding
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#-chain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16097,6 +16108,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sector-rounding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sector rounding
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#-chain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16551,6 +16573,14 @@ nobody knows would read as one occupying no space.</p>
 child's <code>file length</code>. <code>--ignore-quirks</code> does not change the column: it asks
 for the true filesystem size in place of the computed one, and there is no
 filesystem.</p>
+<h3 id="sector-rounding">Sector rounding<a class="headerlink" href="#sector-rounding" title="Permanent link">&para;</a></h3>
+<p>Where a format's protocol length is rounded up to a 512-byte sector (raw
+and unknown images, a VMDK flat descriptor, and the parallels, bochs,
+cloop, dmg and qcow formats), a length within 511 bytes of <code>u64::MAX</code>
+cannot be rounded without wrapping to zero. <code>info</code> refuses it with "cannot
+be rounded up to a whole 512-byte sector" rather than print a wrong
+figure. A qcow2's <code>file length</code> keeps the exact protocol length and is
+not rounded.</p>
 <h3 id="-chain"><code>--chain</code><a class="headerlink" href="#-chain" title="Permanent link">&para;</a></h3>
 <p>Refused over a URL, as it is over <code>file://</code>, with
 <code>instar cannot discover a backing chain over a URL yet; pass a local path</code>.
@@ -16764,8 +16794,10 @@ nothing of the kind. Discovery now refuses such a reference, naming it,
 and the reading operations open nothing for it -- which is also what
 <code>qemu-img</code> does, for its own reason: it reads everything before the
 first colon as a protocol name and reports <code>Unknown protocol 'C'</code>.
-Both drive-letter spellings count, <code>C:\images\base.qcow2</code> and
-<code>C:/images/base.qcow2</code>, as does a <code>\\server\share</code> root.</p>
+Every drive-letter spelling counts -- <code>C:\images\base.qcow2</code>,
+<code>C:/images/base.qcow2</code> and the drive-relative <code>C:base.qcow2</code>, which
+qemu-img refuses for the same reason whatever follows the colon -- as
+does a <code>\\server\share</code> root.</p>
 <p>Plain <code>info</code> still describes such an image and exits zero, printing the
 reference as recorded with no "actual path": it reports what the header
 says and refuses nothing. <code>info --chain</code> on a qcow2 or VMDK overlay now

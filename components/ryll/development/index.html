@@ -16843,7 +16843,8 @@ they fail rather than passing quietly. <code>source-size-ratchet</code> and
 <li><strong>docs-line-references</strong> - documentation naming source by line number</li>
 <li><strong>parity-matrix</strong> - the shape and verdicts of
   <code>docs/multi-mode-parity.md</code></li>
-<li><strong>source-size-ratchet</strong> - file-length ratchet, described below</li>
+<li><strong>source-size-ratchet</strong> - file-length and comment-block ratchet,
+  described below</li>
 <li><strong>check-fork-guards</strong> - that every self-hosted job reachable from a
   fork pull request keeps its guard, described with the threat model
   in <a href="/components/ryll/ci/">docs/ci.md</a></li>
@@ -16940,13 +16941,22 @@ adoption only.</p>
 <p>The same walk also measures comment blocks -- runs of full-line
 comments with no code between them -- against
 <code>tools/comment-block-baseline</code>, as the enforcement half of the
-<code>comment-proportion</code> rule the pre-push audit applies. ryll has not
-adopted that pass. The baseline file does not exist, so the
-script prints a note saying how many blocks over 15 lines it found and
-passes; nothing fails on a long comment here. Adopting it would make
-lengthening any of those blocks a hand edit to a baseline, which is a
-decision for a pull request of its own rather than a side effect of
-re-copying the script.</p>
+<code>comment-proportion</code> rule the pre-push audit applies. A block over 15
+lines is oversize, and the baseline gives each file holding one two
+numbers: the total length of its oversize blocks and the length of its
+longest. Lengthening a block or adding one fails the check until that
+entry is raised by hand, with the reason in the pull request
+description; <code>--update</code> lowers entries as blocks shrink. The baseline
+was written from the tree as it stood on adoption and is a starting
+point rather than an endorsement (<code>--init comments</code> regenerates it). A
+commit that adds no comment line can still fail: deleting the code
+between two blocks merges them, and the merged block is measured as
+one, so rewrite it or raise the entry. The same merge-ref race as the
+length half applies. <code>tools/comment-block-exclude</code> is the
+comment pass's own exclude file, in the format of
+<code>tools/source-size-exclude</code>, and holds the vendored sfui copy and the
+byte-identical copies of shakenfist/development templates, whose
+comments can only change in the template.</p>
 <p>The script is vendored byte-for-byte from shakenfist/development's
 <code>templates/source-size-ratchet/</code>, so one review of the template covers
 every copy in the fleet. Change it there and re-copy it; never edit it

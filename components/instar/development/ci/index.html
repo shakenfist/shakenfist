@@ -16563,7 +16563,7 @@ parser crates directly without the VMM/KVM stack:</p>
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">cd</span><span class="w"> </span>src/fuzz
 <a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>cargo<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>fuzz_qcow2_header<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span>
 </code></pre></div>
-<p>47 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
+<p>49 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
 VDI, Parallels, QCOW1, DMG, RAW, LUKS) including header parsing,
 L1/L2 lookup, refcount traversal, and decompression, plus the
 create / resize / rebase / commit planners, the qcow2 check-repair
@@ -16572,10 +16572,13 @@ snapshot table parser (<code>fuzz_snapshot_parse</code>), the snapshot
 refcount mutators (<code>fuzz_snapshot_refcount</code>), the dd window math
 (<code>fuzz_dd_window</code>), CHS geometry rounding
 (<code>fuzz_chs_rounded_size</code>), windowed read primitives
-(<code>fuzz_dd_read</code>), and the qcow2-write planner (<code>fuzz_qcow2_write</code>,
-which drives the write/copy-on-write planner through the crate's
-<code>sim</code> harness asserting the <code>max_rc &lt; 3</code> COW invariant oracle, and
-<code>fuzz_qcow2_write_growth</code>). Seed the corpus from <code>instar-testdata</code>:</p>
+(<code>fuzz_dd_read</code>), the multi-extent VMDK descriptor parser
+(<code>fuzz_vmdk_extents</code>) and the split VMDK emitter that round-trips
+against it (<code>fuzz_vmdk_split_plan</code>), and the qcow2-write planner
+(<code>fuzz_qcow2_write</code>, which drives the write/copy-on-write planner
+through the crate's <code>sim</code> harness asserting the <code>max_rc &lt; 3</code> COW
+invariant oracle, and <code>fuzz_qcow2_write_growth</code>). Seed the corpus
+from <code>instar-testdata</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>python3<span class="w"> </span>scripts/extract-fuzz-corpus.py<span class="w"> </span>--testdata<span class="w"> </span>/path/to/instar-testdata
 </code></pre></div>
 <p>A whole-image seed above <code>MAX_SEED_SIZE</code> (4 MiB) is refused, which

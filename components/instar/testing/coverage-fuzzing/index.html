@@ -16064,7 +16064,7 @@ mock <code>CallTable</code> backed by fuzzer input provides the I/O layer,
 allowing libFuzzer to explore malformed input space that differential
 differential fuzzing cannot reach.</p>
 <h3 id="fuzz-targets">Fuzz targets<a class="headerlink" href="#fuzz-targets" title="Permanent link">&para;</a></h3>
-<p>47 targets across the parser, planner and protocol crates, organized
+<p>49 targets across the parser, planner and protocol crates, organized
 in <code>src/fuzz/</code>:</p>
 <table>
 <thead>
@@ -16102,6 +16102,16 @@ in <code>src/fuzz/</code>:</p>
 </tr>
 <tr>
 <td><code>fuzz_vmdk_header</code></td>
+<td>vmdk</td>
+<td>Buffer-based</td>
+</tr>
+<tr>
+<td><code>fuzz_vmdk_extents</code></td>
+<td>vmdk</td>
+<td>Buffer-based</td>
+</tr>
+<tr>
+<td><code>fuzz_vmdk_split_plan</code></td>
 <td>vmdk</td>
 <td>Buffer-based</td>
 </tr>
@@ -16466,6 +16476,55 @@ environment, as the shipped path does, and never sets it: the variable
 is process-global, so a target whose property depended on its value
 would be a target that asserted less when the shell that started it had
 set it.</p>
+<p><code>fuzz_vmdk_extents</code> and <code>fuzz_vmdk_split_plan</code> are the read and write
+sides of a multi-extent VMDK descriptor, and neither surface was
+reachable from any other target: <code>fuzz_vmdk_header</code> covers the binary
+header and the older key=value descriptor walk, while
+<code>parse_descriptor_extents</code>, <code>parse_extent_line</code>, <code>split_layout</code> and
+<code>build_split_descriptor</code> had inline unit tests only.</p>
+<p><code>fuzz_vmdk_extents</code> hands the parser <code>String::from_utf8_lossy</code> of its
+input, which leaves valid UTF-8 untouched and replaces only invalid
+sequences, so one parse reaches both the bytes libFuzzer chose and
+arbitrary bytes. Beyond the absence of a panic it asserts that a successful parse holds at most <code>MAX_EXTENTS</code> extents
+with every index below <code>len()</code> populated, that the whole-descriptor
+walk and the single-line entry point agree field for field on every
+extent line, and that an empty filename only ever belongs to a <code>ZERO</code>
+extent. <code>ParsedExtents</code> hands out slices borrowed from the descriptor
+text, so every accessor is read and the filename is walked byte by
+byte: a miscounted slice has to be touched to fault.</p>
+<p><code>fuzz_vmdk_split_plan</code> goes at the emitter in the <code>vmdk</code> crate rather
+than at <code>plan_vmdk</code>, which refuses both split subformats because split
+create writes several files from a host-plus-guest path rather than one
+<code>MetadataPlan</code>. Its oracle is the round trip: emit a descriptor with
+<code>build_split_descriptor</code>, read it back with <code>parse_descriptor_extents</code>,
+and require the extent count and every per-extent sector count to agree
+with the <code>SplitLayout</code> that produced them. That needs no qemu, no
+pinned baseline and no file on disk, and it is the check neither side's
+unit tests can make. Each extent must read back under the name the
+emitter's naming rule gives it, the one the differential fuzzer's info
+normaliser relies on. It also asserts the emitter's snprintf semantics
+— a half-sized buffer reports the same length as an empty one, and
+holds only bytes the full emit wrote at the same place, since the
+emitter skips a field that does not fit rather than writing part of it
+— and the layout's own arithmetic: the CHS cylinder count, and that the
+extents tile the disk exactly with no short extent in the middle and no
+zero-length extent on the end. Both
+documented refusals are outcomes rather than failures, each asserted
+against the layout that must produce it: <code>NoExtents</code> for a zero-extent
+layout, <code>TooManyExtents</code> past <code>MAX_EXTENTS</code>.</p>
+<p>The virtual size that target draws is bounded a little above
+<code>MAX_EXTENTS</code> worth of extents, and must stay bounded. Both of the
+emitter's passes cost one iteration per extent, measuring as well as
+writing, and nothing inside it bounds the count: a size of <code>u64::MAX</code>
+yields 2^33 extents and hours of work in the measuring call alone. An
+unbounded draw would not crash, it would hang, and a libFuzzer timeout
+is filed as a crash against whatever input happened to be in hand. The
+target also draws extent names only from a safe alphabet, because the
+emitter copies the name verbatim into a quoted field and documents that
+refusing one which is not UTF-8 or that holds a <code>"</code>, CR or LF is the
+caller's obligation — <code>vmdk_flat_extent_path</code> in the host is where that
+rule lives, and feeding such a name here would assert the opposite of
+the contract.</p>
 <h3 id="running-locally">Running locally<a class="headerlink" href="#running-locally" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Inside the instar-build container:</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>src/fuzz

@@ -16445,8 +16445,13 @@ human output too.</p>
 </tr>
 <tr>
 <td><code>records a reference in Windows convention</code></td>
-<td>The image names its backing, its external data file or a VMDK parent in Windows convention (<code>C:\images\base.qcow2</code>, <code>C:/images/base.qcow2</code>, <code>\\server\share\base.qcow2</code>)</td>
+<td>The image names its backing, its external data file or a VMDK parent in Windows convention (<code>C:\images\base.qcow2</code>, <code>C:/images/base.qcow2</code>, <code>C:base.qcow2</code>, <code>\\server\share\base.qcow2</code>)</td>
 <td>Rewrite the reference as a POSIX path, with <code>instar rebase -u -b</code>. The same name is also a legal POSIX file name, so instar refuses it rather than opening whatever sits beside the image under that name; <code>qemu-img</code> refuses it too, as an unknown protocol. <code>create -b</code> and <code>rebase -b</code> refuse to <em>write</em> one of these for the same reason, so the remediation cannot hand back the same image</td>
+</tr>
+<tr>
+<td><code>file length of N bytes cannot be rounded up to a whole 512-byte sector</code></td>
+<td>A source, typically a remote one, advertises a length within 511 bytes of <code>u64::MAX</code>, so rounding it up to a sector would wrap to zero</td>
+<td>None: the length is impossible. <code>info</code> and <code>convert</code> refuse the same value, naming what was being rounded</td>
 </tr>
 </tbody>
 </table>
@@ -16528,7 +16533,7 @@ always has — and <code>instar info --chain</code> still exits 0. A single line
 names the reason on stderr:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>instar: backing chain stops at &lt;child absolute path&gt;: parent '&lt;reference&gt;' &lt;reason&gt;
 </code></pre></div>
-<p><code>&lt;reason&gt;</code> is one of: the reference is a Windows absolute path and
+<p><code>&lt;reason&gt;</code> is one of: the reference is written in Windows convention and
 cannot be resolved on this host; it is outside the backing file
 allowlist; it was not found; it would exceed the maximum backing chain
 depth; it is already in the chain (circular reference); or it could not

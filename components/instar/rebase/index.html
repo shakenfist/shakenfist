@@ -16622,14 +16622,16 @@ verbatim — instar does not canonicalise to absolute paths.</p>
 <p>Detach is signalled by <code>-b ""</code>. The backing pointer is zeroed
 and the overlay becomes standalone.</p>
 <p>A reference written in Windows convention is refused rather
-than recorded: <code>C:\images\base.qcow2</code>, <code>C:/images/base.qcow2</code>
-and <code>\\server\share\base.qcow2</code> all name no file on a POSIX
-host, and chain discovery refuses such a reference when it reads
-one back, so recording one would author an image whose chain
-neither instar nor <code>qemu-img</code> can walk. <code>qemu-img</code> writes it and
-leaves the failure to whoever opens the image next; instar is
-deliberately the stricter of the two here. <code>create -b</code> refuses
-the same spellings.</p>
+than recorded: <code>C:\images\base.qcow2</code>, <code>C:/images/base.qcow2</code>,
+the drive-relative <code>C:base.qcow2</code> and <code>\\server\share\base.qcow2</code>
+all name no file on a POSIX host, and chain discovery refuses such a
+reference when it reads one back, so recording one would author an
+image whose chain neither instar nor <code>qemu-img</code> can walk.
+<code>qemu-img</code> writes it and leaves the failure to whoever opens the
+image next; instar is deliberately the stricter of the two here.
+<code>create -b</code> refuses the same spellings. A POSIX file genuinely named
+<code>c:base.qcow2</code> is referenced as <code>./c:base.qcow2</code>, which the classifier
+does not match.</p>
 <p>A qcow2 overlay also records its backing's <em>format</em>, in a header
 extension, and a reader trusts that field over probing the file. So
 a rebase that changes format rewrites it: without <code>-F</code>, to the
