@@ -646,10 +646,11 @@ rather than fixed, because none of them was that change's job to close:
    concrete case — a VHD whose parent name is `\\attacker\share\probe`,
    reported exactly as stored (`ADVERSARIAL_LOCATOR_FIXTURES` in
    `tests/test_differencing.py`), which used to be joined onto the image
-   directory. A Windows absolute reference -- a drive letter, or
-   anything rooted at `\\` -- is now classified as absolute, as the
-   reporting walk already classified it ("a Windows absolute path and
-   cannot be resolved on this host"), so `info` prints no "actual path"
+   directory. A reference in Windows convention -- a drive letter
+   (including the drive-relative `C:base.qcow2`), or anything rooted at
+   `\\` -- is now classified as absolute, as the reporting walk already
+   classified it ("written in Windows convention and cannot be
+   resolved on this host"), so `info` prints no "actual path"
    for it and JSON's `full-backing-filename` repeats it verbatim ([issue
    #658](https://github.com/shakenfist/instar/issues/658)). A relative
    reference in Windows convention is still joined without being

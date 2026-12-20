@@ -167,14 +167,16 @@ Detach is signalled by `-b ""`. The backing pointer is zeroed
 and the overlay becomes standalone.
 
 A reference written in Windows convention is refused rather
-than recorded: `C:\images\base.qcow2`, `C:/images/base.qcow2`
-and `\\server\share\base.qcow2` all name no file on a POSIX
-host, and chain discovery refuses such a reference when it reads
-one back, so recording one would author an image whose chain
-neither instar nor `qemu-img` can walk. `qemu-img` writes it and
-leaves the failure to whoever opens the image next; instar is
-deliberately the stricter of the two here. `create -b` refuses
-the same spellings.
+than recorded: `C:\images\base.qcow2`, `C:/images/base.qcow2`,
+the drive-relative `C:base.qcow2` and `\\server\share\base.qcow2`
+all name no file on a POSIX host, and chain discovery refuses such a
+reference when it reads one back, so recording one would author an
+image whose chain neither instar nor `qemu-img` can walk.
+`qemu-img` writes it and leaves the failure to whoever opens the
+image next; instar is deliberately the stricter of the two here.
+`create -b` refuses the same spellings. A POSIX file genuinely named
+`c:base.qcow2` is referenced as `./c:base.qcow2`, which the classifier
+does not match.
 
 A qcow2 overlay also records its backing's *format*, in a header
 extension, and a reader trusts that field over probing the file. So

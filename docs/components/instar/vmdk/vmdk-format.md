@@ -273,26 +273,28 @@ Each entry states two lengths, and they are not the same quantity:
   space** the host set aside for the extent's file. It is a budget for a
   file that does not exist yet, not a measurement of one that does.
 
-A flat extent's file is its sectors byte for byte, so its run is
-naturally about its span. A sparse extent's file is not: it holds a
-header, a grain directory and grain tables before any data, and then
-only the grains that were actually allocated. A run legitimately
-shorter than the span it covers (little data, many unallocated grains)
-is therefore ordinary, and so is a run longer than the span (metadata
-counted on top of the data). How the two relate depends on the sparse
-geometry, which an entry does not carry and the `shared` crate cannot
-compute — it has no dependencies at all — so no rule in
-`extents_are_sound` relates them. The honest rule is a method beside
-them, `OutputExtent::run_holds`, which takes the metadata length from
-the caller that computed the geometry and answers whether the run holds
-that metadata as well as the whole span; a writer asks it before it
-writes a byte and refuses the whole output rather than the one extent.
-The host reserves on exactly that rule, so the writer's call is
-instar's second opinion on instar's own arithmetic rather than a check
-on anything the user asked for. The table's own rules constrain each
-length separately: the
-runs must tile the device with no gaps or overlaps, each length must be
-a whole number of sectors, and neither may be zero. The spans are not
+A flat extent's file is its sectors byte for byte, so its run must
+hold its span. A sparse extent's *file* may well end up shorter than
+its span (little data, many unallocated grains), but its *run* is a
+ceiling, so it has to hold the worst case: a header, a grain directory
+and grain tables, and then every grain allocated. The rule is
+`OutputExtent::run_holds`, which takes the metadata length from the
+caller that computed the geometry and answers whether the run holds
+that metadata as well as the whole span. The host reserves on exactly
+that rule, and both sparse writers ask it before they write a byte,
+refusing the whole output rather than the one extent.
+
+`extents_are_sound` applies the same method with the metadata length
+the table itself can vouch for: zero for a flat extent, so its run must
+hold its span, and one sector for a sparse one, whose file has at least
+a header in front of its grains. The exact sparse figure depends on the
+grain size, which an entry does not carry and the `shared` crate cannot
+compute -- it has no dependencies at all -- so the gate holds the floor
+and the writers hold the rest
+([#1036](https://github.com/shakenfist/instar/issues/1036)). The
+table's other rules constrain each length separately: the runs must
+tile the device with no gaps or overlaps, each length must be a whole
+number of sectors, and neither may be zero. The spans are not
 checked for tiling because there is nothing they could disagree with:
 an entry states no virtual offset, so the spans lie end to end by
 construction, in the order the walk subtracts them.
@@ -319,9 +321,11 @@ and returns an `OutputLocation`:
 a device address. Two consequences a writer has to act on.
 
 **`remaining_in_span` is not the whole bound.** It says nothing about
-how much room the run has left, so where an extent's run is shorter
-than its span, a write clamped to `remaining_in_span` alone runs past
-the end of the run into the next extent's. A writer clamps to the
+how much room the run has left. A table the gate accepts has no run
+shorter than its span, but `locate_virtual` does not require that it
+was gated, and on one that was not, a write clamped to
+`remaining_in_span` alone runs past the end of the run into the next
+extent's. A writer clamps to the
 smaller of `remaining_in_span` and `reserved_length - within`, and
 computes the second itself because no field carries it.
 `locate_virtual` refuses a byte whose *start* is outside the run; the
@@ -340,9 +344,8 @@ sparse writer there is does not call `locate_virtual` at all: each
 write it makes is addressed as the entry's own `device_offset` plus a
 file offset the geometry gives. So `locate_virtual` resolves a flat
 output directly, and for a sparse one only names the extent. The
-mix-up it cannot catch — a span and a run are both `u64` and are
-distinguished only by position — is
-[#1036](https://github.com/shakenfist/instar/issues/1036).
+mix-up it cannot catch is a span passed where a run was meant: both
+are `u64` and are distinguished only by position.
 
 It returns nothing, rather than a wrong answer, for three inputs:
 
@@ -352,14 +355,10 @@ It returns nothing, rather than a wrong answer, for three inputs:
   wrapped back to the start of the device;
 * a byte inside the span but past the end of the reserved run, because
   the address computed for it has left the run this extent was given.
-  The table permits that shape, and for a flat extent it means the
-  host reserved less than the extent's sectors need: instar
-  disagreeing with itself (the host computed and published that
-  layout), so a caller reports it as an internal inconsistency, not as
-  bad input. For a sparse extent a run shorter than its span is
-  ordinary, so most of such an extent's span is refused here — right
-  about the address, and of no use to a sparse writer, per #1036
-  above.
+  A gated table cannot have that shape, so it is reached only by a
+  caller walking a table that was never checked; for a flat extent it
+  means instar disagreeing with itself, and a caller reports it as an
+  internal inconsistency, not as bad input.
 
 `OutputConfig::extent_of` is the same walk keyed the other way, from a
 device address to the run containing it. For every byte the two name

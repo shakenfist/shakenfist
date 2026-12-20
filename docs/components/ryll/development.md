@@ -453,7 +453,8 @@ The pre-commit hooks run, as `.pre-commit-config.yaml` defines them:
 - **docs-line-references** - documentation naming source by line number
 - **parity-matrix** - the shape and verdicts of
   `docs/multi-mode-parity.md`
-- **source-size-ratchet** - file-length ratchet, described below
+- **source-size-ratchet** - file-length and comment-block ratchet,
+  described below
 - **check-fork-guards** - that every self-hosted job reachable from a
   fork pull request keeps its guard, described with the threat model
   in [docs/ci.md](/components/ryll/ci/)
@@ -561,13 +562,22 @@ adoption only.
 The same walk also measures comment blocks -- runs of full-line
 comments with no code between them -- against
 `tools/comment-block-baseline`, as the enforcement half of the
-`comment-proportion` rule the pre-push audit applies. ryll has not
-adopted that pass. The baseline file does not exist, so the
-script prints a note saying how many blocks over 15 lines it found and
-passes; nothing fails on a long comment here. Adopting it would make
-lengthening any of those blocks a hand edit to a baseline, which is a
-decision for a pull request of its own rather than a side effect of
-re-copying the script.
+`comment-proportion` rule the pre-push audit applies. A block over 15
+lines is oversize, and the baseline gives each file holding one two
+numbers: the total length of its oversize blocks and the length of its
+longest. Lengthening a block or adding one fails the check until that
+entry is raised by hand, with the reason in the pull request
+description; `--update` lowers entries as blocks shrink. The baseline
+was written from the tree as it stood on adoption and is a starting
+point rather than an endorsement (`--init comments` regenerates it). A
+commit that adds no comment line can still fail: deleting the code
+between two blocks merges them, and the merged block is measured as
+one, so rewrite it or raise the entry. The same merge-ref race as the
+length half applies. `tools/comment-block-exclude` is the
+comment pass's own exclude file, in the format of
+`tools/source-size-exclude`, and holds the vendored sfui copy and the
+byte-identical copies of shakenfist/development templates, whose
+comments can only change in the template.
 
 The script is vendored byte-for-byte from shakenfist/development's
 `templates/source-size-ratchet/`, so one review of the template covers

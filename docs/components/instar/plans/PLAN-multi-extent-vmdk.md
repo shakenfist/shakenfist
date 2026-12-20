@@ -736,8 +736,8 @@ this table whether it is merged.
 | 12. measure | [PLAN-multi-extent-vmdk-phase-12-measure.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-12-measure/) | Complete | 455e2e3f |
 | 13. check and resize | [PLAN-multi-extent-vmdk-phase-13-check-resize.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-13-check-resize/) | Complete | b17bbcd9 |
 | 14. Baselines across the version matrix | [PLAN-multi-extent-vmdk-phase-14-baselines.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-14-baselines/) | Complete | 3d74551a |
-| 15. Integration tests | [PLAN-multi-extent-vmdk-phase-15-integration.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-15-integration/) | In progress | |
-| 16. Fuzzing | PLAN-multi-extent-vmdk-phase-16-fuzz.md | Not started | |
+| 15. Integration tests | [PLAN-multi-extent-vmdk-phase-15-integration.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-15-integration/) | Complete | d4dab571 |
+| 16. Fuzzing | [PLAN-multi-extent-vmdk-phase-16-fuzz.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-16-fuzz/) | In progress | |
 | 17. Documentation | PLAN-multi-extent-vmdk-phase-17-docs.md | Not started | |
 | 18. Push audit | - | Not started | |
 
@@ -1161,8 +1161,12 @@ fixtures and then discards them under its own "instar returned
 non-zero" skip, so the suite looks like it covers `map` on them and
 does not; and the self-consistency rules phases 10 and 11 wrote live in
 those suites rather than in the parser, so no other caller gets them.
-Wiring the parser into `scripts/differential-fuzz.py` stays phase 16's,
-and is the half of phase 1's step 1b that its commit subject dropped.
+Wiring the parser into `scripts/differential-fuzz.py` stays phase 16's.
+Phase 16's survey qualified the claim made here that it is the half of
+phase 1's step 1b the commit subject dropped: phase 1's own
+out-of-scope list already assigned the fuzz comparison arm to phase 16,
+so only the planned commit subject ever promised the fuzzer, and the
+arm was never phase 1's to drop.
 The subunit attachment trap is real -- an attachment over 4 MiB kills a
 stestr worker and the run still exits 0 -- but this intent's advice to
 check "Ran: N" is superseded by `tools/ci/check-stestr-run.sh`, which
@@ -1176,7 +1180,29 @@ structural comparator -- `qemu-img info` cannot tell a correct extent
 split from a wrong one, the same reason phase 11 of
 `PLAN-bat-population.md` needed a VHDX structural comparator. Make sure
 the new options are actually drawn: an option the picker never draws is
-not coverage.
+not coverage. Phase 16's survey corrected this section. The emitter
+already has a coverage target and three fifths of its VMDK draws reach
+nothing: `fuzz_create_emitters` draws all five subformats while
+`plan_vmdk` returns `InvalidSubformat` for `MonolithicFlat` and both
+split kinds on its first match arm, and the target ignores every error
+by design -- #664's shape, in a target nobody had reason to doubt. The
+emitter this phase must cover is `vmdk::split_layout` and
+`vmdk::build_split_descriptor`, which no target reaches, and the
+descriptor parser is `parse_descriptor_extents` and `parse_extent_line`,
+which no target reaches either; `fuzz_vmdk_header` covers the older
+`parse_descriptor` instead. On the differential side the warning about
+drawn options is the exact state of things rather than a caution:
+`scripts/differential-fuzz.py` does not import `helpers.vmdk_structure`
+at all, and its vmdk create arm draws three non-split subformats at
+sizes capped at 256 MiB, so it could not produce a split image even by
+accident. The comparator compares against the pin phase 14 populated,
+as the VHDX one does, rather than against live qemu, because every
+known VMDK divergence is already filed and refiling them nightly is
+#838. The drawn-option guard the last sentence asks for exists for
+VHDX, in a file CI runs by directory discovery, and one of its two
+tests asserts that no non-VHDX target carries a structural shape -- so
+it fails the moment this phase's vmdk draw carries one, which makes it
+part of the work and not a tidy-up.
 
 **17. Documentation.** `docs/create.md`, `docs/convert.md`,
 `docs/measure.md`, `docs/resize.md`, `docs/check.md`,

@@ -762,8 +762,14 @@ Makefile, which mounts the repo root so the crate can reach
 ```bash
 make -C rust/kerbside-proxy build   # cargo build in the kerbside-proxy-dev image
 make -C rust/kerbside-proxy test    # cargo test
+make -C rust/kerbside-proxy fmt     # cargo fmt, rewriting in place
 make -C rust/kerbside-proxy lint    # cargo fmt --check + clippy -D warnings
 ```
+
+The `rustfmt` pre-commit hook runs `make -C rust/kerbside-proxy fmt-check`
+on any commit touching the crate's `.rs` files, so it needs Docker but no
+host Rust toolchain. It is the same check that opens the CI job, which
+otherwise fails there before clippy or a test has run.
 
 Add `FEATURES=transcode` to any of them to include the experimental
 transcoding display channel, which is off by default and never in release
@@ -792,10 +798,20 @@ crate that moves without its code generator emits stubs that will not
 compile. The `tonic-prost-rust` group in `renovate.json` keeps Renovate
 proposing them as one PR.
 
-The crate depends on the ryll `shakenfist-spice-protocol` crate as a
-git dependency pinned to a specific rev in `Cargo.toml`; bump the `rev`
-(and commit the updated `Cargo.lock`) when picking up ryll changes. CI
-runs fmt/clippy/test/build via `.github/workflows/rust.yml`; end-to-end
+The crate depends on ryll's `shakenfist-spice-protocol` crate, and the
+`transcode` feature on its `shakenfist-spice-renderer` and
+`shakenfist-spice-compression` crates. All three are pinned exactly (`=`)
+to the same crates.io release, and the `ryll` group in `renovate.json`
+proposes each new ryll release as one pull request that moves all three
+and the `Cargo.lock`. The exact pin is load-bearing: `dev-proxy-wheel.yml`
+does not publish on a lockfile-only change, so a ryll update has to edit
+`Cargo.toml`. To take ryll work that is not yet released, cut a ryll
+release; a temporary git `rev` pin works too (rev-pin all three, or the
+transcode build resolves two copies of the protocol crate), but Renovate
+cannot bring it forward to the next release, so replace it with the release
+once there is one.
+
+CI runs fmt/clippy/test/build via `.github/workflows/rust.yml`; end-to-end
 verification against qemu is [direct-qemu-harness.md](/components/kerbside/direct-qemu-harness/).
 
 ### Packaging and release

@@ -180,10 +180,12 @@ has these reasons:
   because SPICE server certificates usually carry no subjectAltName.
 - **A refusal is audited as an ordinary failed connect.** The audit event
   is `Hypervisor connection failed:` followed by the error chain, which for
-  a mismatch ends `invalid peer certificate: NotValidForName`; the proxy's
-  log line `TLS: rejecting certificate: pinned host_subject ...` names both
-  subjects. There is no separate audit event type, as there was none in
-  the Python proxy.
+  a mismatch ends `invalid peer certificate: Other(OtherError(pinned
+  host_subject: certificate subject does not match expected "<pin>": ...))`,
+  so the event alone says the pin caused the refusal and names the subject
+  expected; the proxy's log line `TLS: rejecting certificate: pinned
+  host_subject ...` says the same. There is no separate audit event type,
+  as there was none in the Python proxy.
 - **oVirt's subjects need no normalisation.** The oVirt API reports
   `host.certificate.subject` already in the spice-common form
   (`O=local,CN=ovirt.local` from the oVirt CI engine, 2026-07-17), so the

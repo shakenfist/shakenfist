@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 13: check and resize
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 

@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 10: sparse create
 
-## Status: In progress
+## Status: Complete
 
 Phase 10 of [PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/).
 The master plan's intent for this phase is one sentence --
