@@ -110,7 +110,7 @@ The filename handling has not kept up. The mirror's
 `_create_substitute_filename` (`:1533-1542`) substitutes only a value
 exactly equal to `tmp_path`. Phase 10 taught the canonical copy to
 recognise the sibling file a create subformat writes beside its output
-— `SIBLING_NAME_SUFFIXES`, `_decompose_name` and the
+— `SIBLING_NAME_SUFFIXES`, `decompose_name` and the
 `$FILENAME<suffix>` rule at `tests/helpers/info_json.py:72-160` — and
 the mirror has none of it.
 

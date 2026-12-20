@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 14: baselines across the version matrix
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 

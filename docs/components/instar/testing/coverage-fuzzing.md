@@ -13,7 +13,7 @@ differential fuzzing cannot reach.
 
 ### Fuzz targets
 
-47 targets across the parser, planner and protocol crates, organized
+49 targets across the parser, planner and protocol crates, organized
 in `src/fuzz/`:
 
 | Target | Crate | Type |
@@ -24,6 +24,8 @@ in `src/fuzz/`:
 | `fuzz_qcow2_refcount` | qcow2 | CallTable |
 | `fuzz_qcow2_decompress` | qcow2 | CallTable |
 | `fuzz_vmdk_header` | vmdk | Buffer-based |
+| `fuzz_vmdk_extents` | vmdk | Buffer-based |
+| `fuzz_vmdk_split_plan` | vmdk | Buffer-based |
 | `fuzz_vmdk_grain` | vmdk | CallTable |
 | `fuzz_vhd_footer` | vhd | Buffer-based |
 | `fuzz_vhd_bat` | vhd | CallTable |
@@ -230,6 +232,59 @@ environment, as the shipped path does, and never sets it: the variable
 is process-global, so a target whose property depended on its value
 would be a target that asserted less when the shell that started it had
 set it.
+
+`fuzz_vmdk_extents` and `fuzz_vmdk_split_plan` are the read and write
+sides of a multi-extent VMDK descriptor, and neither surface was
+reachable from any other target: `fuzz_vmdk_header` covers the binary
+header and the older key=value descriptor walk, while
+`parse_descriptor_extents`, `parse_extent_line`, `split_layout` and
+`build_split_descriptor` had inline unit tests only.
+
+`fuzz_vmdk_extents` hands the parser `String::from_utf8_lossy` of its
+input, which leaves valid UTF-8 untouched and replaces only invalid
+sequences, so one parse reaches both the bytes libFuzzer chose and
+arbitrary bytes. Beyond the absence of a panic it asserts that a successful parse holds at most `MAX_EXTENTS` extents
+with every index below `len()` populated, that the whole-descriptor
+walk and the single-line entry point agree field for field on every
+extent line, and that an empty filename only ever belongs to a `ZERO`
+extent. `ParsedExtents` hands out slices borrowed from the descriptor
+text, so every accessor is read and the filename is walked byte by
+byte: a miscounted slice has to be touched to fault.
+
+`fuzz_vmdk_split_plan` goes at the emitter in the `vmdk` crate rather
+than at `plan_vmdk`, which refuses both split subformats because split
+create writes several files from a host-plus-guest path rather than one
+`MetadataPlan`. Its oracle is the round trip: emit a descriptor with
+`build_split_descriptor`, read it back with `parse_descriptor_extents`,
+and require the extent count and every per-extent sector count to agree
+with the `SplitLayout` that produced them. That needs no qemu, no
+pinned baseline and no file on disk, and it is the check neither side's
+unit tests can make. Each extent must read back under the name the
+emitter's naming rule gives it, the one the differential fuzzer's info
+normaliser relies on. It also asserts the emitter's snprintf semantics
+— a half-sized buffer reports the same length as an empty one, and
+holds only bytes the full emit wrote at the same place, since the
+emitter skips a field that does not fit rather than writing part of it
+— and the layout's own arithmetic: the CHS cylinder count, and that the
+extents tile the disk exactly with no short extent in the middle and no
+zero-length extent on the end. Both
+documented refusals are outcomes rather than failures, each asserted
+against the layout that must produce it: `NoExtents` for a zero-extent
+layout, `TooManyExtents` past `MAX_EXTENTS`.
+
+The virtual size that target draws is bounded a little above
+`MAX_EXTENTS` worth of extents, and must stay bounded. Both of the
+emitter's passes cost one iteration per extent, measuring as well as
+writing, and nothing inside it bounds the count: a size of `u64::MAX`
+yields 2^33 extents and hours of work in the measuring call alone. An
+unbounded draw would not crash, it would hang, and a libFuzzer timeout
+is filed as a crash against whatever input happened to be in hand. The
+target also draws extent names only from a safe alphabet, because the
+emitter copies the name verbatim into a quoted field and documents that
+refusing one which is not UTF-8 or that holds a `"`, CR or LF is the
+caller's obligation — `vmdk_flat_extent_path` in the host is where that
+rule lives, and feeding such a name here would assert the opposite of
+the contract.
 
 ### Running locally
 

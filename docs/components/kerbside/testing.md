@@ -1126,8 +1126,9 @@ ryll headless as the client:
 - `mismatch`: the mock pins `CN=not-the-hypervisor`. The session must be
   authorized, since authorization comes before the backend connect, but
   relay nothing; the mock's audit log must hold a `Hypervisor connection
-  failed` event naming `NotValidForName`, and the proxy's log its `pinned
-  host_subject` refusal line.
+  failed` event whose reason is `pinned host_subject: certificate subject
+  does not match`, and the proxy's log its `pinned host_subject` refusal
+  line as a second signal.
 
 The rules being tested are described in
 [Backend host subject pinning](/components/kerbside/proxy-architecture/#backend-host-subject-pinning).

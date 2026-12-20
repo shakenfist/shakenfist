@@ -84,12 +84,69 @@ disk size fields and format-specific metadata.
 
 The `create` picker draws, beyond the qcow2 and raw shapes: VHDX
 `subformat` (unset, `dynamic` or `fixed`) and both `block_state_zero`
-values; VMDK `monolithicFlat`; and `preallocation=falloc` and `full` on
-VMDK and VHDX. For `monolithicFlat` the two tools name the flat extent
-after their own output file, so the info normaliser rewrites the
-side-specific name before comparing. The fuzzer imports that normaliser
-from `tests/helpers/info_json.py` rather than keeping a copy, so the
-integration suite and the fuzzer cannot drift apart.
+values; VMDK `monolithicFlat`, `twoGbMaxExtentSparse` and
+`twoGbMaxExtentFlat`; and `preallocation=falloc` and `full` on VMDK and
+VHDX (not on the split subformats, see below). For `monolithicFlat` the
+two tools name the flat extent after their own output file, so the info
+normaliser rewrites the side-specific name before comparing. The fuzzer
+imports that normaliser from `tests/helpers/info_json.py` rather than
+keeping a copy, so the integration suite and the fuzzer cannot drift
+apart.
+
+#### The split VMDK arm
+
+The split subformats write a descriptor plus a numbered extent file per
+2 GiB of virtual size, which the earlier VMDK draws could not produce
+even by accident (they stopped at 256 MiB). The picker now draws
+`twoGbMaxExtentSparse` and `twoGbMaxExtentFlat` at the pinned create
+sizes up to 5 GiB: 1M, 2G, 2049M, 4G and 5G, which bracket the 2 GiB
+boundary -- below it, on it, one MiB past it, an exact multiple, and a
+multiple with a short last extent. The 21G size is pinned but is not
+drawn, because an iteration would write eleven extent files to repeat
+what the pin tests already referee once. These draws take no
+`preallocation`, which both tools treat as a no-op on non-qcow2 targets
+and which `full` would turn into real gigabytes per iteration if either
+stopped ignoring it. Each split draw writes into a directory of its own,
+because instar refuses to overwrite a derived extent where qemu-img
+truncates it (a deliberate, pinned difference), and an iteration's chain
+of creates would otherwise meet the first draw's extents.
+
+The arm has two oracles, and the second is what makes it worth having:
+
+1. **The qemu pin.** The output's extent count, extent names (reduced to
+   the pin's naming scheme), per-extent lengths and, for a sparse
+   layout, the sparse header fields are compared with what qemu-img
+   wrote at that size across the pinned builds. It is compared against
+   the pin and not against live qemu-img, because re-running qemu-img
+   every iteration would rediscover every open VMDK divergence nightly.
+   The descriptor text is deliberately not compared: its `ddb.*` lines
+   are [#964](https://github.com/shakenfist/instar/issues/964), which
+   would fire on every iteration, and the pinned builds disagree on them
+   among themselves (`ddb.toolsVersion` appears from qemu 6.2.0). At
+   these sizes the descriptor follows from the geometry, which the pin
+   tests already compare. The text can come back into the compared set
+   once #964 is fixed and the comparison takes the `ddb.*` block per
+   pinned build rather than from one. Only a size
+   whose pinned builds all agree on the compared fields is drawn.
+2. **The consistency check.** `check_consistency` in
+   `tests/helpers/vmdk_structure.py` needs no reference image: it holds
+   the image to what its own descriptor says about it (a flat extent's
+   span inside its file, a sparse extent's header capacity against its
+   declared sectors, both grain directories addressing consecutive
+   tables). It runs first and on every image. Every size the split arm
+   draws is pinned today, so it is a second opinion there; it is the
+   oracle that will judge the unpinned draws a later arm adds. An image
+   that fails it is reported as
+   `create_vmdk_split_inconsistent` rather than as the list of fields it
+   then differs from the pin in. The pin answers "is it what qemu
+   wrote"; this answers "is it a coherent image at all".
+
+The other divergence types are `create_vmdk_split_structure_divergence`
+(the pin comparison) and `create_vmdk_split_parse_failure`. The
+subformat is part of a divergence's shape, so a sparse and a flat
+finding file separate issues, while the consistency findings are
+per-iteration detail and a distinct finding text does not file a
+distinct issue.
 
 `convert` can also target VHDX. qemu-img cannot be the oracle for the
 file layout, because instar's fixed convert deliberately writes qemu's
@@ -148,17 +205,23 @@ stated. They are three different kinds of gap.
   `TestVhdxTruncatedInsideRegion` in `tests/test_vhdx_structure.py`.
 
 Those proportions are reported rather than measured by hand.
-`structural_outcomes` in `summary-<seed>.json` counts every VHDX
-structural comparison by what became of it, keyed `<operation>:<outcome>`:
+`structural_outcomes` in `summary-<seed>.json` counts every structural
+comparison by what became of it, keyed `<arm>:<outcome>`. The VHDX arms
+are keyed by operation (`create`, `convert`) with the outcomes
 `compared`, `no_pin_for_geometry`, `no_virtual_size` (the `qemu-img
 info` probe could not answer), `parse_failure`, and
-`truncated_inside_region`. Only `compared` is coverage. The counts are
-logged once at the end of a run as well, because an iteration that
-parsed its output and then found no pinned case to judge it against
-returns no divergence, which otherwise reads exactly like a clean
-comparison -- so a pin set that stopped matching, or a probe that
-stopped answering, could zero this arm with the summary still saying
-nothing was wrong.
+`truncated_inside_region`. The split VMDK create arm is keyed
+`create_vmdk_split`, apart from the VHDX arm's `create`, with the
+outcomes `compared`, `no_pin_for_geometry`, `parse_failure` and
+`inconsistent` (the consistency check found the image disagreeing with
+itself). Both arms run under create, and a run where one compared
+everything and the other compared nothing must not read as a working
+oracle. Only `compared` is coverage. The counts are logged once at the
+end of a run as well, because an iteration that parsed its output and
+then found no pinned case to judge it against returns no divergence,
+which otherwise reads exactly like a clean comparison -- so a pin set
+that stopped matching, or a probe that stopped answering, could zero
+this arm with the summary still saying nothing was wrong.
 
 A short mixed-operation run can easily compare nothing at all, and the
 numbers below say how little. Both were measured on this tree, with
@@ -296,17 +359,19 @@ run is distinguishable from a clean one after the fact.
 `tools/ci/test_differential_fuzz_oracles.py` holds this, in
 `ci-tooling`.
 
-The VHDX structural comparison has the same bargain, for the same
-reason. It can referee an iteration only when the pin set holds the
-geometry that iteration produced; when it does not, the comparison
-returns no divergence, which is indistinguishable from a clean one. The
-outcomes are counted per operation -- `compared`, `no_pin_for_geometry`,
-`no_virtual_size`, `parse_failure`, `truncated_inside_region` -- and a
-run in which an operation reached the comparison and compared *none* of
-it has a degraded oracle. `INSTAR_REQUIRE_STRUCTURAL`, which the
-nightly workflow sets, makes that a failure naming the operation and
-its outcomes; without it the run logs the problem and carries on, since
-a short local run legitimately lands on no pinned geometry. The verdict
+The structural comparisons (the VHDX arms and the split VMDK create
+arm) have the same bargain, for the same reason. Each can referee an
+iteration only when the pin set holds the geometry that iteration
+produced; when it does not, the comparison returns no divergence, which
+is indistinguishable from a clean one. The outcomes are counted per arm
+-- `compared`, `no_pin_for_geometry`, `no_virtual_size`,
+`parse_failure`, `truncated_inside_region`, and for the split VMDK arm
+`inconsistent` -- and a run in which an arm reached its comparison and
+compared *none* of it has a degraded oracle.
+`INSTAR_REQUIRE_STRUCTURAL`, which the nightly workflow sets, makes that
+a failure naming the arm and its outcomes; without it the run logs the
+problem and carries on, since a short local run legitimately lands on no
+pinned geometry. The verdict
 is recorded as `structural_problems` in `summary-<seed>.json` beside the
 raw `structural_outcomes`, so a reader of the summary need not
 re-derive it. The rule is "compared nothing" rather than a minimum

@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 15: integration tests
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 

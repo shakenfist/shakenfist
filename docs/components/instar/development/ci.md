@@ -557,7 +557,7 @@ cd src/fuzz
 cargo fuzz run fuzz_qcow2_header -- -max_total_time=60
 ```
 
-47 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
+49 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
 VDI, Parallels, QCOW1, DMG, RAW, LUKS) including header parsing,
 L1/L2 lookup, refcount traversal, and decompression, plus the
 create / resize / rebase / commit planners, the qcow2 check-repair
@@ -566,10 +566,13 @@ snapshot table parser (`fuzz_snapshot_parse`), the snapshot
 refcount mutators (`fuzz_snapshot_refcount`), the dd window math
 (`fuzz_dd_window`), CHS geometry rounding
 (`fuzz_chs_rounded_size`), windowed read primitives
-(`fuzz_dd_read`), and the qcow2-write planner (`fuzz_qcow2_write`,
-which drives the write/copy-on-write planner through the crate's
-`sim` harness asserting the `max_rc < 3` COW invariant oracle, and
-`fuzz_qcow2_write_growth`). Seed the corpus from `instar-testdata`:
+(`fuzz_dd_read`), the multi-extent VMDK descriptor parser
+(`fuzz_vmdk_extents`) and the split VMDK emitter that round-trips
+against it (`fuzz_vmdk_split_plan`), and the qcow2-write planner
+(`fuzz_qcow2_write`, which drives the write/copy-on-write planner
+through the crate's `sim` harness asserting the `max_rc < 3` COW
+invariant oracle, and `fuzz_qcow2_write_growth`). Seed the corpus
+from `instar-testdata`:
 
 ```bash
 python3 scripts/extract-fuzz-corpus.py --testdata /path/to/instar-testdata

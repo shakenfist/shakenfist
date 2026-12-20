@@ -340,6 +340,16 @@ child's `file length`. `--ignore-quirks` does not change the column: it asks
 for the true filesystem size in place of the computed one, and there is no
 filesystem.
 
+### Sector rounding
+
+Where a format's protocol length is rounded up to a 512-byte sector (raw
+and unknown images, a VMDK flat descriptor, and the parallels, bochs,
+cloop, dmg and qcow formats), a length within 511 bytes of `u64::MAX`
+cannot be rounded without wrapping to zero. `info` refuses it with "cannot
+be rounded up to a whole 512-byte sector" rather than print a wrong
+figure. A qcow2's `file length` keeps the exact protocol length and is
+not rounded.
+
 ### `--chain`
 
 Refused over a URL, as it is over `file://`, with
@@ -572,8 +582,10 @@ nothing of the kind. Discovery now refuses such a reference, naming it,
 and the reading operations open nothing for it -- which is also what
 `qemu-img` does, for its own reason: it reads everything before the
 first colon as a protocol name and reports `Unknown protocol 'C'`.
-Both drive-letter spellings count, `C:\images\base.qcow2` and
-`C:/images/base.qcow2`, as does a `\\server\share` root.
+Every drive-letter spelling counts -- `C:\images\base.qcow2`,
+`C:/images/base.qcow2` and the drive-relative `C:base.qcow2`, which
+qemu-img refuses for the same reason whatever follows the colon -- as
+does a `\\server\share` root.
 
 Plain `info` still describes such an image and exits zero, printing the
 reference as recorded with no "actual path": it reports what the header

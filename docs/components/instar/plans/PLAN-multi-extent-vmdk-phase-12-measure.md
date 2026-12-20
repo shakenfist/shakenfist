@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 12: measure
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 

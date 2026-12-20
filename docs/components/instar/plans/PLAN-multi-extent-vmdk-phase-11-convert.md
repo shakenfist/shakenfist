@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 11: convert
 
-## Status: In progress
+## Status: Complete
 
 Phase 11 of [PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/). The
 master plan's intent for this phase is eight words -- "Both subformats

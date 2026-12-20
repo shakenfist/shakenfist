@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 9: sparse extent geometry
 
-## Status: In progress
+## Status: Complete
 
 ## Planning effort
 
