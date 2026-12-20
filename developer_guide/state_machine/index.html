@@ -14863,6 +14863,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-retry-which-fails-again-is-the-error-self-loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A retry which fails again is the error self-loop
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agent-operations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15884,6 +15895,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-retry-which-fails-again-is-the-error-self-loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A retry which fails again is the error self-loop
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agent-operations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16047,6 +16069,12 @@ keen on reading code. An entry in that map is a tuple of the states which may
 be reached, a bare string where only one can be, or <code>None</code> where none can;
 <code>transition_permitted()</code> is the only reader and normalises all three, so the
 answer does not depend on which was written.</p>
+<p>Each diagram below draws the map and nothing else.
+<code>shakenfist/tests/test_state_machine_doc.py</code> parses every <code>stateDiagram-v2</code>
+block on this page and compares its edges with the <code>state_targets</code> of the
+object the section names, so a transition added to the code without the
+diagram, or drawn here and refused by the runtime, fails the unit suite. A
+section which grows a diagram no object claims fails it as well.</p>
 <p>Objects marked as <code>deleted</code> are removed from MariaDB after sitting deleted for
 some period of time. This is called a "hard deletion" and the period of time is
 configured with the CLEANER_DELAY configuration option. Once an object is hard
@@ -16085,6 +16113,26 @@ does when a caller gets it wrong anyway:</p>
   failing out of, and raised out of the error handler which was dealing with
   the failure.</li>
 </ul>
+<h2 id="a-retry-which-fails-again-is-the-error-self-loop">A retry which fails again is the <code>error</code> self-loop<a class="headerlink" href="#a-retry-which-fails-again-is-the-error-self-loop" title="Permanent link">&para;</a></h2>
+<p>An instance, a network, a network interface and an artifact each declare
+<code>error</code> as one of <code>error</code>'s own targets, and the diagrams below draw that
+self-loop. It is the state model saying that a second failure of an object
+which has already failed is an outcome and not a corruption: deleting an
+errored network is permitted, and a delete which fails again errors the
+network again rather than wedging it.</p>
+<p>Such a retry writes the reason and not the state. <code>_state_update()</code> returns
+early when the new state is the one the object is already in, so
+<code>enter_error_state()</code> takes its own branch for that case and records the newer
+message. That is deliberately the opposite of the rule above about keeping the
+earlier reason, which governs the move from a <code>*-error</code> transition state to
+<code>error</code>: there the later write has nothing new to say, while here it is the
+only record that the retry failed at all.</p>
+<p>A type which omits the self-loop is not thereby refusing a repeated failure --
+the same short circuit applies to every object, and only a caller which asks
+<code>transition_permitted()</code> before writing sees the difference. It is saying its
+<code>error</code> has somewhere else to be: a blob's is a waypoint the cluster daemon
+moves on to <code>deleted</code>, a node's is cleared by an operator, and an agent
+operation's is terminal. Each section below says which.</p>
 <h2 id="agent-operations">Agent Operations<a class="headerlink" href="#agent-operations" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>initial</code>: the first state for an agent operation. A UUID has been allocated,
@@ -16184,6 +16232,7 @@ the operation's own deadline, and is never taken by <code>execute</code> operati
   created --&gt; error
 
   error --&gt; deleted
+  error --&gt; error
 
   deleted --&gt; [*]</code></pre>
 <h2 id="blobs">Blobs<a class="headerlink" href="#blobs" title="Permanent link">&para;</a></h2>
@@ -16315,6 +16364,7 @@ underscores in some state names due to limitations in the diagram renderer):</p>
 
   error --&gt; delete_wait
   error --&gt; deleted
+  error --&gt; error
 
   delete_wait --&gt; deleted
   delete_wait --&gt; delete_wait_error
@@ -16447,6 +16497,7 @@ underscores in some state names due to limitations in the diagram renderer):</p>
   delete_wait --&gt; error
 
   error --&gt; deleted
+  error --&gt; error
 
   deleted --&gt; [*]</code></pre>
 <h2 id="network-interfaces">Network Interfaces<a class="headerlink" href="#network-interfaces" title="Permanent link">&para;</a></h2>
@@ -16469,6 +16520,7 @@ underscores in some state names due to limitations in the diagram renderer):</p>
   created --&gt; error
 
   error --&gt; deleted
+  error --&gt; error
 
   deleted --&gt; [*]</code></pre>
 <h2 id="nodes">Nodes<a class="headerlink" href="#nodes" title="Permanent link">&para;</a></h2>

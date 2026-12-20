@@ -14945,6 +14945,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#state-diagram-checking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        State Diagram Checking
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -15861,6 +15872,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#state-diagram-checking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        State Diagram Checking
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -15962,6 +15984,21 @@ block.</p>
 docs-only changes, so <code>functional-tests.yml</code> carries a <code>plans</code> paths filter
 alongside <code>code</code> — without it the guard would skip on precisely the changes
 it polices.</p>
+<h2 id="state-diagram-checking">State Diagram Checking<a class="headerlink" href="#state-diagram-checking" title="Permanent link">&para;</a></h2>
+<p><code>shakenfist/tests/test_state_machine_doc.py</code> compares every <code>stateDiagram-v2</code>
+block in <a href="../state_machine/">the state machine page</a> with the <code>state_targets</code>
+map of the object its section names, so the published diagram and the
+transitions the runtime enforces cannot drift apart. A section which grows a
+diagram the test does not map to an object fails too: a diagram nothing
+compares is the state the page was in while only Agent Operations was checked,
+which is how four object types came to permit an <code>error</code> self-loop no diagram
+drew (issue 5330).</p>
+<p>Editing a diagram means editing <code>state_targets</code> in the same change, or the
+other way around. It is a unit test rather than a pre-commit hook because it
+imports the object classes to read their maps, which also means it does not
+run on a documentation-only pull request — the <code>code</code> paths filter in
+<code>functional-tests.yml</code> excludes <code>docs/**</code>, and unlike <code>plans</code> there is no
+second filter for the pages a unit test guards (issue 5324).</p>
 
 
 
