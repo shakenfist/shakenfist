@@ -97,3 +97,21 @@ Like the link checker, it runs as a pre-commit hook and as
 docs-only changes, so `functional-tests.yml` carries a `plans` paths filter
 alongside `code` — without it the guard would skip on precisely the changes
 it polices.
+
+## State Diagram Checking
+
+`shakenfist/tests/test_state_machine_doc.py` compares every `stateDiagram-v2`
+block in [the state machine page](state_machine.md) with the `state_targets`
+map of the object its section names, so the published diagram and the
+transitions the runtime enforces cannot drift apart. A section which grows a
+diagram the test does not map to an object fails too: a diagram nothing
+compares is the state the page was in while only Agent Operations was checked,
+which is how four object types came to permit an `error` self-loop no diagram
+drew (issue 5330).
+
+Editing a diagram means editing `state_targets` in the same change, or the
+other way around. It is a unit test rather than a pre-commit hook because it
+imports the object classes to read their maps, which also means it does not
+run on a documentation-only pull request — the `code` paths filter in
+`functional-tests.yml` excludes `docs/**`, and unlike `plans` there is no
+second filter for the pages a unit test guards (issue 5324).

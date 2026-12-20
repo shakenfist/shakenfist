@@ -12,6 +12,13 @@ be reached, a bare string where only one can be, or `None` where none can;
 `transition_permitted()` is the only reader and normalises all three, so the
 answer does not depend on which was written.
 
+Each diagram below draws the map and nothing else.
+`shakenfist/tests/test_state_machine_doc.py` parses every `stateDiagram-v2`
+block on this page and compares its edges with the `state_targets` of the
+object the section names, so a transition added to the code without the
+diagram, or drawn here and refused by the runtime, fails the unit suite. A
+section which grows a diagram no object claims fails it as well.
+
 Objects marked as `deleted` are removed from MariaDB after sitting deleted for
 some period of time. This is called a "hard deletion" and the period of time is
 configured with the CLEANER_DELAY configuration option. Once an object is hard
@@ -53,6 +60,30 @@ does when a caller gets it wrong anyway:
   state already. Refusing the transition left the object in the state it was
   failing out of, and raised out of the error handler which was dealing with
   the failure.
+
+## A retry which fails again is the `error` self-loop
+
+An instance, a network, a network interface and an artifact each declare
+`error` as one of `error`'s own targets, and the diagrams below draw that
+self-loop. It is the state model saying that a second failure of an object
+which has already failed is an outcome and not a corruption: deleting an
+errored network is permitted, and a delete which fails again errors the
+network again rather than wedging it.
+
+Such a retry writes the reason and not the state. `_state_update()` returns
+early when the new state is the one the object is already in, so
+`enter_error_state()` takes its own branch for that case and records the newer
+message. That is deliberately the opposite of the rule above about keeping the
+earlier reason, which governs the move from a `*-error` transition state to
+`error`: there the later write has nothing new to say, while here it is the
+only record that the retry failed at all.
+
+A type which omits the self-loop is not thereby refusing a repeated failure --
+the same short circuit applies to every object, and only a caller which asks
+`transition_permitted()` before writing sees the difference. It is saying its
+`error` has somewhere else to be: a blob's is a waypoint the cluster daemon
+moves on to `deleted`, a node's is cleared by an operator, and an agent
+operation's is terminal. Each section below says which.
 
 ## Agent Operations
 
@@ -160,6 +191,7 @@ stateDiagram-v2
   created --> error
 
   error --> deleted
+  error --> error
 
   deleted --> [*]
 ```
@@ -305,6 +337,7 @@ stateDiagram-v2
 
   error --> delete_wait
   error --> deleted
+  error --> error
 
   delete_wait --> deleted
   delete_wait --> delete_wait_error
@@ -459,6 +492,7 @@ stateDiagram-v2
   delete_wait --> error
 
   error --> deleted
+  error --> error
 
   deleted --> [*]
 ```
@@ -485,6 +519,7 @@ stateDiagram-v2
   created --> error
 
   error --> deleted
+  error --> error
 
   deleted --> [*]
 ```
