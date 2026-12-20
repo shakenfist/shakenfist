@@ -119,7 +119,7 @@ nothing worth saving.
 | `sf-e2e-functional.yml` | pull_request, merge_group, workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand) | smoke |
 | `rust.yml` | push and pull_request, path-filtered to `rust/**` and the proto | neither (advisory) |
 | `demo-compose.yml` | push and pull_request, path-filtered to `demo/**`, `tools/demo/**`, the migrations, the proto, `pyproject.toml` and `docs/installation.md`, against the checkout; plus a nightly cron and `workflow_dispatch` against the *released* package, see "The compose demo lane's two modes" below | neither (advisory) |
-| `mermaid-lint.yml` | pull_request and push to `develop`, path-filtered to `**.md` excluding `REVIEWS.md`; workflow_dispatch | neither (advisory) |
+| `mermaid-lint.yml` | pull_request, and push to `develop` and `main` (the template ships both branch names, and the one a repository does not have never matches), both path-filtered to `**.md`, the workflow itself and `tools/mermaid-lint-exclude`, excluding `REVIEWS.md`; workflow_dispatch | neither (advisory) |
 | `dev-proxy-wheel.yml` | push to develop, path-filtered to the proxy binary's inputs; workflow_dispatch (dry-run by default) | neither |
 | `codeql-analysis.yml` | push, pull_request, weekly | neither |
 | `prune-reviews.yml` | push to develop | neither |
@@ -419,19 +419,50 @@ a tempting simplification that breaks it.
   unquoted**, byte-identical with the shakenfist/shakenfist template.
   It fails closed either way, so review has declined to change one
   copy on its own.
-- **Which jobs are fork-guarded is not yet a rule, and a new job
-  should not guess at one.** `source_size_ratchet` is skipped on a
-  fork's pull request (`head.repo.full_name == github.repository`),
-  as `proxmox-functional.yml`, `mermaid-lint.yml` and
-  `pin-indirect-dependencies.yml` are; `sanity_checks`, which runs
-  `tox` from the branch, and `docs_checks`, which runs a script from
-  the checkout, are not. A guarded job reports nothing on a fork pull
-  request, and because the gates count a skipped need as satisfied,
-  such a pull request can still enqueue without that verdict. That
-  inconsistency is real and is tracked in
-  [kerbside#797](https://github.com/shakenfist/kerbside/issues/797);
-  until it is settled, copy the neighbouring job in the same tier and
-  say in a comment which one you copied.
+- **A fork-guarded job's verdict is missing from a fork's pull
+  request, and the gates do not notice.** A guarded job is skipped
+  on a fork's pull request, and the gates count a skipped need as
+  satisfied, so such a pull request can enqueue without that
+  verdict. Which jobs carry a guard on top of the approval gate is
+  described under [Fork pull requests](#fork-pull-requests).
+
+### Fork pull requests
+
+**Every workflow run a fork's pull request starts waits for a
+maintainer to approve it.** The repository's Actions
+contributor-approval policy is `all_external_contributors`, not the
+default that holds only first-time contributors, so one merged
+pull request does not clear the gate for later ones. The policy
+applies to each run, so approving one push does not approve the
+next. A held run appears on the pull request with the conclusion
+`action_required`, and none of its jobs has started.
+
+Approving a run means choosing to execute the contributor's code on
+this fleet's self-hosted runners. Most of the lanes here run code
+from the checkout: `sanity_checks` runs the branch's `tox`, the
+Rust lanes build the branch's crates, and the end-to-end lanes run
+the branch's scripts on machines holding `/srv/github/id_ci`, the
+key to every node in the CI mesh. Read the diff, including every
+change under `.github/` and `tools/`, before approving. The
+approval screen does not say which jobs will start or what each
+one does with the checkout. That is recorded in
+`.github/fork-exposure.json`, one entry per self-hosted job a
+fork's pull request can reach, and `.github/fork-posture.json`
+declares this posture for the consistency audit. A new job that a
+pull request can reach needs an entry there.
+
+Four jobs also carry a fork guard
+(`head.repo.full_name == github.repository`), so they skip on a
+fork's pull request even after approval: `source_size_ratchet`,
+`proxmox`, `mermaid-lint` and `indirect-dependencies`. A guard is
+defence in depth rather than the boundary, because it lives in a
+workflow file the pull request itself can edit; the approval gate
+is the boundary. Whether the remaining lanes should carry guards
+too, or the existing guards be dropped so a fork gets those
+verdicts back, is tracked in
+[kerbside#797](https://github.com/shakenfist/kerbside/issues/797).
+Until that is settled, copy the neighbouring job in the same tier
+and say in a comment which one you copied.
 
 ### Bypassing the queue
 

@@ -121,6 +121,7 @@ nav:
         - Development:
             - "Introduction": components/development/index.md
             - "Automated PR Review with Claude Code": components/development/automated-pr-review.md
+            - "CI": components/development/ci.md
             - "CI Review Automation": components/development/ci-review-automation.md
             - "Code review tracking": components/development/code-review-tracking.md
             - "Consistency audits": components/development/consistency-audits.md
