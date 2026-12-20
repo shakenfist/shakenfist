@@ -382,9 +382,10 @@ copy lives in shakenfist/development at
 
 - In this project the size ratchet is adopted: the
   `source-size-ratchet` hook and CI job fail a file over 1,500 lines
-  that has grown past its entry in `tools/source-size-baseline`, and a
-  comment block over fifteen lines that has grown past its file's entry
-  in `tools/comment-block-baseline`. The push auditor checks that the
+  that has grown past its entry, or has none, in
+  `tools/source-size-baseline`, and a comment block over fifteen lines
+  that has grown past its file's entry, or whose file has none, in
+  `tools/comment-block-baseline`. The push auditor checks that the
   pull request description gives the reason for each raised entry.
 
 <!-- shared-block: plan-references-in-code v1 -->

@@ -1691,18 +1691,23 @@ files that fell under the threshold, but never raising one. Do not run
 
 The same script ratchets comment blocks. A block is a run of full-line
 comments with no code between them, and one over fifteen lines is
-oversize. `tools/comment-block-baseline` lists each file holding one,
-with the total length of its oversize blocks and the length of its
-longest; lengthening a block or adding one fails the job until that
-entry is raised by hand, with the reason in the pull request
-description. A change adding no comment line can still fail, because
-removing the code between two blocks merges them into one measured
-block; `python3 -I tools/source-size-ratchet.py --report` lists every
-oversize block as `<path>:<line> <length>`. The baseline is the tree as
-it stood on adoption, a
-starting point rather than an endorsement. `tools/comment-block-exclude`
-skips the two generated files whose headers a generator writes, and
-the byte-identical copies of shakenfist/development templates, whose
+oversize. A blank line neither ends a block nor counts towards its
+length, so two comment runs separated only by blank lines are measured
+as one block. This pass also reads YAML, TOML and `.cfg` files, which
+the length pass does not. `tools/comment-block-baseline` lists each
+file holding an oversize block, with the total length of its oversize
+blocks and the length of its longest; lengthening a block or adding one
+fails the job until that entry is raised by hand, with the reason in
+the pull request description. A change adding no comment line can still
+fail, because removing the code between two blocks merges them into one
+measured block; `python3 -I tools/source-size-ratchet.py --report`
+lists every oversize block as `<path>:<line> <length>`. Shrinking or
+removing a block needs no hand edit: `--update` lowers comment entries
+and drops files with no oversize block left, never raising or adding
+one. The baseline is the tree as it stood on adoption, a starting point
+rather than an endorsement. `tools/comment-block-exclude` skips the two
+generated files whose headers a generator writes, and the
+byte-identical copies of shakenfist/development templates, whose
 comments can only change in the template.
 
 Nothing here forces a split. The baseline in the adopting change is the

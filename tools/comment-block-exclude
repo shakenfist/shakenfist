@@ -19,6 +19,9 @@ shakenfist/data/database_load_budget.yaml
 # re-sync that lengthens one. A copy edited away from its template
 # is this repository's own again and belongs in the baseline; drift is
 # reported by development's source-size-ratchet audit, not here.
+# tools/claude-model-fallback.sh and tools/pin-indirect-dependencies.sh
+# also come from templates but have diverged locally, so they are in the
+# baseline.
 tools/extract-model-block.sh
 tools/measure-change-size.sh
 tools/mermaid-lint.sh

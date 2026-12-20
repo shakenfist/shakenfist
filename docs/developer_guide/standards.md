@@ -679,9 +679,10 @@ directory behind for any of them.
   new file crosses that line, unless the same change edits
   `tools/source-size-baseline`. The same hook ratchets comment blocks
   over fifteen lines against `tools/comment-block-baseline`, with
-  exclusions in `tools/comment-block-exclude`. `tools/source-size-ratchet.py` is a
-  byte-for-byte copy of the template in `shakenfist/development`, so
-  fix it there and re-sync rather than editing this copy. The
+  exclusions in `tools/comment-block-exclude`.
+  `tools/source-size-ratchet.py` is a byte-for-byte copy of the
+  template in `shakenfist/development`, so fix it there and re-sync
+  rather than editing this copy. The
   `Source size ratchet` job in `functional-tests.yml` runs the same
   check, so this one is enforced on a merge and not only on a commit;
   see [source size ratchet](ci.md#source-size-ratchet) for how to raise
