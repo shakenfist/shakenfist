@@ -16766,6 +16766,14 @@ pass visits. And observational operations do not count, deliberately: a sweep
 which only measures what is already there is not the work which will attach a
 missing reference, and because such sweeps are scheduled on a cadence against
 every object, counting them would stop the reaper reclaiming anything at all.</p>
+<p>The same argument reaches past work in flight to data in use. A blob a
+healthy instance is booted from is not unused however the count reads, and
+issue 5326 is the case where the count was genuinely zero and the blob
+genuinely in use -- see
+<a href="#a-reference-is-written-where-the-value-is-resolved">A reference is written where the value is resolved</a>.
+Both reapers now ask <code>instance_blob_usage()</code> as well, for the same reason
+and on the same terms: only of a blob they would otherwise delete, and a
+walk which fails answers "in use".</p>
 <h2 id="an-arm-which-blames-the-caller-catches-the-callers-own-exception-type">An arm which blames the caller catches the caller's own exception type<a class="headerlink" href="#an-arm-which-blames-the-caller-catches-the-callers-own-exception-type" title="Permanent link">&para;</a></h2>
 <p>The database servicer's <code>GetNamespaceClaims</code> validates <code>coverage_state</code> and
 <code>ReleaseNamespaceClaimHolds</code> refuses a request which names no holds, and each
@@ -17293,6 +17301,43 @@ And where several places ask the same question of a node, put the answer on
 <code>Node</code> once (<code>Node.in_service</code>) rather than spelling the state test out
 again: a predicate with one home cannot drift into three, and three were
 what made this worth a rule.</p>
+<h2 id="a-reference-is-written-where-the-value-is-resolved">A reference is written where the value is resolved<a class="headerlink" href="#a-reference-is-written-where-the-value-is-resolved" title="Permanent link">&para;</a></h2>
+<p>An instance's <code>disk</code> references were written from <code>disk_spec</code>, the request
+as the tenant made it. For the overwhelmingly common instance -- one
+booted from an image URL -- that specification has no blob uuid in it at
+all: <code>Instance.create()</code> resolves the URL to the artifact's most recent
+index, and writes the result onto the <em>finalized</em> block devices, long
+after <code>_populate_block_devices()</code> has written the references. So the
+reference was written for the disks that happened to name a blob already,
+and the image every other instance boots from was never referenced by
+anything.</p>
+<p>Nothing failed, because something else was keeping those blobs alive: the
+artifact which supplied the image holds its own <code>artifact_index</code>
+reference. That is not a guarantee, it is a coincidence of lifetime.
+<code>Artifact.delete_old_versions()</code> drops the reference the moment a newer
+version of the image lands, and on a cluster which refreshes its images
+that happens routinely -- leaving a blob two healthy instances were
+running on with a reference count of zero, and nothing but a 300-second
+<code>last_used</code> timer between it and an irreversible delete. On sfcbr the
+reaper took it 396 seconds after the last recorded use, and the cleaners
+then reported two running instances as having lost their backing image,
+once every five minutes for a day and a half (issue 5326).</p>
+<p>So write the reference from the structure the rest of the system reads,
+not from the request. <code>instance_blob_usage()</code> reads <code>block_devices</code>, the
+backing chain is built from <code>block_devices</code>, and the reference now comes
+from <code>block_devices</code> too; the earlier pass over <code>disk_spec</code> stays, because
+it pins a blob named directly in a request while the instance is still
+being built, and the two agree because both index by position in
+<code>disk_spec</code>.</p>
+<p>Two corollaries. A reference written only at creation is never written
+for an object which already exists, so a fix of this shape leaves every
+object created before it landed uncovered -- which is why the reapers
+also ask <code>instance_blob_usage()</code> directly, and why a deletion this
+irreversible should corroborate rather than take one signal's word (see
+<a href="#a-grace-period-is-not-a-guard">A grace period is not a guard</a>). And a
+lifetime which depends on somebody else's reference is a bug waiting for
+a scheduling change: say which reference keeps a thing alive, and check
+that it is the one being written.</p>
 
 
 
