@@ -380,9 +380,13 @@ copy lives in shakenfist/development at
   earns its length.
 <!-- shared-block-end -->
 
-- In this project the size ratchet is not adopted, so the push
-  auditor applies the 1,500 line rule by hand: there is no baseline
-  file to edit, and no commit hook that will catch growth for you.
+- In this project the size ratchet is adopted: the
+  `source-size-ratchet` hook and CI job fail a file over 1,500 lines
+  that has grown past its entry, or has none, in
+  `tools/source-size-baseline`, and a comment block over fifteen lines
+  that has grown past its file's entry, or whose file has none, in
+  `tools/comment-block-baseline`. The push auditor checks that the
+  pull request description gives the reason for each raised entry.
 
 <!-- shared-block: plan-references-in-code v1 -->
 Plan references in code (shared block; do not edit -- the
