@@ -311,7 +311,7 @@ first phase.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Proxy backpressure and a WAN baseline | [PLAN-spice-performance-phase-01-proxy-backpressure.md](/components/kerbside/plans/PLAN-spice-performance-phase-01-proxy-backpressure/) | Complete | 52046167f8 (#478) |
-| 2. qemu damage path: prototype and measure; carry qemu, submit the kernel fix | | In progress | kerbside-patches b53aa39c7e (#1748) |
+| 2. qemu damage path: prototype and measure; carry qemu, submit the kernel fix | | Complete | kerbside-patches b53aa39c7e (#1748), kerbside-patches b54ff4f4fc (#2170) |
 | 3. Display transcoding in Kerbside: feasibility spike (verdict: no-go) | [PLAN-spice-performance-phase-03-transcoding.md](/components/kerbside/plans/PLAN-spice-performance-phase-03-transcoding/) | Complete | 2e19d737aa (#489), ryll fdb5ead5b4 (#406), eab2c572cf (#494), 9d1b64deae (#505), 13e9e2eb (#581), bba71155 (#616), 7919eadf73 (#630) |
 | 4. Son of SPICE: D-Bus display feasibility spike (verdict: no-go, as measured) | [PLAN-spice-performance-phase-04-dbus-spike.md](/components/kerbside/plans/PLAN-spice-performance-phase-04-dbus-spike/) | Complete | andris 9a997a3 (#56), a90f17ff90 (#637) |
 | 5. spice-server patches, measured: codec choice, the connect crash, trace ring, 60 fps, hardware probing | [PLAN-spice-performance-phase-05-spice-server.md](/components/kerbside/plans/PLAN-spice-performance-phase-05-spice-server/) | Complete | 46c3e9857c (#654), kerbside-patches 2d7b626422 (#2024) |
@@ -349,6 +349,16 @@ series and their rigs were imported into kerbside-patches
 (`upstream/`), which merged on 2026-09-24 as b53aa39c7e (#1748).
 What remains is the dri-devel submission of the kernel fix;
 qemu is carried downstream, not submitted (below).
+  - *Outcome:* the kernel fix went to dri-devel on 2026-11-30, as
+    a single patch with no cover letter, which closes the phase.
+    The send was recorded in kerbside-patches as b54ff4f4fc
+    (#2170), and the `submitted` block in that repository's
+    `upstream/linux/config.yaml` is the authority for where and
+    when it went. The phase delivered the submission rather than
+    the landing, so its `Merged` cell names that pull request
+    instead of a `linux <sha>`. The dri-devel review is upstream's
+    to give, and anything it asks for is staged from
+    `upstream/linux/` in kerbside-patches (see Future work).
 
 Its `Merged` cell records `kerbside-patches <sha> (#pr)` for the
 import, and `linux <sha>` once the kernel fix lands. The push
@@ -1441,6 +1451,12 @@ Other deferred items:
   has since landed, so there is one renderer and one key list to
   change. The direct `.vv` is the harder half, its expiry being
   the source's rather than ours. Filed in #767 (2026-11-25).
+- **The kernel fix's dri-devel review** (phase 2). The patch went
+  out on 2026-11-30 and had no replies when #2170 merged. A v2, a
+  vmwgfx-only variant or a stable backport request for the
+  drm-misc-next pair would be staged as a new series under
+  kerbside-patches `upstream/linux/`, whose `config.yaml` and
+  README carry the sending mechanics; it needs no phase here.
 
 ## Bugs fixed during this work
 

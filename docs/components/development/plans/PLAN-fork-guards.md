@@ -589,7 +589,7 @@ alone, the unit test in `shakenfist/actions`.
    carries one.
 
 4. Which phase ships the fork-safe lane harness, and under what name?
-   `PLAN-merge-process.md:2034-2037` says this plan's phase 6 ships it
+   `PLAN-merge-process.md:2249-2252` says this plan's phase 6 ships it
    at `templates/fork-safe-lane/`, and blocks that plan's own phase 4
    on it. This plan's Execution table calls phase 6 "Scanner lanes",
    and the answered question 1 above describes it as per-lane
@@ -634,20 +634,19 @@ spelling above is the one to write.
 
 The `Plan` column is absent because every phase here is a section of
 this file. `docs/plans/index.md` records that no plan in this
-repository uses separate phase files, so phase 5 will be a section with
-a batch table inside it rather than one phase plan per batch. Phases 5
-and 6 are table rows only until phase 1 closes: they depend on its
-verdicts, and are planned then. Phase 5's dependency was on phase 4's
-template; it now reads phase 7, which is where the extraction went
-when phase 4 was re-scoped to the entry contract alone.
+repository uses separate phase files, so phase 5 is a section of this
+file like the rest. Phase 5 carries an ordinary step table
+because the sweep is six rows of one brief, and phase 6 waits on open
+question 4 rather than on a phase. Phase 5's Decision 1 records why it
+no longer waits on the template.
 
 | Phase | Status | Merged |
 |-------|--------|--------|
 | 1. Per-lane verdicts | Complete | 1c34745 |
 | 2. Export and assert the approval policy | Blocked | |
 | 3. The posture criterion | Complete | 8fd5e1b |
-| 4. The inventory entry contract | In progress | |
-| 5. The guard sweep | Not started | |
+| 4. The inventory entry contract | Complete | 2bfe49a |
+| 5. The guard sweep | In progress | |
 | 6. Scanner lanes | Not started | |
 | 7. The inventory template | Not started | |
 | 8. Push audit | Not started | |
@@ -1302,6 +1301,10 @@ which is why the part it fails names it:
   says `RUNS_PR_CODE` -- and it does not close the question. It
   records that the decision was taken by somebody who had read the
   lane, so reopening it is a posture change rather than a drift fix.
+  A lane that moved to an ephemeral runner *and* wrote the exposure
+  down is recorded as `documented-exposure` with `remedy_in_place`
+  true: the move is the compensating control the acceptance names,
+  and the exposure level still says `RUNS_PR_CODE`.
 
 `remedy_in_place` says whether the repository already carries that
 remedy: the treatment, the guard, the written acceptance, or -- for an
@@ -2300,7 +2303,7 @@ entry assumes, and it is still not this phase's, because no script
 shipped here carries a label set.
 
 **The two plans disagree about what phase 6 is.**
-`PLAN-merge-process.md:2034-2037` says this plan's phase 6 ships a
+`PLAN-merge-process.md:2249-2252` says this plan's phase 6 ships a
 harness at `templates/fork-safe-lane/`, and blocks its own phase 4 on
 it. This plan's Execution table calls phase 6 "Scanner lanes", and
 the answered open question 1 describes it as per-lane treatment work.
@@ -2439,35 +2442,35 @@ run `pre-commit`.
 Every item is a command, and the number reported is the number the
 command printed:
 
-- [ ] `docs/audits/fork-inventory.md` exists, has exactly one row in
+- [x] `docs/audits/fork-inventory.md` exists, has exactly one row in
       `docs/audits/README.md`, and contains no hand-written
       `consistency-audit` marker block.
-- [ ] `ForkInventory` is registered: `python3 -c` over
+- [x] `ForkInventory` is registered: `python3 -c` over
       `scripts/audit/registry.py` prints its position in `CHECKS`.
-- [ ] `issue_title` is `'Fork inventory'` with no prefix, and the
+- [x] `issue_title` is `'Fork inventory'` with no prefix, and the
       filed title is `'Consistency: Fork inventory'`.
-- [ ] `'column' in ForkInventory.__dict__` is `False`.
-- [ ] `FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and
+- [x] `'column' in ForkInventory.__dict__` is `False`.
+- [x] `FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and
       `FROZEN_CHECK_ORDER` each carry a `fork-inventory` line.
-- [ ] `python3 -m unittest discover -s scripts/tests -t scripts`
+- [x] `python3 -m unittest discover -s scripts/tests -t scripts`
       passes, with a count at or above the 3,518 main reports at
       `d748670` plus this phase's additions. (pytest is not installed
       here; do not reach for it.)
-- [ ] `pre-commit run --all-files` exits 0 with every hook passing.
-- [ ] `scripts/audit-check.py --repo-path . --repo-name development`
+- [x] `pre-commit run --all-files` exits 0 with every hook passing.
+- [x] `scripts/audit-check.py --repo-path . --repo-name development`
       reports `fork-inventory` as `not_applicable`, and the reason
       names the absent declaration rather than being empty.
-- [ ] Across the 23 fully-scoped repositories, every `fork-inventory`
+- [x] Across the 23 fully-scoped repositories, every `fork-inventory`
       verdict is one the gate explains: `not_applicable` where no
       posture is declared, and a `fail` only where one is declared and
       no inventory answers it. **Measured 2026-12-19: 22
       `not_applicable`, 1 `fail` (`instar`).** This criterion as first
       written asked for zero failures, which was a prediction rather
       than a property and is recorded in decision 2 as overtaken.
-- [ ] Every mutation in 4d's script is killed, each run under
+- [x] Every mutation in 4d's script is killed, each run under
       `timeout`, and the mutated file is byte-identical to its
       original afterwards.
-- [ ] No count anywhere in this phase's text is stated without the
+- [x] No count anywhere in this phase's text is stated without the
       command that produced it.
 
 #### Back brief
@@ -2594,6 +2597,349 @@ exactly the new line count: `scripts/audit/checks/ci_workflows.py`
 Both files grow rather than split because the criterion lives beside
 its sibling and shares that family's fixtures.
 
+### Phase 5: the guard sweep
+
+Planning effort: **high**. The phase decides what lands in six other
+repositories' issue trackers, and this plan puts anything reaching
+another repository's tracker at the same effort as a change to what
+a criterion means.
+
+#### Scope
+
+In scope:
+
+* This repository's own two fork-reachable lanes that execute pull
+  request code on the long-lived pool, remedied here rather than
+  asked for by an issue.
+* A posture declaration, the contributor-facing prose it points at,
+  and an inventory for this repository.
+* One issue per repository for the other six, naming each job and
+  asking for the move to an ephemeral runner or the written reason it
+  stays.
+* A record of which job is named in which issue.
+
+Out of scope:
+
+* The moves themselves in the other six repositories. They are the
+  owning repositories' work, and the issue is the ask.
+* The CodeQL guard drift and the secret-scan ignore rules. Both are
+  already filed as `development#585` and `development#586`, and the
+  sweep points at them rather than restating a remedy.
+* Any new criterion, and any change to an existing one. This phase
+  adds nothing to `scripts/audit/`.
+* The fork-safe lane and its harness, and `templates/fork-exposure/`.
+* The approval setting's export and assertion, which waits on a
+  credential decision.
+
+#### What the survey found
+
+The survey ran on 2026-12-19, against this repository at `2bfe49a` and
+the fleet's default branches as they stood that morning.
+
+| Claim | Verdict | Where |
+|---|---|---|
+| Phase 5 depends on the template this plan's later phase extracts | False, and corrected at source | The sweep needs the entry contract, not the script that reads one. `docs/audits/fork-inventory.md` carries the contract, a worked three-entry example and an explicit "No template", so a repository can write an inventory today |
+| `tools/fork-exposure.py` exists in one of the 23 fully-scoped repositories | True | `shakenfist` only; `tools/wave0-scan.sh` is in three, and neither of the other two calls `fork_exposure()` |
+| `COUPLED_BUILD_PATHS` is at `tools/wave0-scan.sh:143` | False | It is `tools/fork-exposure.py:143`, used at `:677`. `wave0-scan.sh:136` does hold `BUILD_PATHS`, which is what made the wrong file invisible |
+| `shakenfist/tests/test_fork_exposure.py` has 33 tests | False | 31 |
+| `fork_exposure()` is at `tools/wave0-scan.sh:397` | Stale | `:400`. The copy at `:414` and the `python3 -I` run at `:416` are right, and `:96-97` does die when the base ref carries no copy |
+| `SELF_HOSTED_LABELS` adds seven labels to ryll's set and drops four | True | `tools/fork-exposure.py:155-173` against `ryll/tools/check-fork-guards.py:81-95` |
+| The neighbouring plan assigns the lane harness here, at `PLAN-merge-process.md:2034-2037` | Stale citation, claim intact | The text is now at `PLAN-merge-process.md:2249-2252`. This file cited the old numbers twice |
+| `development#574` still contradicts itself about who owns the lane | True | Untouched since 2026-12-16; both sentences stand |
+| This repository fails `fork-guards` | True, and nobody had claimed it | Seven fork-reachable jobs and no `.github/fork-posture.json`, which also makes `fork-inventory` `not_applicable` here |
+| The fleet's verdicts are still current | Partly | 11 of the 23 default branches have moved since the verdicts were read on 2026-12-17; two touched workflows, `instar`'s `functional-tests.yml` and this repository's `renovate-fleet.yml` |
+| One repository declares a posture | True | `instar`, `approval`, in `a4d9cb6` on 2026-12-18. No repository carries a `.github/fork-exposure.json` |
+
+Two of those are corrected in this file as part of the planning
+commit, so a later step does not rediscover them: the wrong file for
+`COUPLED_BUILD_PATHS`, the test count, the `fork_exposure()` line and
+both dead citations of the neighbouring plan.
+
+**The work list.** Of the 175 records in
+`tools/fork-lane-verdicts.json`, 75 are `RUNS_PR_CODE`; 37 of those
+sit on a host with no `vm` label, and 8 of the 37 already carry a
+documented exposure with the remedy in place. That leaves **29 jobs
+in 7 repositories** this phase is about:
+
+| Repository | Jobs | Of which a guard would fix | Of which ryll-treatment would |
+|---|---|---|---|
+| `instar` | 12 | 11 | 1 |
+| `kerbside` | 4 | 2 | 2 |
+| `kerbside-patches` | 4 | 2 | 2 |
+| `divergulent` | 3 | 2 | 1 |
+| `development` | 2 | 2 | 0 |
+| `shakenfist` | 2 | 1 | 1 |
+| `visual-digest-rust` | 2 | 1 | 1 |
+
+Seven of the 29 belong to the two classes already filed: the CodeQL
+`analyze` jobs in `kerbside` and `visual-digest-rust`, and the five
+`gitleaks` or `credential_scan` jobs.
+
+#### Decisions
+
+1. **The dependency on the template extraction is dropped.** The
+   Execution table's preamble said this phase waited for the template,
+   a sentence that was true when the template and the entry contract
+   were one phase. Splitting them moved the contract into the phase
+   that has now landed and left the sentence pointing at the half this
+   phase does not use: the sweep asks a repository to write down why a
+   job stays, and `docs/audits/fork-inventory.md` already says how,
+   declines to ship a template, and gives a worked example. The
+   sentence is corrected rather than honoured, and this is the decision
+   most worth arguing with, because it overrides something this plan
+   states about itself.
+
+2. **This repository is remedied, not asked.** It is one of the seven,
+   it fails `fork-guards` today, and it is where both criteria were
+   written. An issue filed against ourselves asking for what we have
+   not done, in the same pull request as six issues asking others for
+   it, is the weakest possible form of the ask. Its two lanes are
+   fixed, its posture is declared and its inventory is written in this
+   phase's own pull request, and that inventory becomes the worked
+   example the six issues point at. It also pre-empts the audit, which
+   will file the same finding against us on its next scheduled run.
+
+3. **One issue per repository, not one per job.** Twenty-nine issues
+   would be filed in one morning against seven trackers and would
+   be read as spam. Each issue carries a table of that repository's
+   jobs with the runner, the verdict and the remedy, so the unit of
+   work is per job while the unit of correspondence is per repository.
+
+4. **The sweep asks only what the weekly audit does not.** Since the
+   posture criterion landed, the audit asks every repository with a
+   fork-reachable job to declare a posture, and asks a repository that
+   declares `approval` or `both` for an inventory. Those asks are the
+   audit's and recur weekly. What no criterion asks, and what this
+   phase exists for, is the per-job decision: move this job to an
+   ephemeral runner, or write down why it stays. The issues ask that,
+   and refer the declaration half to the audit's own issue rather than
+   duplicating it.
+
+5. **The two filed classes are named and pointed at.** An issue that
+   names a CodeQL `analyze` job without saying that the remedy is a
+   template resync tracked elsewhere invites a second, divergent fix.
+   Each of the seven jobs in those classes is listed in its
+   repository's table with the filed issue in its remedy cell, and
+   nothing else is said about it.
+
+6. **The work list is re-read before anything is filed.** The verdicts
+   were read on 2026-12-17 and `instar`'s `functional-tests.yml` has
+   moved since, which is where 9 of its 12 jobs live. The re-read is a
+   step of its own, it covers every repository whose default branch
+   has moved, and a job that has gone is dropped from the list rather
+   than filed.
+
+7. **Nothing is filed until the session filing it has been told to.**
+   These are public issues in other repositories. The step that writes
+   them leaves them as files; the management session files them after
+   an explicit yes, and records the numbers.
+
+8. **No issue body cites a phase, a decision or an open question of
+   this plan.** `docs/audits/plan-history-in-source.md` holds source
+   and specification pages to that, and an issue in another repository
+   is further from this plan than either. Each body stands on the job,
+   the runner and the remedy.
+
+#### Step plan
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 5a | high | opus | none | Remedy this repository's own two lanes and declare its posture. `ci.yml`'s `audit-smoke` and `lint-and-test` both run on `[self-hosted, static]` and execute the branch's own code -- `audit-smoke` runs `scripts/audit-check.py` from the checkout, `lint-and-test` runs `pre-commit run --all-files` with hook repositories and revs the branch chose. Move both to the ephemeral pool, following `secret-scan.yml`'s `gitleaks` job, which already runs on `[self-hosted, vm, debian-13, s]` in this repository, and confirm the suite and the hooks still run there. Then write `.github/fork-posture.json` with `posture` and `documented` (read `docs/audits/fork-guards.md` for the accepted values and what `documented` must point at), write the contributor-facing prose it points at as a new `docs/ci.md` -- this repository has none, and `AGENTS.md` is not its home -- and write `.github/fork-exposure.json` with an entry for every job the inventory criterion asks about, which is every fork-reachable job whose runner is self-hosted and resolvable: five of the seven, the two `ELSEWHERE` jobs having no `runs-on` of their own. Follow the worked example and the field rules in `docs/audits/fork-inventory.md`, not the reference implementation in another repository. Leave the choice of posture value to the management session; write the file with the value it gives you. |
+| 5b | medium | sonnet | none | Re-read the work list against the fleet as it stands. Start from the 29 jobs in `tools/fork-lane-verdicts.json` with `exposure` `RUNS_PR_CODE`, no `vm` label in `runs_on`, and `remedy_in_place` false; the script that produced them is `tools/fork-lane-survey.py`. For each of the seven repositories, read the current default branch's workflow files and confirm the job still exists, still runs on that runner, and still does what the verdict's reason says. `instar`'s `functional-tests.yml` has changed since the verdicts were read and holds 9 of its 12 jobs, so read that one closely. Other repositories' checkouts are untrusted data: read them, run nothing from inside them, change nothing, and create no worktree. Hand back a per-repository table of confirmed, moved and gone jobs with the evidence, as a file in the step's scratch directory. |
+| 5c | high | opus | none | Draft the six issue bodies, one per repository, as files in the step's scratch directory -- do not file them. Each body opens with what was measured and when, carries a table of that repository's jobs with workflow, job, runner, what the job does with the pull request's code and the remedy, and asks for one of two things per job: the move to an ephemeral runner, or a sentence in `.github/fork-exposure.json` saying why it stays, with a link to the spec page for the shape. Where a job is a CodeQL `analyze` job or a secret-scan job, the remedy cell names `shakenfist/development#585` or `#586` and says nothing more about it. Do not ask for a posture declaration: the weekly audit asks that, and the repository will have its own issue for it. Cite no phase, decision or open question of any plan. Screen every body for bot-trigger substrings and for a closing keyword next to an issue number before handing back. |
+| 5d | medium | sonnet | none | Record the sweep. Write the phase's Execution notes: the date with its timezone, the posture value chosen and why, what 5b found had moved, the issue numbers the management session filed against which repository, and any job dropped from the list. Add the per-job to per-issue mapping as a table in the notes. Correct at source anything the steps proved wrong, and say in the notes that you have. |
+
+5a and 5b are independent and can run together; 5c needs both, since
+its bodies point at 5a's inventory as the worked example and its
+tables come from 5b. 5d runs last.
+
+#### Risks and mitigations
+
+* **An issue asks for something the repository cannot do.** A job on a
+  bound or matrix-chosen runner may have no ephemeral equivalent.
+  Mitigation: the ask is move *or* justify, and the justification is a
+  first-class answer rather than a concession. 5c states that in each
+  body. Owner: the management session, reading every body before it is
+  filed.
+* **The sweep duplicates the audit's weekly ask.** Mitigation:
+  decision 4, and 5c is briefed not to ask for a declaration at all.
+  Owner: the management session, which reads the audit's own issue for
+  one of the seven repositories before filing.
+* **The work list is stale where it matters most.** `instar` is 12 of
+  the 29 and has moved. Mitigation: 5b, which is a step rather than a
+  caveat, and which drops a job that has gone.
+* **Moving this repository's lanes to the ephemeral pool breaks its
+  own CI.** The audit smoke job installs a pinned skillsaw and the
+  lint job installs pre-commit hooks from the network. Mitigation: 5a
+  confirms both on the ephemeral pool before the posture files are
+  written, and the pull request's own CI is the check. Owner: whoever
+  reviews 5a, who should not accept a green local run as evidence.
+* **Declaring `approval` asserts a GitHub setting nothing here can
+  read.** Mitigation: the posture value is a back-brief gate, not a
+  step's choice, and the prose `documented` points at says what the
+  repository does rather than what a setting is set to.
+
+#### Definition of done
+
+Every item is a command and the number reported is the number the
+command printed.
+
+* [x] `python3 scripts/audit-check.py --repo-path . --repo-name development`
+  reports `fork-guards` as `pass`.
+* [x] The same run reports `fork-inventory` as `pass`, not
+  `not_applicable`.
+* [x] `.github/fork-exposure.json` parses and has one entry for every
+  job the criterion asks about, with no entry whose key names no job:
+  the criterion's own two findings are both absent from the run above.
+* [x] `grep -c 'self-hosted' .github/workflows/ci.yml` and a read of
+  the file show no job that executes branch code on a runner without
+  the `vm` label.
+* [x] `docs/ci.md` exists, says how this repository handles fork pull
+  requests, and is the file `.github/fork-posture.json`'s `documented`
+  key names.
+* [x] `python3 -m unittest discover -s scripts/tests -t scripts --buffer`
+  reports OK, with a count at least that of the branch point.
+* [x] `pre-commit run --all-files` exits 0.
+* [ ] Six issue bodies exist as files, each naming every job its
+  repository owns from the re-read list, and none of them contains a
+  bot-trigger phrase or a closing keyword next to an issue number.
+  Narrowed: two were filed and four are held; see the Execution notes.
+* [x] Every one of the 29 jobs is either named in a filed issue,
+  remedied in this pull request, recorded in the Execution notes as
+  dropped with the reason, or recorded in the disposition table as
+  held.
+* [x] No file under `scripts/audit/` is changed by this phase:
+  `git diff --stat main..HEAD -- scripts/audit/` prints nothing.
+
+#### Back brief
+
+Three answers are needed before 5a commits, and one before 5c's work
+is filed.
+
+1. **What posture does this repository declare?** `approval` says a
+   maintainer approves an external pull request before its lanes run,
+   which is what the GitHub setting phase 2 wants to export would
+   enforce; `guards` says the lanes skip on a fork pull request
+   instead, which costs an external contributor all lint and audit
+   feedback; `both` says each lane does one or the other. Only
+   `approval` and `both` bring the inventory criterion into play, and
+   the inventory is what this phase wants as the worked example.
+   Recommended: `approval`.
+2. **May the two lanes move to the ephemeral pool?** This changes
+   where this repository's own CI runs. Recommended: yes, since the
+   alternative is to keep executing contributors' code on the
+   long-lived pool and write that down.
+3. **Is `docs/ci.md` the right home for the prose?** The alternative
+   is a section in an existing page.
+4. **May this session file the six issues, and in which repositories?**
+   Nothing is filed without this answer. The six are `instar`,
+   `kerbside`, `kerbside-patches`, `divergulent`, `shakenfist` and
+   `visual-digest-rust`.
+
+#### Execution notes
+
+Implemented 2026-12-19 (AEDT, +11) on branch
+`fork-guards-phase-05-sweep`, as shakenfist/development#605.
+
+**Back brief answers.** The posture is `approval`. Both gate jobs move
+to the ephemeral pool. The prose home is `docs/ci.md`, chosen by the
+management session rather than asked, since `docs/` is this
+repository's default home for anything a person would also read.
+**The sweep was narrowed from six repositories to two**: `shakenfist`
+and `instar` were filed as a trial of the wording, and the other four
+bodies were written and held. That overrides decision 7's assumption
+that all six would be filed at once. The held bodies live only in a
+session scratch directory, which is cleared without notice, so the
+disposition table below is their durable record. It records the jobs
+and not the wording: whoever files the remaining four re-drafts the
+bodies and repeats 5c's screening for bot-trigger substrings and
+closing keywords next to an issue number.
+
+**Step order.** 5a and 5b ran in parallel: 5a wrote to the worktree
+and 5b only read other repositories, so they could not collide. 5c ran
+after both, because its tables come from 5b and its worked example is
+5a's. 5d was written in the management session rather than by the
+sub-agent the step table names, because it records decisions only that
+session held; a brief carrying all of them would have been the record
+itself.
+
+**The brief to 5a was wrong, and how it was wrong is worth keeping.**
+It said to expect five inventory entries, a number taken from
+`tools/fork-lane-verdicts.json`. The criterion asks for seven. The
+verdict file also holds seven records for this repository -- and not
+the same seven. The survey marks a guarded job as not fork-reachable
+(`tools/fork-lane-survey.py:660`), while the criterion asks for an
+entry whether or not a guard covers the job, so CodeQL's `analyze` job
+and the mermaid lint are asked about here and absent there, and the
+two reusable-workflow callers are the other way about. Both counts
+being seven is a coincidence that hid the difference. Neither list is
+wrong; they answer different questions, and until now nothing said so.
+
+**Kept deliberately, having not been asked for.** The move puts
+`ci.yml` into `expensive-lane-path-filter`'s population, which wants a
+`docs/` exclusion these gate jobs must not have, since the suites read
+the audit specifications and the documents whose prose they parse; the
+`audit-ok: no-path-filter` marker is that criterion's own sanctioned
+exception for a lane that must run anyway, and stripping it from a
+copy of the tree flips the criterion to `fail`. `AGENTS.md` gains four
+lines saying a new fork-reachable job needs an entry, which is a
+convention that cannot be read off the code. The management session
+trimmed the README's review-tracking entry so the new page could join
+the documentation index inside the 150-line limit.
+
+**What the re-read found.** All 27 jobs outside this repository are
+still present, on the same runners, doing what their verdicts say: 0
+moved, 0 gone, 0 reasons falsified. Read at `develop` for all six --
+`instar` 742be6005e, `kerbside` 688830de1e, `kerbside-patches`
+f925cd2d49, `shakenfist` 4d6ceccd43, `divergulent` 5cc67922f4,
+`visual-digest-rust` 146bf69c64. Two of the 27 are not on shared hosts
+at all: `kerbside`'s `sf-e2e` and `kerbside-patches`' `test_installs`
+run on runners bound per run, and are in scope only because they carry
+no `vm` label. Their issues name that and put the written reason as
+the likely answer, rather than asking for a move with no label to add.
+
+**What this population inherits.** The sweep's list comes from the
+survey, which reads a guard as making a job unreachable. The reader
+behind that credits a guard inside a disjunction, which is the defect
+`development#594` records and which is still open, so a job whose
+guard sits in a disjunction may be missing from the list below. The
+sweep does not re-derive reachability, so it cannot see what that
+reader missed.
+
+**Disposition of the 29 jobs.**
+
+| Repository | Jobs | Disposition |
+|---|---|---|
+| `development` | `ci.yml:lint-and-test`, `ci.yml:audit-smoke` | Remedied in this pull request: both moved to the ephemeral pool |
+| `instar` | `coverage-fuzz`, `differential-fuzz`, `build-and-test`, `check_paths`, `ci-tooling`, `integration-convert-qcow2`, `integration-convert-vhd`, `integration-core`, `oslo-crossval-master`, `package-smoke`, `snapshot-harnesses`, `lint` | Filed as `instar#1132` |
+| `shakenfist` | `code-formatting.yml:code-formatters` | Filed as `shakenfist/shakenfist#5356`; its `functional-tests.yml:credential_scan` is named there against `development#586` |
+| `kerbside` | `codeql-analysis.yml:analyze` (`development#585`), `functional-tests.yml:credential_scan` (`development#586`), `functional-tests.yml:docs_checks`, `sf-e2e-functional.yml:sf-e2e` | Body written, held |
+| `kerbside-patches` | `functional-tests.yml:check_paths`, `functional-tests.yml:test_installs`, `rebase-tests.yml:automated_lint_fixer`, `secret-scanning.yml:credential_scan` (`development#586`) | Body written, held |
+| `divergulent` | `sample-output.yml:sample`, `unit-tests.yml:checks`, `secret-scan.yml:gitleaks` (`development#586`) | Body written, held |
+| `visual-digest-rust` | `codeql-analysis.yml:analyze` (`development#585`), `content-scan.yml:gitleaks` (`development#586`) | Body written, held. Both of its jobs belong to filed classes, so the body has no per-job ask left and is a record rather than a request -- which is why it was not one of the two filed |
+
+**Found while writing the issues, and not previously claimed.**
+`shakenfist`'s `code-formatting.yml:code-formatters` is read
+differently by the two inventories that describe it:
+`tools/fork-exposure.py:228` records it as `READS_PR_CODE`, reasoning
+that the formatters come from a separate `shakenfist/actions`
+checkout, while this plan's own verdicts record it as `RUNS_PR_CODE`.
+Neither accounts for `code-formatting.yml:67`, which runs `uv pip
+install -r pyproject.toml` against the branch's own manifest on the
+shared host before the formatters run. The job's issue says so, and
+the disagreement is filed under Future work. `instar`'s
+`integration-core` has also gained a step since the verdicts were read,
+running `tools/sweep-qemu-create.py` from the checkout, which deepens
+its verdict rather than changing it.
+
+**Verification.** `pre-commit run --all-files` exits 0 over eleven
+hooks. `python3 -m unittest discover -s scripts/tests -t scripts
+--buffer` reports 3620 tests, OK. The audit on this repository reports
+`fork-guards` and `fork-inventory` as `pass`; `review-coverage`
+continues to fail, at 47 of 313 files, 5 of which this branch adds.
+Nothing here shows the two moved lanes passing on a real ephemeral
+runner, which only this pull request's CI can.
+
 ### Phase 7: the inventory template
 
 Table row and research only -- not planned. What follows is what the
@@ -2629,7 +2975,7 @@ the one thing that must not be silent: every self-hosted
 fork-reachable job has to have an entry, so a pull request that adds
 a job, or moves one onto a self-hosted runner, has none and is
 reported -- the case a fork would create. `fork_exposure()` in
-`tools/wave0-scan.sh:397` copies the base branch's
+`tools/wave0-scan.sh:400` copies the base branch's
 `tools/fork-exposure.py` over the pull request tree (`:414-415`) and
 runs it with `python3 -I` (`:416`), so a fork cannot edit the entry
 that describes its own job; `:96-97` dies if the base ref carries no
@@ -2637,7 +2983,7 @@ copy.
 
 Three things a reader of this plan's earlier draft needs. It has
 committed tests, `shakenfist/tests/test_fork_exposure.py` in the same
-pull request, 33 of them, which cover the `pull_request_target` rule
+pull request, 31 of them, which cover the `pull_request_target` rule
 for a head checkout (`:185`), a fork `repository:` without a `ref:`
 (`:245`), a data-only fetch with an entry (`:260`), a checkout in a
 `run:` step (`:273`), head materialised by other verbs (`:286`), a
@@ -2660,11 +3006,14 @@ is open question 3.
 re-derived per adopter.** `check_control_path_coupling()`
 (`tools/fork-exposure.py:633`) fails when `wave0-scan.sh`'s
 `BUILD_PATHS` (`:136-146`) stops carrying the globs the CodeQL
-entry's reasoning depends on, which are `COUPLED_BUILD_PATHS` at
-`:143`. Every adopter of `templates/fork-exposure/` inherits that
-reasoning, so every adopter needs the check; a template that ships
-the entry without the check ships an argument whose premise nothing
-holds. Ship both or neither, and mutation-test the check glob by
+entry's reasoning depends on, which the script lists for itself as
+`COUPLED_BUILD_PATHS` (`tools/fork-exposure.py:143`, read at `:677`).
+Both lists sit within ten lines of each other's line numbers in
+different files, which is what hid the wrong filename here until
+phase 5's survey read them. Every adopter of
+`templates/fork-exposure/` inherits that reasoning, so every adopter
+needs the check; a template that ships the entry without the check
+ships an argument whose premise nothing holds. Ship both or neither, and mutation-test the check glob by
 glob rather than asserting it works. Note its limit in the template's
 README: it proves the globs are still listed, not that the list is
 complete, and nothing in it knows what a later extractor will add to
@@ -2727,7 +3076,7 @@ byte-identical to the template, asserted on bytes the way
 a path the harness names, as that workflow names
 `tools/mermaid-lint-exclude`. Both halves are paths, and neither
 reads behaviour. The neighbouring plan has already fixed that path as
-`templates/fork-safe-lane/` (`PLAN-merge-process.md:2034-2037`), so
+`templates/fork-safe-lane/` (`PLAN-merge-process.md:2249-2252`), so
 whichever phase ships the harness no longer has a free choice of
 name.
 
@@ -3253,6 +3602,28 @@ canonical copy lives in shakenfist/development at
 `templates/shared-blocks/plan-closeout-sections.md`):
 
 ### Future work
+
+**What the ephemeral `vm` pool can reach is uncharacterised.** The
+move of this repository's gate jobs rests on the machine being
+destroyed after one job. Whether the pool shares a network segment, an
+image credential or a registry token with the rest of the CI mesh has
+not been measured, and `docs/ci.md` says so. Until it is, the move
+buys the destruction of the machine and nothing more.
+
+**Two inventories disagree about one job, and neither reads it
+whole.** `shakenfist`'s `code-formatting.yml:code-formatters` is
+recorded as `READS_PR_CODE` by `tools/fork-exposure.py:228`, on the
+reasoning that the formatter scripts come from a separate
+`shakenfist/actions` checkout, and as `RUNS_PR_CODE` by this plan's
+`tools/fork-lane-verdicts.json`. Neither accounts for
+`code-formatting.yml:67`, which runs `uv pip install -r pyproject.toml`
+against the branch's own manifest on the shared static pool before any
+formatter runs, so the branch chooses what is installed and which
+build backend resolves it. The job's own issue in that repository says
+so. What is left here is the general problem the inventory
+specification already names: two records of the same jobs with nothing
+holding them together, so a job can be described twice and
+contradicted once, and no check notices.
 
 **A fork guard inside a disjunction is over-credited**
 (development#594). Both readers match the guard expression in a job's
