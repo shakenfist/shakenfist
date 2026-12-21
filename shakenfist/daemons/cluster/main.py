@@ -364,6 +364,21 @@ class Monitor(daemon.Daemon):
                 'No namespaces returned; abandoning this maintenance pass')
             return
 
+        # Which instances use which blobs, read once for the whole pass.
+        # Version retention below and the blob reaper further down both need
+        # it, and reading it per artifact or per blob repeats the instance
+        # walk and its per-disk dependency chain reads (issue 3502). This is
+        # the same read the reaper already trusted enough to skip deleting
+        # on, so a failure here abandons the pass rather than treating every
+        # blob as unused.
+        try:
+            blob_usage = instance.instance_blob_usage()
+        except exceptions.DatabaseUnavailable as e:
+            LOG.with_fields({'error': str(e)}).warning(
+                'Could not read which blobs instances are using; abandoning '
+                'this maintenance pass')
+            return
+
         in_use_blobs = defaultdict(int)
         for a in artifact.Artifacts([]):
             self._maintenance_checkpoint()
@@ -374,8 +389,18 @@ class Monitor(daemon.Daemon):
                 a.delete()
                 continue
 
-            # Prune artifacts which might have too many versions
-            a.delete_old_versions()
+            # Prune artifacts which might have too many versions. Retention
+            # defers rather than evicting when it cannot read what instances
+            # use, and one unreadable artifact must not abandon the rest of
+            # the pass (the same reasoning as
+            # MAX_CONSECUTIVE_BLOB_COUNT_FAILURES below).
+            try:
+                a.delete_old_versions(usage=blob_usage, audit=False)
+            except exceptions.DatabaseUnavailable as e:
+                LOG.with_fields(
+                    {'artifact': a.uuid, 'error': str(e)}).warning(
+                    'Could not prune artifact versions, skipping this '
+                    'artifact for now')
 
             # Record usage for blobs used by artifacts
             for blob_index in a.get_all_indexes():
@@ -400,12 +425,6 @@ class Monitor(daemon.Daemon):
         low_disk_nodes = nodes_by_free_disk_descending(
             maximum=(2 * config.NODE_DISK_RESERVATION_GB),
             intention='blobs')
-
-        # Compute which instances use which blobs once for the whole pass.
-        # Doing this per blob repeats the instance walk (and its per-disk
-        # attribute and dependency chain reads) for every blob, which was
-        # the bulk of the cluster daemon's idle database load (issue 3502).
-        blob_usage = instance.instance_blob_usage()
 
         # Node UUID to name lookups for the pruner below, cached for the
         # pass because many blobs share the same few nodes.

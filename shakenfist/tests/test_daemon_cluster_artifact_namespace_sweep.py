@@ -103,8 +103,11 @@ class ClusterArtifactNamespaceSweepTestCase(base.ShakenFistTestCase):
 
         orphan.delete.assert_called_once_with()
         kept.delete.assert_not_called()
-        # A kept artifact carries on through the rest of the loop body.
-        kept.delete_old_versions.assert_called_once_with()
+        # A kept artifact carries on through the rest of the loop body, and
+        # is handed the pass's single usage map rather than reading its own,
+        # with auditing off because this pass repeats every minute.
+        kept.delete_old_versions.assert_called_once_with(
+            usage={}, audit=False)
         orphan.delete_old_versions.assert_not_called()
 
     @mock.patch('shakenfist.daemons.cluster.main.Nodes')

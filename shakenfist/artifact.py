@@ -727,14 +727,84 @@ class Artifact(dbowo):
             self.delete_old_versions()
             return entry
 
-    def delete_old_versions(self):
-        """Count versions and if necessary remove oldest versions."""
-        indexes = [i['index'] for i in self.get_all_indexes()]
-        max = self.max_versions
-        if len(indexes) > max:
-            for i in sorted(indexes)[:-max]:
-                self.del_index(i, update_billing=False)
-            self.update_billing()
+    def delete_old_versions(self, usage=None, audit=True):
+        """Count versions and if necessary remove the oldest versions.
+
+        A version whose blob a healthy instance is using as a disk is never
+        evicted. For an instance created before its own disk reference was
+        written (issue 5326) the artifact index is the blob's only
+        reference, and evicting it leaves the blob one reaper mistake away
+        from having every replica deleted -- which a running instance
+        survives, because qemu holds the deleted file open, right up until
+        the next time it is asked to start (issue 5352). The artifact sits
+        above its maximum until those instances go away: disk is
+        recoverable, an instance is not.
+
+        Usage comes from the instances rather than from the reference
+        table, because the instance most in need of protection is exactly
+        the one whose reference was never recorded. It is read lazily
+        unless the caller already holds it: a caller visiting many
+        artifacts passes `usage` so one instance walk serves the whole
+        pass. Only healthy instances count; whether an errored one should
+        pin its version is undecided, so such an instance can lose its
+        version.
+
+        `audit=False` silences the retention event for the periodic pass,
+        which would otherwise repeat an unchanged decision every minute.
+        """
+        indexes = {i['index']: i['blob_uuid'] for i in self.get_all_indexes()}
+        maximum = self.max_versions
+        if len(indexes) <= maximum:
+            return
+
+        # Imported here rather than at the top of the file: shakenfist.instance
+        # imports this module, so a module level import is a cycle.
+        from shakenfist import instance as instance_module
+
+        if usage is None:
+            try:
+                usage = instance_module.instance_blob_usage()
+            except exceptions.DatabaseUnavailable as e:
+                # An unreadable answer is not an answer of "no instance needs
+                # these" (issue 5181). Eviction waits for the next caller.
+                self.log.with_fields({'error': str(e)}).warning(
+                    'Could not read which blobs instances are using, not '
+                    'evicting artifact versions')
+                self.update_billing()
+                return
+
+        # A direct database connection turns a failed query into an empty
+        # walk, so an empty map is only believable if no healthy instance
+        # exists for it to have missed. Instances in other states
+        # legitimately contribute nothing.
+        if not usage:
+            healthy = mariadb.get_objects_by_state(
+                ObjectType.INSTANCE,
+                list(instance_module.Instance.HEALTHY_STATES))
+            if healthy is None or healthy:
+                self.log.warning(
+                    'No blob usage found although healthy instances may '
+                    'exist, not evicting artifact versions')
+                self.update_billing()
+                return
+
+        retained = {}
+        for index in sorted(indexes)[:-maximum]:
+            in_use = usage.get(indexes[index])
+            if in_use:
+                retained[str(index)] = in_use
+                continue
+            self.del_index(index, update_billing=False)
+
+        if retained and audit:
+            self.add_event(
+                EVENT_TYPE_AUDIT,
+                'retained artifact versions in use by instances rather than '
+                'evicting them', extra={'versions': retained})
+
+        # Stored bytes changed if anything was evicted. The early returns
+        # above also bill, as eviction was already due when they were taken.
+        self.update_billing()
 
     def del_index(self, index, update_billing=True):
         index_data = mariadb.get_artifact_index(self.uuid, index)

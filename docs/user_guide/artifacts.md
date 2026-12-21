@@ -183,6 +183,14 @@ you are fond of.
 You can also control the number of versions stored by an artifact with the
 `sf-client artifact max-versions` command.
 
+The number of versions is a target, not a limit. A version whose blob a
+healthy instance is using as its disk's backing file is never evicted, because
+that instance could not start again without it. The artifact therefore keeps
+more than the configured number of versions while such instances exist, and
+returns to the target as they are deleted. Retention also waits rather than
+evicting when it cannot read what instances are using, since a failed read
+looks the same as "nothing is using these versions".
+
 ## Blob replication
 
 You can control the number of copies of a given blob are stored in the cluster
