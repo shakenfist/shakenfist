@@ -1343,11 +1343,17 @@ class DatabaseBackedObjectIterator:
         if uuids is None:
             # The per-reply failure shape (RESOURCE_EXHAUSTED, and
             # anything else that is not worth a retry) still truncates
-            # to an empty iteration here. That is tolerable only
-            # because every iterator caller today iterates the result
-            # rather than complementing it; it is listed for the caller
-            # audit in PLAN-grpc-bounded-replies.md so it stays a recorded
-            # judgement rather than an inherited default.
+            # to an empty iteration here, so a caller which reads
+            # absence from the result reads a query which did not happen
+            # as a fact. node.in_service_fqdn_by_mesh_ip() is the one
+            # which does: the missing keys of its map are the nodes it
+            # calls out of service. That undercounts a blob's in-flight
+            # transfers rather than refusing to count them, so it costs
+            # replication arithmetic and not data, and it is recorded
+            # with the rest of the family in the caller audit in
+            # PLAN-grpc-bounded-replies.md -- where the bounding
+            # mechanism answers it once -- rather than left here as an
+            # inherited default.
             LOG.warning(
                 'get_objects_by_state returned None for '
                 f'{self.base_object.object_type}')

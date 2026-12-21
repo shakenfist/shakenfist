@@ -312,6 +312,38 @@ taxonomy has to be able to state. Whichever bounding mechanism phase 3
 picks, this is the call site where a partially-consumed generator has
 to be distinguishable from a complete one.
 
+Two further call sites belong in the same audit, both found while
+documenting the blob fetch path's version of this question (pull request
+5359).
+
+`mariadb._direct_get_node_daemon_state()` catches `OperationalError` and
+returns `None`, which is also what it returns for a row which is not
+there. `Node.get_daemon_state()` turns `None` into `State(value=None,
+update_time=0)`, a value every caller reads as "that daemon is not
+running", so a read which failed asserts that a daemon is down. The gRPC
+tier cannot reach this -- `_grpc_call()` raises `DatabaseUnavailable`
+rather than returning a sentinel, and `_use_database_service()` routes
+every caller but `sf-database` and `sf-ctl` through it -- so it is live
+only for a deployment with no `MARIADB_GATEWAY_HOSTS` configured. The
+shape to copy is one method away in the same class:
+`Node.get_degraded_daemons()` returns `None` for an unreadable read and
+only for that, and its caller in `set_daemon_state()` declines to
+reconcile rather than reading it as "nothing is degraded".
+
+`node.in_service_fqdn_by_mesh_ip()` is the exception to the claim
+`baseobject.py` makes beside `_find()`'s own truncation: that every
+iterator caller iterates the result rather than complementing it. It
+builds a membership map from `Nodes([], prefilter='active')`, and its
+consumer `Blob.incomplete_healthy_locations` reads a missing key as a node
+which is out of service. An empty iteration therefore claims that every
+in-flight transfer is to a node which has gone, which undercounts a blob's
+pending replicas rather than declining to count them -- the cluster daemon
+reads that as a blob needing more copies, and `request_replication()` as
+one needing fewer. Neither loses data, which is why this is recorded for
+phase 3 rather than fixed ahead of it, but it is the first caller to take
+absence from an iterator as a fact and the comment in `baseobject.py` has
+been corrected to say so.
+
 Sequencing constraints:
 
 - Phase 1 must land before phase 0 is *finalised*. The decisions in
