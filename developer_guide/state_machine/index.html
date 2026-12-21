@@ -14981,6 +14981,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Nodes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#in-service-and-able-to-serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In service, and able to serve
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -16013,6 +16030,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Nodes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#in-service-and-able-to-serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In service, and able to serve
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -16572,6 +16606,71 @@ restarting the unit reads (issue 5317). A refused transition now also says
 what it refused in words rather than handing the exception an unexpanded
 format string, so 'Invalid state change from deleted to degraded' is a string
 the log stream actually contains.</p>
+<h3 id="in-service-and-able-to-serve">In service, and able to serve<a class="headerlink" href="#in-service-and-able-to-serve" title="Permanent link">&para;</a></h3>
+<p>The list above is the node's lifecycle. Two further questions are asked of a
+node constantly -- may it be scheduled on, and may its copy of a blob be read
+-- and neither is answered by reading that list top to bottom.</p>
+<p><strong>Which states count as in service?</strong> <code>Node.ACTIVE_STATES</code>: <code>initial</code>,
+<code>created</code> and <code>degraded</code>, defined once as <code>constants.NODE_ACTIVE_STATES</code>, and
+asked through <code>Node.in_service</code> by the blob replicator, the fetch path and the
+transfer accounting rather than each listing the states it excludes. A few
+callers still test <code>ACTIVE_STATES</code> directly and have not been converted: the
+floating IP reaper, <code>net_op</code>, and <code>sf-ctl</code>, which reads an API dict and has no
+<code>Node</code> to ask.
+<code>degraded</code> is in the set deliberately -- a node with one daemon down still
+schedules, and still serves the blobs it holds -- and <code>initial</code> is in it
+because a node which has a UUID but has not finished checking in is on its way
+into service rather than out of it.</p>
+<p><strong>That set is not the inverse of <code>Node.INACTIVE_STATES</code></strong>, which is <code>deleted</code>,
+<code>error</code> and <code>missing</code>. <code>stopping</code> and <code>stopped</code> are in neither set, so code
+which subtracts the inactive states admits a node which is shutting down or
+has already shut down. Filter positively on the active set; never subtract
+the inactive one. This is not a hypothetical: the blob fetch path subtracted
+<code>INACTIVE_STATES</code> for years, so a blob whose only copy was on a stopped node
+spent four transfer attempts on a node which could not answer before
+reporting a failure which did not say so.</p>
+<p><strong>Node state and daemon state are different facts with different authors</strong>,
+and that is why neither answers the question on its own. A node's lifecycle
+state is in large part what the <em>cluster</em> concluded about the node: the
+cluster daemon writes <code>missing</code> when a node misses <code>NODE_CHECKIN_MAXIMUM</code>,
+and that write happens whether or not the node is in a position to agree. The
+<code>node_daemon_states</code> rows under <code>Node.get_daemon_state()</code> are the opposite:
+they are only ever written by the node they describe, by
+<code>Daemon.record_start()</code> and <code>record_exit()</code>, the sentinels, <code>sf-queues</code> and
+<code>sf-ctl</code>, all of which run node-local. Nothing cluster-side ever rewrites
+another node's daemon rows.</p>
+<p>So each half is blind to one failure:</p>
+<ul>
+<li>A node which loses power, panics or is partitioned never retracts its last
+  claim about itself. It reads <code>missing</code> -- written for it, on its behalf --
+  while its daemon rows still say <code>daemon-running</code>. <strong>Daemon state alone
+  keeps a dead node.</strong></li>
+<li>A node whose transfers daemon alone has died is reconciled to <code>degraded</code> by
+  <code>set_daemon_state()</code>, and <code>degraded</code> is in <code>ACTIVE_STATES</code>. It is in
+  service, and it cannot serve a transfer. <strong>Node state alone keeps a node
+  which cannot answer.</strong></li>
+</ul>
+<p>A question like "may this node serve a copy of this blob?" therefore takes
+both tests, which is what <code>Blob._attempt_transfer()</code> asks: <code>Node.in_service</code>,
+and then <code>get_daemon_state('transfers')</code>. <code>initial</code> passes the first and is
+refused by the second, since a node with no daemon row has not said anything
+about itself yet -- and in practice the start order closes that window
+anyway, because <code>sf-sentinel-first</code> reports itself running before any other
+daemon and then asks for <code>degraded</code> through <code>set_lifecycle_state()</code>, which
+moves the node out of <code>initial</code>. The reconcile in <code>set_daemon_state()</code> cannot
+do this on a fresh node: <code>get_degraded_daemons()</code> only sees rows which exist.</p>
+<p>Both reads distinguish "absent" from "unreadable" wherever they can, because
+the two have opposite safe answers. <code>get_daemon_state()</code> returns
+<code>State(value=None, update_time=0)</code> for a row which is not there, which reads
+as not running -- and for a row which could not be read, which it does not
+distinguish from an absent one, so a database error reading the daemon rows
+also reads as not running. That is recorded in the audit in
+<a href="../../plans/PLAN-grpc-bounded-replies/"><code>PLAN-grpc-bounded-replies.md</code></a>. <code>get_degraded_daemons()</code> returns <code>None</code> when the rows could
+not be read at all, on the direct read and on a gRPC transport failure, so
+that a database error cannot make the positive claim that nothing is
+degraded. A database error behind the gRPC servicer is currently flattened to
+an empty reply and so does make that claim; that is recorded with the rest of
+the family in the same audit.</p>
 <p>The following transitions are possible:</p>
 <pre class="mermaid"><code>stateDiagram-v2
   [*] --&gt; initial

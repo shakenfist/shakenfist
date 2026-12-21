@@ -16333,6 +16333,10 @@ directory behind for any of them.</p>
   an entry, and the
   <a href="../../components/development/audits/source-size-ratchet/">audit specification</a>
   for what it counts</li>
+<li><code>bidi-check</code> - Refuses the bidi and zero-width codepoints listed in
+  <code>tools/check-bidi.sh</code> (Trojan Source, CVE-2021-42574) in any text file, not
+  source alone. Remove the codepoint rather than excluding the file. It is a
+  contributor-side check; no CI job runs it</li>
 <li><code>mypy</code> - Type checking via tox (incremental rollout)</li>
 </ul>
 <p>Most of these hooks fire only for contributors who have run

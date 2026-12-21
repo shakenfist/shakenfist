@@ -15214,6 +15214,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Transient fetch failures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#when-no-copy-of-the-blob-is-online" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When no copy of the blob is online
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15865,6 +15882,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Transient fetch failures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#when-no-copy-of-the-blob-is-online" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When no copy of the blob is online
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -16111,6 +16145,46 @@ and the holder usually goes on to succeed -- it recorded a
 <code>timed out waiting for a lock</code> retry rather than erroring the artifact
 and tearing down the instance on the first timeout, which is what used
 to happen.</p>
+<h3 id="when-no-copy-of-the-blob-is-online">When no copy of the blob is online<a class="headerlink" href="#when-no-copy-of-the-blob-is-online" title="Permanent link">&para;</a></h3>
+<p>A replication which failed and a replication which was refused now read
+differently. When every node holding a copy of the blob is out of service --
+stopped, shutting down, deleted, missing, errored, or in service but with no
+transfers daemon reporting itself running -- the fetch does not attempt a
+transfer at all. It records <code>there are no online sources for this blob</code> as an audit event on the
+blob, and on the instance when one is waiting, and gives up on that attempt
+immediately rather than opening a connection to a node which cannot answer.
+Which node states count as in service, and why the answer takes both the
+node's state and its daemons' own reports, is in <a href="../../developer_guide/state_machine/#in-service-and-able-to-serve">the node state
+machine</a>.</p>
+<p>The retry budget above is unchanged and still applies: the fetch is re-queued
+after 15, then 30, then 60 seconds, so a node brought back within about a
+minute and three quarters still satisfies the fetch, and only after that does
+the artifact error and an instance waiting on it get torn down. What changed
+is what each attempt costs. A blob whose only copy was on a stopped node used
+to be asked for anyway -- a transfer request was created, the fetch waited
+thirty seconds for a server which was not running to set it up, and that was
+repeated four times before the attempt failed, which is about two and a half
+minutes an attempt and something over ten minutes before the artifact
+errored. The same outage now reads as four refusals inside two minutes, each
+naming the actual problem.</p>
+<p>Two things worth knowing when reading those events. The condition is a
+database answer rather than a network one, and a database error reading the
+daemon rows produces the same event as a stopped daemon, so a burst of it
+across the whole cluster points at the database tier rather than at the nodes
+holding the blob. It is also why the fetch does not
+retry it in a tight loop the way it retries a refused connection: ten seconds
+later the same rows say the same thing, and the retry which can help is the
+operation-level one, minutes apart, because what has to change is a node
+coming back. And <code>BlobMissing</code> is not one condition -- the fetch path raises
+it for "no online source holds this blob", which starting a node clears, the
+image cache raises it for "no cached version satisfies this request", and an
+instance start raises it for "this blob does not exist at all", which nothing
+clears. The event text rather than the exception is what tells those apart.</p>
+<p>The repair is a node rather than a blob: return the node holding the copy to
+service, or give the blob a second copy. A blob whose locations are all on
+nodes which will never come back is the case the cleaner reports
+separately, under <a href="#when-a-blob-goes-missing-from-a-node">When a blob goes missing from a
+node</a>.</p>
 <h2 id="a-fetch-which-is-no-longer-wanted-stops-waiting">A fetch which is no longer wanted stops waiting<a class="headerlink" href="#a-fetch-which-is-no-longer-wanted-stops-waiting" title="Permanent link">&para;</a></h2>
 <p>A fetch waiting for another fetch of the same artifact re-reads, once
 every thirty seconds, whether anybody still wants the image: the
