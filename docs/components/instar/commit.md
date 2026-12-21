@@ -209,7 +209,7 @@ host offset:
 | `ZeroPlain` (flag, no host offset) | a cluster of zeros |
 | `ZeroAlloc` (flag plus a host offset) | a cluster of zeros; the entry's own host bytes are stale and are **not** copied |
 | `UnallocatedPlain` | nothing: the range already reads through to the base |
-| `Compressed` | refused (error 16) |
+| `Compressed` | refused (`ERROR_UNSUPPORTED_FORMAT`, error 1) |
 
 It used to decode the entries itself and never test the flag, which
 got both zero shapes wrong: a zero-plain entry looked unallocated and

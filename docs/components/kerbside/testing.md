@@ -450,6 +450,10 @@ one does with the checkout. That is recorded in
 fork's pull request can reach, and `.github/fork-posture.json`
 declares this posture for the consistency audit. A new job that a
 pull request can reach needs an entry there.
+[`MERGE-TEMPLATE.md`](https://github.com/shakenfist/kerbside/blob/develop/MERGE-TEMPLATE.md)
+is the whole process for a fork's pull request: its Wave 0 runs
+`tools/wave0-scan.sh` from `develop` over the branch, as data,
+before anything is approved.
 
 Four jobs also carry a fork guard
 (`head.repo.full_name == github.repository`), so they skip on a

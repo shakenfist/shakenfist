@@ -93,9 +93,61 @@ exits 0, because the leak count the exit code is computed from has been
 decremented by what was freed. An `all`-tier rebuild that was declined
 still exits 2 or 3 according to what it left behind.
 
+A source with no bytes detects as raw, as qemu-img probes it, and so
+exits 63 with `This image format (raw) does not support checks`.
+
 Exit 1 is the ordinary failure code and is distinct from 2: a refused
 image is not a corrupt one. The differencing refusal below is the case
 where that distinction is easiest to trip over.
+
+## The report
+
+A clean qcow2 check ends with qemu-img's allocation line and image end
+offset:
+
+```
+No errors were found on the image.
+354/1792 = 19.75% allocated, 51.98% fragmented, 41.53% compressed clusters
+Image end offset: 21692416
+```
+
+The JSON form carries the same figures as `total-clusters`,
+`allocated-clusters`, `fragmented-clusters` and `compressed-clusters`.
+Each is a count of clusters, counted as qemu counts them:
+
+- **Total** clusters are the virtual size in clusters, rounded up,
+  however much of the L1 and L2 tables is allocated.
+- **Allocated** clusters are guest clusters with a host cluster behind
+  them, including compressed ones and, with an external data file, the
+  clusters in that file. Metadata such as L2 tables is not counted.
+- **Fragmented** clusters are allocated clusters whose host offset does
+  not follow on from the previous allocated cluster *of the same L2
+  table*. The first cluster of each table starts a new run. Every
+  compressed cluster counts as fragmented, because neighbouring
+  compressed clusters still share host sectors.
+- **Compressed** clusters are allocated clusters stored compressed.
+- In the human line, both are shares of the *allocated* clusters, not
+  of the total.
+
+The **image end offset** is the end of the highest cluster in use: the
+highest whose stored refcount is non-zero, or that the walk reached,
+whichever is later. It is a whole number of clusters, and it counts
+refcount blocks, snapshot tables and bitmap structures, which the walk
+does not visit, through their refcounts.
+
+Which of these a report contains follows qemu-img too:
+
+- The allocation line is printed only when there is a total and
+  something is allocated. An empty image's report ends with its image
+  end offset alone.
+- A VMDK or VHDX report prints neither line, because qemu's drivers for
+  those formats compute no figures. The default JSON still carries the
+  figures instar's guest computes, so that every report has the same
+  keys; see [Check JSON schema consistency](/components/instar/quirks/output/#check-json-schema-consistency).
+- A VHD report keeps both lines. qemu-img refuses to check a VHD at all,
+  so there is no qemu form to follow.
+- Under `--unsafe-quirks` the JSON leaves out every figure that is zero,
+  as qemu-img does.
 
 ## VMDK validation
 
@@ -125,10 +177,9 @@ and twoGbMaxExtentFlat -- is reported clean, exit 0, which is what
 descriptor: its extent lines, each line's kind and declared span, and
 the bound on how many extents there may be, all of which are checked
 before the guest starts, so a descriptor that fails any of them is
-refused rather than reported on. The verdict and the exit code are
-qemu-img's; the report is not, for this or any other VMDK, because
-instar prints allocation figures and an image end offset that qemu's
-vmdk driver does not compute (#1051).
+refused rather than reported on. The verdict, the exit code and the
+human report are qemu-img's; see [The report](#the-report) for the
+figures a VMDK's JSON keeps.
 
 An extent whose declared span is longer than the file behind it is
 not a corruption. The bytes past the end of the file are served as
@@ -185,17 +236,18 @@ both.
 Two limits on what the report says about a descriptor of several
 sparse extents:
 
-- The allocation and fragmentation figures describe the **first**
-  extent only, not the whole descriptor. Only the errors found in
-  later extents are added to the result, so `64/32832 = 0.19%
-  allocated` is the first extent's count, and so is the image end
-  offset. `info --chain` has the same first-extent-only shape
+- The allocation and fragmentation figures in the JSON describe the
+  **first** extent only, not the whole descriptor. Only the errors found
+  in later extents are added to the result, so `"allocated-clusters":
+  64` and `"total-clusters": 32832` are the first extent's counts, and
+  so is the image end offset. `info --chain` has the same first-extent-only shape
   ([#927](https://github.com/shakenfist/instar/issues/927)).
 - An error report says how many errors were found, and never which
   extent holds them: "1 errors were found on the image" is the same
   for damage in the first extent and the sixty-fourth, and the JSON
   names no extent either. To find which, run `instar check` on each
-  extent file on its own.
+  extent file on its own
+  ([#1119](https://github.com/shakenfist/instar/issues/1119)).
 
 An extent cut off inside its grain data, with its metadata intact, is
 not an error at the default 64 KiB sector size, and `qemu-img check`

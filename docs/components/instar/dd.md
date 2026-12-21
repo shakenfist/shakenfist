@@ -186,6 +186,19 @@ for structured formats. This is verified by the integration test suite
 (`tests/test_dd.py`, `tests/test_dd_baselines.py`) across qemu-img
 versions 6.0.0 through 10.2.0.
 
+### Empty vhdx output
+
+An empty window written as vhdx (`count=0 -O vhdx`) matches too.
+Both tools write an empty vhdx that `qemu-img info` reads, and both
+make it large for an image that holds nothing: about 67 MiB at the
+default 8 MiB block size, most of it a BAT region with no entries in
+it. qemu's reader works out an empty image's BAT entry count with an
+unsigned subtraction that wraps, and refuses a file whose BAT region is
+too small to hold that count, so instar pads the region to the size
+qemu demands. The entries themselves are the zero the specification
+counts. See `vhdx::layout` in
+[`src/crates/vhdx/src/lib.rs`](https://github.com/shakenfist/instar/blob/develop/src/crates/vhdx/src/lib.rs).
+
 ## What a failed copy leaves behind
 
 `dd` shares `convert`'s rule -- an output left empty is removed, an
@@ -205,15 +218,6 @@ capacity disk. `instar dd` exits 0 and produces a file, but that file
 is unreadable by `qemu-img info`. Because `qemu-img dd` itself cannot
 produce a readable baseline for this case, no parity comparison is
 possible; only `instar dd` exit 0 is asserted.
-
-### `count=0 -O vhdx`
-
-`qemu-img dd` exits 0 and produces a readable zero-virtual-size vhdx.
-`instar dd` also exits 0 but its empty vhdx is rejected by `qemu-img
-info`. No data is lost (both have zero payload); this is a limitation
-of the vhdx writer when the virtual size is zero. It is tracked as
-[#917](https://github.com/shakenfist/instar/issues/917); see also
-[Future work](#future-work).
 
 ### `-f` input format flag
 
@@ -322,11 +326,6 @@ instar dd if=disk.raw of=empty.raw bs=512 count=0
 - **PVE/downstream extensions.** `osize=`, `isize=`, `seek=`,
   stdin/stdout, `-n`, `-l`, `--target-image-opts`, and `-o` (driver
   create options) are out of scope for upstream parity.
-- **Readable empty vhdx (`count=0 -O vhdx`)**
-  ([#917](https://github.com/shakenfist/instar/issues/917)). instar's
-  zero-virtual-size vhdx is currently rejected by `qemu-img info`. The
-  vhdx writer needs to produce a header/metadata structure that
-  qemu-img accepts even when there is no payload data.
 - **`seek=` output offset.** Allows writing into the middle of an
   existing output file. Not in upstream `qemu-img dd`; add only if a
   concrete downstream need appears.

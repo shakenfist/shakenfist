@@ -256,9 +256,10 @@ the layout to the guest as an `OutputConfig` table at
 side of that, which lays out and writes the table and owns the extent
 files, is described in
 [the host-side section below](#multi-extent-output-the-host-side).
-`create -o subformat=twoGbMaxExtentSparse` is the only operation that
-asks for a multi-extent output; `convert` and the in-place operations
-do not, and `create -o subformat=twoGbMaxExtentFlat` writes its extents
+`create -o subformat=twoGbMaxExtentSparse` and `convert -O vmdk` with
+either split subformat publish an output extent table (convert's flat
+path publishes it against a Raw target); the in-place operations do
+not, and `create -o subformat=twoGbMaxExtentFlat` writes its extents
 on the host without a guest or a table. Read-side extent handling is in
 [vmdk-extents.md](/components/instar/vmdk/vmdk-extents/).
 
@@ -400,9 +401,12 @@ rendered line cannot name which rule failed.
 The host computes the extent table, writes it to the guest's
 `OutputConfig` page, opens the extent files as one writable store, and
 decides when a descriptor may be written.
-`create -o subformat=twoGbMaxExtentSparse` is its one caller, in
-`src/vmm/src/vmdk_create.rs`, and
-`tests/test_create_vmdk_split_sparse.py` is where the whole of it is
+Its callers are `create -o subformat=twoGbMaxExtentSparse`, in
+`src/vmm/src/vmdk_create.rs`, and `convert -O vmdk` with either split
+subformat, in `src/vmm/src/vmdk_convert.rs`, which imports
+`open_vmdk_split_extents` from the create module. `tests/test_create_vmdk_split_sparse.py`,
+`tests/test_convert_vmdk_split_flat.py` and
+`tests/test_convert_vmdk_split_sparse.py` are where the whole of it is
 exercised end to end; the unit tests remain the only thing that reaches
 the refusals a laid-out table makes unreachable.
 

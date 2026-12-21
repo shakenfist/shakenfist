@@ -544,7 +544,8 @@ CHS-rounding alignment in the resize writer.
 (followed by a newline) on success in human mode — identical
 to qemu-img's output. `-q` suppresses it. `--output=json`
 swaps in a structured envelope (filename, format, action,
-old/new virtual size, new file size) and ignores `-q`.
+old/new virtual size, new file size), which `-q` suppresses
+too.
 
 ### qcow2 overlays with a backing file carry it through the rebuild
 
@@ -570,15 +571,15 @@ none: a reader with no record probes the backing, while one
 with a wrong record opens it with the wrong driver and refuses
 the overlay, so nothing is invented.
 
-A v2 (`compat=0.10`) overlay keeps its reference too, but
-`build_header` writes a v3 header, so the resized image comes
-out `compat=1.1` where `qemu-img resize` leaves it at 0.10.
-That upgrade is not specific to a backed image -- an unbacked
-v2 qcow2 is upgraded by a resize the same way. Only a v2 image
-from another writer reaches it, because `instar create` ignores
-`-o compat=0.10` as well; the create-time half is recorded in
-`tests/test_resize.py:KNOWN_RESIZE_DIVERGENCES`, and neither
-half has an issue of its own yet.
+A v2 (`compat=0.10`) overlay keeps its reference too, and its
+version: the rebuild writes the version it found back, so the
+resized image stays `compat=0.10`, as `qemu-img resize` leaves
+it. A v2 header's extensions start at offset 72, where v3 keeps
+its feature words, and the rebuild lays the backing-format
+record out there. Only a v2 image from another writer reaches
+this, because `instar create` writes `compat=1.1` whatever
+`-o compat=` says; that create-side divergence is recorded in
+`tests/test_resize.py:KNOWN_RESIZE_DIVERGENCES`.
 
 ### Same file is exposed as input device 0 and output device 1
 
@@ -601,8 +602,8 @@ qcow2 *grow* is bounded only by what the filesystem can hold —
 the guest's targeted pre-pass stages a small bounded set of
 refcount blocks (≤ 16), the ones the chosen grow flavour will touch,
 regardless of image size. Tested end-to-end through 1 TiB → 2 TiB in
-163 ms (also given as under 200 ms;
-`tests/test_resize.py:TestResizeLargeImages`).
+163 ms
+(`tests/test_resize.py:TestResizeLargeImages`).
 
 qcow2 *shrink* still uses the older "stage every non-zero
 refcount block" pre-pass and so retains a per-cluster-size
