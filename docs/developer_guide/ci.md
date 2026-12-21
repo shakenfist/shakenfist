@@ -2219,6 +2219,13 @@ Workflow runs from a fork wait for a maintainer's approval:
 makes the static runner pool safe to use for jobs that execute
 repository content.
 
+That posture is `approval` rather than per-job guards, and
+`.github/fork-posture.json` declares it for the fleet's consistency
+audit, pointing `documented` back at this heading. Rename the heading
+and the audit fails rather than passing quietly, which is what the
+pointer is for: the declaration and the sentence a contributor reads
+are one fact in two places.
+
 It matters most for `agent-context.yml`. That lane runs on
 `[self-hosted, static]` -- a long-lived, shared host with the fleet
 proxy and devpi reachable -- and it builds its hook environment from

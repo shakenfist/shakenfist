@@ -1,0 +1,4 @@
+{
+  "posture": "approval",
+  "documented": "docs/developer_guide/ci.md#fork-pull-requests-and-the-runner-pool"
+}
