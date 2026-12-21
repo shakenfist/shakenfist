@@ -5681,6 +5681,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#empty-vhdx-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Empty vhdx output
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5714,17 +5725,6 @@
     <span class="md-ellipsis">
       
         count=0 -O vmdk
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#count0-o-vhdx" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        count=0 -O vhdx
       
     </span>
   </a>
@@ -15998,6 +15998,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#empty-vhdx-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Empty vhdx output
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -16031,17 +16042,6 @@
     <span class="md-ellipsis">
       
         count=0 -O vmdk
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#count0-o-vhdx" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        count=0 -O vhdx
       
     </span>
   </a>
@@ -16410,6 +16410,17 @@ and virtual-size- and data-identical (round-trip-to-raw byte-identical)
 for structured formats. This is verified by the integration test suite
 (<code>tests/test_dd.py</code>, <code>tests/test_dd_baselines.py</code>) across qemu-img
 versions 6.0.0 through 10.2.0.</p>
+<h3 id="empty-vhdx-output">Empty vhdx output<a class="headerlink" href="#empty-vhdx-output" title="Permanent link">&para;</a></h3>
+<p>An empty window written as vhdx (<code>count=0 -O vhdx</code>) matches too.
+Both tools write an empty vhdx that <code>qemu-img info</code> reads, and both
+make it large for an image that holds nothing: about 67 MiB at the
+default 8 MiB block size, most of it a BAT region with no entries in
+it. qemu's reader works out an empty image's BAT entry count with an
+unsigned subtraction that wraps, and refuses a file whose BAT region is
+too small to hold that count, so instar pads the region to the size
+qemu demands. The entries themselves are the zero the specification
+counts. See <code>vhdx::layout</code> in
+<a href="https://github.com/shakenfist/instar/blob/develop/src/crates/vhdx/src/lib.rs"><code>src/crates/vhdx/src/lib.rs</code></a>.</p>
 <h2 id="what-a-failed-copy-leaves-behind">What a failed copy leaves behind<a class="headerlink" href="#what-a-failed-copy-leaves-behind" title="Permanent link">&para;</a></h2>
 <p><code>dd</code> shares <code>convert</code>'s rule -- an output left empty is removed, an
 output holding bytes is kept -- and in practice always takes the second
@@ -16425,13 +16436,6 @@ capacity disk. <code>instar dd</code> exits 0 and produces a file, but that file
 is unreadable by <code>qemu-img info</code>. Because <code>qemu-img dd</code> itself cannot
 produce a readable baseline for this case, no parity comparison is
 possible; only <code>instar dd</code> exit 0 is asserted.</p>
-<h3 id="count0-o-vhdx"><code>count=0 -O vhdx</code><a class="headerlink" href="#count0-o-vhdx" title="Permanent link">&para;</a></h3>
-<p><code>qemu-img dd</code> exits 0 and produces a readable zero-virtual-size vhdx.
-<code>instar dd</code> also exits 0 but its empty vhdx is rejected by <code>qemu-img
-info</code>. No data is lost (both have zero payload); this is a limitation
-of the vhdx writer when the virtual size is zero. It is tracked as
-<a href="https://github.com/shakenfist/instar/issues/917">#917</a>; see also
-<a href="#future-work">Future work</a>.</p>
 <h3 id="-f-input-format-flag"><code>-f</code> input format flag<a class="headerlink" href="#-f-input-format-flag" title="Permanent link">&para;</a></h3>
 <p><code>-f FMT</code> is accepted by the CLI and validated, but format forcing is
 deferred (<a href="https://github.com/shakenfist/instar/issues/918">#918</a>).
@@ -16505,11 +16509,6 @@ transparently), write raw:</p>
 <li><strong>PVE/downstream extensions.</strong> <code>osize=</code>, <code>isize=</code>, <code>seek=</code>,
   stdin/stdout, <code>-n</code>, <code>-l</code>, <code>--target-image-opts</code>, and <code>-o</code> (driver
   create options) are out of scope for upstream parity.</li>
-<li><strong>Readable empty vhdx (<code>count=0 -O vhdx</code>)</strong>
-  (<a href="https://github.com/shakenfist/instar/issues/917">#917</a>). instar's
-  zero-virtual-size vhdx is currently rejected by <code>qemu-img info</code>. The
-  vhdx writer needs to produce a header/metadata structure that
-  qemu-img accepts even when there is no payload data.</li>
 <li><strong><code>seek=</code> output offset.</strong> Allows writing into the middle of an
   existing output file. Not in upstream <code>qemu-img dd</code>; add only if a
   concrete downstream need appears.</li>

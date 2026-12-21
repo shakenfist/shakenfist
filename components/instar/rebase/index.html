@@ -16721,9 +16721,11 @@ qemu-img 6.0.0 through 10.2.0 after the
 <code>tests/test_rebase.py:TestRebaseBaselineMatrix</code>.</p>
 <h3 id="qemu-img-600-to-1020-cannot-rebase-vmdk-vhd-vhdx">qemu-img 6.0.0 to 10.2.0 cannot rebase vmdk / vhd / vhdx<a class="headerlink" href="#qemu-img-600-to-1020-cannot-rebase-vmdk-vhd-vhdx" title="Permanent link">&para;</a></h3>
 <p><code>qemu-img rebase -f vpc|vmdk|vhdx ...</code> rejects with
-<code>qemu-img: Image format driver does not support rebase</code> on
-every version 6.0.0 through 10.2.0. instar rebase
-unsafe-mode supports vmdk monolithicSparse; the
+<code>qemu-img: Could not change the backing file to '&lt;path&gt;': Operation
+not supported</code>, in safe and unsafe mode alike. The wording is as
+measured on 10.0.13; the refusal itself holds across 6.0.0 to 10.2.0
+but its phrasing was not re-measured on the pinned matrix. instar rebase unsafe-mode supports vmdk
+monolithicSparse; the
 post-rebase descriptor records the new
 <code>parentFileNameHint</code> via the cross-tool comparison in
 <code>TestRebaseSuccessPaths</code> (the vmdk smoke in

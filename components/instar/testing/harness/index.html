@@ -16784,6 +16784,14 @@ new module is added here in the same change.</p>
   QCOW2 snapshot detection, TestExtendedL2Subclusters for
   partial subcluster allocation with Normal/Zero/Unallocated
   states)</li>
+<li><code>tests/test_check_report.py</code> - <code>check</code>'s report against <code>qemu-img check</code>'s:
+  the allocation figures and line of images generated with qemu-img,
+  compared figure by figure with qemu's, and which lines and keys a
+  report carries for qcow2, VMDK and VHDX. <code>TestCheckBaselineSource</code>
+  holds every image to its stored <code>check-human</code> and <code>check-json</code>
+  baseline from instar-testdata; <code>KNOWN_CHECK_DIVERGENCES</code> names the
+  images a tracked issue excludes, and an entry should go when its issue
+  closes</li>
 <li><code>tests/test_check_vmdk_split.py</code> - <code>check</code> and <code>resize</code> against a damaged
   <code>twoGbMaxExtent</code> VMDK, one extent at a time: damage <code>qemu-img</code> refuses at
   open exits 1 before the guest runs, damage found by the grain walk exits 2,
@@ -16963,6 +16971,8 @@ new module is added here in the same change.</p>
   <code>tests/helpers/vmdk_structure.py</code> against qemu-img, never against instar,
   and <code>check_consistency</code>, which reports where one image disagrees with
   itself, one test per rule</li>
+<li><code>tests/test_zero_length_source.py</code> - <code>check</code>, <code>convert</code> and <code>dd</code> given
+  a source with no bytes, compared with qemu-img</li>
 </ul>
 <p>Supporting files:</p>
 <ul>

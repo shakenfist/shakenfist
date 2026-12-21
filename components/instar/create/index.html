@@ -6014,10 +6014,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#dynamic-vhdx-block_state_zerooff-is-accepted-and-ignored-qemu-img-writes-a-different-bat" class="md-nav__link">
+  <a href="#dynamic-vhdx-ignores-block_state_zero-qemu-imgs-default-writes-a-different-bat" class="md-nav__link">
     <span class="md-ellipsis">
       
-        dynamic vhdx block_state_zero=off is accepted and ignored; qemu-img writes a different BAT
+        dynamic vhdx ignores block_state_zero; qemu-img's default writes a different BAT
       
     </span>
   </a>
@@ -16490,10 +16490,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#dynamic-vhdx-block_state_zerooff-is-accepted-and-ignored-qemu-img-writes-a-different-bat" class="md-nav__link">
+  <a href="#dynamic-vhdx-ignores-block_state_zero-qemu-imgs-default-writes-a-different-bat" class="md-nav__link">
     <span class="md-ellipsis">
       
-        dynamic vhdx block_state_zero=off is accepted and ignored; qemu-img writes a different BAT
+        dynamic vhdx ignores block_state_zero; qemu-img's default writes a different BAT
       
     </span>
   </a>
@@ -17404,14 +17404,16 @@ boundary). instar's descriptors stop at the <code>#DDB</code> comment for
 monolithicFlat (from <code>create</code> and <code>convert</code>), for monolithicSparse and for
 streamOptimized. The two split subformats are the exceptions, and the only
 ones: <code>create -f vmdk -o subformat=twoGbMaxExtentFlat</code> and <code>-o
-subformat=twoGbMaxExtentSparse</code> each write a descriptor carrying the whole
-<code>ddb.*</code> block in the form qemu 6.2.0 and later writes it, matching the pin
-byte for byte apart from the CID. Retrofitting those lines to the other
-subformats is #964. Either way <code>-o adapter_type</code>, <code>hwversion</code> and
-<code>toolsversion</code> are accepted and change nothing — the split descriptor's
-<code>ddb.*</code> values are constants too, not the values you pass. <code>qemu-img info</code>
-reports the same image either way: the tests compare its JSON for instar's
-and qemu's monolithicFlat images, ignoring only the CID and allocation.</p>
+subformat=twoGbMaxExtentSparse</code>, and <code>convert -O vmdk --subformat
+twoGbMaxExtentFlat</code> and <code>--subformat twoGbMaxExtentSparse</code>, each write a
+descriptor carrying the whole <code>ddb.*</code> block in the form qemu 6.2.0 and later
+writes it, matching the pin byte for byte apart from the CID. Retrofitting
+those lines to the other subformats is #964. Either way <code>-o adapter_type</code>,
+<code>hwversion</code> and <code>toolsversion</code> are accepted and change nothing — the split
+descriptor's <code>ddb.*</code> values are constants too, not the values you pass.
+<code>qemu-img info</code> reports the same image either way: the tests compare its
+JSON for instar's and qemu's monolithicFlat images, ignoring only the CID
+and allocation.</p>
 <p>Every instar VMDK also carries the constant <code>CID=fffffffe</code> where qemu
 writes a random one. That is the same missing identity source as the
 all-zero VHD unique id (#566).</p>
@@ -17728,7 +17730,7 @@ VHDX on any pinned build ("Block driver 'vhdx' does not support size
 measurement", measured on all 80) — and instar's measured numbers match
 instar's own writer, which always uses the 1 MiB log. Honouring
 <code>log_size</code> is future work.</p>
-<h3 id="dynamic-vhdx-block_state_zerooff-is-accepted-and-ignored-qemu-img-writes-a-different-bat">dynamic vhdx <code>block_state_zero=off</code> is accepted and ignored; qemu-img writes a different BAT<a class="headerlink" href="#dynamic-vhdx-block_state_zerooff-is-accepted-and-ignored-qemu-img-writes-a-different-bat" title="Permanent link">&para;</a></h3>
+<h3 id="dynamic-vhdx-ignores-block_state_zero-qemu-imgs-default-writes-a-different-bat">dynamic vhdx ignores <code>block_state_zero</code>; qemu-img's default writes a different BAT<a class="headerlink" href="#dynamic-vhdx-ignores-block_state_zero-qemu-imgs-default-writes-a-different-bat" title="Permanent link">&para;</a></h3>
 <p>A fixed image is the documented case, in <a href="/components/instar/convert/">convert.md</a> and
 in
 <a href="/components/instar/quirks/image-structure/#vhdx-partial-last-block-past-the-first-chunk">VHDX partial last block</a>.
@@ -17739,9 +17741,10 @@ accepted: <code>parse_create_o_options</code> parses the value for both
 subformats, deliberately, because qemu-img refuses a non-boolean for
 both, and only a fixed create reads the result — the fully-present
 create flag is set only when <code>is_vhdx_fixed_create</code> holds. A dynamic
-image instar writes therefore has every payload BAT entry in
-<code>PAYLOAD_BLOCK_ZERO</code> whichever way the option is set, or if it is
-absent.</p>
+image instar writes therefore has every payload BAT entry
+<code>PAYLOAD_BLOCK_NOT_PRESENT</code> whichever way the option is set, or if it
+is absent (<code>VhdxCreateOpts::block_state_zero</code> in
+<code>src/crates/create/src/lib.rs</code>).</p>
 <p>qemu-img does not ignore it on a dynamic image. Measured with the
 pinned static build of qemu-img 10.2.0, at a 16 MiB and a 4 GiB virtual
 size; <code>stat -c %b</code> is the 512-byte blocks the filesystem has allocated:</p>
@@ -17779,18 +17782,20 @@ for the zero-state image and <code>212 KiB</code> for the not-present one, on th
 ext4 filesystem these were measured on. instar's reader tells the two
 apart as well: <code>classify_vhdx_bat_entry</code> reports a <code>ZERO</code> block as a
 zero-but-allocated extent and a <code>NOT_PRESENT</code> block as a hole.</p>
-<p>For a user: this is a divergence, not a shared no-op. Asking instar for
-a dynamic VHDX with <code>block_state_zero=off</code> gets an image whose payload
-BAT entries are zero-state where qemu-img's are not-present. The two
-read identically and both are valid, so nothing downstream breaks, but
-they are neither byte-equal nor structurally equal, and instar's
-allocates the BAT region where qemu-img's leaves it sparse. <code>convert</code>
-is outside this entry: it parses no <code>-o</code>, and its <code>--subformat dynamic</code>
+<p>For a user: instar and qemu-img agree at <code>block_state_zero=off</code>, where
+both write not-present entries, and differ at the default and at
+<code>=on</code>, where qemu-img's payload BAT entries are zero-state and
+instar's are still not-present. The two read identically and both are
+valid, so nothing downstream breaks, but they are neither byte-equal
+nor structurally equal, and qemu-img's allocates the BAT region where
+instar's leaves it sparse. <code>convert</code> is outside this entry: it parses
+no <code>-o</code>, and its <code>--subformat dynamic</code>
 has no block-state switch. <code>measure -O vhdx</code> accept-ignores
 <code>block_state_zero</code> for either subformat, which changes no measured
 number — a fixed target is dense either way, and qemu-img cannot
-measure VHDX at all. Writing not-present entries for a dynamic
-<code>block_state_zero=off</code> is future work.</p>
+measure VHDX at all. Writing zero-state entries for a dynamic image
+unless <code>block_state_zero=off</code> is given, as qemu-img does, is future
+work.</p>
 <h3 id="a-conectix-block-is-not-a-vhd-footer-on-its-own">A <code>conectix</code> block is not a VHD footer on its own<a class="headerlink" href="#a-conectix-block-is-not-a-vhd-footer-on-its-own" title="Permanent link">&para;</a></h3>
 <p>A VHD footer is identified by its <code>conectix</code> cookie and by its own
 checksum: the one's complement of its other 508 bytes, stored at footer

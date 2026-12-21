@@ -16868,7 +16868,8 @@ CHS-rounding alignment in the resize writer.</p>
 (followed by a newline) on success in human mode — identical
 to qemu-img's output. <code>-q</code> suppresses it. <code>--output=json</code>
 swaps in a structured envelope (filename, format, action,
-old/new virtual size, new file size) and ignores <code>-q</code>.</p>
+old/new virtual size, new file size), which <code>-q</code> suppresses
+too.</p>
 <h3 id="qcow2-overlays-with-a-backing-file-carry-it-through-the-rebuild">qcow2 overlays with a backing file carry it through the rebuild<a class="headerlink" href="#qcow2-overlays-with-a-backing-file-carry-it-through-the-rebuild" title="Permanent link">&para;</a></h3>
 <p><code>instar resize</code> of a backed qcow2 overlay used to be rejected
 up-front, because the resize rebuilds the whole header cluster
@@ -16890,15 +16891,15 @@ And an overlay that records no backing format keeps recording
 none: a reader with no record probes the backing, while one
 with a wrong record opens it with the wrong driver and refuses
 the overlay, so nothing is invented.</p>
-<p>A v2 (<code>compat=0.10</code>) overlay keeps its reference too, but
-<code>build_header</code> writes a v3 header, so the resized image comes
-out <code>compat=1.1</code> where <code>qemu-img resize</code> leaves it at 0.10.
-That upgrade is not specific to a backed image -- an unbacked
-v2 qcow2 is upgraded by a resize the same way. Only a v2 image
-from another writer reaches it, because <code>instar create</code> ignores
-<code>-o compat=0.10</code> as well; the create-time half is recorded in
-<code>tests/test_resize.py:KNOWN_RESIZE_DIVERGENCES</code>, and neither
-half has an issue of its own yet.</p>
+<p>A v2 (<code>compat=0.10</code>) overlay keeps its reference too, and its
+version: the rebuild writes the version it found back, so the
+resized image stays <code>compat=0.10</code>, as <code>qemu-img resize</code> leaves
+it. A v2 header's extensions start at offset 72, where v3 keeps
+its feature words, and the rebuild lays the backing-format
+record out there. Only a v2 image from another writer reaches
+this, because <code>instar create</code> writes <code>compat=1.1</code> whatever
+<code>-o compat=</code> says; that create-side divergence is recorded in
+<code>tests/test_resize.py:KNOWN_RESIZE_DIVERGENCES</code>.</p>
 <h3 id="same-file-is-exposed-as-input-device-0-and-output-device-1">Same file is exposed as input device 0 and output device 1<a class="headerlink" href="#same-file-is-exposed-as-input-device-0-and-output-device-1" title="Permanent link">&para;</a></h3>
 <p>The resize guest binary reads via <code>read_output_sector</code> and writes via
 <code>write_output_sector</code>, both
@@ -16917,8 +16918,8 @@ walk. Caught and fixed during development.</p>
 the guest's targeted pre-pass stages a small bounded set of
 refcount blocks (≤ 16), the ones the chosen grow flavour will touch,
 regardless of image size. Tested end-to-end through 1 TiB → 2 TiB in
-163 ms (also given as under 200 ms;
-<code>tests/test_resize.py:TestResizeLargeImages</code>).</p>
+163 ms
+(<code>tests/test_resize.py:TestResizeLargeImages</code>).</p>
 <p>qcow2 <em>shrink</em> still uses the older "stage every non-zero
 refcount block" pre-pass and so retains a per-cluster-size
 ceiling: 4 MiB of <code>EXISTING_STATE</code> divided by <code>cluster_size</code>

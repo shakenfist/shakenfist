@@ -17094,8 +17094,11 @@ qed images; instar refuses those by scope, not by inability (note 15).
 For vmdk, <code>create</code> and convert output write monolithicSparse,
 streamOptimized and monolithicFlat; <code>create</code> also writes both split
 subformats, twoGbMaxExtentFlat and twoGbMaxExtentSparse, and so does convert
-output (neither with <code>-c</code>; <code>measure</code> refuses both). For vhdx, <code>create</code> and convert output write
-both dynamic and fixed (<code>--subformat fixed</code>). On vmdk, vpc and vhdx,
+output (neither with <code>-c</code>; <code>measure</code> predicts both as an output target).
+Only the split descriptors carry qemu's <code>ddb.*</code> lines; see
+<a href="/components/instar/create/#vmdk-descriptors-omit-qemus-ddb-lines">VMDK descriptors omit qemu's DDB lines</a>.
+For vhdx, <code>create</code> and convert output write both dynamic and fixed
+(<code>--subformat fixed</code>). On vmdk, vpc and vhdx,
 <code>-o preallocation</code> accepts <code>off</code>, <code>falloc</code> and <code>full</code> and all three
 write the same image, so the modes are a no-op; <code>metadata</code> is refused.
 This matches qemu-img.</p>
@@ -17386,7 +17389,7 @@ above.</p>
 <tr>
 <td>vmdk (twoGbMaxExtentSparse)</td>
 <td>Supported for <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code>, and for <code>measure</code> as an output target; <code>map</code> and <code>measure</code> refuse it as a source</td>
-<td>Multi-extent descriptors whose extents are themselves sparse VMDKs, attached the same way as <code>twoGbMaxExtentFlat</code> (one device, extents named by the chain config's extent table, at most 64 per descriptor). <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read the five registered fixtures (<code>vmdk-split-sparse-2049m</code>, <code>-5g</code>, <code>-5g-boundary</code>, <code>-33g</code> and the real-world 26-extent <code>osboxes-vmdk-split-sparse</code>); <code>info</code> agrees with qemu-img 10.2.0, including the virtual size (the sum of the extents' header capacities, which a well-formed descriptor also declares), the image's cluster size and each extent child's length. <code>convert -O raw</code> writes the size the descriptor declares -- exactly 2049 MiB for the 2049 MiB image, whose last extent holds 2048 sectors -- and <code>qemu-img compare</code> from the pinned build reads the descriptor itself and finds the output identical, for the four custom fixtures and the 26-extent one; <code>instar compare</code> of a descriptor against qemu's own conversion agrees too. The 131072 bytes of <code>0xAB</code> that <code>-5g-boundary</code> straddles its first extent's edge with read back whole, with zeros either side, so a read crosses an extent rather than stopping at the edge or repeating it (<code>tests/test_convert_split_sparse.py</code>). Compressed sparse extents and extents whose header capacity differs from the span the descriptor declares are refused, as are the other three shapes <code>docs/quirks.md</code> lists. <code>map</code> and <code>measure</code> refuse every VMDK descriptor, flat or sparse, as a source, naming the descriptor rather than a subformat, even though <code>measure</code> predicts this subformat as an output target (#1110). <code>check</code> validates every sparse extent, not only the first: an extent whose magic is broken, whose header cannot be read, that is shorter than the metadata its own header declares (compared as whole sectors) or that is absent is refused before the guest runs, at exit 1, as <code>qemu-img</code> refuses it on open; damage the grain walk finds in any extent exits 2, where <code>qemu-img check</code> never exits 2 on a VMDK and answers 1 for the one grain-level fault it detects. The allocation and fragmentation figures in the report describe the first extent only, and an error report does not say which extent holds the errors. <code>info</code> still describes a descriptor whose sparse extent is damaged where <code>qemu-img info</code> refuses it. See <a href="/components/instar/check/#vmdk-validation">check.md</a> and <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>.</td>
+<td>Multi-extent descriptors whose extents are themselves sparse VMDKs, attached the same way as <code>twoGbMaxExtentFlat</code> (one device, extents named by the chain config's extent table, at most 64 per descriptor). <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read the five registered fixtures (<code>vmdk-split-sparse-2049m</code>, <code>-5g</code>, <code>-5g-boundary</code>, <code>-33g</code> and the real-world 26-extent <code>osboxes-vmdk-split-sparse</code>); <code>info</code> agrees with qemu-img 10.2.0, including the virtual size (the sum of the extents' header capacities, which a well-formed descriptor also declares), the image's cluster size and each extent child's length. <code>convert -O raw</code> writes the size the descriptor declares -- exactly 2049 MiB for the 2049 MiB image, whose last extent holds 2048 sectors -- and <code>qemu-img compare</code> from the pinned build reads the descriptor itself and finds the output identical, for the four custom fixtures and the 26-extent one; <code>instar compare</code> of a descriptor against qemu's own conversion agrees too. The 131072 bytes of <code>0xAB</code> that <code>-5g-boundary</code> straddles its first extent's edge with read back whole, with zeros either side, so a read crosses an extent rather than stopping at the edge or repeating it (<code>tests/test_convert_split_sparse.py</code>). Compressed sparse extents and extents whose header capacity differs from the span the descriptor declares are refused, as are the other three shapes listed under <a href="/components/instar/convert/#vmdk-extents-instar-refuses-and-qemu-img-reads">VMDK extents instar refuses and qemu-img reads</a>. <code>map</code> and <code>measure</code> refuse every VMDK descriptor, flat or sparse, as a source, naming the descriptor rather than a subformat, even though <code>measure</code> predicts this subformat as an output target (#1110). <code>check</code> validates every sparse extent, not only the first: an extent whose magic is broken, whose header cannot be read, that is shorter than the metadata its own header declares (compared as whole sectors) or that is absent is refused before the guest runs, at exit 1, as <code>qemu-img</code> refuses it on open; damage the grain walk finds in any extent exits 2, where <code>qemu-img check</code> never exits 2 on a VMDK and answers 1 for the one grain-level fault it detects. The allocation and fragmentation figures in the JSON report (the human report prints neither for a VMDK, see <a href="/components/instar/check/#the-report">check.md</a>) describe the first extent only, and an error report does not say which extent holds the errors. <code>info</code> still describes a descriptor whose sparse extent is damaged where <code>qemu-img info</code> refuses it (<a href="https://github.com/shakenfist/instar/issues/1115">#1115</a>). See <a href="/components/instar/check/#vmdk-validation">check.md</a> and <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>.</td>
 </tr>
 <tr>
 <td>vhd (fixed)</td>
@@ -17593,8 +17596,8 @@ shipped version. Coverage is via
 <code>tests/test_rebase.py:TestRebaseBaselineMatrix</code> (cross-
 version) and <code>TestRebaseRoundTrip</code> (live cross-tool diff).</p>
 <p>For vmdk — which <code>qemu-img rebase</code> rejects entirely with
-<code>Image format driver does not support rebase</code> — coverage is
-via instar's smoke tests (<code>TestRebaseSuccessPaths</code>)
+<code>Could not change the backing file to '&lt;path&gt;': Operation not
+supported</code> (wording as measured on 10.0.13) — coverage is via instar's smoke tests (<code>TestRebaseSuccessPaths</code>)
 asserting the post-rebase descriptor records the new
 <code>parentFileNameHint</code>. See <a href="/components/instar/rebase/">docs/rebase.md</a> and
 <a href="/components/instar/rebase/#known-divergences-from-qemu-img-rebase">Known divergences from <code>qemu-img rebase</code></a>.</p>
@@ -17697,10 +17700,8 @@ as <code>dd</code> input. <code>-O</code> defaults to <strong>raw</strong> (not 
 Window semantics: <code>bs</code> (default 512), <code>count</code> (clamps down;
 <code>count=0</code> ⇒ empty), <code>skip</code> (subtracts from front; skip-past-EOF
 ⇒ empty, exit 0). Output is always dense.</p>
-<p>Known divergences from <code>qemu-img dd</code>: <code>count=0 -O vmdk</code> (qemu-img
-itself exits 1); <code>count=0 -O vhdx</code> (instar's empty vhdx is
-rejected by <code>qemu-img info</code>). See <a href="/components/instar/dd/">docs/dd.md</a> for the
-full reference.</p>
+<p>Known divergence from <code>qemu-img dd</code>: <code>count=0 -O vmdk</code> (qemu-img
+itself exits 1). See <a href="/components/instar/dd/">docs/dd.md</a> for the full reference.</p>
 <hr />
 <h2 id="safety-check-comparison">Safety Check Comparison<a class="headerlink" href="#safety-check-comparison" title="Permanent link">&para;</a></h2>
 <h3 id="qcow2-safety-checks">QCOW2 Safety Checks<a class="headerlink" href="#qcow2-safety-checks" title="Permanent link">&para;</a></h3>

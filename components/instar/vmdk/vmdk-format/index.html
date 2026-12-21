@@ -16462,9 +16462,10 @@ the layout to the guest as an <code>OutputConfig</code> table at
 side of that, which lays out and writes the table and owns the extent
 files, is described in
 <a href="#multi-extent-output-the-host-side">the host-side section below</a>.
-<code>create -o subformat=twoGbMaxExtentSparse</code> is the only operation that
-asks for a multi-extent output; <code>convert</code> and the in-place operations
-do not, and <code>create -o subformat=twoGbMaxExtentFlat</code> writes its extents
+<code>create -o subformat=twoGbMaxExtentSparse</code> and <code>convert -O vmdk</code> with
+either split subformat publish an output extent table (convert's flat
+path publishes it against a Raw target); the in-place operations do
+not, and <code>create -o subformat=twoGbMaxExtentFlat</code> writes its extents
 on the host without a guest or a table. Read-side extent handling is in
 <a href="/components/instar/vmdk/vmdk-extents/">vmdk-extents.md</a>.</p>
 <h3 id="span-versus-reserved-run">Span versus reserved run<a class="headerlink" href="#span-versus-reserved-run" title="Permanent link">&para;</a></h3>
@@ -16614,9 +16615,12 @@ rendered line cannot name which rule failed.</p>
 <p>The host computes the extent table, writes it to the guest's
 <code>OutputConfig</code> page, opens the extent files as one writable store, and
 decides when a descriptor may be written.
-<code>create -o subformat=twoGbMaxExtentSparse</code> is its one caller, in
-<code>src/vmm/src/vmdk_create.rs</code>, and
-<code>tests/test_create_vmdk_split_sparse.py</code> is where the whole of it is
+Its callers are <code>create -o subformat=twoGbMaxExtentSparse</code>, in
+<code>src/vmm/src/vmdk_create.rs</code>, and <code>convert -O vmdk</code> with either split
+subformat, in <code>src/vmm/src/vmdk_convert.rs</code>, which imports
+<code>open_vmdk_split_extents</code> from the create module. <code>tests/test_create_vmdk_split_sparse.py</code>,
+<code>tests/test_convert_vmdk_split_flat.py</code> and
+<code>tests/test_convert_vmdk_split_sparse.py</code> are where the whole of it is
 exercised end to end; the unit tests remain the only thing that reaches
 the refusals a laid-out table makes unreachable.</p>
 <h3 id="laying-out-the-table">Laying out the table<a class="headerlink" href="#laying-out-the-table" title="Permanent link">&para;</a></h3>

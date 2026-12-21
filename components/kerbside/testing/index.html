@@ -17146,7 +17146,11 @@ one does with the checkout. That is recorded in
 <code>.github/fork-exposure.json</code>, one entry per self-hosted job a
 fork's pull request can reach, and <code>.github/fork-posture.json</code>
 declares this posture for the consistency audit. A new job that a
-pull request can reach needs an entry there.</p>
+pull request can reach needs an entry there.
+<a href="https://github.com/shakenfist/kerbside/blob/develop/MERGE-TEMPLATE.md"><code>MERGE-TEMPLATE.md</code></a>
+is the whole process for a fork's pull request: its Wave 0 runs
+<code>tools/wave0-scan.sh</code> from <code>develop</code> over the branch, as data,
+before anything is approved.</p>
 <p>Four jobs also carry a fork guard
 (<code>head.repo.full_name == github.repository</code>), so they skip on a
 fork's pull request even after approval: <code>source_size_ratchet</code>,

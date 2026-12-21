@@ -5665,6 +5665,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#an-empty-source-written-as-vmdk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An empty source written as VMDK
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#-snapshot-resolves-id-then-name-over-a-bounded-16-entry-table" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15971,6 +15982,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#an-empty-source-written-as-vmdk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An empty source written as VMDK
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#-snapshot-resolves-id-then-name-over-a-bounded-16-entry-table" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16196,8 +16218,7 @@ of virtual size, the last covering the remainder. Extents are named as
 <code>out-s001.vmdk</code> and so on for sparse. Each sparse extent is a VMDK of its
 own with its own header and grain directories. The output is byte-identical
 to qemu-img 10.0.13's, apart from the descriptor's length (below), for
-both subformats; this was checked at 1, 4 and 5 GiB. <code>measure</code> still
-refuses both.</p>
+both subformats; this was checked at 1, 4 and 5 GiB.</p>
 <ul>
 <li><strong>At most 64 extents, 128 GiB.</strong> The limit is instar's own: the guest's
   extent table is a fixed 64-entry array, and an image instar could not read
@@ -16220,6 +16241,9 @@ refuses both.</p>
   <a href="#vmdk-split-convert-writes-its-descriptor-last">VMDK split convert writes its descriptor last</a>.</li>
 <li><strong>The descriptor is exactly its text, not padded.</strong> See
   <a href="#vmdk-split-convert-does-not-pad-its-descriptor">VMDK split convert does not pad its descriptor</a>.</li>
+<li><strong>The descriptor carries the <code>ddb.*</code> block</strong> that convert's
+  monolithicFlat descriptor omits; see
+  <a href="/components/instar/create/#vmdk-descriptors-omit-qemus-ddb-lines">VMDK descriptors omit qemu's DDB lines</a>.</li>
 </ul>
 <h2 id="the-size-of-the-output">The size of the output<a class="headerlink" href="#the-size-of-the-output" title="Permanent link">&para;</a></h2>
 <p>The output is as big as the source's virtual size. For a structured
@@ -16233,6 +16257,12 @@ so a 100-byte source converts to 512 bytes. A length within 511 bytes of
 <code>u64::MAX</code> cannot be rounded without wrapping to zero, so it is refused
 with "cannot be rounded up to a whole 512-byte sector" rather than
 converted; <code>instar info</code> refuses it the same way.</p>
+<p>A source of no bytes, or an image whose header records a virtual size
+of zero, converts to an empty image of the output format, as qemu-img
+converts one: a zero-byte raw file, or a qcow2, VHD or VHDX that
+<code>qemu-img info</code> reads with a virtual size of 0. The exception is a
+sparse VMDK of zero virtual size, which instar refuses by name because
+qemu-img cannot open one either (<code>Unsupported image type</code>).</p>
 <p><code>dd</code> is the exception, because its <code>count</code>, <code>skip</code> and <code>seek</code> operands
 describe a window of the source rather than the whole of it; see
 <a href="/components/instar/dd/">dd.md</a>.</p>
@@ -16538,6 +16568,12 @@ kept partial output is left at the rounded length, which is up to one
 that size. A partial output is not a valid image in any case, so
 nothing reads that length, but it is not the length the layout states.</p>
 <h2 id="known-divergences-from-qemu-img-convert">Known divergences from <code>qemu-img convert</code><a class="headerlink" href="#known-divergences-from-qemu-img-convert" title="Permanent link">&para;</a></h2>
+<h3 id="an-empty-source-written-as-vmdk">An empty source written as VMDK<a class="headerlink" href="#an-empty-source-written-as-vmdk" title="Permanent link">&para;</a></h3>
+<p><code>instar convert -O vmdk</code> of an empty source exits 0 and writes a
+monolithicSparse VMDK of zero capacity that <code>qemu-img info</code> cannot
+open. <code>qemu-img convert</code> writes the same kind of file and then exits 1,
+because it cannot reopen it. <code>dd</code> with an empty window behaves the same
+way; see <a href="/components/instar/dd/">dd.md</a>.</p>
 <h3 id="-snapshot-resolves-id-then-name-over-a-bounded-16-entry-table"><code>--snapshot</code> resolves ID-then-name over a bounded 16-entry table<a class="headerlink" href="#-snapshot-resolves-id-then-name-over-a-bounded-16-entry-table" title="Permanent link">&para;</a></h3>
 <p><code>instar convert --snapshot ARG</code> resolves <code>ARG</code> with the same
 two-full-pass matcher as <code>qemu-img convert -l</code> (qemu's

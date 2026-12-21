@@ -5558,6 +5558,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#vmdk-validation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15864,6 +15875,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#vmdk-validation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16054,9 +16076,55 @@ image exits 3, and the same image after <code>--repair</code> reclaimed every le
 exits 0, because the leak count the exit code is computed from has been
 decremented by what was freed. An <code>all</code>-tier rebuild that was declined
 still exits 2 or 3 according to what it left behind.</p>
+<p>A source with no bytes detects as raw, as qemu-img probes it, and so
+exits 63 with <code>This image format (raw) does not support checks</code>.</p>
 <p>Exit 1 is the ordinary failure code and is distinct from 2: a refused
 image is not a corrupt one. The differencing refusal below is the case
 where that distinction is easiest to trip over.</p>
+<h2 id="the-report">The report<a class="headerlink" href="#the-report" title="Permanent link">&para;</a></h2>
+<p>A clean qcow2 check ends with qemu-img's allocation line and image end
+offset:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>No errors were found on the image.
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>354/1792 = 19.75% allocated, 51.98% fragmented, 41.53% compressed clusters
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>Image end offset: 21692416
+</code></pre></div>
+<p>The JSON form carries the same figures as <code>total-clusters</code>,
+<code>allocated-clusters</code>, <code>fragmented-clusters</code> and <code>compressed-clusters</code>.
+Each is a count of clusters, counted as qemu counts them:</p>
+<ul>
+<li><strong>Total</strong> clusters are the virtual size in clusters, rounded up,
+  however much of the L1 and L2 tables is allocated.</li>
+<li><strong>Allocated</strong> clusters are guest clusters with a host cluster behind
+  them, including compressed ones and, with an external data file, the
+  clusters in that file. Metadata such as L2 tables is not counted.</li>
+<li><strong>Fragmented</strong> clusters are allocated clusters whose host offset does
+  not follow on from the previous allocated cluster <em>of the same L2
+  table</em>. The first cluster of each table starts a new run. Every
+  compressed cluster counts as fragmented, because neighbouring
+  compressed clusters still share host sectors.</li>
+<li><strong>Compressed</strong> clusters are allocated clusters stored compressed.</li>
+<li>In the human line, both are shares of the <em>allocated</em> clusters, not
+  of the total.</li>
+</ul>
+<p>The <strong>image end offset</strong> is the end of the highest cluster in use: the
+highest whose stored refcount is non-zero, or that the walk reached,
+whichever is later. It is a whole number of clusters, and it counts
+refcount blocks, snapshot tables and bitmap structures, which the walk
+does not visit, through their refcounts.</p>
+<p>Which of these a report contains follows qemu-img too:</p>
+<ul>
+<li>The allocation line is printed only when there is a total and
+  something is allocated. An empty image's report ends with its image
+  end offset alone.</li>
+<li>A VMDK or VHDX report prints neither line, because qemu's drivers for
+  those formats compute no figures. The default JSON still carries the
+  figures instar's guest computes, so that every report has the same
+  keys; see <a href="/components/instar/quirks/output/#check-json-schema-consistency">Check JSON schema consistency</a>.</li>
+<li>A VHD report keeps both lines. qemu-img refuses to check a VHD at all,
+  so there is no qemu form to follow.</li>
+<li>Under <code>--unsafe-quirks</code> the JSON leaves out every figure that is zero,
+  as qemu-img does.</li>
+</ul>
 <h2 id="vmdk-validation">VMDK validation<a class="headerlink" href="#vmdk-validation" title="Permanent link">&para;</a></h2>
 <p>For VMDK images (monolithicSparse, streamOptimized, and
 monolithicFlat — including the multi-extent twoGbMaxExtentFlat
@@ -16084,10 +16152,9 @@ and twoGbMaxExtentFlat -- is reported clean, exit 0, which is what
 descriptor: its extent lines, each line's kind and declared span, and
 the bound on how many extents there may be, all of which are checked
 before the guest starts, so a descriptor that fails any of them is
-refused rather than reported on. The verdict and the exit code are
-qemu-img's; the report is not, for this or any other VMDK, because
-instar prints allocation figures and an image end offset that qemu's
-vmdk driver does not compute (#1051).</p>
+refused rather than reported on. The verdict, the exit code and the
+human report are qemu-img's; see <a href="#the-report">The report</a> for the
+figures a VMDK's JSON keeps.</p>
 <p>An extent whose declared span is longer than the file behind it is
 not a corruption. The bytes past the end of the file are served as
 zeros, which is what a flat extent means, and <code>qemu-img check</code> passes
@@ -16140,17 +16207,18 @@ both.</p>
 <p>Two limits on what the report says about a descriptor of several
 sparse extents:</p>
 <ul>
-<li>The allocation and fragmentation figures describe the <strong>first</strong>
-  extent only, not the whole descriptor. Only the errors found in
-  later extents are added to the result, so <code>64/32832 = 0.19%
-  allocated</code> is the first extent's count, and so is the image end
-  offset. <code>info --chain</code> has the same first-extent-only shape
+<li>The allocation and fragmentation figures in the JSON describe the
+  <strong>first</strong> extent only, not the whole descriptor. Only the errors found
+  in later extents are added to the result, so <code>"allocated-clusters":
+  64</code> and <code>"total-clusters": 32832</code> are the first extent's counts, and
+  so is the image end offset. <code>info --chain</code> has the same first-extent-only shape
   (<a href="https://github.com/shakenfist/instar/issues/927">#927</a>).</li>
 <li>An error report says how many errors were found, and never which
   extent holds them: "1 errors were found on the image" is the same
   for damage in the first extent and the sixty-fourth, and the JSON
   names no extent either. To find which, run <code>instar check</code> on each
-  extent file on its own.</li>
+  extent file on its own
+  (<a href="https://github.com/shakenfist/instar/issues/1119">#1119</a>).</li>
 </ul>
 <p>An extent cut off inside its grain data, with its metadata intact, is
 not an error at the default 64 KiB sector size, and <code>qemu-img check</code>
@@ -16242,12 +16310,12 @@ previous versions.</p>
 only the sectors that differ from a parent image. <code>check</code> reads an image
 on its own rather than composing a parent chain into it, so it
 <strong>refuses</strong> such an image instead of validating it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>$ instar check vhdx-diff-child.vhdx
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>check: source is a differencing VHDX image, and check reads an image on
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>its own rather than composing a parent into it, so the sectors it leaves
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>to its parent could not be composed
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>$ echo $?
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>$ instar check vhdx-diff-child.vhdx
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>check: source is a differencing VHDX image, and check reads an image on
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>its own rather than composing a parent into it, so the sectors it leaves
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>to its parent could not be composed
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>$ echo $?
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>1
 </code></pre></div>
 <p>This is unchanged by <code>--chain</code>: a differencing source is refused whether
 or not the chain flag is given, since the refusal happens before any
@@ -16282,10 +16350,10 @@ the image's region table declares. Before this, <code>check</code>'s own BAT and
 region-table validation never cross-checked a block's offset against
 the regions it had just parsed, so such a block claimed an
 overlap-bitmap slot nothing else held and the image came back clean:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>$ instar check malformed.vhdx
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>1 errors were found on the image.
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>$ echo $?
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>$ instar check malformed.vhdx
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>1 errors were found on the image.
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>$ echo $?
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>2
 </code></pre></div>
 <p>(<code>--verbose</code> additionally traces <code>"[GUEST] check: VHDX block inside a
 declared region"</code>, or <code>"[GUEST] check: VHDX block at file offset

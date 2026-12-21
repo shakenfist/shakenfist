@@ -16527,8 +16527,8 @@ layer. For file-backed images, this includes:</p>
 directly. The addition improves transparency for debugging and scripting.</p>
 <p>An image that is several files on disk has one child per file. A VMDK
 descriptor that resolves to separate extent files -- <code>monolithicFlat</code> and the
-<code>twoGbMaxExtent*</code> split subformats (of which <code>instar create</code> can write
-<code>twoGbMaxExtentFlat</code>) -- exposes an <code>/extents.N</code> child per extent
+<code>twoGbMaxExtent*</code> split subformats (both of which <code>instar create</code> and
+<code>instar convert</code> write) -- exposes an <code>/extents.N</code> child per extent
 ahead of the descriptor's own <code>/file</code> child, and qemu-img walks the extents
 from last to first while keeping each one's own index, so the array reads
 <code>extents.N-1</code> down to <code>extents.0</code> and then <code>file</code>. Select a child by its

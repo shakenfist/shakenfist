@@ -16477,8 +16477,11 @@ asked -- each records how.</p>
    <code>monolithicSparse</code>, <code>streamOptimized</code> and <code>monolithicFlat</code> is filed
    as <a href="https://github.com/shakenfist/instar/issues/964">#964</a> and named
    in Future work. The inconsistency the cost paragraph predicts is
-   therefore live from phase 4 onwards, and phase 17 still owes the
-   documentation of it.</p>
+   therefore live from phase 4 onwards. It is documented in
+   <code>docs/create.md</code> ("VMDK descriptors omit qemu's DDB lines"), where
+   the 204dff35 docs restructure moved it from <code>docs/quirks.md</code>; phase
+   17 corrects that section's account of convert and points the other
+   split VMDK pages at it.</p>
 <ol>
 <li><strong>How are extent paths derived, and what is refused?</strong>
    <em>Recommendation:</em> derive strictly from the output argument's own
@@ -16785,13 +16788,13 @@ this table whether it is merged.</p>
 <tr>
 <td>16. Fuzzing</td>
 <td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-16-fuzz/">PLAN-multi-extent-vmdk-phase-16-fuzz.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>81f2c81f</td>
 </tr>
 <tr>
 <td>17. Documentation</td>
-<td>PLAN-multi-extent-vmdk-phase-17-docs.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-17-docs/">PLAN-multi-extent-vmdk-phase-17-docs.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -17240,7 +17243,18 @@ part of the work and not a tidy-up.</p>
 <code>docs/format-internals.md</code>, <code>docs/vmdk/vmdk-format.md</code>, the CHANGELOG,
 and <code>ARCHITECTURE.md</code> -- the last only because rotation changes the
 shape of the device model, which is exactly what that file is for.
-Documents the <code>ddb.*</code> inconsistency from open question 3 explicitly.</p>
+Documents the <code>ddb.*</code> inconsistency from open question 3 explicitly.
+Phase 17's survey corrected this section. There is no CHANGELOG to
+update: the repository keeps none, and a pre-commit hook refuses one.
+Rotation was never built, and phase 6 already wrote the concatenated
+output device into <code>ARCHITECTURE.md</code>. Phases 3 to 16 documented their
+own work as they landed, so <code>create.md</code>, <code>measure.md</code>, <code>resize.md</code> and
+<code>check.md</code> are complete, and the <code>ddb.*</code> section already exists in
+<code>docs/create.md</code>. What the phase does is correct nine statements that
+later phases made false, fix the <code>ddb.*</code> section's claim that only
+<code>create</code> writes the block, point three pages at that section, link
+three open issues, and tidy <code>ARCHITECTURE.md</code>'s output-extent
+paragraph.</p>
 <p><strong>18. Push audit.</strong> Per the shared block above.</p>
 <h2 id="agent-guidance">Agent guidance<a class="headerlink" href="#agent-guidance" title="Permanent link">&para;</a></h2>
 <h3 id="execution-model">Execution model<a class="headerlink" href="#execution-model" title="Permanent link">&para;</a></h3>

@@ -6027,10 +6027,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cross-version-listing-format-instar-tracks-the-modern-layout" class="md-nav__link">
+  <a href="#cross-version-listing-format-instar-follows-the-detected-qemu-img" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Cross-version listing format: instar tracks the modern layout
+        Cross-version listing format: instar follows the detected qemu-img
       
     </span>
   </a>
@@ -16269,10 +16269,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cross-version-listing-format-instar-tracks-the-modern-layout" class="md-nav__link">
+  <a href="#cross-version-listing-format-instar-follows-the-detected-qemu-img" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Cross-version listing format: instar tracks the modern layout
+        Cross-version listing format: instar follows the detected qemu-img
       
     </span>
   </a>
@@ -16386,7 +16386,8 @@
 <p><code>instar snapshot</code> lists, creates, applies, and deletes the
 internal snapshots of a qcow2 image. It is the safe, sandboxed
 equivalent of <code>qemu-img snapshot</code>: list output is byte-identical
-to <code>qemu-img snapshot -l</code> (modern ≥9.0 layout), and the three
+to <code>qemu-img snapshot -l</code>, in the layout of the qemu-img it detects
+(the columns changed at 9.0), and the three
 mutating modes produce images that are bit-for-bit identical to
 qemu-img's given identical inputs, modulo the documented
 freed-cluster and file-tail notes below.</p>
@@ -16470,8 +16471,8 @@ including its bounded 16-entry lookup cap).</p>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>TZ=UTC instar snapshot -l image.qcow2     # deterministic DATE column
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>instar snapshot --output=json image.qcow2
 </code></pre></div>
-<p>Human output is byte-identical to <code>qemu-img snapshot -l</code> in the
-modern (qemu ≥ 9.0) layout: <code>Snapshot list:</code> prefix (only when at
+<p>Human output is byte-identical to <code>qemu-img snapshot -l</code>. In the
+modern (qemu ≥ 9.0) layout that means: <code>Snapshot list:</code> prefix (only when at
 least one snapshot exists; an empty table prints nothing and
 exits 0), the <code>ID TAG VM_SIZE DATE VM_CLOCK ICOUNT</code> header, dates
 rendered in <strong>local time</strong> (pin <code>TZ=UTC</code> for reproducible
@@ -16735,7 +16736,7 @@ returns the bare string <code>"0"</code> for zero bytes, matching qemu-img's
 <strong>info</strong> output. The snapshot renderer therefore wraps the helper
 with a <code>0</code>-byte short-circuit so the <code>VM_SIZE</code> column matches the
 qemu-img snapshot dump rather than the qemu-img info dump.</p>
-<h3 id="cross-version-listing-format-instar-tracks-the-modern-layout">Cross-version listing format: instar tracks the modern layout<a class="headerlink" href="#cross-version-listing-format-instar-tracks-the-modern-layout" title="Permanent link">&para;</a></h3>
+<h3 id="cross-version-listing-format-instar-follows-the-detected-qemu-img">Cross-version listing format: instar follows the detected qemu-img<a class="headerlink" href="#cross-version-listing-format-instar-follows-the-detected-qemu-img" title="Permanent link">&para;</a></h3>
 <p><code>qemu-img snapshot -l</code> output changed format between qemu 8.x and
 9.0 (see <a href="#the-column-layout-changed-at-qemu-90">The column layout changed at qemu
 9.0</a> for an example of each
@@ -16749,10 +16750,12 @@ two profile families:</p>
  <code>VM_CLOCK</code> (underscore-separated), clock rendered with 4-digit
  hours (<code>0000:00:00.000</code>), matching instar's renderer.</li>
 </ul>
-<p>instar implements the new (≥9.0) format. The integration tests
-compare <code>instar snapshot -l</code> output against the newest-format
-profile and use the old-format profiles only to validate the
-captured baselines. The raw per-version baselines for all 80
+<p>instar renders both, choosing from the detected qemu-img's
+profile (<code>snapshot_underscored_columns</code>, true from 9.0). The
+integration tests (<code>tests/test_snapshot.py:TestSnapshotListHuman</code>)
+compare <code>instar snapshot -l</code> byte for byte against the baseline
+for the profile the host's qemu-img resolves to, old or new. The
+raw per-version baselines for all 80
 matrix versions live in
 <code>instar-testdata/expected-outputs/snapshot-list-human/</code>.</p>
 <h3 id="snapshot-names-up-to-255-bytes-are-listed-in-full">Snapshot names up to 255 bytes are listed in full<a class="headerlink" href="#snapshot-names-up-to-255-bytes-are-listed-in-full" title="Permanent link">&para;</a></h3>

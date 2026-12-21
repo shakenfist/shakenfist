@@ -16614,30 +16614,21 @@ always matches qemu-img for maximum compatibility.</p>
 <h2 id="check-json-schema-consistency">Check JSON Schema Consistency<a class="headerlink" href="#check-json-schema-consistency" title="Permanent link">&para;</a></h2>
 <p><strong>Classification: Safe Quirk</strong> - Affects JSON output schema predictability.</p>
 <h3 id="observed-behavior_5">Observed Behavior<a class="headerlink" href="#observed-behavior_5" title="Permanent link">&para;</a></h3>
-<p><code>qemu-img check --output=json</code> conditionally omits fields from its JSON
-output when their values are zero. For example, a QCOW2 image with no
-corruptions produces:</p>
+<p><code>qemu-img check --output=json</code> leaves a key out when its value is zero,
+and leaves every figure out for a format whose driver computes none.
+A clean qcow2 with nothing allocated produces, on qemu-img 10.0:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"test.qcow2"</span><span class="p">,</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qcow2"</span><span class="p">,</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="nt">"image-end-offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">262144</span><span class="p">,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">"total-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nt">"check-errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nt">"image-end-offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">262144</span><span class="p">,</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nt">"total-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="nt">"allocated-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">    </span><span class="nt">"fragmented-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">}</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"test.qcow2"</span><span class="p">,</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qcow2"</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">}</span>
 </code></pre></div>
-<p>The <code>corruptions</code>, <code>leaks</code>, and <code>refcount-errors</code> fields are absent.
-They only appear when their values are greater than zero:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"corrupt.qcow2"</span><span class="p">,</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qcow2"</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nt">"check-errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nt">"corruptions"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nt">"image-end-offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">262144</span><span class="p">,</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="err">...</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="p">}</span>
-</code></pre></div>
+<p><code>corruptions</code>, <code>leaks</code>, <code>allocated-clusters</code>, <code>fragmented-clusters</code> and
+<code>compressed-clusters</code> are absent, and appear only once they are greater
+than zero. A VMDK or VHDX report has <code>check-errors</code>, <code>filename</code> and
+<code>format</code> and nothing else.</p>
 <h3 id="why-this-matters_1">Why This Matters<a class="headerlink" href="#why-this-matters_1" title="Permanent link">&para;</a></h3>
 <ol>
 <li>
@@ -16656,44 +16647,53 @@ They only appear when their values are greater than zero:</p>
 </ol>
 <h3 id="instar-behavior_5">instar Behavior<a class="headerlink" href="#instar-behavior_5" title="Permanent link">&para;</a></h3>
 <p><strong>Default behavior (consistent schema)</strong>: instar always includes
-<code>corruptions</code>, <code>leaks</code>, and <code>refcount-errors</code> in JSON output,
-regardless of their values. This provides a predictable, fixed schema
-that callers can rely on:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"test.qcow2"</span><span class="p">,</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qcow2"</span><span class="p">,</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span><span class="nt">"check-errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span><span class="nt">"corruptions"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="nt">"leaks"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">    </span><span class="nt">"refcount-errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">    </span><span class="nt">"image-end-offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">262144</span><span class="p">,</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">    </span><span class="nt">"total-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">    </span><span class="nt">"allocated-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">    </span><span class="nt">"fragmented-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="p">}</span>
+<code>corruptions</code>, <code>leaks</code>, <code>refcount-errors</code> and the five figures,
+whatever their values and whatever the format. A VMDK or VHDX report
+therefore carries the figures instar's guest computed, which qemu-img
+has no equivalent for. instar also always adds <code>dirty</code>, <code>corrupt</code>,
+<code>chain-errors</code>, <code>subcluster-errors</code> and <code>repair-incomplete</code>, which
+qemu-img never prints. Keys come in a fixed, readable order rather than
+qemu's hash order:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/test.qcow2"</span><span class="p">,</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qcow2"</span><span class="p">,</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nt">"check-errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nt">"corruptions"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nt">"leaks"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="nt">"refcount-errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">    </span><span class="nt">"image-end-offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">262144</span><span class="p">,</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">    </span><span class="nt">"total-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">    </span><span class="nt">"allocated-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">    </span><span class="nt">"fragmented-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">    </span><span class="nt">"compressed-clusters"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="w">    </span><span class="nt">"dirty"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">    </span><span class="nt">"corrupt"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">    </span><span class="nt">"chain-errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">    </span><span class="nt">"subcluster-errors"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">    </span><span class="nt">"repair-incomplete"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="p">}</span>
 </code></pre></div>
-<p><strong>With <code>--unsafe-quirks</code> flag</strong>: instar matches qemu-img's behavior,
-omitting <code>corruptions</code>, <code>leaks</code>, and <code>refcount-errors</code> when their
-values are zero.</p>
-<h3 id="current-validation-limitations">Current Validation Limitations<a class="headerlink" href="#current-validation-limitations" title="Permanent link">&para;</a></h3>
-<p>instar's QCOW2 check implementation has the following limitations compared
-to qemu-img:</p>
-<ol>
-<li>
-<p><strong>Partial L2 table validation</strong>: Only the first sector of each L2 table
-   is validated (approximately 12.5% coverage for 64KB clusters). The
-   fragmentation calculation is based on this partial sample.</p>
-</li>
-<li>
-<p><strong>No refcount validation</strong>: The refcount table offset is verified, but
-   individual refcount entries are not read or validated. This means:</p>
-</li>
-<li><code>refcount-errors</code> will always be 0</li>
-<li><code>leaks</code> will always be 0</li>
-</ol>
-<p>Users comparing instar output against <code>qemu-img check</code> may notice these
-discrepancies, particularly for images with refcount issues or extensive
-L2 table corruption beyond the first sector.</p>
+<p><strong>With <code>--unsafe-quirks</code> flag</strong>: instar leaves out <code>corruptions</code>,
+<code>leaks</code>, <code>refcount-errors</code> and every figure whose value is zero, so the
+keys qemu-img prints are exactly the ones present beside instar's own.
+Key order is still instar's.</p>
+<p>The human report has no schema to keep fixed, so it follows qemu-img in
+both modes; see <a href="/components/instar/check/#the-report">The report</a>.</p>
+<h3 id="where-the-figures-still-differ">Where the figures still differ<a class="headerlink" href="#where-the-figures-still-differ" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>check-errors</code> is instar's total error count. qemu-img reports only
+  errors internal to the check itself, normally 0 even for a corrupt
+  image, and keeps corruptions and leaks separate.</li>
+<li><code>refcount-errors</code> is instar's own count. qemu-img folds refcount
+  errors into <code>corruptions</code>.</li>
+<li>A qcow2 with an internal snapshot or a persistent bitmap is reported
+  with leaks that qemu-img does not see, because instar's walk does not
+  visit the clusters only those structures reference
+  (<a href="https://github.com/shakenfist/instar/issues/1143">#1143</a>).</li>
+<li>A qcow2 with more clusters than the scratch tracking bitmap can hold
+  is not leak-scanned, so its image end offset is the walk's alone and
+  can be lower than qemu-img's.</li>
+</ul>
 <h2 id="a-raw-sources-virtual-size-is-its-file-length-rounded-to-a-sector">A raw source's virtual size is its file length, rounded to a sector<a class="headerlink" href="#a-raw-sources-virtual-size-is-its-file-length-rounded-to-a-sector" title="Permanent link">&para;</a></h2>
 <p><strong>Classification: Not a quirk</strong> (recorded because it was one)</p>
 <p>A raw or otherwise unidentified image has no header stating a virtual
@@ -16743,19 +16743,21 @@ mode, from both tools, rather than an empty array.</p>
   node, and the disk size is <code>0 B</code>, which is what qemu-img reports for
   a device's allocation. No block device is reachable from the test
   environment, so the suite asserts this on <code>/dev/null</code> and regular
-  files, and <code>tools/verify-block-device-parity.sh</code> diffs all three
-  operations against qemu-img on a loop device in a privileged
-  container, by hand. A seek that <em>fails</em> on a block device is
+  files, and <code>tools/verify-block-device-parity.sh</code> diffs these
+  operations, and the ones below, against qemu-img on a loop device in
+  a privileged container, by hand. A seek that <em>fails</em> on a block device is
   reported as an error rather than as a length of zero, since a block
   device always has one; only a character device answers zero when it
   cannot seek.</li>
-<li><strong>the host half of the fix is those three operations only.</strong> The
-  guest <code>info</code> probe that chain discovery runs, <code>check</code> and <code>commit</code>
-  still take an input's length from <code>stat</code>, so <code>convert</code>, <code>compare</code>,
-  <code>dd</code>, <code>bench</code>, <code>check</code> and <code>commit</code> still see a block device as a
-  source with no bytes, and the answers in the table below are what
-  they give for one too (#1045).</li>
-<li><strong>the guest half of the fix reaches past those three operations</strong>,
+<li><strong>every operation measures a device it reads by the same seek.</strong>
+  The guest <code>info</code> probe that chain discovery and <code>commit</code> run, and the
+  devices a composed chain attaches, external data files included,
+  took an input's length from <code>stat</code> until #1045, so <code>convert</code>,
+  <code>compare</code>, <code>dd</code>, <code>bench</code> and <code>commit</code> saw a block device as a source
+  with no bytes; <code>check</code> measured it by the seek already. An in-place
+  operation's writable target is still measured by <code>stat</code>.</li>
+<li><strong>the guest half of the #1030 fix reaches past <code>info</code>, <code>map</code> and
+  <code>measure</code></strong>,
   because backing-chain discovery probes an image by running the guest
   <code>info</code> operation. Every operation that discovers a chain therefore
   stopped failing on a source with no bytes at the same moment <code>info</code>
@@ -16783,7 +16785,7 @@ mode, from both tools, rather than an empty array.</p>
 <tr>
 <td><code>convert</code>, <code>dd</code></td>
 <td>the same discovery failure</td>
-<td>still refused, but by the host and under its own name: <code>input image has zero virtual size</code>, where qemu-img writes a zero-byte output (#1040)</td>
+<td>a zero-byte output, as qemu-img writes (#1040); see "The size of the output" in <a href="/components/instar/convert/">convert.md</a></td>
 </tr>
 </tbody>
 </table>
@@ -16791,14 +16793,15 @@ mode, from both tools, rather than an empty array.</p>
 <code>zero-byte-early-failure</code> and no longer does. The parity both it and
 <code>compare</code> now have is pinned by
 <code>TestBenchReadBehaviour.test_zero_byte_source_fails_like_qemu_img</code> and
-by <code>TestCompareZeroLengthSource</code>. <code>check</code> does not discover a chain
-for a plain input, so none of this reached it: it still answers <code>image
-check failed: no result received</code> where qemu-img exits 63 (#1041).</p>
+by <code>TestCompareZeroLengthSource</code>; that of <code>convert</code> and <code>dd</code> by
+<code>tests/test_zero_length_source.py</code>. <code>check</code> does not discover a chain
+for a plain input, so none of this reached it; it detects such a source
+as raw and exits 63, as qemu-img does (#1041).</p>
 <p><code>map</code> also splits the final partial sector, as qemu-img does, because
 the file's own bytes end before the virtual size does:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>$ instar map --output=json odd.raw      # 1025-byte file
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>[{ "start": 0, "length": 1025, ... "zero": false, "data": true, "offset": 0},
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a> { "start": 1025, "length": 511, ... "zero": true, "data": false, "offset": 1025}]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>$ instar map --output=json odd.raw      # 1025-byte file
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>[{ "start": 0, "length": 1025, ... "zero": false, "data": true, "offset": 0},
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a> { "start": 1025, "length": 511, ... "zero": true, "data": false, "offset": 1025}]
 </code></pre></div>
 <h2 id="durability-of-a-finished-output">Durability of a finished output<a class="headerlink" href="#durability-of-a-finished-output" title="Permanent link">&para;</a></h2>
 <p>An <code>instar</code> run that exits 0 has made its output durable, if that output
