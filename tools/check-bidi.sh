@@ -32,15 +32,13 @@ set -euo pipefail
 # messages and patches for the same class; keep it a single
 # single-quoted assignment, or that scan dies.
 #
-# Deliberately NOT wired into .pre-commit-config.yaml here, unlike the
-# copies in ryll and client-python-k3s. Seven pages under
-# docs/developer_guide/api_reference/ carry U+200B zero-width spaces
-# pasted out of the Swagger UI's rendering of long paths, so a tree-wide
-# hook would fail every commit until those are cleaned up. wave0-scan.sh
-# passes this script only a branch's changed files instead. The
-# divergence from the sibling repositories is intentional -- see the
-# note in MERGE-TEMPLATE.md's Step 2 -- so do not "fix" it by adding the
-# hook; clean the codepoints first, then add it.
+# A pre-commit hook as well as a Wave 0 tool. A codepoint which a
+# renderer explains away is still refused: do not give this an exclusion
+# path for the files it inconveniences, which leaves it looking like a
+# check while quietly not being one over the files most likely to be
+# pasted out of a web UI -- clean the codepoints instead.
+# MERGE-TEMPLATE.md's Step 2 holds that reasoning, and why Wave 0 scans
+# only a branch's changed files.
 PATTERN='[\x{202a}-\x{202e}\x{2066}-\x{2069}\x{200b}-\x{200f}\x{feff}]'
 
 if [ $# -eq 0 ]; then

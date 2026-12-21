@@ -153,7 +153,7 @@ is available [in the user guide](/user_guide/metadata/).
 
 ???+ tip "REST API calls"
 
-    * [GET ​/nodes/{node}​/metadata](https://openapi.shakenfist.com/#/nodes/get_nodes__node__metadata): Get metadata for a node.
+    * [GET /nodes/{node}/metadata](https://openapi.shakenfist.com/#/nodes/get_nodes__node__metadata): Get metadata for a node.
     * [POST /nodes/{node}/metadata](https://openapi.shakenfist.com/#/nodes/post_nodes__node__metadata): Create a new metadata key for a node.
     * [DELETE /nodes/{node}/metadata/{key}](https://openapi.shakenfist.com/#/nodes/delete_nodes__node__metadata__key_): Delete a specific metadata key for a node.
     * [PUT /nodes/{node}/metadata/{key}](https://openapi.shakenfist.com/#/nodes/put_nodes__node__metadata__key_): Update an existing metadata key for a node.

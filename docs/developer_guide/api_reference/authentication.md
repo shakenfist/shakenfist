@@ -822,7 +822,7 @@ is available [in the user guide](/user_guide/metadata/).
 
 ???+ tip "REST API calls"
 
-    * [GET ​/namespaces/{namespace}​/metadata](https://openapi.shakenfist.com/#/auth/get_auth_namespaces__namespace__metadata): Get metadata for a namespace.
+    * [GET /namespaces/{namespace}/metadata](https://openapi.shakenfist.com/#/auth/get_auth_namespaces__namespace__metadata): Get metadata for a namespace.
     * [POST /namespaces/{namespace}/metadata](https://openapi.shakenfist.com/#/auth/post_auth_namespaces__namespace__metadata): Create a new metadata key for a namespace.
     * [DELETE /namespaces/{namespace}/metadata/{key}](https://openapi.shakenfist.com/#/auth/delete_auth_namespaces__namespace__metadata__key_): Delete a specific metadata key for a namespace.
     * [PUT /namespaces/{namespace}/metadata/{key}](https://openapi.shakenfist.com/#/auth/delete_auth_namespaces__namespace__trust__external_namespace_): Update an existing metadata key for a namespace.

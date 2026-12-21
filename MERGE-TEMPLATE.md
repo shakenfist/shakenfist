@@ -320,21 +320,27 @@ the one result this must never report as clean.
 
 ### A note on `check-bidi.sh` and the whole tree
 
-`tools/check-bidi.sh` is a Wave 0 tool here and not a
-pre-commit hook, and the reason is a pre-existing wart
-rather than a design choice. Pages under
-`docs/developer_guide/api_reference/` carry U+200B zero-width
-spaces (the count is in `check-bidi.sh`'s header comment), pasted out of the Swagger UI's
-rendering of long paths — `[GET ​/artifacts​/{artifact_ref}​/metadata]`
-and its siblings. They are cosmetic and harmless, but a
-tree-wide hook would fail every commit until they are gone.
-Wave 0 therefore passes the scanner only the branch's
-changed files. Cleaning up those codepoints and then wiring
-the hook tree-wide is worth doing, and is the honest
-sequencing: weakening the scanner with an exclusion path
-would leave it looking like a check while quietly not being
-one over the files most likely to be copy-pasted from a web
-UI.
+`tools/check-bidi.sh` is a pre-commit hook as well as a
+Wave 0 tool, and it was not always. Seven pages under
+`docs/developer_guide/api_reference/` carried U+200B
+zero-width spaces, pasted out of the Swagger UI's rendering
+of long paths, so a tree-wide run reported those and nothing
+else and a hook would have failed every commit until they
+were gone. The sequencing which fixed that was to clean the
+codepoints and then wire the hook, rather than to give the
+scanner an exclusion path: an exclusion would have left it
+looking like a check while quietly not being one over the
+files most likely to be pasted out of a web UI. A path
+quoted here names the codepoint as `U+200B` rather than
+embedding one, so that this file passes the scan it
+describes.
+
+Wave 0 still passes the scanner only the branch's changed
+files, which asks a different question from the hook's. The
+hook asks whether the tree is clean. Wave 0 asks what this
+branch added, because a codepoint which arrives with the
+branch is the finding, and one which was already in the
+tree is not the contributor's to answer for.
 
 ### What CI adds, and why it is not a substitute
 

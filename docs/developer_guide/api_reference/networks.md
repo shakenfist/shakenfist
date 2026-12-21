@@ -276,7 +276,7 @@ block using the REST API.
 
 ???+ tip "REST API calls"
 
-    * [GET ​/networks​/{network_ref}​/addresses](https://openapi.shakenfist.com/#/networks/get_networks__network_ref__addresses): list address allocations for a given network.
+    * [GET /networks/{network_ref}/addresses](https://openapi.shakenfist.com/#/networks/get_networks__network_ref__addresses): list address allocations for a given network.
 
 ??? example "Python API client: list address allocations for a network"
 
@@ -320,8 +320,8 @@ only reservations made this way can be released this way.
 
 ???+ tip "REST API calls"
 
-    * [POST ​/networks​/{network_ref}​/addresses​/{address}](https://openapi.shakenfist.com/#/networks/post_networks__network_ref__addresses__address_): reserve a specific address in a network.
-    * [DELETE ​/networks​/{network_ref}​/addresses​/{address}](https://openapi.shakenfist.com/#/networks/delete_networks__network_ref__addresses__address_): release an address reserved that way.
+    * [POST /networks/{network_ref}/addresses/{address}](https://openapi.shakenfist.com/#/networks/post_networks__network_ref__addresses__address_): reserve a specific address in a network.
+    * [DELETE /networks/{network_ref}/addresses/{address}](https://openapi.shakenfist.com/#/networks/delete_networks__network_ref__addresses__address_): release an address reserved that way.
 
     Reserving an address which is already in use returns a 409, and releasing
     an address held by anything but a manual reservation returns a 403.
@@ -370,7 +370,7 @@ documented here instead of on the network interfaces page.
 ???+ tip "REST API calls"
 
     * [POST /networks/{network_ref}/route](https://openapi.shakenfist.com/#/networks/post_networks__network_ref__route): route an address to this network.
-    * [DELETE ​/networks​/{network_ref}​/route​/{address}](https://openapi.shakenfist.com/#/networks/delete_networks__network_ref__route__address_): unroute an address.
+    * [DELETE /networks/{network_ref}/route/{address}](https://openapi.shakenfist.com/#/networks/delete_networks__network_ref__route__address_): unroute an address.
 
 ??? example "Python API client: add a routed address"
 
@@ -401,7 +401,7 @@ is available [in the user guide](/user_guide/metadata/).
 
 ???+ tip "REST API calls"
 
-    * [GET ​/networks/{network_ref}​/metadata](https://openapi.shakenfist.com/#/networks/get_networks__network_ref__metadata): Get metadata for a network.
+    * [GET /networks/{network_ref}/metadata](https://openapi.shakenfist.com/#/networks/get_networks__network_ref__metadata): Get metadata for a network.
     * [POST /networks/{network_ref}/metadata](https://openapi.shakenfist.com/#/networks/post_networks__network_ref__metadata): Create a new metadata key for a network.
     * [DELETE /networks/{network_ref}/metadata/{key}](https://openapi.shakenfist.com/#/networks/delete_networks__network_ref__metadata__key_): Delete a specific metadata key for a network.
     * [PUT /networks/{network_ref}/metadata/{key}](https://openapi.shakenfist.com/#/networks/put_networks__network_ref__metadata__key_): Update an existing metadata key for a network.
@@ -450,7 +450,7 @@ describes the `has_pending_operations` field.
 
 ???+ tip "REST API calls"
 
-    * [GET ​/networks/{network_ref}​/clusteroperations](https://openapi.shakenfist.com/#/networks/get_networks__network_ref__clusteroperations): Get cluster operations for an network.
+    * [GET /networks/{network_ref}/clusteroperations](https://openapi.shakenfist.com/#/networks/get_networks__network_ref__clusteroperations): Get cluster operations for an network.
 
 ??? example "Python API client: get queued cluster operations for an network"
 

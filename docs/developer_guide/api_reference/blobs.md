@@ -177,7 +177,7 @@ is available [in the user guide](/user_guide/metadata/).
 
 ???+ tip "REST API calls"
 
-    * [GET ​/blobs​/{blob_uuid}​/metadata](https://openapi.shakenfist.com/#/blobs/get_blobs__blob_uuid__metadata): Get metadata for a blob.
+    * [GET /blobs/{blob_uuid}/metadata](https://openapi.shakenfist.com/#/blobs/get_blobs__blob_uuid__metadata): Get metadata for a blob.
     * [POST /blobs/{blob_uuid}/metadata](https://openapi.shakenfist.com/#/blobs/post_blobs__blob_uuid__metadata): Create a new metadata key for a blob.
     * [DELETE /blobs/{blob_uuid}/metadata/{key}](https://openapi.shakenfist.com/#/blobs/delete_blobs__blob_uuid__metadata__key_): Delete a specific metadata key for a blob.
     * [PUT /blobs/{blob_uuid}/metadata/{key}](https://openapi.shakenfist.com/#/blobs/put_blobs__blob_uuid__metadata__key_): Update an existing metadata key for a blob.
