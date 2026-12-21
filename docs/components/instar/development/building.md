@@ -285,8 +285,9 @@ instar/
 │   └── rust-lint/  # Stable Rust for linting
 ├── src/            # Main instar implementation
 │   ├── vmm/        # Virtual machine monitor (host-side)
+│   ├── fetch/      # instar-fetch, the untrusted host-side byte server
 │   ├── core/       # Core guest initialization
-│   ├── shared/     # Shared library code
+│   ├── shared/     # Shared library code (byte-order helpers, configs)
 │   ├── crates/     # Shared format parsing crates (no_std)
 │   │   ├── qcow2/  # QCOW2 header, L1/L2, decompression, refcounts
 │   │   ├── raw/    # MBR/GPT partition table detection
@@ -318,6 +319,12 @@ instar/
 │   ├── pluggable2/     # Separate binary loading for operations
 │   └── info/           # Image format detection (qemu-img info)
 ├── scripts/        # Build and check scripts
+├── tools/          # CI guards, audits and development helpers
+│   ├── ci/         # Guard scripts and their tests, run in ci-tooling
+│   ├── audit/      # Audit helpers
+│   └── mutate/     # Mutation-testing helpers
+├── .github/        # Workflows and the fork posture and exposure inventories
+├── .claude/        # Agent skills and settings
 ├── tests/          # Integration tests (Python/testtools)
 │   ├── base.py         # Base test class
 │   ├── manifest.json   # Test image definitions
@@ -334,6 +341,16 @@ instar/
 ├── SECURITY.md     # Vulnerability reporting and security policy
 └── README.md
 ```
+
+## Adding a prototype
+
+`prototypes/` holds the experiments instar was built from. They are
+kept as reference material and are not shipped: only the `info`
+prototype was promoted into `src/`. To add one:
+
+1. Create a subdirectory under `prototypes/` with a descriptive name.
+2. Include a README explaining the approach being tested.
+3. Document any dependencies or build requirements.
 
 ## RPM dependency generation
 
