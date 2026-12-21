@@ -510,8 +510,11 @@ asked -- each records how.
    `monolithicSparse`, `streamOptimized` and `monolithicFlat` is filed
    as [#964](https://github.com/shakenfist/instar/issues/964) and named
    in Future work. The inconsistency the cost paragraph predicts is
-   therefore live from phase 4 onwards, and phase 17 still owes the
-   documentation of it.
+   therefore live from phase 4 onwards. It is documented in
+   `docs/create.md` ("VMDK descriptors omit qemu's DDB lines"), where
+   the 204dff35 docs restructure moved it from `docs/quirks.md`; phase
+   17 corrects that section's account of convert and points the other
+   split VMDK pages at it.
 
 4. **How are extent paths derived, and what is refused?**
    *Recommendation:* derive strictly from the output argument's own
@@ -737,8 +740,8 @@ this table whether it is merged.
 | 13. check and resize | [PLAN-multi-extent-vmdk-phase-13-check-resize.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-13-check-resize/) | Complete | b17bbcd9 |
 | 14. Baselines across the version matrix | [PLAN-multi-extent-vmdk-phase-14-baselines.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-14-baselines/) | Complete | 3d74551a |
 | 15. Integration tests | [PLAN-multi-extent-vmdk-phase-15-integration.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-15-integration/) | Complete | d4dab571 |
-| 16. Fuzzing | [PLAN-multi-extent-vmdk-phase-16-fuzz.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-16-fuzz/) | In progress | |
-| 17. Documentation | PLAN-multi-extent-vmdk-phase-17-docs.md | Not started | |
+| 16. Fuzzing | [PLAN-multi-extent-vmdk-phase-16-fuzz.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-16-fuzz/) | Complete | 81f2c81f |
+| 17. Documentation | [PLAN-multi-extent-vmdk-phase-17-docs.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-17-docs/) | In progress | |
 | 18. Push audit | - | Not started | |
 
 ### Phase intents
@@ -1210,6 +1213,17 @@ part of the work and not a tidy-up.
 and `ARCHITECTURE.md` -- the last only because rotation changes the
 shape of the device model, which is exactly what that file is for.
 Documents the `ddb.*` inconsistency from open question 3 explicitly.
+Phase 17's survey corrected this section. There is no CHANGELOG to
+update: the repository keeps none, and a pre-commit hook refuses one.
+Rotation was never built, and phase 6 already wrote the concatenated
+output device into `ARCHITECTURE.md`. Phases 3 to 16 documented their
+own work as they landed, so `create.md`, `measure.md`, `resize.md` and
+`check.md` are complete, and the `ddb.*` section already exists in
+`docs/create.md`. What the phase does is correct nine statements that
+later phases made false, fix the `ddb.*` section's claim that only
+`create` writes the block, point three pages at that section, link
+three open issues, and tidy `ARCHITECTURE.md`'s output-extent
+paragraph.
 
 **18. Push audit.** Per the shared block above.
 

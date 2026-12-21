@@ -265,7 +265,7 @@ instar's parser scanners are simpler than qemu-img's:
 - **VMDK descriptor sources are refused**: a source whose VMDK is a text
   descriptor — `monolithicFlat`, or either `twoGbMaxExtent` subformat —
   is refused in a host-side pre-check before the guest starts, with
-  `measure: VMDK descriptor source images are not yet supported (use
+  `measure: VMDK descriptor source images are not supported (use
   convert -f / qemu-img instead)`. `qemu-img measure` reads these images,
   so it is the workaround. The refusal is policy rather than inability:
   `info`, `check`, `compare` and `convert` read the same images. The

@@ -409,8 +409,7 @@ descriptor's length. Both write the descriptor last, refuse `-c` and
 `--no-create`, and stop at 64 extents; both also refuse a LUKS input,
 as does monolithicFlat. See
 [convert.md](/components/instar/convert/#split-vmdk-output). `measure`
-refuses both subformats. The remaining operations are tracked by
-[PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/).
+predicts both subformats as an output target.
 
 The on-disk layout a sparse extent must have, identical across all 80
 pinned qemu-img versions, is documented in

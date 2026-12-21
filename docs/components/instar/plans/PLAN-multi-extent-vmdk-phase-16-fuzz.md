@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 16: fuzzing
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 

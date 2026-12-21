@@ -288,9 +288,11 @@ qemu-img 6.0.0 through 10.2.0 after the
 ### qemu-img 6.0.0 to 10.2.0 cannot rebase vmdk / vhd / vhdx
 
 `qemu-img rebase -f vpc|vmdk|vhdx ...` rejects with
-`qemu-img: Image format driver does not support rebase` on
-every version 6.0.0 through 10.2.0. instar rebase
-unsafe-mode supports vmdk monolithicSparse; the
+`qemu-img: Could not change the backing file to '<path>': Operation
+not supported`, in safe and unsafe mode alike. The wording is as
+measured on 10.0.13; the refusal itself holds across 6.0.0 to 10.2.0
+but its phrasing was not re-measured on the pinned matrix. instar rebase unsafe-mode supports vmdk
+monolithicSparse; the
 post-rebase descriptor records the new
 `parentFileNameHint` via the cross-tool comparison in
 `TestRebaseSuccessPaths` (the vmdk smoke in

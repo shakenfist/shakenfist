@@ -455,35 +455,24 @@ always matches qemu-img for maximum compatibility.
 
 ### Observed Behavior
 
-`qemu-img check --output=json` conditionally omits fields from its JSON
-output when their values are zero. For example, a QCOW2 image with no
-corruptions produces:
+`qemu-img check --output=json` leaves a key out when its value is zero,
+and leaves every figure out for a format whose driver computes none.
+A clean qcow2 with nothing allocated produces, on qemu-img 10.0:
 
 ```json
 {
-    "filename": "test.qcow2",
-    "format": "qcow2",
+    "image-end-offset": 262144,
+    "total-clusters": 16,
     "check-errors": 0,
-    "image-end-offset": 262144,
-    "total-clusters": 2,
-    "allocated-clusters": 0,
-    "fragmented-clusters": 0
+    "filename": "test.qcow2",
+    "format": "qcow2"
 }
 ```
 
-The `corruptions`, `leaks`, and `refcount-errors` fields are absent.
-They only appear when their values are greater than zero:
-
-```json
-{
-    "filename": "corrupt.qcow2",
-    "format": "qcow2",
-    "check-errors": 3,
-    "corruptions": 3,
-    "image-end-offset": 262144,
-    ...
-}
-```
+`corruptions`, `leaks`, `allocated-clusters`, `fragmented-clusters` and
+`compressed-clusters` are absent, and appear only once they are greater
+than zero. A VMDK or VHDX report has `check-errors`, `filename` and
+`format` and nothing else.
 
 ### Why This Matters
 
@@ -500,46 +489,57 @@ They only appear when their values are greater than zero:
 ### instar Behavior
 
 **Default behavior (consistent schema)**: instar always includes
-`corruptions`, `leaks`, and `refcount-errors` in JSON output,
-regardless of their values. This provides a predictable, fixed schema
-that callers can rely on:
+`corruptions`, `leaks`, `refcount-errors` and the five figures,
+whatever their values and whatever the format. A VMDK or VHDX report
+therefore carries the figures instar's guest computed, which qemu-img
+has no equivalent for. instar also always adds `dirty`, `corrupt`,
+`chain-errors`, `subcluster-errors` and `repair-incomplete`, which
+qemu-img never prints. Keys come in a fixed, readable order rather than
+qemu's hash order:
 
 ```json
 {
-    "filename": "test.qcow2",
+    "filename": "/path/to/test.qcow2",
     "format": "qcow2",
     "check-errors": 0,
     "corruptions": 0,
     "leaks": 0,
     "refcount-errors": 0,
     "image-end-offset": 262144,
-    "total-clusters": 2,
+    "total-clusters": 16,
     "allocated-clusters": 0,
-    "fragmented-clusters": 0
+    "fragmented-clusters": 0,
+    "compressed-clusters": 0,
+    "dirty": false,
+    "corrupt": false,
+    "chain-errors": 0,
+    "subcluster-errors": 0,
+    "repair-incomplete": false
 }
 ```
 
-**With `--unsafe-quirks` flag**: instar matches qemu-img's behavior,
-omitting `corruptions`, `leaks`, and `refcount-errors` when their
-values are zero.
+**With `--unsafe-quirks` flag**: instar leaves out `corruptions`,
+`leaks`, `refcount-errors` and every figure whose value is zero, so the
+keys qemu-img prints are exactly the ones present beside instar's own.
+Key order is still instar's.
 
-### Current Validation Limitations
+The human report has no schema to keep fixed, so it follows qemu-img in
+both modes; see [The report](/components/instar/check/#the-report).
 
-instar's QCOW2 check implementation has the following limitations compared
-to qemu-img:
+### Where the figures still differ
 
-1. **Partial L2 table validation**: Only the first sector of each L2 table
-   is validated (approximately 12.5% coverage for 64KB clusters). The
-   fragmentation calculation is based on this partial sample.
-
-2. **No refcount validation**: The refcount table offset is verified, but
-   individual refcount entries are not read or validated. This means:
-   - `refcount-errors` will always be 0
-   - `leaks` will always be 0
-
-Users comparing instar output against `qemu-img check` may notice these
-discrepancies, particularly for images with refcount issues or extensive
-L2 table corruption beyond the first sector.
+- `check-errors` is instar's total error count. qemu-img reports only
+  errors internal to the check itself, normally 0 even for a corrupt
+  image, and keeps corruptions and leaks separate.
+- `refcount-errors` is instar's own count. qemu-img folds refcount
+  errors into `corruptions`.
+- A qcow2 with an internal snapshot or a persistent bitmap is reported
+  with leaks that qemu-img does not see, because instar's walk does not
+  visit the clusters only those structures reference
+  ([#1143](https://github.com/shakenfist/instar/issues/1143)).
+- A qcow2 with more clusters than the scratch tracking bitmap can hold
+  is not leak-scanned, so its image end offset is the walk's alone and
+  can be lower than qemu-img's.
 
 ## A raw source's virtual size is its file length, rounded to a sector
 
@@ -595,19 +595,21 @@ Four things to know about the answers:
   node, and the disk size is `0 B`, which is what qemu-img reports for
   a device's allocation. No block device is reachable from the test
   environment, so the suite asserts this on `/dev/null` and regular
-  files, and `tools/verify-block-device-parity.sh` diffs all three
-  operations against qemu-img on a loop device in a privileged
-  container, by hand. A seek that *fails* on a block device is
+  files, and `tools/verify-block-device-parity.sh` diffs these
+  operations, and the ones below, against qemu-img on a loop device in
+  a privileged container, by hand. A seek that *fails* on a block device is
   reported as an error rather than as a length of zero, since a block
   device always has one; only a character device answers zero when it
   cannot seek.
-* **the host half of the fix is those three operations only.** The
-  guest `info` probe that chain discovery runs, `check` and `commit`
-  still take an input's length from `stat`, so `convert`, `compare`,
-  `dd`, `bench`, `check` and `commit` still see a block device as a
-  source with no bytes, and the answers in the table below are what
-  they give for one too (#1045).
-* **the guest half of the fix reaches past those three operations**,
+* **every operation measures a device it reads by the same seek.**
+  The guest `info` probe that chain discovery and `commit` run, and the
+  devices a composed chain attaches, external data files included,
+  took an input's length from `stat` until #1045, so `convert`,
+  `compare`, `dd`, `bench` and `commit` saw a block device as a source
+  with no bytes; `check` measured it by the seek already. An in-place
+  operation's writable target is still measured by `stat`.
+* **the guest half of the #1030 fix reaches past `info`, `map` and
+  `measure`**,
   because backing-chain discovery probes an image by running the guest
   `info` operation. Every operation that discovers a chain therefore
   stopped failing on a source with no bytes at the same moment `info`
@@ -617,15 +619,16 @@ Four things to know about the answers:
 |---|---|---|
 | `bench` | `error discovering backing chain for <file>: ...`, and no header | the header, then `Failed request: Input/output error` -- what `qemu-img bench` prints for such a source |
 | `compare` | the same discovery failure | `Images are identical.` for two sources of no bytes, which is what qemu-img says |
-| `convert`, `dd` | the same discovery failure | still refused, but by the host and under its own name: `input image has zero virtual size`, where qemu-img writes a zero-byte output (#1040) |
+| `convert`, `dd` | the same discovery failure | a zero-byte output, as qemu-img writes (#1040); see "The size of the output" in [convert.md](/components/instar/convert/) |
 
 `bench`'s divergence registry carried the old behaviour as
 `zero-byte-early-failure` and no longer does. The parity both it and
 `compare` now have is pinned by
 `TestBenchReadBehaviour.test_zero_byte_source_fails_like_qemu_img` and
-by `TestCompareZeroLengthSource`. `check` does not discover a chain
-for a plain input, so none of this reached it: it still answers `image
-check failed: no result received` where qemu-img exits 63 (#1041).
+by `TestCompareZeroLengthSource`; that of `convert` and `dd` by
+`tests/test_zero_length_source.py`. `check` does not discover a chain
+for a plain input, so none of this reached it; it detects such a source
+as raw and exits 63, as qemu-img does (#1041).
 
 `map` also splits the final partial sector, as qemu-img does, because
 the file's own bytes end before the virtual size does:
