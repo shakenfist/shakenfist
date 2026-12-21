@@ -14,6 +14,7 @@ read as safe.
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import tempfile
 import textwrap
@@ -55,10 +56,46 @@ class ForkExposureTestCase(base.ShakenFistTestCase):
                 f.write(wave0)
         return tmp.name
 
-    def _run(self, root, exposure=None):
+    def _inventory(self, root, exposure):
+        """Derive .github/fork-exposure.json from the fixture's EXPOSURE mapping.
+
+        The real file is written by hand and held against EXPOSURE by
+        check_json_inventory(). A fixture's copy is derived from the same
+        mapping the fixture mocks EXPOSURE with, so a test about
+        something else is not also a test of that file being complete.
+        Jobs the mapping does not name are guarded or unreachable ones,
+        whose level the coupling check does not compare, so any level
+        will do for them.
+        """
+        names = {value: name for name, value in checker.JSON_LEVELS.items()}
+        wf_dir = os.path.join(root, '.github', 'workflows')
+        entries = {}
+        for name in sorted(os.listdir(wf_dir)):
+            with open(os.path.join(wf_dir, name)) as f:
+                workflow = checker.yaml.safe_load(f)
+            if not isinstance(workflow, dict):
+                continue
+            for job_id in (workflow.get('jobs') or {}):
+                level = exposure.get((name, job_id))
+                entries[f'{name}:{job_id}'] = {
+                    'exposure': names.get(level, 'READS_PR_CODE'),
+                    'reason': 'A fixture job.',
+                }
+        return entries
+
+    def _write_inventory(self, root, entries):
+        with open(os.path.join(root, checker.JSON_INVENTORY), 'w') as f:
+            json.dump(entries, f)
+
+    def _run(self, root, exposure=None, inventory=None):
+        exposure = exposure or {}
+        if inventory is None:
+            inventory = self._inventory(root, exposure)
+        if inventory is not False:
+            self._write_inventory(root, inventory)
         out = io.StringIO()
         err = io.StringIO()
-        with mock.patch.dict(checker.EXPOSURE, exposure or {}, clear=True):
+        with mock.patch.dict(checker.EXPOSURE, exposure, clear=True):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 rc = checker.main(root)
         return rc, out.getvalue(), err.getvalue()
@@ -430,6 +467,116 @@ class ForkExposureTestCase(base.ShakenFistTestCase):
         rc, _, err = self._run(root, {('a.yml', 'build'): checker.NO_CHECKOUT})
         self.assertEqual(1, rc)
         self.assertIn('brand-new', err)
+
+    def test_absent_json_inventory_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.NO_CHECKOUT}, inventory=False)
+        self.assertEqual(1, rc)
+        self.assertIn('fork-exposure.json could not be read', err)
+
+    def test_unparseable_json_inventory_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        with open(os.path.join(root, checker.JSON_INVENTORY), 'w') as f:
+            f.write('{"a.yml:build": }')
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.NO_CHECKOUT}, inventory=False)
+        self.assertEqual(1, rc)
+        self.assertIn('is not valid JSON', err)
+
+    def test_json_inventory_that_is_not_an_object_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.NO_CHECKOUT}, inventory=[])
+        self.assertEqual(1, rc)
+        self.assertIn('not a JSON object of job entries', err)
+
+    def test_described_job_missing_from_json_inventory_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.NO_CHECKOUT}, inventory={})
+        self.assertEqual(1, rc)
+        self.assertIn('has no entry for a.yml:build', err)
+
+    def test_guarded_job_missing_from_json_inventory_fails(self):
+        """EXPOSURE exempts a guarded job; the audit's inventory does not."""
+        root = self._tree({'a.yml': f"""
+            on: pull_request
+            jobs:
+              guarded:
+                if: {GUARD}
+                runs-on: [self-hosted]
+              described:
+                runs-on: [self-hosted]
+        """})
+        exposure = {('a.yml', 'described'): checker.NO_CHECKOUT}
+        inventory = self._inventory(root, exposure)
+        del inventory['a.yml:guarded']
+        rc, _, err = self._run(root, exposure, inventory=inventory)
+        self.assertEqual(1, rc)
+        self.assertIn('has no entry for a.yml:guarded', err)
+
+    def test_json_inventory_level_disagreeing_with_exposure_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.RUNS_PR_CODE},
+            inventory={'a.yml:build': {'exposure': 'NO_CHECKOUT',
+                                       'reason': 'A fixture job.'}})
+        self.assertEqual(1, rc)
+        self.assertIn('states NO_CHECKOUT and EXPOSURE', err)
+        self.assertIn(checker.RUNS_PR_CODE, err)
+
+    def test_json_inventory_level_outside_the_vocabulary_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.NO_CHECKOUT},
+            inventory={'a.yml:build': {'exposure': 'RUN_PR_CODE',
+                                       'reason': 'A fixture job.'}})
+        self.assertEqual(1, rc)
+        self.assertIn("states exposure 'RUN_PR_CODE'", err)
+
+    def test_json_inventory_entry_that_is_not_an_object_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.NO_CHECKOUT},
+            inventory={'a.yml:build': 'NO_CHECKOUT'})
+        self.assertEqual(1, rc)
+        self.assertIn('entry a.yml:build is not an object', err)
 
     def test_guard_matches_either_operand_order(self):
         for expression in (

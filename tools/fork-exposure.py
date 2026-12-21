@@ -43,6 +43,12 @@ from a fork turns nothing red: it simply runs, and `can_enqueue`'s jq
 counts a skipped dependency as success. This script goes red instead,
 as a pre-commit hook on any change to the workflows or to this script.
 
+The same inventory is carried as data in `.github/fork-exposure.json`,
+which is what the fleet's consistency audit reads -- it executes nothing,
+so a Python table is no use to it, and it asks for the guarded jobs too.
+`check_json_inventory()` holds that file against this table rather than
+leaving a person to keep two copies in step by hand.
+
 `pull_request_target` gets a rule of its own rather than a blanket
 refusal. That trigger is how a repository runs a *trusted* workflow
 against a fork without waiting for a human: the definition comes from
@@ -79,6 +85,7 @@ described, 1 a job has no entry or a shape this cannot read.
 """
 
 import glob
+import json
 import os
 import re
 import sys
@@ -183,6 +190,22 @@ ELSEWHERE = 'runs code from another repository, not from this branch'
 UNREACHABLE = 'not reachable from a pull_request event'
 
 ORDER = [RUNS_PR_CODE, READS_PR_CODE, ELSEWHERE, NO_CHECKOUT, UNREACHABLE]
+
+# The same five levels under the names .github/fork-exposure.json uses.
+# That file is this inventory in a form the consistency audit can read
+# without executing anything, and the audit's fork-inventory criterion
+# asks for an entry per self-hosted job a fork reaches -- including the
+# guarded ones, which EXPOSURE below deliberately omits. Two inventories
+# of one subject drift unless something holds them together, so
+# check_json_inventory() is that something.
+JSON_INVENTORY = os.path.join('.github', 'fork-exposure.json')
+JSON_LEVELS = {
+    'RUNS_PR_CODE': RUNS_PR_CODE,
+    'READS_PR_CODE': READS_PR_CODE,
+    'NO_CHECKOUT': NO_CHECKOUT,
+    'ELSEWHERE': ELSEWHERE,
+    'UNREACHABLE': UNREACHABLE,
+}
 
 # Every self-hosted job a pull_request or pull_request_target event can
 # reach without a fork guard, and what it does with the checkout. An
@@ -683,6 +706,83 @@ def check_control_path_coupling(root):
     ]
 
 
+def check_json_inventory(root, described, guarded):
+    """Findings for .github/fork-exposure.json disagreeing with this script.
+
+    The JSON file is what the fleet's consistency audit reads, and this
+    table is what a Wave 0 run reads. The audit's own criterion says in
+    as many words that nothing holds the two together and that a person
+    adding a job writes both. This is the thing that holds them
+    together, so the person who forgets is told at commit time rather
+    than in next week's audit issue.
+
+    It is a coupling check and not a second parse of the file's shape:
+    the audit owns the shape rules, and restating them here would be the
+    duplication the whole arrangement is arguing against. What is
+    asserted is the part only this script knows -- which jobs a pull
+    request reaches, and what EXPOSURE says each of them does.
+
+    `guarded` is included because a guard is the one reason a job is
+    absent from EXPOSURE while the audit still asks for an entry, and
+    because a guard in a disjunction is matched rather than evaluated
+    here. An entry is the sentence that survives the guard being
+    loosened.
+
+    Under a Wave 0 run the file is read from the pull request's tree
+    while EXPOSURE comes from the base branch's copy of this script, so
+    a fork can write whatever it likes here. That costs nothing: this
+    check only adds findings, and a job a fork adds still has no
+    EXPOSURE entry, which main() already refuses.
+    """
+    path = os.path.join(root, JSON_INVENTORY)
+    try:
+        with open(path, encoding='utf-8') as handle:
+            entries = json.load(handle)
+    except OSError as error:
+        return [
+            f'{JSON_INVENTORY} could not be read ({error}). It is what the '
+            f'consistency audit reads this inventory from, and without it '
+            f'the audit reports every job here as undescribed.'
+        ]
+    except ValueError as error:
+        return [f'{JSON_INVENTORY} is not valid JSON ({error})']
+    if not isinstance(entries, dict):
+        return [f'{JSON_INVENTORY} is not a JSON object of job entries']
+
+    failures = []
+    rows = sorted(described, key=lambda row: row[:2]) + sorted(guarded)
+    for name, job_id, level in rows:
+        key = f'{name}:{job_id}'
+        entry = entries.get(key)
+        if entry is None:
+            failures.append(
+                f'{JSON_INVENTORY} has no entry for {key}, which a pull '
+                f'request reaches on a self-hosted runner. Describe it there '
+                f'as well, or the consistency audit reports it as a job '
+                f'nobody has written a sentence about.'
+            )
+            continue
+        if not isinstance(entry, dict):
+            failures.append(f'{JSON_INVENTORY} entry {key} is not an object')
+            continue
+        stated = JSON_LEVELS.get(entry.get('exposure'))
+        if stated is None:
+            failures.append(
+                f'{JSON_INVENTORY} entry {key} states exposure '
+                f'{entry.get("exposure")!r}, which is none of '
+                f'{", ".join(JSON_LEVELS)}'
+            )
+            continue
+        if level is not None and stated != level:
+            failures.append(
+                f'{JSON_INVENTORY} entry {key} states {entry["exposure"]} and '
+                f'EXPOSURE in tools/fork-exposure.py says it {level}. One of '
+                f'the two was changed without the other; read the job and fix '
+                f'whichever is wrong.'
+            )
+    return failures
+
+
 def check_rot(matched, present):
     """Findings for EXPOSURE entries that no longer name a real job.
 
@@ -868,6 +968,10 @@ def main(root=None):
             )
 
     failures += check_rot(matched, present)
+    failures += check_json_inventory(
+        root,
+        [(name, job_id, level) for level, name, job_id, _ in inventory],
+        [(name, job_id, None) for name, job_id, _, _ in guarded])
 
     if not inventory and not failures:
         # Every job gone, or every one guarded, reads exactly like a tree
