@@ -335,6 +335,14 @@ list over a gateway, and its caller in `set_daemon_state()` reads that as
 "nothing is degraded". The direct-path shape is the one to copy, once the
 servicer stops hiding the difference.
 
+`Node.external_view()` (`shakenfist/node.py:604`) is a third member of the
+`node_daemon_states` family: it does `get_all_node_daemon_states(...) or []`,
+so an unreadable read reports every `daemon-<name>-state` key as `None`, the
+value an absent row produces. A database error therefore reads out as "every
+daemon on this node is not running" over the REST API and to `sf-ctl`, with no
+way for a caller to tell it from the truth. `get_registered_daemons()` just
+below it returns `None` for an unreadable read, which is the shape to copy.
+
 `node.in_service_fqdn_by_mesh_ip()` is the exception to the claim
 `baseobject.py` makes beside `_find()`'s own truncation: that every
 iterator caller iterates the result rather than complementing it. It

@@ -318,15 +318,18 @@ wide enough to swallow the control is wide enough to swallow a real
 credential, and "no leaks found" from a scanner that cannot fire is
 the one result this must never report as clean.
 
-### A note on `check-bidi.sh` and the whole tree
+### A note on `check-bidi.sh` and its scope
 
 `tools/check-bidi.sh` is a pre-commit hook as well as a
-Wave 0 tool. It gets no exclusion path: an exclusion would
+Wave 0 tool. The hook is a contributor-side check only: no CI job runs it,
+so it does not hold for someone who skipped `pre-commit install` or passed
+`--no-verify`, and it is Wave 0 which gates a contribution. It gets no exclusion path: an exclusion would
 look like a check while quietly not being one over the files
 most likely to be pasted out of a web UI (the U+200B spaces
 once found in the API reference pages were). This file
 names the codepoint as `U+200B` rather than embedding one,
-so that it passes the scan it describes.
+so that it passes the scan it describes. A hit under `docs/components/` is
+fixed in the sibling repository and re-imported, not fixed or excluded here.
 
 The hook scans the files in a commit; Wave 0 scans the files
 in the branch's whole diff, because a codepoint which arrives

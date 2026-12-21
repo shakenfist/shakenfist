@@ -630,8 +630,9 @@ and then `get_daemon_state('transfers')`. `initial` passes the first and is
 refused by the second, since a node with no daemon row has not said anything
 about itself yet -- and in practice the start order closes that window
 anyway, because `sf-sentinel-first` reports itself running before any other
-daemon and the reconcile in `set_daemon_state()` moves the node out of
-`initial` in the same call.
+daemon and then asks for `degraded` through `set_lifecycle_state()`, which
+moves the node out of `initial`. The reconcile in `set_daemon_state()` cannot
+do this on a fresh node: `get_degraded_daemons()` only sees rows which exist.
 
 Both reads distinguish "absent" from "unreadable" wherever they can, because
 the two have opposite safe answers. `get_daemon_state()` returns
@@ -639,12 +640,12 @@ the two have opposite safe answers. `get_daemon_state()` returns
 as not running -- and for a row which could not be read, which it does not
 distinguish from an absent one, so a database error reading the daemon rows
 also reads as not running. That is recorded in the audit in
-`docs/plans/PLAN-grpc-bounded-replies.md`. `get_degraded_daemons()` returns `None` when the rows could
+[`PLAN-grpc-bounded-replies.md`](../plans/PLAN-grpc-bounded-replies.md). `get_degraded_daemons()` returns `None` when the rows could
 not be read at all, on the direct read and on a gRPC transport failure, so
 that a database error cannot make the positive claim that nothing is
 degraded. A database error behind the gRPC servicer is currently flattened to
 an empty reply and so does make that claim; that is recorded with the rest of
-the family in `docs/plans/PLAN-grpc-bounded-replies.md`.
+the family in the same audit.
 
 The following transitions are possible:
 
