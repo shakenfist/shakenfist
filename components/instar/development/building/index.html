@@ -6647,6 +6647,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#adding-a-prototype" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a prototype
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#rpm-dependency-generation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15974,6 +15985,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#adding-a-prototype" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a prototype
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#rpm-dependency-generation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16293,55 +16315,71 @@ nightly CI rotation.</p>
 <a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>│   └── rust-lint/  # Stable Rust for linting
 <a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>├── src/            # Main instar implementation
 <a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>│   ├── vmm/        # Virtual machine monitor (host-side)
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>│   ├── core/       # Core guest initialization
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>│   ├── shared/     # Shared library code
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>│   ├── crates/     # Shared format parsing crates (no_std)
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>│   │   ├── qcow2/  # QCOW2 header, L1/L2, decompression, refcounts
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>│   │   ├── raw/    # MBR/GPT partition table detection
-<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>│   │   ├── vhd/    # VHD footer, dynamic header, BAT parsing
-<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>│   │   ├── vhdx/   # VHDX headers, region table, metadata, BAT, CRC-32C
-<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>│   │   ├── vmdk/   # VMDK4 header and descriptor parsing
-<a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>│   │   ├── luks/   # LUKS header parsing, KDF, AFsplitter, decryption
-<a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a>│   │   ├── vdi/    # VDI header parsing, block-map lookup
-<a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a>│   │   ├── parallels/ # Parallels header parsing, BAT lookup
-<a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a>│   │   ├── qcow1/  # QCOW1 (v1) header, L1/L2 block-lookup
-<a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a>│   │   ├── dmg/    # DMG koly trailer, chunk-table, chunk lookup
-<a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a>│   │   └── ...     # Planner crates (amend, bench, bitmap, check, commit,
-<a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a>│   │               # create, dd, measure, rebase, resize, snapshot,
-<a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a>│   │               # qcow2-write, qcow2-write-exec) and fetch-protocol
-<a id="__codelineno-9-22" name="__codelineno-9-22" href="#__codelineno-9-22"></a>│   ├── operations/ # Pluggable operations (info, copy, check, compare, convert, measure, create, resize, rebase, commit, map, snapshot, amend, bitmap, bench; dd runs convert's binary)
-<a id="__codelineno-9-23" name="__codelineno-9-23" href="#__codelineno-9-23"></a>│   └── build.sh    # Build script
-<a id="__codelineno-9-24" name="__codelineno-9-24" href="#__codelineno-9-24"></a>├── crates/         # Shared Rust crates
-<a id="__codelineno-9-25" name="__codelineno-9-25" href="#__codelineno-9-25"></a>│   └── guest-protocol/ # Protocol Buffers messaging for guests
-<a id="__codelineno-9-26" name="__codelineno-9-26" href="#__codelineno-9-26"></a>├── prototypes/     # Experimental implementations (reference)
-<a id="__codelineno-9-27" name="__codelineno-9-27" href="#__codelineno-9-27"></a>│   ├── helloworld/     # Minimal KVM VMM with bare-metal guest
-<a id="__codelineno-9-28" name="__codelineno-9-28" href="#__codelineno-9-28"></a>│   ├── helloworld2/    # Same, using rust-vmm vm-memory crate
-<a id="__codelineno-9-29" name="__codelineno-9-29" href="#__codelineno-9-29"></a>│   ├── virtio-block/   # Virtio-block device emulation
-<a id="__codelineno-9-30" name="__codelineno-9-30" href="#__codelineno-9-30"></a>│   ├── virtio-block2/  # With guest-protocol integration
-<a id="__codelineno-9-31" name="__codelineno-9-31" href="#__codelineno-9-31"></a>│   ├── virtio-block3/  # With configurable sector sizes
-<a id="__codelineno-9-32" name="__codelineno-9-32" href="#__codelineno-9-32"></a>│   ├── virtio-block4/  # With performance statistics
-<a id="__codelineno-9-33" name="__codelineno-9-33" href="#__codelineno-9-33"></a>│   ├── virtio-block5/  # With ioeventfd optimization
-<a id="__codelineno-9-34" name="__codelineno-9-34" href="#__codelineno-9-34"></a>│   ├── virtio-block6/  # With sparse/dynamic output support
-<a id="__codelineno-9-35" name="__codelineno-9-35" href="#__codelineno-9-35"></a>│   ├── pluggable/      # Modular operations architecture
-<a id="__codelineno-9-36" name="__codelineno-9-36" href="#__codelineno-9-36"></a>│   ├── pluggable2/     # Separate binary loading for operations
-<a id="__codelineno-9-37" name="__codelineno-9-37" href="#__codelineno-9-37"></a>│   └── info/           # Image format detection (qemu-img info)
-<a id="__codelineno-9-38" name="__codelineno-9-38" href="#__codelineno-9-38"></a>├── scripts/        # Build and check scripts
-<a id="__codelineno-9-39" name="__codelineno-9-39" href="#__codelineno-9-39"></a>├── tests/          # Integration tests (Python/testtools)
-<a id="__codelineno-9-40" name="__codelineno-9-40" href="#__codelineno-9-40"></a>│   ├── base.py         # Base test class
-<a id="__codelineno-9-41" name="__codelineno-9-41" href="#__codelineno-9-41"></a>│   ├── manifest.json   # Test image definitions
-<a id="__codelineno-9-42" name="__codelineno-9-42" href="#__codelineno-9-42"></a>│   ├── helpers/        # Test utilities
-<a id="__codelineno-9-43" name="__codelineno-9-43" href="#__codelineno-9-43"></a>│   └── test_*.py       # Test files
-<a id="__codelineno-9-44" name="__codelineno-9-44" href="#__codelineno-9-44"></a>├── docs/           # Design documents and research
-<a id="__codelineno-9-45" name="__codelineno-9-45" href="#__codelineno-9-45"></a>│   ├── index.md    # Documentation index
-<a id="__codelineno-9-46" name="__codelineno-9-46" href="#__codelineno-9-46"></a>│   ├── platform-usage.md  # Platform usage analysis (oVirt, Proxmox, OpenStack)
-<a id="__codelineno-9-47" name="__codelineno-9-47" href="#__codelineno-9-47"></a>│   ├── security.md # CVE analysis for image handling
-<a id="__codelineno-9-48" name="__codelineno-9-48" href="#__codelineno-9-48"></a>│   ├── qcow2/      # QCOW2 format documentation
-<a id="__codelineno-9-49" name="__codelineno-9-49" href="#__codelineno-9-49"></a>│   ├── vmdk/       # VMDK format documentation
-<a id="__codelineno-9-50" name="__codelineno-9-50" href="#__codelineno-9-50"></a>│   └── raw/        # Raw format documentation
-<a id="__codelineno-9-51" name="__codelineno-9-51" href="#__codelineno-9-51"></a>├── Makefile        # Build and development automation
-<a id="__codelineno-9-52" name="__codelineno-9-52" href="#__codelineno-9-52"></a>├── SECURITY.md     # Vulnerability reporting and security policy
-<a id="__codelineno-9-53" name="__codelineno-9-53" href="#__codelineno-9-53"></a>└── README.md
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>│   ├── fetch/      # instar-fetch, the untrusted host-side byte server
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>│   ├── core/       # Core guest initialization
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>│   ├── shared/     # Shared library code (byte-order helpers, configs)
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>│   ├── crates/     # Shared format parsing crates (no_std)
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>│   │   ├── qcow2/  # QCOW2 header, L1/L2, decompression, refcounts
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>│   │   ├── raw/    # MBR/GPT partition table detection
+<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>│   │   ├── vhd/    # VHD footer, dynamic header, BAT parsing
+<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>│   │   ├── vhdx/   # VHDX headers, region table, metadata, BAT, CRC-32C
+<a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>│   │   ├── vmdk/   # VMDK4 header and descriptor parsing
+<a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a>│   │   ├── luks/   # LUKS header parsing, KDF, AFsplitter, decryption
+<a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a>│   │   ├── vdi/    # VDI header parsing, block-map lookup
+<a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a>│   │   ├── parallels/ # Parallels header parsing, BAT lookup
+<a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a>│   │   ├── qcow1/  # QCOW1 (v1) header, L1/L2 block-lookup
+<a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a>│   │   ├── dmg/    # DMG koly trailer, chunk-table, chunk lookup
+<a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a>│   │   └── ...     # Planner crates (amend, bench, bitmap, check, commit,
+<a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a>│   │               # create, dd, measure, rebase, resize, snapshot,
+<a id="__codelineno-9-22" name="__codelineno-9-22" href="#__codelineno-9-22"></a>│   │               # qcow2-write, qcow2-write-exec) and fetch-protocol
+<a id="__codelineno-9-23" name="__codelineno-9-23" href="#__codelineno-9-23"></a>│   ├── operations/ # Pluggable operations (info, copy, check, compare, convert, measure, create, resize, rebase, commit, map, snapshot, amend, bitmap, bench; dd runs convert's binary)
+<a id="__codelineno-9-24" name="__codelineno-9-24" href="#__codelineno-9-24"></a>│   └── build.sh    # Build script
+<a id="__codelineno-9-25" name="__codelineno-9-25" href="#__codelineno-9-25"></a>├── crates/         # Shared Rust crates
+<a id="__codelineno-9-26" name="__codelineno-9-26" href="#__codelineno-9-26"></a>│   └── guest-protocol/ # Protocol Buffers messaging for guests
+<a id="__codelineno-9-27" name="__codelineno-9-27" href="#__codelineno-9-27"></a>├── prototypes/     # Experimental implementations (reference)
+<a id="__codelineno-9-28" name="__codelineno-9-28" href="#__codelineno-9-28"></a>│   ├── helloworld/     # Minimal KVM VMM with bare-metal guest
+<a id="__codelineno-9-29" name="__codelineno-9-29" href="#__codelineno-9-29"></a>│   ├── helloworld2/    # Same, using rust-vmm vm-memory crate
+<a id="__codelineno-9-30" name="__codelineno-9-30" href="#__codelineno-9-30"></a>│   ├── virtio-block/   # Virtio-block device emulation
+<a id="__codelineno-9-31" name="__codelineno-9-31" href="#__codelineno-9-31"></a>│   ├── virtio-block2/  # With guest-protocol integration
+<a id="__codelineno-9-32" name="__codelineno-9-32" href="#__codelineno-9-32"></a>│   ├── virtio-block3/  # With configurable sector sizes
+<a id="__codelineno-9-33" name="__codelineno-9-33" href="#__codelineno-9-33"></a>│   ├── virtio-block4/  # With performance statistics
+<a id="__codelineno-9-34" name="__codelineno-9-34" href="#__codelineno-9-34"></a>│   ├── virtio-block5/  # With ioeventfd optimization
+<a id="__codelineno-9-35" name="__codelineno-9-35" href="#__codelineno-9-35"></a>│   ├── virtio-block6/  # With sparse/dynamic output support
+<a id="__codelineno-9-36" name="__codelineno-9-36" href="#__codelineno-9-36"></a>│   ├── pluggable/      # Modular operations architecture
+<a id="__codelineno-9-37" name="__codelineno-9-37" href="#__codelineno-9-37"></a>│   ├── pluggable2/     # Separate binary loading for operations
+<a id="__codelineno-9-38" name="__codelineno-9-38" href="#__codelineno-9-38"></a>│   └── info/           # Image format detection (qemu-img info)
+<a id="__codelineno-9-39" name="__codelineno-9-39" href="#__codelineno-9-39"></a>├── scripts/        # Build and check scripts
+<a id="__codelineno-9-40" name="__codelineno-9-40" href="#__codelineno-9-40"></a>├── tools/          # CI guards, audits and development helpers
+<a id="__codelineno-9-41" name="__codelineno-9-41" href="#__codelineno-9-41"></a>│   ├── ci/         # Guard scripts and their tests, run in ci-tooling
+<a id="__codelineno-9-42" name="__codelineno-9-42" href="#__codelineno-9-42"></a>│   ├── audit/      # Audit helpers
+<a id="__codelineno-9-43" name="__codelineno-9-43" href="#__codelineno-9-43"></a>│   └── mutate/     # Mutation-testing helpers
+<a id="__codelineno-9-44" name="__codelineno-9-44" href="#__codelineno-9-44"></a>├── .github/        # Workflows and the fork posture and exposure inventories
+<a id="__codelineno-9-45" name="__codelineno-9-45" href="#__codelineno-9-45"></a>├── .claude/        # Agent skills and settings
+<a id="__codelineno-9-46" name="__codelineno-9-46" href="#__codelineno-9-46"></a>├── tests/          # Integration tests (Python/testtools)
+<a id="__codelineno-9-47" name="__codelineno-9-47" href="#__codelineno-9-47"></a>│   ├── base.py         # Base test class
+<a id="__codelineno-9-48" name="__codelineno-9-48" href="#__codelineno-9-48"></a>│   ├── manifest.json   # Test image definitions
+<a id="__codelineno-9-49" name="__codelineno-9-49" href="#__codelineno-9-49"></a>│   ├── helpers/        # Test utilities
+<a id="__codelineno-9-50" name="__codelineno-9-50" href="#__codelineno-9-50"></a>│   └── test_*.py       # Test files
+<a id="__codelineno-9-51" name="__codelineno-9-51" href="#__codelineno-9-51"></a>├── docs/           # Design documents and research
+<a id="__codelineno-9-52" name="__codelineno-9-52" href="#__codelineno-9-52"></a>│   ├── index.md    # Documentation index
+<a id="__codelineno-9-53" name="__codelineno-9-53" href="#__codelineno-9-53"></a>│   ├── platform-usage.md  # Platform usage analysis (oVirt, Proxmox, OpenStack)
+<a id="__codelineno-9-54" name="__codelineno-9-54" href="#__codelineno-9-54"></a>│   ├── security.md # CVE analysis for image handling
+<a id="__codelineno-9-55" name="__codelineno-9-55" href="#__codelineno-9-55"></a>│   ├── qcow2/      # QCOW2 format documentation
+<a id="__codelineno-9-56" name="__codelineno-9-56" href="#__codelineno-9-56"></a>│   ├── vmdk/       # VMDK format documentation
+<a id="__codelineno-9-57" name="__codelineno-9-57" href="#__codelineno-9-57"></a>│   └── raw/        # Raw format documentation
+<a id="__codelineno-9-58" name="__codelineno-9-58" href="#__codelineno-9-58"></a>├── Makefile        # Build and development automation
+<a id="__codelineno-9-59" name="__codelineno-9-59" href="#__codelineno-9-59"></a>├── SECURITY.md     # Vulnerability reporting and security policy
+<a id="__codelineno-9-60" name="__codelineno-9-60" href="#__codelineno-9-60"></a>└── README.md
 </code></pre></div>
+<h2 id="adding-a-prototype">Adding a prototype<a class="headerlink" href="#adding-a-prototype" title="Permanent link">&para;</a></h2>
+<p><code>prototypes/</code> holds the experiments instar was built from. They are
+kept as reference material and are not shipped: only the <code>info</code>
+prototype was promoted into <code>src/</code>. To add one:</p>
+<ol>
+<li>Create a subdirectory under <code>prototypes/</code> with a descriptive name.</li>
+<li>Include a README explaining the approach being tested.</li>
+<li>Document any dependencies or build requirements.</li>
+</ol>
 <h2 id="rpm-dependency-generation">RPM dependency generation<a class="headerlink" href="#rpm-dependency-generation" title="Permanent link">&para;</a></h2>
 <p><code>make rpm</code> runs <code>cargo generate-rpm</code>, and <code>src/vmm/Cargo.toml</code> sets
 <code>auto-req = "auto"</code> so the <code>Requires</code> list is derived from the built

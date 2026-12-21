@@ -16266,6 +16266,21 @@ declares the posture in the form the fleet's <code>fork-guards</code> consistenc
 audit reads, and points back at this section; that file is a statement
 of what the setting is, and nothing in the repository can prove it, so
 the two are kept in step by whoever changes either.</p>
+<p><strong>What approving a run starts is listed in
+<code>.github/fork-exposure.json</code>.</strong> It has one entry per self-hosted job a
+fork's pull request can reach, keyed <code>&lt;workflow file&gt;:&lt;job id&gt;</code>, giving
+an <code>exposure</code> level (<code>RUNS_PR_CODE</code>, <code>READS_PR_CODE</code>, <code>NO_CHECKOUT</code>,
+<code>ELSEWHERE</code> or <code>UNREACHABLE</code>) and a <code>reason</code> saying what the job runs
+from the checkout. <code>ELSEWHERE</code> is a job whose runner and guards come
+from a reusable workflow in another repository (<code>automated_reviewer</code>),
+and <code>UNREACHABLE</code> a self-hosted job no fork <code>pull_request</code> event can
+start; no job is currently the second. Nearly every lane is <code>RUNS_PR_CODE</code>, because nearly
+every lane runs <code>make instar</code> or a script from <code>tools/</code>, and that is
+what a maintainer is agreeing to by approving the run. A new
+self-hosted <code>pull_request</code> job needs an entry, or the fleet's
+<code>fork-inventory</code> consistency audit fails. A changed job needs its entry
+re-read, because the audit checks only that each entry exists and is
+well formed, not that it is true.</p>
 <h3 id="apt-and-its-locks">apt and its locks<a class="headerlink" href="#apt-and-its-locks" title="Permanent link">&para;</a></h3>
 <p>A runner can still be running its own apt job (<code>apt-daily</code>, or an
 unattended upgrade) when a job's first step arrives, and by default
