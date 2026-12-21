@@ -575,6 +575,78 @@ what it refused in words rather than handing the exception an unexpanded
 format string, so 'Invalid state change from deleted to degraded' is a string
 the log stream actually contains.
 
+### In service, and able to serve
+
+The list above is the node's lifecycle. Two further questions are asked of a
+node constantly -- may it be scheduled on, and may its copy of a blob be read
+-- and neither is answered by reading that list top to bottom.
+
+**Which states count as in service?** `Node.ACTIVE_STATES`: `initial`,
+`created` and `degraded`, defined once as `constants.NODE_ACTIVE_STATES`, and
+asked through `Node.in_service` by the blob replicator, the fetch path and the
+transfer accounting rather than each listing the states it excludes. A few
+callers still test `ACTIVE_STATES` directly and have not been converted: the
+floating IP reaper, `net_op`, and `sf-ctl`, which reads an API dict and has no
+`Node` to ask.
+`degraded` is in the set deliberately -- a node with one daemon down still
+schedules, and still serves the blobs it holds -- and `initial` is in it
+because a node which has a UUID but has not finished checking in is on its way
+into service rather than out of it.
+
+**That set is not the inverse of `Node.INACTIVE_STATES`**, which is `deleted`,
+`error` and `missing`. `stopping` and `stopped` are in neither set, so code
+which subtracts the inactive states admits a node which is shutting down or
+has already shut down. Filter positively on the active set; never subtract
+the inactive one. This is not a hypothetical: the blob fetch path subtracted
+`INACTIVE_STATES` for years, so a blob whose only copy was on a stopped node
+spent four transfer attempts on a node which could not answer before
+reporting a failure which did not say so.
+
+**Node state and daemon state are different facts with different authors**,
+and that is why neither answers the question on its own. A node's lifecycle
+state is in large part what the *cluster* concluded about the node: the
+cluster daemon writes `missing` when a node misses `NODE_CHECKIN_MAXIMUM`,
+and that write happens whether or not the node is in a position to agree. The
+`node_daemon_states` rows under `Node.get_daemon_state()` are the opposite:
+they are only ever written by the node they describe, by
+`Daemon.record_start()` and `record_exit()`, the sentinels, `sf-queues` and
+`sf-ctl`, all of which run node-local. Nothing cluster-side ever rewrites
+another node's daemon rows.
+
+So each half is blind to one failure:
+
+* A node which loses power, panics or is partitioned never retracts its last
+  claim about itself. It reads `missing` -- written for it, on its behalf --
+  while its daemon rows still say `daemon-running`. **Daemon state alone
+  keeps a dead node.**
+* A node whose transfers daemon alone has died is reconciled to `degraded` by
+  `set_daemon_state()`, and `degraded` is in `ACTIVE_STATES`. It is in
+  service, and it cannot serve a transfer. **Node state alone keeps a node
+  which cannot answer.**
+
+A question like "may this node serve a copy of this blob?" therefore takes
+both tests, which is what `Blob._attempt_transfer()` asks: `Node.in_service`,
+and then `get_daemon_state('transfers')`. `initial` passes the first and is
+refused by the second, since a node with no daemon row has not said anything
+about itself yet -- and in practice the start order closes that window
+anyway, because `sf-sentinel-first` reports itself running before any other
+daemon and then asks for `degraded` through `set_lifecycle_state()`, which
+moves the node out of `initial`. The reconcile in `set_daemon_state()` cannot
+do this on a fresh node: `get_degraded_daemons()` only sees rows which exist.
+
+Both reads distinguish "absent" from "unreadable" wherever they can, because
+the two have opposite safe answers. `get_daemon_state()` returns
+`State(value=None, update_time=0)` for a row which is not there, which reads
+as not running -- and for a row which could not be read, which it does not
+distinguish from an absent one, so a database error reading the daemon rows
+also reads as not running. That is recorded in the audit in
+[`PLAN-grpc-bounded-replies.md`](../plans/PLAN-grpc-bounded-replies.md). `get_degraded_daemons()` returns `None` when the rows could
+not be read at all, on the direct read and on a gRPC transport failure, so
+that a database error cannot make the positive claim that nothing is
+degraded. A database error behind the gRPC servicer is currently flattened to
+an empty reply and so does make that claim; that is recorded with the rest of
+the family in the same audit.
+
 The following transitions are possible:
 
 ```mermaid

@@ -190,11 +190,10 @@ bidi_files() {
     # check-bidi.sh skips paths that do not exist, so the list is
     # NUL-delimited: a name with a space must not become two misses.
     #
-    # Only the files this branch changes, not the whole tree. Pages
-    # under docs/developer_guide/api_reference/ carry U+200B zero-width
-    # spaces pasted out of the Swagger UI's rendering of long paths, so
-    # a tree-wide run reports those and nothing else. check-bidi.sh's
-    # header comment holds the count and why it is not a hook.
+    # Only the files this branch changes, not the whole tree: the
+    # pre-commit hook asks the same question of one commit, this asks it
+    # of the branch's diff, because a codepoint already in the tree is
+    # not the contributor's to answer for.
     # xargs -r runs nothing on an empty list and so reports success. A
     # branch with nothing added or modified (pure deletions) is stated
     # and passes: there is no file left to scan, and the history scan

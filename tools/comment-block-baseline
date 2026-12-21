@@ -165,7 +165,7 @@
 115 94 tools/bounded-test-run.sh
 19 19 tools/build-collection.py
 81 37 tools/check-api-declaration-guards.sh
-24 24 tools/check-bidi.sh
+22 22 tools/check-bidi.sh
 33 33 tools/check-endpoint-authentication.sh
 21 21 tools/check-from-db-by-ref-namespace.sh
 18 18 tools/check-plan-status.py

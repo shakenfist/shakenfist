@@ -271,6 +271,19 @@ repos:
         files: ^(docs/plans/.*\.(md|yml)|PLAN-TEMPLATE\.md)$
         pass_filenames: false
 
+      - id: bidi-check
+        name: bidi and zero-width unicode scan
+        description: >-
+          Trojan Source (CVE-2021-42574) embeds bidi or zero-width
+          codepoints in a file to make what a reviewer reads differ from
+          what the machine runs. Refuse them on the way in, over every
+          file type rather than source alone: the ones which reached this
+          tree came from pasting a web UI's rendering into Markdown.
+        entry: bash tools/check-bidi.sh
+        language: system
+        types: [text]
+        pass_filenames: true
+
   # Type checking with mypy (incremental rollout via tox)
   # Requires: pip install tox mypy
   - repo: local

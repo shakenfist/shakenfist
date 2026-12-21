@@ -318,23 +318,23 @@ wide enough to swallow the control is wide enough to swallow a real
 credential, and "no leaks found" from a scanner that cannot fire is
 the one result this must never report as clean.
 
-### A note on `check-bidi.sh` and the whole tree
+### A note on `check-bidi.sh` and its scope
 
-`tools/check-bidi.sh` is a Wave 0 tool here and not a
-pre-commit hook, and the reason is a pre-existing wart
-rather than a design choice. Pages under
-`docs/developer_guide/api_reference/` carry U+200B zero-width
-spaces (the count is in `check-bidi.sh`'s header comment), pasted out of the Swagger UI's
-rendering of long paths — `[GET ​/artifacts​/{artifact_ref}​/metadata]`
-and its siblings. They are cosmetic and harmless, but a
-tree-wide hook would fail every commit until they are gone.
-Wave 0 therefore passes the scanner only the branch's
-changed files. Cleaning up those codepoints and then wiring
-the hook tree-wide is worth doing, and is the honest
-sequencing: weakening the scanner with an exclusion path
-would leave it looking like a check while quietly not being
-one over the files most likely to be copy-pasted from a web
-UI.
+`tools/check-bidi.sh` is a pre-commit hook as well as a
+Wave 0 tool. The hook is a contributor-side check only: no CI job runs it,
+so it does not hold for someone who skipped `pre-commit install` or passed
+`--no-verify`, and it is Wave 0 which gates a contribution. It gets no exclusion path: an exclusion would
+look like a check while quietly not being one over the files
+most likely to be pasted out of a web UI (the U+200B spaces
+once found in the API reference pages were). This file
+names the codepoint as `U+200B` rather than embedding one,
+so that it passes the scan it describes. A hit under `docs/components/` is
+fixed in the sibling repository and re-imported, not fixed or excluded here.
+
+The hook scans the files in a commit; Wave 0 scans the files
+in the branch's whole diff, because a codepoint which arrives
+with the branch is the finding, and one which was already in
+the tree is not the contributor's to answer for.
 
 ### What CI adds, and why it is not a substitute
 

@@ -330,8 +330,8 @@ The power management actions available are:
     the deletes it enqueued before the 503 stand; a retry enqueues them
     again, which supersedes the earlier delete and is harmless.
 
-    * [POST ​/instances​/{instance_ref}​/rebootsoft](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__rebootsoft): Soft (ACPI) reboot the instance.
-    * [POST ​/instances​/{instance_ref}​/reboothard](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__reboothard): Hard (reset switch) reboot the instance.
+    * [POST /instances/{instance_ref}/rebootsoft](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__rebootsoft): Soft (ACPI) reboot the instance.
+    * [POST /instances/{instance_ref}/reboothard](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__reboothard): Hard (reset switch) reboot the instance.
     * [POST /instances/{instance_ref}/poweron](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__poweron): Power the instance on.
     * [POST /instances/{instance_ref}/poweroff](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__poweroff): Power the instance off, as if holding the power switch down.
     * [POST /instances/{instance_ref}/pause](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__pause): Pause an instance.
@@ -802,7 +802,7 @@ following operations via the agent:
 
 ???+ tip "REST API calls"
 
-    * [POST ​/instances​/{instance_ref}​/agent​/execute](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__agent_execute): execute a command within an instance and return results.
+    * [POST /instances/{instance_ref}/agent/execute](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__agent_execute): execute a command within an instance and return results.
     * [POST /instances/{instance_ref}/agent/put](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__agent_put): copy a blob into an instance at the specified location with the specified permissions.
 
 ### The mode an `agent/put` writes
@@ -1316,7 +1316,7 @@ instance was a physical machine.
 
 ???+ tip "REST API calls"
 
-    * [GET ​/instances​/{instance_ref}​/screenshot](https://openapi.shakenfist.com/#/instances/get_instances__instance_ref__screenshot): Collect a screenshot for an instance.
+    * [GET /instances/{instance_ref}/screenshot](https://openapi.shakenfist.com/#/instances/get_instances__instance_ref__screenshot): Collect a screenshot for an instance.
 
 This API call returns a blob UUID, you then need to collect the contents of the
 blob using the [GET /blobs/{blob_uuid}/data](https://openapi.shakenfist.com/#/blobs/get_blobs__blob_uuid__data)
@@ -1345,7 +1345,7 @@ OCR of the framebuffer.
 
 ???+ tip "REST API calls"
 
-    * [POST ​/instances​/{instance_ref}​/console​/keys](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__console_keys): Send keystrokes to the console of an instance.
+    * [POST /instances/{instance_ref}/console/keys](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__console_keys): Send keystrokes to the console of an instance.
 
 The request carries exactly one of `text`, which is typed one keystroke per
 character, or `keys`, which is a list of key names and chords. `hold_ms` is
@@ -1439,7 +1439,7 @@ is available [in the user guide](/user_guide/metadata/).
 
 ???+ tip "REST API calls"
 
-    * [GET ​/instances​/{instance_ref}​/metadata](https://openapi.shakenfist.com/#/instances/get_instances__instance_ref__metadata): Get metadata for an instance.
+    * [GET /instances/{instance_ref}/metadata](https://openapi.shakenfist.com/#/instances/get_instances__instance_ref__metadata): Get metadata for an instance.
     * [POST /instances/{instance_ref}/metadata](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__metadata): Create a new metadata key for an instance.
     * [DELETE /instances/{instance_ref}/metadata/{key}](https://openapi.shakenfist.com/#/instances/delete_instances__instance_ref__metadata__key_): Delete a specific metadata key for an instance.
     * [PUT /instances/{instance_ref}/metadata/{key}](https://openapi.shakenfist.com/#/instances/put_instances__instance_ref__metadata__key_): Update an existing metadata key for an instance.
@@ -1488,7 +1488,7 @@ describes the `has_pending_operations` field.
 
 ???+ tip "REST API calls"
 
-    * [GET ​/instances/{instance_ref}​/clusteroperations](https://openapi.shakenfist.com/#/instances/get_instances__instance_ref__clusteroperations): Get cluster operations for an instance.
+    * [GET /instances/{instance_ref}/clusteroperations](https://openapi.shakenfist.com/#/instances/get_instances__instance_ref__clusteroperations): Get cluster operations for an instance.
 
 ??? example "Python API client: get queued cluster operations for an instance"
 

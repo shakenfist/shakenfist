@@ -469,7 +469,7 @@ is available [in the user guide](/user_guide/metadata/).
 
 ???+ tip "REST API calls"
 
-    * [GET ​/artifacts​/{artifact_ref}​/metadata](https://openapi.shakenfist.com/#/artifacts/get_artifacts__artifact_ref__metadata): Get metadata for an artifact.
+    * [GET /artifacts/{artifact_ref}/metadata](https://openapi.shakenfist.com/#/artifacts/get_artifacts__artifact_ref__metadata): Get metadata for an artifact.
     * [POST /artifacts/{artifact_ref}/metadata](https://openapi.shakenfist.com/#/artifacts/post_artifacts__artifact_ref__metadata): Create a new metadata key for an artifact.
     * [DELETE /artifacts/{artifact_ref}/metadata/{key}](https://openapi.shakenfist.com/#/artifacts/delete_artifacts__artifact_ref__metadata__key_): Delete a specific metadata key for an artifact.
     * [PUT /artifacts/{artifact_ref}/metadata/{key}](https://openapi.shakenfist.com/#/artifacts/put_artifacts__artifact_ref__metadata__key_): Update an existing metadata key for an artifact.
@@ -521,7 +521,7 @@ describes the `has_pending_operations` field.
 
 ???+ tip "REST API calls"
 
-    * [GET ​/artifacts​/{artifact_ref}​/clusteroperations](https://openapi.shakenfist.com/#/artifacts/get_artifacts__artifact_ref__clusteroperations): Get cluster operations for an artifact.
+    * [GET /artifacts/{artifact_ref}/clusteroperations](https://openapi.shakenfist.com/#/artifacts/get_artifacts__artifact_ref__clusteroperations): Get cluster operations for an artifact.
 
 ??? example "Python API client: get queued cluster operations for an artifact"
 

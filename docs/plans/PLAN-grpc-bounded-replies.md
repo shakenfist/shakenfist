@@ -312,6 +312,55 @@ taxonomy has to be able to state. Whichever bounding mechanism phase 3
 picks, this is the call site where a partially-consumed generator has
 to be distinguishable from a complete one.
 
+Two further call sites belong in the same audit, both found while
+documenting the blob fetch path's version of this question (pull request
+5359).
+
+`mariadb._direct_get_node_daemon_state()` catches `OperationalError` and
+returns `None`, which is also what it returns for a row which is not
+there. `Node.get_daemon_state()` turns `None` into `State(value=None,
+update_time=0)`, a value every caller reads as "that daemon is not
+running", so a read which failed asserts that a daemon is down. The gRPC
+tier does not close this: `_grpc_call()` raises only on a transport or
+status failure, and the `GetNodeDaemonState` servicer
+(`daemons/database/main.py:2986-2989`) is itself a direct caller, which
+turns the `None` into an OK reply with `found=False`. The client maps
+that to `None` as well, so the sentinel survives the tier and the audit
+covers both halves of the call site. The same servicer hop applies to
+`GetAllNodeDaemonStates` (`daemons/database/main.py:3017-3019`), which
+flattens an unreadable read to an empty reply, so
+`Node.get_degraded_daemons()` -- which returns `None` for an unreadable
+read on the direct path and on a transport failure -- returns an empty
+list over a gateway, and its caller in `set_daemon_state()` reads that as
+"nothing is degraded". The direct-path shape is the one to copy, once the
+servicer stops hiding the difference.
+
+`Node.external_view()` (`shakenfist/node.py:604`) is a third member of the
+`node_daemon_states` family: it does `get_all_node_daemon_states(...) or []`,
+so an unreadable read reports every `daemon-<name>-state` key as `None`, the
+value an absent row produces. A database error therefore reads out as "every
+daemon on this node is not running" over the REST API and to `sf-ctl`, with no
+way for a caller to tell it from the truth. `get_registered_daemons()` just
+below it returns `None` for an unreadable read, which is the shape to copy.
+
+`node.in_service_fqdn_by_mesh_ip()` is the exception to the claim
+`baseobject.py` makes beside `_find()`'s own truncation: that every
+iterator caller iterates the result rather than complementing it. It
+builds a membership map from `Nodes([], prefilter='active')`, and its
+consumer `Blob.incomplete_healthy_locations` reads a missing key as a node
+which is out of service. An empty iteration therefore claims that every
+in-flight transfer is to a node which has gone, which undercounts a blob's
+pending replicas rather than declining to count them -- the cluster daemon
+reads that as a blob needing more copies, and `request_replication()` as
+one needing fewer. `request_replication()` also takes `present_nodes_len`
+from `Nodes([], prefilter='active')`, the same iterator in the same
+function, as its "run out of nodes to replicate to" guard; an empty
+iteration there only stops the give-up guard firing, which is benign
+today. Neither loses data, which is why this is recorded for
+phase 3 rather than fixed ahead of it, but it is the first caller to take
+absence from an iterator as a fact and the comment in `baseobject.py` has
+been corrected to say so.
+
 Sequencing constraints:
 
 - Phase 1 must land before phase 0 is *finalised*. The decisions in

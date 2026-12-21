@@ -689,6 +689,10 @@ directory behind for any of them.
   an entry, and the
   [audit specification](../components/development/audits/source-size-ratchet.md)
   for what it counts
+- `bidi-check` - Refuses the bidi and zero-width codepoints listed in
+  `tools/check-bidi.sh` (Trojan Source, CVE-2021-42574) in any text file, not
+  source alone. Remove the codepoint rather than excluding the file. It is a
+  contributor-side check; no CI job runs it
 - `mypy` - Type checking via tox (incremental rollout)
 
 Most of these hooks fire only for contributors who have run

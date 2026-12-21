@@ -167,7 +167,7 @@ is available [in the user guide](/user_guide/metadata/).
 
 ???+ tip "REST API calls"
 
-    * [GET ​/interfaces​/{interface_uuid}​/metadata](https://openapi.shakenfist.com/#/interfaces/get_interfaces__interface_uuid__metadata): Get metadata for an interface.
+    * [GET /interfaces/{interface_uuid}/metadata](https://openapi.shakenfist.com/#/interfaces/get_interfaces__interface_uuid__metadata): Get metadata for an interface.
     * [POST /interfaces/{interface_uuid}/metadata](https://openapi.shakenfist.com/#/interfaces/post_interfaces__interface_uuid__metadata): Create a new metadata key for an interface.
     * [DELETE /interfaces/{interface_uuid}/metadata/{key}](https://openapi.shakenfist.com/#/interfaces/delete_interfaces__interface_uuid__metadata__key_): Delete a specific metadata key for an interface.
     * [PUT /interfaces/{interface_uuid}/metadata/{key}](https://openapi.shakenfist.com/#/interfaces/put_interfaces__interface_uuid__metadata__key_): Update an existing metadata key for an interface.
