@@ -181,3 +181,33 @@ class NodeBlobOp(BaseClusterOperation):
                     'cannot replicate blob, retry budget exhausted while blob '
                     'already being transferred')
                 return
+
+    def _ensure_image_cache(self, b):
+        """Rebuild the image cache entry an instance on this node boots from.
+
+        A disk chains to the transcode of its backing blob in the image
+        cache, not to the blob store copy, so a blob fetched back after a
+        loss leaves the instance unable to start until the transcode is
+        rebuilt too (issue 5279). Nothing else rebuilds it: the fetch path
+        writes it only while creating an instance, and a restored instance
+        does not re-run the block device configuration which would ask for
+        it.
+
+        Idempotent and cheap when there is nothing to do. Only a blob an
+        instance on this node uses is worth transcoding -- a blob this
+        node holds merely as a replica is not -- and an entry which is
+        already there is touched rather than rebuilt, which is what
+        ensure_image_cache() does.
+
+        The transcode of a multi-gigabyte blob is why this is a task of
+        its own rather than inline in the cleaner's pass: this runs in the
+        queues worker, sequenced after ensure_local in the same operation.
+        """
+        from shakenfist import images
+        from shakenfist import instance as instance_module
+
+        if not instance_module.instance_usage_for_blob_uuid(
+                b.uuid, node=config.NODE_NAME):
+            return
+
+        images.ensure_image_cache(b)

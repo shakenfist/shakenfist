@@ -558,9 +558,14 @@ class Monitor(daemon.Daemon):
                     EVENT_TYPE_AUDIT,
                     'blob missing from a node whose instances need it, '
                     're-fetch requested')
+            # Both halves of what the instance needs, in this order: the
+            # blob store copy, then the image cache transcode its disks
+            # actually chain to. Fetching only the first is what left the
+            # instance unable to start after a loss (issue 5279).
             nbo_schema.create_and_enqueue(
                 node_uuid, blob_uuid,
-                [nbo_schema.model_tasks.ensure_local],
+                [nbo_schema.model_tasks.ensure_local,
+                 nbo_schema.model_tasks.ensure_image_cache],
                 bco_schema.PRIORITY.background_high_io)
             return
 

@@ -147,9 +147,13 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
     def test_a_blob_with_a_peer_copy_is_refetched(self):
         self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6']))
 
+        # Both halves of what the instance needs, in this order: the blob
+        # store copy, then the image cache transcode its disks chain to
+        # (issue 5279).
         self.mock_nbo.create_and_enqueue.assert_called_once_with(
             NODE_UUID, BLOB_UUID,
-            [self.mock_nbo.model_tasks.ensure_local],
+            [self.mock_nbo.model_tasks.ensure_local,
+             self.mock_nbo.model_tasks.ensure_image_cache],
             bco_schema.PRIORITY.background_high_io)
 
     def test_a_blob_with_no_copy_left_is_reported_everywhere(self):

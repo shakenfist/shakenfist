@@ -390,6 +390,137 @@ def _fetch_remote_checksum(checksum_url):
     return checksums
 
 
+def ensure_image_cache(b, instance_object=None, objects=None):
+    """Make sure this node holds an image cache entry for this blob.
+
+    An instance's disks chain to the transcode of each backing blob in
+    ``$STORAGE_PATH/image_cache`` rather than to the blob store copy, so
+    a blob which has been fetched back onto a node is not by itself
+    something an instance can start from: the cleaner fetches the blob
+    and the transcode stays missing, and nothing else rebuilds it
+    (issue 5279). This is the decision which writes that entry, lifted
+    out of the fetch path so a node local operation can reach it without
+    an artifact and an instance in hand. ``ImageFetchHelper`` calls it
+    during instance creation; the ``ensure_image_cache`` node blob task
+    calls it after the cleaner has fetched a lost blob back.
+
+    Returns the path of an entry this call created, or None when one was
+    already there. That distinction belongs to the caller: during an
+    instance create a new entry moves the artifact out of its initial
+    state, and during recovery it means nothing beyond the entry
+    existing.
+
+    ``objects`` is the event audience, which is the artifact and the
+    instance during a fetch; a caller which has neither gets events
+    against the blob alone.
+    """
+    if objects is None:
+        objects = [b]
+
+    # If this blob uuid is not the most recent index for the artifact,
+    # set that. Done by the caller, which is the only thing holding an
+    # artifact: recovery has no artifact to reindex.
+
+    # Transcode if required, placing the transcoded file in a well known location.
+    # Note that even if we cache the transcoded version as another blob, the
+    # transcoded version is stored in the image cache under the original blob's
+    # UUID.
+    os.makedirs(
+        os.path.join(config.STORAGE_PATH, 'image_cache'), exist_ok=True)
+    cached_locally = util_general.file_permutation_exists(
+        os.path.join(config.STORAGE_PATH, 'image_cache', str(b.uuid)),
+        ['iso', 'qcow2'])
+    mimetype = b.info.get('mime-type', '')
+
+    # See if we have a remotely cached transcode _which_actually_exists_.
+    cached_remotely = b.transcoded.get(TRANSCODE_DESCRIPTION)
+    cached_remotely_blob = blob.Blob.from_db(cached_remotely)
+    if not cached_remotely_blob:
+        cached_remotely = None
+
+    cache_path = None
+
+    if cached_locally:
+        # We touch the file here, because we want to know when it was last used.
+        pathlib.Path(cached_locally).touch(exist_ok=True)
+        return None
+
+    elif mimetype in ['application/x-cd-image', 'application/x-iso9660-image']:
+        blob_path = blob.Blob.filepath(b.uuid)
+        cache_path = os.path.join(
+            config.STORAGE_PATH, 'image_cache', f'{b.uuid}.iso')
+        if not os.path.exists(cache_path):
+            util_general.link(blob_path, cache_path)
+
+    elif cached_remotely:
+        remote_blob = blob.Blob.from_db(cached_remotely)
+        if not remote_blob:
+            raise exceptions.BlobMissing(
+                f'Failed to lookup blob {cached_remotely}')
+        remote_blob.ensure_local(instance_object=instance_object)
+
+        cache_path = os.path.join(
+            config.STORAGE_PATH, 'image_cache', f'{b.uuid}.qcow2')
+        remote_blob_path = blob.Blob.filepath(remote_blob.uuid)
+        if not os.path.exists(cache_path):
+            util_general.link(remote_blob_path, cache_path)
+
+    else:
+        blob_path = blob.Blob.filepath(b.uuid)
+
+        if mimetype == 'application/gzip':
+            cache_path = os.path.join(
+                config.STORAGE_PATH, 'image_cache', str(b.uuid))
+            with util_general.RecordedOperation('decompress image', instance_object):
+                util_concurrency.execute(
+                    f'gunzip -k -q -c {blob_path} > {cache_path}')
+            blob_path = cache_path
+
+        cache_path = os.path.join(
+            config.STORAGE_PATH, 'image_cache', f'{b.uuid}.qcow2')
+        cache_info = util_image.identify(blob_path)
+
+        cluster_size_as_int = int(util_image.convert_numeric_qemu_value(
+            QCOW2_CLUSTER_SIZE))
+
+        if (cache_info.get('file format', '') == 'qcow2' and
+                cache_info.get('cluster_size', 0) == cluster_size_as_int):
+            try:
+                util_general.link(blob_path, cache_path)
+            except FileExistsError:
+                ...
+        else:
+            objects_with_blob = copy.deepcopy(objects)
+            objects_with_blob.append(b)
+            with util_general.RecordedOperation('transcode image', instance_object):
+                add_event_multi(
+                    EVENT_TYPE_STATUS, objects_with_blob, 'transcoding blob')
+                util_image.create_qcow2(blob_path, cache_path)
+
+            # We will cache this transcode, but we do it later as part of a
+            # task so the instance isn't waiting for it.
+            node_uuid = blob._local_node_uuid()
+            if node_uuid:
+                ic_create_and_enqueue(
+                    node_uuid,
+                    b.uuid,
+                    cache_path,
+                    TRANSCODE_DESCRIPTION,
+                    [ic_tasks.archive_transcode],
+                    PRIORITY.background_high_io,
+                    request_id=util_general.get_request_id())
+            else:
+                LOG.warning(
+                    'Cannot enqueue transcode cache task, '
+                    'node UUID is not available')
+
+    shutil.chown(cache_path, config.LIBVIRT_USER, config.LIBVIRT_GROUP)
+    add_event_multi(
+        EVENT_TYPE_STATUS, objects, f'cache file {cache_path} created',
+        extra=util_general.stat_log_fields(cache_path))
+    return cache_path
+
+
 class ImageFetchHelper:
     def __init__(self, inst, artifact, abandon_if=None):
         self.instance = inst
@@ -617,105 +748,14 @@ class ImageFetchHelper:
         if self.artifact.most_recent_index.get('blob_uuid') != b.uuid:
             self.artifact.add_index(b.uuid)
 
-        # Transcode if required, placing the transcoded file in a well known location.
-        # Note that even if we cache the transcoded version as another blob, the
-        # transcoded version is stored in the image cache under the original blob's
-        # UUID.
-        os.makedirs(
-            os.path.join(config.STORAGE_PATH, 'image_cache'), exist_ok=True)
-        cached_locally = util_general.file_permutation_exists(
-            os.path.join(config.STORAGE_PATH, 'image_cache', str(b.uuid)),
-            ['iso', 'qcow2'])
-        mimetype = b.info.get('mime-type', '')
+        # An entry which was already there is not a fetch, so it does not
+        # move the artifact out of its initial state -- the behaviour this
+        # had before the decision moved out to ensure_image_cache().
+        created = ensure_image_cache(
+            b, instance_object=self.instance, objects=self.objects)
 
-        # See if we have a remotely cached transcode _which_actually_exists_.
-        cached_remotely = b.transcoded.get(TRANSCODE_DESCRIPTION)
-        cached_remotely_blob = blob.Blob.from_db(cached_remotely)
-        if not cached_remotely_blob:
-            cached_remotely = None
-
-        cache_path = None
-
-        if cached_locally:
-            # We touch the file here, because we want to know when it was last used.
-            pathlib.Path(cached_locally).touch(exist_ok=True)
-            return
-
-        elif mimetype in ['application/x-cd-image', 'application/x-iso9660-image']:
-            blob_path = blob.Blob.filepath(b.uuid)
-            cache_path = os.path.join(
-                config.STORAGE_PATH, 'image_cache', f'{b.uuid}.iso')
-            if not os.path.exists(cache_path):
-                util_general.link(blob_path, cache_path)
-
-        elif cached_remotely:
-            remote_blob = blob.Blob.from_db(cached_remotely)
-            if not remote_blob:
-                raise exceptions.BlobMissing(
-                    f'Failed to lookup blob {cached_remotely}')
-            remote_blob.ensure_local(instance_object=self.instance)
-
-            cache_path = os.path.join(
-                config.STORAGE_PATH, 'image_cache', f'{b.uuid}.qcow2')
-            remote_blob_path = blob.Blob.filepath(remote_blob.uuid)
-            if not os.path.exists(cache_path):
-                util_general.link(remote_blob_path, cache_path)
-
-        else:
-            blob_path = blob.Blob.filepath(b.uuid)
-
-            if mimetype == 'application/gzip':
-                cache_path = os.path.join(
-                    config.STORAGE_PATH, 'image_cache', str(b.uuid))
-                with util_general.RecordedOperation('decompress image', self.instance):
-                    util_concurrency.execute(
-                        f'gunzip -k -q -c {blob_path} > {cache_path}')
-                blob_path = cache_path
-
-            cache_path = os.path.join(
-                config.STORAGE_PATH, 'image_cache', f'{b.uuid}.qcow2')
-            cache_info = util_image.identify(blob_path)
-
-            cluster_size_as_int = int(util_image.convert_numeric_qemu_value(
-                QCOW2_CLUSTER_SIZE))
-
-            if (cache_info.get('file format', '') == 'qcow2' and
-                    cache_info.get('cluster_size', 0) == cluster_size_as_int):
-                try:
-                    util_general.link(blob_path, cache_path)
-                except FileExistsError:
-                    ...
-            else:
-                objects_with_blob = copy.deepcopy(self.objects)
-                objects_with_blob.append(b)
-                with util_general.RecordedOperation('transcode image', self.instance):
-                    add_event_multi(
-                        EVENT_TYPE_STATUS, objects_with_blob, 'transcoding blob')
-                    util_image.create_qcow2(blob_path, cache_path)
-
-                # We will cache this transcode, but we do it later as part of a
-                # task so the instance isn't waiting for it.
-                node_uuid = blob._local_node_uuid()
-                if node_uuid:
-                    ic_create_and_enqueue(
-                        node_uuid,
-                        b.uuid,
-                        cache_path,
-                        TRANSCODE_DESCRIPTION,
-                        [ic_tasks.archive_transcode],
-                        PRIORITY.background_high_io,
-                        request_id=util_general.get_request_id())
-                else:
-                    LOG.warning(
-                        'Cannot enqueue transcode cache task, '
-                        'node UUID is not available')
-
-        shutil.chown(cache_path, config.LIBVIRT_USER, config.LIBVIRT_GROUP)
-        add_event_multi(
-            EVENT_TYPE_STATUS, self.objects, f'cache file {cache_path} created',
-            extra=util_general.stat_log_fields(cache_path))
-
-        if self.artifact.state.value == Artifact.STATE_INITIAL:
+        if (created and self.artifact.state.value ==
+                Artifact.STATE_INITIAL):
             self.artifact.state = Artifact.STATE_CREATED
 
     def _blob_get(self, url):

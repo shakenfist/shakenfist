@@ -117,7 +117,7 @@ class NodeBlobOpTestCase(base.ShakenFistTestCase):
                 'request_id': None,
                 'tasks': ['ensure_local', 'verify_size_and_checksum'],
                 'uuid': op_uuid,
-                'version': 1
+                'version': current_version
             },
             self.mock_mariadb.get_cluster_operation_metadata(op_uuid)
         )
