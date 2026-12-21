@@ -232,8 +232,11 @@ Offset  Size  Type    Field
 Kerbside extends the standard SPICE authentication by using time-limited tokens
 instead of static VM passwords:
 
-1. **Token Generation**: The API generates a 48-character alphanumeric token
-   with an associated 12-character session ID.
+1. **Token Generation**: The API generates a 42-character token with an
+   associated 12-character session ID. The token is `kbt_`, 32 random base62
+   characters and a 6-character base62 CRC32 of what precedes it, so a leaked
+   one can be found by a scanner (`kerbside/consoletoken.py`). A SPICE
+   password is at most 59 characters (60 bytes with its NUL terminator).
 
 2. **Token Embedding**: The token is embedded in the virt-viewer configuration
    file as the "password" field.

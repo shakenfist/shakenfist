@@ -277,8 +277,9 @@ integrated broker today, so the options are:
 
 - **Kerbside's own web UI**, which lists consoles and offers the
   `.vv` download. Adequate for small deployments and for
-  administrators, though its interactive login is Keystone-only
-  today ([#300](https://github.com/shakenfist/kerbside/issues/300)).
+  administrators: without Keystone, the one login is the local
+  administrator account
+  ([Logging in](/components/kerbside/configuration/#logging-in)).
 - **Your own portal**, calling Kerbside's REST API. This is the
   intended production shape: the portal decides who may see
   which VM, then asks Kerbside for the file.

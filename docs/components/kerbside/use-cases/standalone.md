@@ -252,20 +252,19 @@ in and no platform token to exchange, so the options are
 Kerbside's own web UI and REST API, or a portal of your own
 written against that API.
 
-That is sharpened by interactive login being Keystone-only today
-([#300](https://github.com/shakenfist/kerbside/issues/300)). A
-standalone deployment usually has no Keystone anywhere near it,
-which leaves a human no way to log into the web UI, so in
-practice such a deployment is driven by an API client holding a
-token that something else minted.
+A standalone deployment usually has no Keystone anywhere near
+it, so its one interactive login is the local administrator
+account ([Logging in](/components/kerbside/configuration/#logging-in)). That
+suits an operator; anyone else is served by an API client
+holding a token that something else minted.
 
 The exception is the demonstration affordance the compose stack
 uses. `kerbside demo token` mints a bearer token straight from
 the signing seed, and it refuses to do so unless *every* source
 configured in the file is `type: static`
 (`_demo_sources_or_fail()` in `kerbside/main.py`), naming the
-offending source and its type in the refusal and adding "See
-issue #300 for the underlying gap". The reasoning is in the
+offending source and its type in the refusal and pointing at
+`/auth` instead. The reasoning is in the
 code: a session token is not scoped to a source, so it
 authorises every console of every configured source and there is
 no coherent per-source version of the guard. That makes the
@@ -291,7 +290,7 @@ Not covered, and worth knowing before you deploy:
 | Nothing checks that the target is alive | There is no liveness check of any kind. An entry in the file is a console whether or not anything is listening on the port, so Kerbside will happily mint a `.vv` for a qemu that exited an hour ago and the user discovers it by the SPICE client failing to connect. Nothing in the console list, the web UI or the API distinguishes a live target from a dead one. This, rather than anything about the file format, is the honest reason the static source is not intended for production use. |
 | The inventory is only as good as your editing | There is no discovery, so nothing ever corrects the file. A target rebuilt on a different port, or with a different SPICE password, is simply wrong until somebody edits it, and the wrongness shows up as a failed connection rather than as an errored source. The sixty-second reload makes the fix fast; it does not make it automatic. |
 | Backend TLS needs three things, and is untested through this source | A static entry is plaintext to the target unless you declare a TLS port, unverified unless the source carries a `ca_cert`, and unpinned unless you write a `host_subject`. The CA is the one most easily missed: without it the target is checked against the public web trust store, which an internal certificate will not satisfy, so the escalation fails the handshake. The proxy's enforcement of a pin is exercised both ways in CI — a matching pin accepted, a mismatched one refused — but by `tools/direct-qemu/run-host-subject-checks.sh`, which drives the proxy from a mock control plane rather than from a source; the `direct-qemu` lane's own static entry is plaintext, and the compose demo deliberately leaves all three out. So the enforcement is proven and the path that reaches it *from this source* is not. |
-| Nobody can log in | Interactive login is Keystone-only ([#300](https://github.com/shakenfist/kerbside/issues/300)), which a deployment with no OpenStack in it has nothing to point at, and the session JWT scheme has no revocation or issuance audit ([#301](https://github.com/shakenfist/kerbside/issues/301)). A standalone deployment therefore needs something else to hold credentials and call the API. |
+| One person can log in | Without Keystone, the only interactive login is the single local administrator account, and the session JWT scheme has no revocation or issuance audit ([#301](https://github.com/shakenfist/kerbside/issues/301)). Anyone else needs something which holds credentials and calls the API. |
 | Duplicate identifiers are tolerated | Two entries in one source sharing an identifier produce a warning and the last definition wins. Nothing errors and nothing is marked unhealthy, so a copy-paste mistake silently publishes one target and hides another. |
 | A bad edit freezes, rather than empties, the inventory | Validation is per source rather than per entry, so one entry missing a required field, or a missing or misspelled `consoles` key, marks the whole source errored and its published list is retained rather than refreshed — a stale list beside an errored source, not an empty one. A file which cannot be used at all, such as one with a YAML syntax error, freezes every source the same way until it is repaired. The first shows as an errored source in the administrative interface; the second marks nothing errored and is visible only in the daemon log. |
 | The SPICE passwords are in the file | Each target's SPICE password is written in `sources.yaml` in the clear, as the cloud sources' credentials are — but here there is one per target rather than one per platform, so the file grows in sensitivity with the fleet. File permissions are the whole of the protection. |

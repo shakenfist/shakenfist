@@ -306,12 +306,15 @@ on it:
 - **No least-privilege role has been built or tested.** Treat
   one as untried. Because Nova's default policy says admin, a
   narrower role would need a policy change on the cloud as well.
-- **Logging in needs more than the group.** Kerbside logs a user
-  in by asking Keystone for a token scoped to the `admin` project
-  in the `default` domain, values fixed in `kerbside/api.py`
-  rather than settings. A user in the `kerbside` group who has no
-  role on that project, or who lives in another domain, is
-  refused with a 401.
+- **Users log in from one domain.** Kerbside authenticates a
+  user without scoping the token to any project, so membership of
+  the `kerbside` group is all a user needs, but it looks the user
+  up in a single Keystone domain: `KEYSTONE_USER_DOMAIN_ID`,
+  `default` unless you set it. A user in another domain is
+  refused with a 401. Before the token was unscoped, a role on the
+  admin project acted as a second gate, so on upgrade review
+  `KEYSTONE_ACCESS_GROUP` membership: members who could not log in
+  before now can.
 
 ### Network
 
@@ -534,7 +537,6 @@ Not covered, and worth knowing before you deploy:
 | The backend leg is not driven end to end in CI | The Kerbside Tempest test completes a SPICE link handshake against Kerbside but does not authenticate through to a hypervisor console, so the relay, the TLS escalation and the firewall are proven on this cloud's traffic only as far as the front door. The proposed Kolla-Ansible jobs also run Nova's test against the hypervisor console directly, which proves that side is reachable but still not the path between the two. They are driven end to end by the oVirt, Shaken Fist and direct-qemu lanes, against other sources. |
 | No lane runs the front door outside Kolla-Ansible | Every OpenStack CI path deploys Kerbside with the Kolla-Ansible role ([Deploying Kerbside with Kolla-Ansible](/components/kerbside/deployment/kolla-ansible/)). No lane deploys Kerbside some other way in front of an OpenStack cloud, so the Nova settings and hand-made account under [How to set it up](#how-to-set-it-up) have been checked against Nova's and python-openstackclient's source, not run. |
 | Least-privilege accounts untested | Only an account holding the `admin` role has been exercised: the Kolla-Ansible role's dedicated `kerbside` user has it. Nova's default policy for validating another user's console token, `os_compute_api:os-console-auth-tokens`, is admin-only, so a project-scoped account is not expected to work; no minimal role has been built. |
-| Login is scoped to the `admin` project | Kerbside asks Keystone for a token scoped to the `admin` project in the `default` domain when a user logs in, and neither value is a setting. So only users in the `default` domain with a role on that project can log in, whatever groups they are in. Tracked as [#612](https://github.com/shakenfist/kerbside/issues/612). |
 | Console rows are never reconciled | Nothing scrapes this cloud, so nothing ever removes a console it can no longer see. A row for a deleted instance stays listed until the cloud is removed from `sources.yaml`. Nova will not mint a token for it, so it is unreachable through the `spice-direct` path — but Kerbside's own administrative `.vv` download mints a token from the stored row without calling Nova, and will still open it. Since libvirt reuses console ports, the recorded address and ports may by then belong to a different instance, possibly another tenant's. Remove a decommissioned cloud from `sources.yaml` rather than leaving it configured. |
 | Configured clouds share one token exchange | Every configured cloud is asked to validate tokens minted by the others, so each cloud's operators can observe tokens destined for their neighbours, and a cloud which fails for any reason other than cleanly disowning a token — bad credentials, an unreachable Keystone, a certificate error — denies console access to the clouds after it rather than being skipped. Order therefore matters (the token is offered to each configured cloud in file order until one validates it), and a cloud being taken out of service should be removed from the file rather than left to fail. How the exchange reaches that behaviour, and when several clouds behind one Kerbside is the right shape, are in [multi-cloud.md](/components/kerbside/use-cases/multi-cloud/). |
 | Single-node deployments only, in testing | The lane is all-in-one, so one compute node. Multiple compute nodes should work — the address and ports come from the token validation on every exchange rather than from a cached inventory — but no lane covers them. |

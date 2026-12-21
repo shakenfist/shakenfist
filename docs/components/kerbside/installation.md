@@ -94,15 +94,15 @@ what you use into the same virtual environment as Kerbside:
 | A `shakenfist` source | `shakenfist-client` 0.8.3 or later | The source is marked errored and ignored, and the daemon logs why. Older versions cannot fetch signing keys, which leaves token exchange unavailable for that source. |
 | An `ovirt` source | `ovirt-engine-sdk-python` 4.6.1 or later | The source is marked errored and ignored, and the daemon logs why. |
 | An `openstack` source (token exchange) | `openstacksdk`, `keystoneauth1` and `python-keystoneclient` | The API answers 500 to the token exchange request and logs the import failure. |
-| Interactive login, whatever your sources | `keystoneauth1` and `python-keystoneclient` | The API answers 500 to login and logs the import failure. |
+| Keystone login, whatever your sources | `keystoneauth1` and `python-keystoneclient` | The API answers 500 to login and logs the import failure. |
 | A `proxmox` source | Nothing: it uses `requests`, which Kerbside already needs | |
 | Only `static` sources | Nothing | |
 
-Login is Keystone-only today (issue
-[#300](https://github.com/shakenfist/kerbside/issues/300)), so
-interactive login needs the Keystone libraries even if none of your
-sources are OpenStack. There is no tested version floor for the three
-OpenStack libraries.
+A deployment which logs people in through Keystone needs the Keystone
+libraries even if none of its sources are OpenStack. One which uses
+only the local administrator account
+([Logging in](/components/kerbside/configuration/#logging-in)) does not. There is no
+tested version floor for the three OpenStack libraries.
 
 ## What a running Kerbside needs
 
@@ -254,8 +254,8 @@ presented certificate against the CA embedded in that same file.
 [demo] Waiting for the stack to finish starting...
 [demo] Minting a bearer token...
 WARNING: this is a demonstration token, minted directly from
-AUTH_SECRET_SEED because kerbside has no non-Keystone login (issue
-#300). Do not use this pattern in production.
+AUTH_SECRET_SEED. Do not use this pattern in production; log in
+through /auth instead.
 Token written to /tmp/demo-token.169928
 [demo] Waiting for the console list...
 [demo] Looking up the console...
@@ -329,12 +329,11 @@ baked into the image.
 
 `get-console.sh` runs `kerbside demo token` inside the container, and
 that command prints a warning every time it succeeds. The warning is
-worth reading: the command exists because interactive login is
-Keystone-only today
-([#300](https://github.com/shakenfist/kerbside/issues/300)), so a
-static deployment gives a human no way to log in at all. It stands in
-for authentication in a demonstration; it is not a preview of how your
-users will get consoles.
+worth reading: the command mints a session straight from the signing
+seed, with no password, so it stands in for authentication in a
+demonstration; it is not a preview of how your users will get
+consoles. A real deployment with no Keystone logs in as the local
+administrator through `/auth`, which the demo also configures.
 
 It also refuses to mint unless every configured source is `static`,
 and refuses while the signing seed is unconfigured. Those refusals are
@@ -347,7 +346,7 @@ genuinely wrong.
 
 | Limitation | Detail |
 |---|---|
-| No real authentication | Login is Keystone-only ([#300](https://github.com/shakenfist/kerbside/issues/300)), and the session JWT scheme has no revocation or issuance audit ([#301](https://github.com/shakenfist/kerbside/issues/301)). The web UI on `http://127.0.0.1:13002` cannot be logged into |
+| Thin authentication | The web UI on `http://127.0.0.1:13002` has one local administrator, `admin`, whose generated password is in the state volume (see [demo/README.md](https://github.com/shakenfist/kerbside/blob/develop/demo/README.md)); `kerbside demo token` mints a session for anyone who can run it; and the session JWT scheme has no revocation or issuance audit ([#301](https://github.com/shakenfist/kerbside/issues/301)) |
 | A self-signed CA | Generated into a volume on first start, and destroyed by `down -v` |
 | Loopback only | Every published port binds to `127.0.0.1` on purpose. Widening it puts an unauthenticated console proxy on your network |
 | Two processes in one container | The shortest way to a working demo, not a shape to copy. Real deployments run the daemon and its proxy on one host, and the API may run elsewhere |
@@ -475,6 +474,15 @@ else keeps using the proxied download. Membership is read at login, so
 a user gains or loses direct access when their current session expires
 (`API_TOKEN_DURATION`) and they log in again. See
 [the configuration reference](/components/kerbside/configuration/#keystone-settings).
+
+### Upgrading past the source username withdrawal
+
+`GET /source` and `GET /source/<name>` no longer return a source's
+`username`. It is half of the service account's credential pair, and
+any holder of an API token could read it for every configured source.
+Nothing in Kerbside's own web UI read it; a REST client of your own
+that did needs the value from `sources.yaml` instead. `url` is still
+returned.
 
 ### Upgrading past connect-time oVirt tickets
 

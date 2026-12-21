@@ -187,8 +187,9 @@ next deploy — which ends every live SPICE session on that host.
 A Keystone login is any `keystone_*` setting, and the role installs
 `keystoneauth1` and `python-keystoneclient` when it sees one
 ([Client libraries for console sources](/components/kerbside/installation/#client-libraries-for-console-sources)).
-Interactive login is Keystone-only
-([#300](https://github.com/shakenfist/kerbside/issues/300)).
+Without Keystone, set `local_admin_username` and
+`local_admin_password_hash` in `kerbside_extra_settings` to log in as
+the local administrator ([Logging in](/components/kerbside/configuration/#logging-in)).
 
 An environment variable still beats the file: Kerbside copies each INI
 key into `KERBSIDE_<KEY>` only when that variable is not already set.
@@ -222,10 +223,10 @@ Fist node, and checks that a second deploy restarts nothing.
 |-------------|-----|
 | No lane deploys an `ovirt` or `openstack` source through the role | The role installs each type's client libraries and the rootless test proves which ones it asks for, but no lane deploys such a source against a real engine or Keystone, so nothing proves end to end that a role-deployed Kerbside serves one. `ovirt-engine-sdk-python` is also built from source here, which the rootless test's stub installer does not exercise. |
 | No lane deploys a `proxmox` source through the role | The role validates and renders a `proxmox` source, a unit test checks its required fields, and the rootless test renders one. No lane starts a role-deployed Kerbside with one. [`proxmox-functional.yml`](/components/kerbside/testing/#the-proxmox-end-to-end-lane) does prove a proxied SPICE session against a real single-node Proxmox VE 9, but it deploys Kerbside on the runner rather than through the role, and no lane has run either against a multi-node PVE cluster. |
-| No lane deploys an extra setting | The rootless test renders `kerbside_extra_settings` into `kerbside.ini` and proves a bad name is refused, but no lane starts a Kerbside configured through one, so nothing proves end to end that a Keystone login deployed this way works. Interactive login has no lane of its own either ([#300](https://github.com/shakenfist/kerbside/issues/300)). |
+| No lane deploys an extra setting | The rootless test renders `kerbside_extra_settings` into `kerbside.ini` and proves a bad name is refused, but no lane starts a Kerbside configured through one, so nothing proves end to end that a Keystone login deployed this way works. No lane deploys Kerbside through the role with a login configured; the demo lane covers local login but not the role's rendering of it. |
 | Kerbside is started only with a Shaken Fist source, co-located | `sf-e2e` is the only lane that runs `register` against a real database and systemd, and it deploys one `shakenfist` source on a Shaken Fist node. The rootless test renders every source type, but skips the migration and the units. No lane starts a role-deployed Kerbside with a `static` source, or on a host of its own. |
 | Only through Shaken Fist's `site.yml` | `sf-e2e` calls the role from Shaken Fist's playbook. No lane calls it from a playbook of its own, as the second route above does. |
 | One Kerbside host | No lane runs two Kerbside hosts sharing a database. Shaken Fist's [Load balancing](https://shakenfist.com/operator_guide/kerbside/#load-balancing) describes the shape, and says it is untested. |
 | The API is plain HTTP | The role binds gunicorn to every address with no TLS, and no lane puts a reverse proxy in front of it. Until something binds it to loopback or firewalls it, port 13002 serves tokens and credentials in the clear. |
 | A redeploy ends live sessions | A redeploy that changes Kerbside restarts it on every host in the same task, dropping every session at once, unless the play runs with `serial`. |
-| Nobody can log in without Keystone | Interactive login is Keystone-only ([#300](https://github.com/shakenfist/kerbside/issues/300)), and the role configures no Keystone. Without one, people cannot log into the web UI, and something else has to hold credentials and call the API. |
+| One login without Keystone | The role configures no Keystone. Without one, the only way into the web UI is the single local administrator account, which the role has no variables of its own for: set it through `kerbside_extra_settings`. |

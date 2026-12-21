@@ -460,4 +460,4 @@ are.
 | No distribution packages | There is no deb or rpm, so nothing installs Kerbside through the host's package manager or upgrades it along with the rest of the host. |
 | An upgrade ends live sessions | The proxy runs as the daemon's child, so restarting the daemon restarts the proxy and drops every session on the host. There is no handover. |
 | One host only | Splitting the API from the daemon, or running several Kerbsides, is described in [Placement topologies](/components/kerbside/use-cases/placement/) but not here, and no lane runs either. |
-| Nobody can log in without Keystone | Interactive login is Keystone-only ([#300](https://github.com/shakenfist/kerbside/issues/300)). Without a Keystone to point at, people cannot log into the web UI, and something else has to hold credentials and call the API. |
+| One login without Keystone | Without a Keystone to point at, the only way into the web UI is the single local administrator account ([Logging in](/components/kerbside/configuration/#logging-in)). Anyone else needs something which holds credentials and calls the API. |

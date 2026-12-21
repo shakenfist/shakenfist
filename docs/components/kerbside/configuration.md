@@ -38,7 +38,7 @@ discrepancies, the source code in `config.py` is authoritative.
 | SQL_URL | String | The SQLAlchemy SQL connection URL for the VDI proxy database. |
 | CONSOLE_TOKEN_DURATION | Integer (default 1) | The number of minutes a console access token should be valid for. It also bounds the lifetime of the hypervisor tickets Kerbside mints for oVirt (a Proxmox VE ticket always lasts 30 seconds): a proxied session's ticket is asked to live for the token's remaining life plus 30 seconds, and a direct console's for this many minutes. |
 | AUTH_SECRET_SEED | String (must be set) | A random string used as the signing key for JWT authentication tokens; anyone who knows it can forge a token for any user. Generate one with `openssl rand -hex 32`. The built-in default is the sentinel `~~unconfigured~~`, and the API refuses to start while the value is that sentinel or blank. |
-| API_TOKEN_DURATION | Integer (default 60) | The number of minutes that a JWT is valid for after being issued. Importantly, Keystone credentials are only validated on JWT creation, so it is possible for a JWT to outlive the Keystone user access token it encapsulates. |
+| API_TOKEN_DURATION | Integer (default 60) | The number of minutes that a JWT is valid for after being issued. Importantly, Keystone credentials and group membership are only checked on JWT creation, so a user disabled in Keystone keeps their session until it expires. The session token no longer carries an `openstack_token` claim: a session cookie should not also be a Keystone credential, so a client that decoded it for one must obtain its own. |
 | API_COOKIE_SECURE | Boolean (default true) | Whether the session cookies the web interface sets (`access_token_cookie` and `csrf_access_token`) carry the `Secure` attribute, which stops a browser sending them over plain HTTP. Leave it on for any deployment served over HTTPS. A deployment which serves the web interface over plain HTTP must turn it off, because a browser will not return a `Secure` cookie to an `http://` origin, so the login appears to succeed and the next request arrives unauthenticated; a cookie login which arrives over plain HTTP logs a warning naming this setting, since the browser shows nothing. It does not affect API clients, which send the JWT in an `Authorization` header rather than a cookie. |
 
 ## TLS Settings
@@ -49,6 +49,44 @@ discrepancies, the source code in `config.py` is authoritative.
 | PROXY_HOST_SUBJECT | String | The TLS Host-Subject that matches the one set for VDI proxy certificates. |
 | PROXY_HOST_CERT_PATH | String (default /etc/pki/CA/certs/proxy.pem) | The path to the TLS certificate for the proxy. |
 | PROXY_HOST_CERT_KEY_PATH | String (default /etc/pki/CA/certs/proxy-key.pem) | The path to the file containing the key for the proxy TLS certificate. |
+
+## Logging in
+
+A person logs in to the web UI, or a client obtains a session token,
+by posting a username and password to `/auth`. Kerbside checks them
+in one of two places:
+
+- **The local administrator**, if `LOCAL_ADMIN_USERNAME` is set and
+  the username matches it. This is one account, configured here
+  rather than in any directory, for deployments with no Keystone and
+  as a way in when Keystone is down. It is always a Kerbside
+  administrator. A wrong password for it is refused outright, never
+  passed on to Keystone, so the name shadows any Keystone user of the
+  same name, who can then no longer log in at all. Pick a name no
+  directory uses.
+- **Keystone**, for every other username, when `KEYSTONE_AUTH_URL` is
+  set. Without it, any other username is refused.
+
+Create the password hash with `kerbside auth hash-password`, which
+prompts for the password twice and prints the hash. With `--stdin` it
+reads the password from the first line of standard input instead, for
+a script. Neither puts the password on a command line.
+
+```bash
+kerbside auth hash-password
+```
+
+| Configuration Option | Type | Description |
+|---------------------|------|-------------|
+| LOCAL_ADMIN_USERNAME | String (default empty) | The local administrator's username. Empty means there is no local account. |
+| LOCAL_ADMIN_PASSWORD_HASH | String (default empty) | The local administrator's password hash, as printed by `kerbside auth hash-password`. Set it together with `LOCAL_ADMIN_USERNAME`: Kerbside refuses to start with only one of them, or with a value which is not such a hash, such as the password itself. |
+
+There is no lockout or rate limit on local administrator login
+attempts, so keep `/auth` behind the TLS-terminating proxy the
+[installation guide](/components/kerbside/installation/) recommends, and rate-limit it
+there if it is reachable from an untrusted network. Each attempt costs
+one scrypt, about 32 MiB and tens of milliseconds, whatever username is
+given, which is what sizes that limit.
 
 ## Keystone Settings
 
@@ -63,8 +101,9 @@ These settings configure Keystone integration for OpenStack deployments.
 | KEYSTONE_SERVICE_AUTH_USER_DOMAIN_ID | String (default "default") | The domain the service account resides in. |
 | KEYSTONE_SERVICE_AUTH_PROJECT | String (default "admin") | The project the service account resides in. |
 | KEYSTONE_SERVICE_AUTH_PROJECT_DOMAIN_ID | String (default "default") | The project domain the service account resides in. |
-| KEYSTONE_ACCESS_GROUP | String (default "kerbside") | The Keystone group that users wishing to access the VDI proxy administrative interface or REST API must be a member of. |
-| KEYSTONE_ADMIN_GROUP | String (default empty) | The Keystone group whose members are Kerbside administrators. Only administrators may fetch a direct console file from `/console/direct/<source>/<uuid>/console.vv`, which points the client at the hypervisor with the hypervisor's own SPICE ticket and so bypasses the proxy's firewall, session tracking and termination; everyone else receives a 403, and is not shown the Direct button. A Proxmox VE console has no direct file, and even an administrator's request for one receives a 409. Empty means nobody is an administrator. Before this setting existed every logged in user could fetch a direct file, so a deployment that relies on direct access must set it when upgrading. Membership is checked at login and carried in the session, so removing a user from the group takes effect only when their current session expires (`API_TOKEN_DURATION`) and they log in again; until then they can still fetch direct files. Issued and refused direct requests are recorded in the console's audit events. A configured group that does not exist in Keystone is logged as an error and makes nobody an administrator. |
+| KEYSTONE_USER_DOMAIN_ID | String (default "default") | The Keystone domain the users who log in reside in. A user's login is not scoped to any project: membership of `KEYSTONE_ACCESS_GROUP` is what admits them. |
+| KEYSTONE_ACCESS_GROUP | String (default "kerbside") | The Keystone group that users wishing to access the VDI proxy administrative interface or REST API must be a member of. Logins are not scoped to a project, so this group is the whole gate: a deployment upgrading from a release that required a role on the `admin` project will now admit every member of this group, and members of `KEYSTONE_ADMIN_GROUP` also reach `/console/direct`. Check the group's membership before upgrading. |
+| KEYSTONE_ADMIN_GROUP | String (default empty) | The Keystone group whose members are Kerbside administrators. Only administrators may fetch a direct console file from `/console/direct/<source>/<uuid>/console.vv`, which points the client at the hypervisor with the hypervisor's own SPICE ticket and so bypasses the proxy's firewall, session tracking and termination; everyone else receives a 403, and is not shown the Direct button. A Proxmox VE console has no direct file, and even an administrator's request for one receives a 409. Empty means no Keystone user is an administrator; the local administrator, if configured, always is. Before this setting existed every logged in user could fetch a direct file, so a deployment that relies on direct access must set it when upgrading. Membership is checked at login and carried in the session, so removing a user from the group takes effect only when their current session expires (`API_TOKEN_DURATION`) and they log in again; until then they can still fetch direct files. Issued and refused direct requests are recorded in the console's audit events. A configured group that does not exist in Keystone is logged as an error and makes nobody an administrator. |
 
 ## Network Settings
 
