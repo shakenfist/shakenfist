@@ -916,3 +916,150 @@ class TestBulkArtifactDelete(base.BaseNamespacedTestCase):
             self.assertEqual(
                 'deleted',
                 self.system_client.get_artifact(artifact_uuid)['state'])
+
+
+class TestArtifactVersionInUse(base.BaseNamespacedTestCase):
+    """Retention does not evict the version an instance is booting from.
+
+    An instance's disk is a copy on write layer over its image's blob,
+    so deleting that blob leaves the instance unable to ever start
+    again -- invisibly, because a running qemu holds the deleted file
+    open and keeps serving reads from it. Version retention used to
+    evict the oldest versions without asking what was using them, which
+    for an image refreshed daily meant every long lived instance built
+    from it became unbootable within max_versions days (issue 5352).
+
+    Asserted on the artifact's version list rather than on the blob,
+    because the version list is the decision: the blob survives an
+    eviction of its index only while something else still references it.
+    """
+
+    def __init__(self, *args, **kwargs):
+        kwargs['namespace_prefix'] = 'artifactinuse'
+        super().__init__(*args, **kwargs)
+
+    def _throwaway_blob(self):
+        """A blob to hang a label version off, via a URL nothing else uses."""
+        img = self.system_client.cache_artifact(
+            'https://sfcbr.shakenfist.com/cgi-bin/uuid.cgi?uniq=%06d'
+            % random.randint(-999999, 999999))
+        results = self._await_artifacts_ready([img['uuid']])
+        self.assertEqual('created', results[0].get('state'))
+        return results[0]['blob_uuid']
+
+    def _ci_image_blob(self):
+        """The blob behind the cluster CI base image.
+
+        A real image, because the instance below has to reach the
+        created state for its disks to name a blob at all, and a
+        sixteen byte stand in will not boot.
+        """
+        for a in self.system_client.get_artifacts():
+            if a['source_url'] == base.CLUSTER_CI_IMAGE:
+                return a['blob_uuid']
+        self.fail('Cluster CI base image %s is not in the artifact list'
+                  % base.CLUSTER_CI_IMAGE)
+
+    def _safe_delete_artifact(self, artifact_uuid):
+        try:
+            self.system_client.delete_artifact(artifact_uuid)
+        except apiclient.ResourceNotFoundException:
+            pass
+
+    def _safe_delete_instance(self, instance_uuid):
+        try:
+            self.system_client.delete_instance(instance_uuid)
+        except apiclient.ResourceNotFoundException:
+            pass
+
+    def test_a_version_in_use_outlives_the_retention_window(self):
+        label_name = '%s-pinned' % self.namespace
+        lbl = self.test_client.update_label(
+            label_name, self._ci_image_blob())
+        self.addCleanup(self._safe_delete_artifact, lbl['uuid'])
+        maximum = lbl['max_versions']
+        self.assertGreater(maximum, 1)
+
+        inst = self.create_instance(
+            'artifactinuse', 1, 1024, None,
+            [
+                {
+                    'size': 8,
+                    'base': 'label:%s' % label_name,
+                    'type': 'disk'
+                }
+            ], None, None)
+        self.addCleanup(self._safe_delete_instance, inst['uuid'])
+        self._await_instance_create(inst['uuid'])
+
+        # Enough new versions to push version 1 out of the window.
+        for i in range(maximum):
+            lbl = self.test_client.update_label(
+                label_name, self._throwaway_blob())
+            self.addDetail('lbl_iter_%d' % i, content.text_content(json.dumps(
+                lbl, indent=4, sort_keys=True)))
+
+        self.assertEqual(
+            maximum + 1, len(lbl['blobs']),
+            'Artifact %s should be holding one version above its maximum'
+            % lbl['uuid'])
+        self.assertIn(
+            1, lbl['blobs'],
+            'Artifact %s evicted the version its instance boots from'
+            % lbl['uuid'])
+
+        # Once the instance is gone it no longer pins version 1. Nothing
+        # else is promised: version 1 is the cluster CI base image, which
+        # every concurrently running test boots from, so retention may
+        # rightly keep it for them. Only the throwaway versions are this
+        # test's alone to count.
+        self.test_client.delete_instance(inst['uuid'])
+        self._await_instance_deleted(inst['uuid'])
+
+        retentions_before = len(self._retention_events(lbl['uuid']))
+        lbl = self.test_client.update_label(
+            label_name, self._throwaway_blob())
+        self.addDetail('lbl_after_delete', content.text_content(json.dumps(
+            lbl, indent=4, sort_keys=True)))
+        # Versions 1 to maximum + 2 now exist, and the window is the newest
+        # maximum of them.
+        versions = sorted(int(i) for i in lbl['blobs'])
+        self.assertEqual(
+            list(range(3, maximum + 3)), [v for v in versions if v != 1],
+            'Artifact %s kept a throwaway version beyond its maximum'
+            % lbl['uuid'])
+        if 1 not in versions:
+            return
+
+        holders = self._await_retention_holders(
+            lbl['uuid'], retentions_before)
+        self.assertNotIn(
+            inst['uuid'], holders,
+            'Artifact %s still counts deleted instance %s as using version 1'
+            % (lbl['uuid'], inst['uuid']))
+
+    def _retention_events(self, artifact_uuid):
+        return [
+            e for e in self.system_client.get_artifact_events(artifact_uuid)
+            if 'retained artifact versions in use' in str(e['message'])]
+
+    def _await_retention_holders(self, artifact_uuid, seen):
+        """The instances the newest retention decision named for version 1.
+
+        Waits for a retention event beyond the first `seen`, because event
+        writes can land after the API call which caused them returns.
+        """
+        deadline = time.time() + 60
+        while True:
+            events = self._retention_events(artifact_uuid)
+            if len(events) > seen or time.time() > deadline:
+                break
+            time.sleep(5)
+
+        self.addDetail('retention_events', content.text_content(json.dumps(
+            events, indent=4, sort_keys=True, default=str)))
+        self.assertGreater(
+            len(events), seen,
+            'Artifact %s kept version 1 without recording why' % artifact_uuid)
+        newest = max(events, key=lambda e: e['timestamp'])
+        return (newest.get('extra') or {}).get('versions', {}).get('1', [])

@@ -189,7 +189,16 @@ that instance could not start again without it. The artifact therefore keeps
 more than the configured number of versions while such instances exist, and
 returns to the target as they are deleted. Retention also waits rather than
 evicting when it cannot read what instances are using, since a failed read
-looks the same as "nothing is using these versions".
+looks the same as "nothing is using these versions". An instance in the error
+state does not hold its version back.
+
+This matters most for a frequently refreshed image with a long lived instance
+built from it. With one new version a day and a maximum of three, the version
+such an instance boots from would otherwise vanish from the artifact three days
+after the instance was built, leaving the blob held only by the instance
+itself. `sf-client artifact show` marks each version which instances are using
+and names them, which is where an artifact holding more versions than its
+maximum explains itself.
 
 ## Blob replication
 
