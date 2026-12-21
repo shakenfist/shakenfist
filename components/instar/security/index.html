@@ -17141,16 +17141,22 @@ fetcher holds its standard descriptors, which are <code>/dev/null</code> or stde
 rather than the user's stdout, and its end of the host socket. For a remote
 input it then receives one more over that socket: the connected network
 socket the privileged side dialled after screening the address and pinning
-it. That connected socket, to one address, is the only capability the
-fetcher has that matters. The descriptors it is started with and the way
+it. That connected socket, to one address, is the one capability the
+fetcher has that matters, with a single exception: under <code>--spool</code> it is
+also passed a second descriptor, to a file the privileged side created,
+named and will remove, in the directory the user named. The fetcher cannot name, reopen, shorten
+or grow it, and the kernel stops it writing past <code>RLIMIT_FSIZE</code>. It can
+rewrite bytes already in the copy, for instance through a shared mapping;
+that gains it nothing, since the bytes are its own remote body either way. The descriptors it is started with and the way
 they are placed are in the
 <a href="/components/instar/crates/fetch-protocol/#lifecycle">Lifecycle section of fetch-protocol.md</a>.</p>
 <p>From that follows what a fetcher cannot do. It cannot resolve a name, so
 a server cannot steer it, or DNS rebinding steer the run, to a different
 host. It cannot open a path, and so cannot read a trust store, a
-configuration file, or any of the user's files beyond the one it was handed
+configuration file, or any of the user's files beyond the ones it was handed
 -- for an input named as a <code>file://</code> URL that is the input itself, opened
-by the privileged side and passed in. It cannot make a second connection or
+by the privileged side and passed in, and under <code>--spool</code> that file
+as well. It cannot make a second connection or
 dial any address: a replacement connection to the same pinned address is a
 request to the privileged side, which makes it or refuses. It cannot create
 a process, and it cannot make a system call its backend's policy does not
@@ -17182,11 +17188,14 @@ argument and not a test, and it is worth being plain about that: no test
 can hold a property of the form "nothing worse than this can happen". What
 the denial tests below supply is the premise it needs, that bytes are the
 only thing a compromised fetcher can reach the rest of the system with.
-Two residues are worth naming, because "nothing but bytes" is not quite
-true. Under <code>--verbose</code> the fetcher's standard error is the user's
+Three residues are worth naming, because "nothing but bytes" is not quite
+true. Under <code>--spool</code> a compromised fetcher can fill the spool file up to
+its cap, which is the smaller of a fixed ceiling and the free space on the
+spool directory; the file is the privileged side's to measure and remove.
+Under <code>--verbose</code> the fetcher's standard error is the user's
 terminal rather than <code>/dev/null</code>, so it can write what it likes there,
 terminal escape sequences included; and it chooses its own exit status.
-Neither reaches an image or a file, but a threat model that claimed
+Neither of those reaches an image or a file, but a threat model that claimed
 "nothing but bytes" without saying so would be overclaiming.</p>
 <p>The claims differ in how well they are evidenced, and a reader citing this
 page should know which is which. Some are demonstrated by a test that

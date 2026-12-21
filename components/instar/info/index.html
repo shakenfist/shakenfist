@@ -16478,13 +16478,18 @@ data is read:</p>
 <ul>
 <li><strong>A server that cannot serve a byte range</strong>, which answers the probe <code>200</code>
   with its whole body: <em>"the source cannot serve a byte range and offered its
-  whole body instead; reading a source whole needs <code>--spool</code>, which instar
-  does not have yet"</em>.</li>
+  whole body instead; pass --spool DIRECTORY to read it once into a copy in
+  DIRECTORY and work from that copy"</em>. <code>--spool</code> copies the whole object before
+  anything is read from it, so on <code>info</code> it costs the size of the object to read
+  a header; see <a href="/components/instar/remote-input/#a-source-that-cannot-serve-byte-ranges">a source that cannot serve byte
+  ranges</a>.</li>
 <li><strong>A source with nothing to pin it to</strong> — no strong <code>ETag</code> and no
   <code>Last-Modified</code>: <em>"so a change to it part-way through a read could not be
   detected, and instar will not read it"</em>. A weak entity tag does not count,
   because <code>If-Range</code> compares strongly, so a weak tag sent back would never
-  match and every read would look like a changed source.</li>
+  match and every read would look like a changed source.
+  <code>--spool</code> lifts this refusal too: a spooled source is requested once, so
+  the copy is what pins it.</li>
 <li><strong>A redirect</strong>, which is never followed: <em>"the address a redirect names was
   never resolved or screened — so pass the URL the redirect leads to
   instead"</em>. Following one would mean requesting from a host the privileged

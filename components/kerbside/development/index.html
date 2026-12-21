@@ -8653,6 +8653,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#comment-blocks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comment blocks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#keeping-the-threshold-and-the-prose-in-step" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16459,6 +16470,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#comment-blocks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comment blocks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#keeping-the-threshold-and-the-prose-in-step" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -17513,6 +17535,27 @@ because every line of it is reasoning somebody wrote, and so is
 executes in our CI and decides whether a merge is allowed, so a copy
 that has drifted from the template is what a local reviewer should be
 the one to notice.</p>
+<h3 id="comment-blocks">Comment blocks<a class="headerlink" href="#comment-blocks" title="Permanent link">&para;</a></h3>
+<p>The same script ratchets comment blocks. A block is a run of full-line
+<code>#</code> or <code>//</code> comments (not <code>///</code> or <code>//!</code> doc comments) with no code
+line between them, and one over 15 lines is oversize.
+<code>tools/comment-block-baseline</code> lists every file holding one, with the
+total length of its oversize blocks and the length of its longest.
+Either number rising past its entry fails the hook and the
+<code>source_size_ratchet</code> job, so lengthening a long comment, or adding a
+new one, is the same hand edit as growing a long file, with the reason
+in the pull request description. The baseline was written from the
+tree as it stood on adoption and is a starting point rather than an
+endorsement: rewriting a block to the <code>comment-proportion</code> rule is
+welcome, and <code>--update</code> then tightens its entry. After a failure,
+<code>tools/source-size-ratchet.py --report</code> lists every oversize block as
+<code>&lt;path&gt;:&lt;line&gt; &lt;length&gt;</code>, longest first.</p>
+<p><code>tools/comment-block-exclude</code> is the comment pass's own exclude file,
+in the format of <code>tools/source-size-exclude</code>, and holds the vendored
+sfui tree and the byte-identical copies of shakenfist/development
+templates, whose comments can only change in the template. Like the
+length baseline, the comment baseline is out of review scope and the
+exclude file is in it.</p>
 <h3 id="keeping-the-threshold-and-the-prose-in-step">Keeping the threshold and the prose in step<a class="headerlink" href="#keeping-the-threshold-and-the-prose-in-step" title="Permanent link">&para;</a></h3>
 <p><code>AGENTS.md</code>, this page, <code>.pre-commit-config.yaml</code> and
 <code>.vscode/review-scope.toml</code> all spell 1,500 out in prose or
@@ -17521,9 +17564,13 @@ here may edit. A template bump therefore arrives as a re-sync and
 would leave every one of them quietly wrong, so
 <code>kerbside/tests/unit/test_source_size_ratchet.py</code> fails when any of
 them disagrees with the script, or stops naming the threshold at all.
-The baseline's own header needs no such check: the tool rewrites it.
-<code>PUSH-AUDIT.md</code> states the threshold inside a shared block, which
-arrives from the same re-sync.</p>
+<code>BLOCK_THRESHOLD</code>, the comment-block length spelled "15 lines" in
+<code>AGENTS.md</code> and this page, is held by the same test. The baseline's own
+header needs no such check: the tool rewrites it.
+<code>PUSH-AUDIT.md</code> states the 1,500-line threshold inside a shared block,
+which arrives from the same re-sync; the comment-block length in its
+"In this project" note is local prose, which a <code>BLOCK_THRESHOLD</code> bump
+must be read against by hand.</p>
 <p>The same test asserts every pattern in <code>tools/source-size-exclude</code>
 still matches a tracked source file, which the script itself reports
 as a note and does not fail on: a stale exclusion is a hole that hides
@@ -17532,8 +17579,9 @@ holes.</p>
 same way <code>tools/mutate-backend-tls-claims.py</code> proves the documentation
 guard's. It breaks each property in turn -- in the working tree, with
 a restore that survives <code>SIGTERM</code> -- and asserts the suite notices
-each one. Ten mutations now; add one whenever a file starts spelling
-the threshold out. It is a manual proof and no CI lane runs it. What
+each one. Thirteen mutations now; add one whenever a file starts
+spelling either threshold out, or a pattern is added to either exclude
+file. It is a manual proof and no CI lane runs it. What
 CI enforces is the unit test.</p>
 <h2 id="dependency-pinning">Dependency pinning<a class="headerlink" href="#dependency-pinning" title="Permanent link">&para;</a></h2>
 <p>Indirect (transitive) dependencies are pinned in <code>pyproject.toml</code>

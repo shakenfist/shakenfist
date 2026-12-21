@@ -15953,7 +15953,7 @@
 <h1 id="check">Check<a class="headerlink" href="#check" title="Permanent link">&para;</a></h1>
 <p><code>instar check</code> validates image structural integrity, as a drop-in
 replacement for <code>qemu-img check</code>.</p>
-<p>A check accepts an <code>http://</code> or <code>https://</code> URL and <code>--repair</code> refuses one; see <a href="/components/instar/remote-input/">remote-input.md</a>.</p>
+<p>A check accepts an <code>http://</code> or <code>https://</code> URL and <code>--repair</code> refuses one. A server that cannot serve byte ranges is read with <code>--spool DIRECTORY</code>, which copies the whole object first, so a check of one costs the object's size; see <a href="/components/instar/remote-input/#a-source-that-cannot-serve-byte-ranges">remote-input.md</a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Validate image structural integrity (matches qemu-img check output)</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>instar<span class="w"> </span>check<span class="w"> </span>image.qcow2
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>

@@ -16583,13 +16583,13 @@ there is a confined process to put it in.</p>
 <tr>
 <td>11. Chain fetcher reuse</td>
 <td><a href="/components/instar/plans/PLAN-http-input-phase-11-reuse/">PLAN-http-input-phase-11-reuse.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>669488f6</td>
 </tr>
 <tr>
 <td>12. Whole-body sources and <code>--spool</code></td>
-<td>PLAN-http-input-phase-12-spool.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-http-input-phase-12-spool/">PLAN-http-input-phase-12-spool.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -17508,28 +17508,40 @@ audit is referred to by number nowhere, so appending renumbers nothing.
 Open question 6 resolved on 2026-11-18 that a server which cannot serve
 a byte range is refused by name, "with <code>--spool</code> as an explicit opt-in
 that says what it is doing and where it is writing", and phase 5
-shipped the refusal with that promise in its text. Honouring it is not
-a flag. Three things have to be built underneath it.</p>
-<p>The fetcher cannot write a file: phase 4 gave it a deny-all Landlock
-ruleset and a syscall allowlist with no <code>open</code>, and widening either for
-this would undo a confinement boundary for a convenience feature, which
-phases 4 and 6 have each declined once already. So the bytes come back
-over the protocol and the privileged side writes them, which gives that
-side a new job it has never had -- creating a file whose size a remote
-server dictates -- and with it a size cap, a disk-full path, a cleanup
-path and <code>O_EXCL</code>-and-no-symlink temp-file handling. Second,
-<code>refusal_at_open</code> (<code>src/fetch/src/remote.rs:228-244</code>) refuses a <code>200</code>
-outright, so there is no code path on which a whole body is read at
-all; a sequential-only source is a new mode with its own <code>Status</code>.
-Third, the client's reads are random-access by construction, so a
-sequential source has to be drained to a file before the guest starts
-rather than served through the same seam.</p>
-<p>Phase 8's survey found the promise is load-bearing in three places --
-<code>client.rs:143</code>, <code>docs/info.md:233</code> and
-<code>tests/test_info_http.py:482-500</code>, which asserts <code>--spool</code> appears in
-stderr -- so the alternative to building it is reversing open question
-6 and rewording all three. The operator chose on 2026-12-12 to build
-it, later.</p>
+shipped the refusal naming the flag. Honouring it is not a flag. Three
+things have to be built underneath it.</p>
+<p>The fetcher cannot <em>open</em> a file: phase 4 gave it a deny-all Landlock
+ruleset and a syscall allowlist with no <code>open</code>. It can nonetheless write
+one, which phase 12's survey established and this paragraph originally
+denied: <code>write</code>, <code>writev</code>, <code>close</code> and <code>recvmsg</code> are all in the remote
+backend's allowlist (<code>src/fetch/src/confine.rs:393-402</code>, <code>:451</code>), the
+Landlock ruleset adds no rule anywhere but governs path-based access and
+so does not reach a descriptor that arrived over a socket, and
+<code>SCM_RIGHTS</code> passing is already how the fetcher comes to hold the
+connection it serves (<code>src/crates/fetch-protocol/src/wire.rs:49-56</code>). So
+the body can be drained straight to a descriptor the privileged side
+creates, caps and removes, without either confinement layer moving.
+Either way that side gains a job it has never had -- creating a file
+whose size a remote server dictates -- and with it a size cap, a
+disk-full path, a cleanup path and <code>O_EXCL</code>-and-no-symlink temp-file
+handling. Second, <code>refusal_at_open</code>
+(<code>src/fetch/src/remote.rs:279-299</code>) refuses a <code>200</code> outright, so there is
+no code path on which a whole body is read at all. Third, the client's
+reads are random-access by construction, so a sequential source has to be
+drained to a file before the guest starts rather than served through the
+same seam -- which is also why it needs no sequential read mode once
+drained, only a status for the drain's own outcome.</p>
+<p>Phase 8's survey found the promise load-bearing in three places; phase
+12's found a fourth and corrected two of the line numbers. They are
+<code>client.rs:176</code>, the sentence itself; <code>client.rs:1010-1017</code>, a unit test
+asserting that the sentence names the flag; <code>docs/info.md:229-234</code>; and
+<code>tests/test_info_http.py:494-517</code>, whose <code>--spool</code> assertion is at
+<code>:512</code>. So the alternative to building it is reversing open question 6
+and rewording all four. What shipped also promises less than the question
+settled on: the text says only that <code>--spool</code> is something instar "does
+not have yet", and nothing about what it does or where it writes, so the
+flag's contract is designed in phase 12 rather than inherited. The
+operator chose on 2026-12-12 to build it, later.</p>
 <div class="admonition note">
 <p class="admonition-title">In this project</p>
 <p>The Execution phases are <code>Phase | Plan | Status</code> table each
