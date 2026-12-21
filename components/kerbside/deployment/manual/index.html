@@ -16382,8 +16382,8 @@ are.</p>
 <td>Splitting the API from the daemon, or running several Kerbsides, is described in <a href="/components/kerbside/use-cases/placement/">Placement topologies</a> but not here, and no lane runs either.</td>
 </tr>
 <tr>
-<td>Nobody can log in without Keystone</td>
-<td>Interactive login is Keystone-only (<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>). Without a Keystone to point at, people cannot log into the web UI, and something else has to hold credentials and call the API.</td>
+<td>One login without Keystone</td>
+<td>Without a Keystone to point at, the only way into the web UI is the single local administrator account (<a href="/components/kerbside/configuration/#logging-in">Logging in</a>). Anyone else needs something which holds credentials and calls the API.</td>
 </tr>
 </tbody>
 </table>

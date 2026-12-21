@@ -16640,8 +16640,11 @@ error 5) has a fixed degenerate shape rather than a truncated one:</p>
 instead of static VM passwords:</p>
 <ol>
 <li>
-<p><strong>Token Generation</strong>: The API generates a 48-character alphanumeric token
-   with an associated 12-character session ID.</p>
+<p><strong>Token Generation</strong>: The API generates a 42-character token with an
+   associated 12-character session ID. The token is <code>kbt_</code>, 32 random base62
+   characters and a 6-character base62 CRC32 of what precedes it, so a leaked
+   one can be found by a scanner (<code>kerbside/consoletoken.py</code>). A SPICE
+   password is at most 59 characters (60 bytes with its NUL terminator).</p>
 </li>
 <li>
 <p><strong>Token Embedding</strong>: The token is embedded in the virt-viewer configuration

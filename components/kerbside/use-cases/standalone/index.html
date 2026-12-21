@@ -16208,19 +16208,18 @@ the least help available: there is no platform portal to embed
 in and no platform token to exchange, so the options are
 Kerbside's own web UI and REST API, or a portal of your own
 written against that API.</p>
-<p>That is sharpened by interactive login being Keystone-only today
-(<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>). A
-standalone deployment usually has no Keystone anywhere near it,
-which leaves a human no way to log into the web UI, so in
-practice such a deployment is driven by an API client holding a
-token that something else minted.</p>
+<p>A standalone deployment usually has no Keystone anywhere near
+it, so its one interactive login is the local administrator
+account (<a href="/components/kerbside/configuration/#logging-in">Logging in</a>). That
+suits an operator; anyone else is served by an API client
+holding a token that something else minted.</p>
 <p>The exception is the demonstration affordance the compose stack
 uses. <code>kerbside demo token</code> mints a bearer token straight from
 the signing seed, and it refuses to do so unless <em>every</em> source
 configured in the file is <code>type: static</code>
 (<code>_demo_sources_or_fail()</code> in <code>kerbside/main.py</code>), naming the
-offending source and its type in the refusal and adding "See
-issue #300 for the underlying gap". The reasoning is in the
+offending source and its type in the refusal and pointing at
+<code>/auth</code> instead. The reasoning is in the
 code: a session token is not scoped to a source, so it
 authorises every console of every configured source and there is
 no coherent per-source version of the guard. That makes the
@@ -16258,8 +16257,8 @@ termination.</p>
 <td>A static entry is plaintext to the target unless you declare a TLS port, unverified unless the source carries a <code>ca_cert</code>, and unpinned unless you write a <code>host_subject</code>. The CA is the one most easily missed: without it the target is checked against the public web trust store, which an internal certificate will not satisfy, so the escalation fails the handshake. The proxy's enforcement of a pin is exercised both ways in CI — a matching pin accepted, a mismatched one refused — but by <code>tools/direct-qemu/run-host-subject-checks.sh</code>, which drives the proxy from a mock control plane rather than from a source; the <code>direct-qemu</code> lane's own static entry is plaintext, and the compose demo deliberately leaves all three out. So the enforcement is proven and the path that reaches it <em>from this source</em> is not.</td>
 </tr>
 <tr>
-<td>Nobody can log in</td>
-<td>Interactive login is Keystone-only (<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>), which a deployment with no OpenStack in it has nothing to point at, and the session JWT scheme has no revocation or issuance audit (<a href="https://github.com/shakenfist/kerbside/issues/301">#301</a>). A standalone deployment therefore needs something else to hold credentials and call the API.</td>
+<td>One person can log in</td>
+<td>Without Keystone, the only interactive login is the single local administrator account, and the session JWT scheme has no revocation or issuance audit (<a href="https://github.com/shakenfist/kerbside/issues/301">#301</a>). Anyone else needs something which holds credentials and calls the API.</td>
 </tr>
 <tr>
 <td>Duplicate identifiers are tolerated</td>

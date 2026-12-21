@@ -16882,7 +16882,7 @@ change that does not touch <code>kerbside/api.py</code>.</p>
   dict.</strong> The HTML branches and the JSON twins share one export, and
   the exports are allowlists (<code>CONSOLE_PUBLIC_FIELDS</code> and
   <code>SOURCE_PUBLIC_FIELDS</code> in <code>kerbside/db.py</code>), but a source's export
-  still carries its <code>url</code>, <code>username</code> and project fields beside what
+  still carries its <code>url</code> and project fields beside what
   the sources page shows. The HTML smoke tests in
   <code>kerbside/tests/unit/test_api_html.py</code> put sentinel secrets in their
   fixtures and assert that they never render.</li>
@@ -17065,14 +17065,32 @@ accepted terminate answers a browser with a redirect back to the page
 it came from, and an API client with a 200 and the token list.
 "Previewing templates" below says where to look when a live terminate
 returns an unexpected 401.</p>
-<p>One destructive GET remains: the proxy <code>.vv</code> download
-(<code>ConsolesProxyVirtViewer</code>) writes a ticket and mints a token. Making
-it a POST would mean either a form submission, which does not satisfy
-the CSRF check because <code>JWT_CSRF_CHECK_FORM</code> defaults to off, or
-replacing a browser-native download on the product's core path with a
-<code>fetch</code> and a synthesised blob. It is mitigated instead by the
-<code>SameSite=Lax</code> cookie set in <code>kerbside/api.py</code>, and the residual risk
-is <a href="https://github.com/shakenfist/kerbside/issues/319">#319</a>.</p>
+<p>The proxy <code>.vv</code> download (<code>ConsolesProxyVirtViewer</code>) mints a console
+token, so it is state-changing too, but it is also how every CI lane,
+the demo and every API client get a console, with a Bearer token on a
+GET. It therefore answers a GET only with an <code>Authorization</code> header
+(<code>verify_bearer_token</code>), which no other site can make a browser send,
+and a cookie session must POST it with the CSRF header
+(<a href="https://github.com/shakenfist/kerbside/issues/319">#319</a>).
+<code>SameSite=Lax</code> alone left a cross-site top-level navigation able to
+mint. A refused cookie GET is a plain 401, never the login page:
+that would clear the cookie, and let another site log the operator
+out. A form POST would not do, because <code>JWT_CSRF_CHECK_FORM</code> is off,
+so the consoles page's Proxy button is a <code>&lt;button&gt;</code> whose delegated
+listener (<code>templates/includes/proxy-vv-download.html</code>) fetches the
+file and hands it to the browser as a download. That is JavaScript no
+CI lane runs in a browser
+(<a href="https://github.com/shakenfist/kerbside/issues/764">#764</a>).
+<code>ProxyVvCsrfTestCase</code> in <code>kerbside/tests/unit/test_api_auth.py</code> holds
+the server's half.</p>
+<p>The direct <code>.vv</code> download (<code>/console/direct/&lt;source&gt;/&lt;uuid&gt;/console.vv</code>)
+is the one state-changing GET left under a cookie session. For a source
+that mints tickets it rotates the console's SPICE password, so a page
+an administrator visits can drop live sessions on a named console by
+navigating there: a denial of service, not a disclosure, as the
+response cannot be read cross-origin. It is administrator-only and was
+left as a GET for now; closing it the way the proxy route was is
+tracked in <a href="https://github.com/shakenfist/kerbside/issues/865">#865</a>.</p>
 <h3 id="when-a-session-goes">When a session goes<a class="headerlink" href="#when-a-session-goes" title="Permanent link">&para;</a></h3>
 <p>An operator's session can be expired, missing (the cookie cleared, or
 never set in this browser) or unusable (a cookie which is not a token
@@ -17088,6 +17106,17 @@ that answered a browser with JSON until
 <code>verify_token</code> now makes the choice itself for all three and re-raises
 for everything else, which leaves the JSON refusals exactly where they
 were.</p>
+<p>The redirect for a GET carries the page that was asked for as
+<code>/?next=&lt;path&gt;</code>, and a successful login goes there rather than to
+<code>/source</code> (<a href="https://github.com/shakenfist/kerbside/issues/786">#786</a>);
+a POST carries nothing, since returning to it would repeat nothing
+useful. <code>safe_next</code> in <code>kerbside/api.py</code> admits only a path on this
+site, so <code>?next=</code> cannot be an open redirect: a full URL, <code>//host</code>,
+<code>///host</code>, <code>/\host</code> and a path holding a tab, newline or space are all
+refused, because a browser turns each of the last four into a
+scheme-relative URL. A refused value falls back to <code>/source</code>.
+<code>NextAfterLoginTestCase</code> in <code>kerbside/tests/unit/test_api_auth.py</code>
+holds the list; add to it rather than loosening the check.</p>
 <p>"Everything else" is the load-bearing half, and <code>api.NO_SESSION</code> is
 an allowlist for that reason rather than flask-jwt-extended's
 exception base class: a refusal which is not about the session must

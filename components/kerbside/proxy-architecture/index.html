@@ -17258,6 +17258,14 @@ new ones.</p>
   etc.) — the firewall knobs are excluded, since those are delivered
   per-connection over gRPC (see the firewall section above), not on the
   command line.</li>
+<li>The child does not inherit the daemon's environment. <code>config.py</code> copies
+  every <code>kerbside.ini</code> value into it as <code>KERBSIDE_*</code>, including the token
+  signing seed and the database URL with its password, and the proxy needs
+  none of them. <code>build_proxy_env()</code> passes only <code>PATH</code>, <code>HOME</code>, <code>LANG</code>,
+  <code>LC_ALL</code>, <code>TZ</code>, <code>RUST_LOG</code>, <code>RUST_BACKTRACE</code> and <code>RUST_LIB_BACKTRACE</code>, to
+  both the contract probe and the launch. Set <code>RUST_LOG</code> in the daemon's
+  environment to change the proxy's log filter; anything else has to arrive
+  as a flag.</li>
 <li>The daemon polls the child's liveness every second and forwards SIGTERM
   with a 15-second deadline before SIGKILLing it; exits non-zero if the
   child dies unexpectedly. The 15-second deadline is sized above the proxy's own

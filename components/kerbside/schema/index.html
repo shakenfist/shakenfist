@@ -16202,20 +16202,20 @@ in <code>db.SOURCE_PUBLIC_FIELDS</code> unless a caller opts in with
 a backend cloud do. That list is an allowlist rather than a list of
 things to strip, so a column added to the table is private until
 somebody decides otherwise.</p>
-<p>Three of the public fields are worth naming explicitly, because each
+<p><code>username</code> is not returned either. It is half of the service
+account's credential pair, so it tells an attacker which account to aim
+at and tells a console client nothing. It is not a credential on its
+own, so it is listed in <code>db.SOURCE_PRIVATE_FIELDS</code>, which keeps it out
+of API responses without forbidding it in a log line.</p>
+<p>Two of the public fields are worth naming explicitly, because each
 could plausibly have gone the other way:</p>
 <ul>
 <li><code>ca_cert</code> is the public half of the backend's TLS identity rather
   than a credential. The sources page renders it and clients need it
   to validate the connection they are pointed at.</li>
 <li><code>url</code> is the backend's management plane endpoint. It is public
-  because the list endpoint has always returned it and because a
-  console client that cannot see which cloud a source is cannot do
-  much with it.</li>
-<li><code>username</code> is half of a credential pair. It is public for the same
-  historical reason as <code>url</code>. Narrowing either is an API behaviour
-  change rather than part of withholding the password, and is tracked
-  in <a href="https://github.com/shakenfist/kerbside/issues/449">issue #449</a>.</li>
+  because a console client that cannot see which cloud a source is
+  cannot do much with it.</li>
 </ul>
 <h3 id="consoles">consoles<a class="headerlink" href="#consoles" title="Permanent link">&para;</a></h3>
 <p>Virtual machine consoles discovered from sources.</p>
@@ -16340,7 +16340,7 @@ allowlist that protects everything else.</p>
 <tr>
 <td>token</td>
 <td>string</td>
-<td>Primary key, 48-character access token</td>
+<td>Primary key, 42-character <code>kbt_</code> access token (48 characters of unprefixed base62 in earlier releases)</td>
 </tr>
 <tr>
 <td>session_id</td>

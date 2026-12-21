@@ -16291,12 +16291,15 @@ on it:</p>
 <li><strong>No least-privilege role has been built or tested.</strong> Treat
   one as untried. Because Nova's default policy says admin, a
   narrower role would need a policy change on the cloud as well.</li>
-<li><strong>Logging in needs more than the group.</strong> Kerbside logs a user
-  in by asking Keystone for a token scoped to the <code>admin</code> project
-  in the <code>default</code> domain, values fixed in <code>kerbside/api.py</code>
-  rather than settings. A user in the <code>kerbside</code> group who has no
-  role on that project, or who lives in another domain, is
-  refused with a 401.</li>
+<li><strong>Users log in from one domain.</strong> Kerbside authenticates a
+  user without scoping the token to any project, so membership of
+  the <code>kerbside</code> group is all a user needs, but it looks the user
+  up in a single Keystone domain: <code>KEYSTONE_USER_DOMAIN_ID</code>,
+  <code>default</code> unless you set it. A user in another domain is
+  refused with a 401. Before the token was unscoped, a role on the
+  admin project acted as a second gate, so on upgrade review
+  <code>KEYSTONE_ACCESS_GROUP</code> membership: members who could not log in
+  before now can.</li>
 </ul>
 <h3 id="network">Network<a class="headerlink" href="#network" title="Permanent link">&para;</a></h3>
 <p>Kerbside needs direct L3 reachability to <strong>every compute node's
@@ -16536,10 +16539,6 @@ alongside Nova's own test of the hypervisor console; see
 <tr>
 <td>Least-privilege accounts untested</td>
 <td>Only an account holding the <code>admin</code> role has been exercised: the Kolla-Ansible role's dedicated <code>kerbside</code> user has it. Nova's default policy for validating another user's console token, <code>os_compute_api:os-console-auth-tokens</code>, is admin-only, so a project-scoped account is not expected to work; no minimal role has been built.</td>
-</tr>
-<tr>
-<td>Login is scoped to the <code>admin</code> project</td>
-<td>Kerbside asks Keystone for a token scoped to the <code>admin</code> project in the <code>default</code> domain when a user logs in, and neither value is a setting. So only users in the <code>default</code> domain with a role on that project can log in, whatever groups they are in. Tracked as <a href="https://github.com/shakenfist/kerbside/issues/612">#612</a>.</td>
 </tr>
 <tr>
 <td>Console rows are never reconciled</td>

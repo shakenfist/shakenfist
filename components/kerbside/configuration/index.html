@@ -8252,6 +8252,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#logging-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logging in
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keystone-settings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15864,6 +15875,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#logging-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logging in
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keystone-settings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16032,7 +16054,7 @@ discrepancies, the source code in <code>config.py</code> is authoritative.</p>
 <tr>
 <td>API_TOKEN_DURATION</td>
 <td>Integer (default 60)</td>
-<td>The number of minutes that a JWT is valid for after being issued. Importantly, Keystone credentials are only validated on JWT creation, so it is possible for a JWT to outlive the Keystone user access token it encapsulates.</td>
+<td>The number of minutes that a JWT is valid for after being issued. Importantly, Keystone credentials and group membership are only checked on JWT creation, so a user disabled in Keystone keeps their session until it expires. The session token no longer carries an <code>openstack_token</code> claim: a session cookie should not also be a Keystone credential, so a client that decoded it for one must obtain its own.</td>
 </tr>
 <tr>
 <td>API_COOKIE_SECURE</td>
@@ -16073,6 +16095,55 @@ discrepancies, the source code in <code>config.py</code> is authoritative.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="logging-in">Logging in<a class="headerlink" href="#logging-in" title="Permanent link">&para;</a></h2>
+<p>A person logs in to the web UI, or a client obtains a session token,
+by posting a username and password to <code>/auth</code>. Kerbside checks them
+in one of two places:</p>
+<ul>
+<li><strong>The local administrator</strong>, if <code>LOCAL_ADMIN_USERNAME</code> is set and
+  the username matches it. This is one account, configured here
+  rather than in any directory, for deployments with no Keystone and
+  as a way in when Keystone is down. It is always a Kerbside
+  administrator. A wrong password for it is refused outright, never
+  passed on to Keystone, so the name shadows any Keystone user of the
+  same name, who can then no longer log in at all. Pick a name no
+  directory uses.</li>
+<li><strong>Keystone</strong>, for every other username, when <code>KEYSTONE_AUTH_URL</code> is
+  set. Without it, any other username is refused.</li>
+</ul>
+<p>Create the password hash with <code>kerbside auth hash-password</code>, which
+prompts for the password twice and prints the hash. With <code>--stdin</code> it
+reads the password from the first line of standard input instead, for
+a script. Neither puts the password on a command line.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>kerbside<span class="w"> </span>auth<span class="w"> </span>hash-password
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Configuration Option</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LOCAL_ADMIN_USERNAME</td>
+<td>String (default empty)</td>
+<td>The local administrator's username. Empty means there is no local account.</td>
+</tr>
+<tr>
+<td>LOCAL_ADMIN_PASSWORD_HASH</td>
+<td>String (default empty)</td>
+<td>The local administrator's password hash, as printed by <code>kerbside auth hash-password</code>. Set it together with <code>LOCAL_ADMIN_USERNAME</code>: Kerbside refuses to start with only one of them, or with a value which is not such a hash, such as the password itself.</td>
+</tr>
+</tbody>
+</table>
+<p>There is no lockout or rate limit on local administrator login
+attempts, so keep <code>/auth</code> behind the TLS-terminating proxy the
+<a href="/components/kerbside/installation/">installation guide</a> recommends, and rate-limit it
+there if it is reachable from an untrusted network. Each attempt costs
+one scrypt, about 32 MiB and tens of milliseconds, whatever username is
+given, which is what sizes that limit.</p>
 <h2 id="keystone-settings">Keystone Settings<a class="headerlink" href="#keystone-settings" title="Permanent link">&para;</a></h2>
 <p>These settings configure Keystone integration for OpenStack deployments.</p>
 <table>
@@ -16120,14 +16191,19 @@ discrepancies, the source code in <code>config.py</code> is authoritative.</p>
 <td>The project domain the service account resides in.</td>
 </tr>
 <tr>
+<td>KEYSTONE_USER_DOMAIN_ID</td>
+<td>String (default "default")</td>
+<td>The Keystone domain the users who log in reside in. A user's login is not scoped to any project: membership of <code>KEYSTONE_ACCESS_GROUP</code> is what admits them.</td>
+</tr>
+<tr>
 <td>KEYSTONE_ACCESS_GROUP</td>
 <td>String (default "kerbside")</td>
-<td>The Keystone group that users wishing to access the VDI proxy administrative interface or REST API must be a member of.</td>
+<td>The Keystone group that users wishing to access the VDI proxy administrative interface or REST API must be a member of. Logins are not scoped to a project, so this group is the whole gate: a deployment upgrading from a release that required a role on the <code>admin</code> project will now admit every member of this group, and members of <code>KEYSTONE_ADMIN_GROUP</code> also reach <code>/console/direct</code>. Check the group's membership before upgrading.</td>
 </tr>
 <tr>
 <td>KEYSTONE_ADMIN_GROUP</td>
 <td>String (default empty)</td>
-<td>The Keystone group whose members are Kerbside administrators. Only administrators may fetch a direct console file from <code>/console/direct/&lt;source&gt;/&lt;uuid&gt;/console.vv</code>, which points the client at the hypervisor with the hypervisor's own SPICE ticket and so bypasses the proxy's firewall, session tracking and termination; everyone else receives a 403, and is not shown the Direct button. A Proxmox VE console has no direct file, and even an administrator's request for one receives a 409. Empty means nobody is an administrator. Before this setting existed every logged in user could fetch a direct file, so a deployment that relies on direct access must set it when upgrading. Membership is checked at login and carried in the session, so removing a user from the group takes effect only when their current session expires (<code>API_TOKEN_DURATION</code>) and they log in again; until then they can still fetch direct files. Issued and refused direct requests are recorded in the console's audit events. A configured group that does not exist in Keystone is logged as an error and makes nobody an administrator.</td>
+<td>The Keystone group whose members are Kerbside administrators. Only administrators may fetch a direct console file from <code>/console/direct/&lt;source&gt;/&lt;uuid&gt;/console.vv</code>, which points the client at the hypervisor with the hypervisor's own SPICE ticket and so bypasses the proxy's firewall, session tracking and termination; everyone else receives a 403, and is not shown the Direct button. A Proxmox VE console has no direct file, and even an administrator's request for one receives a 409. Empty means no Keystone user is an administrator; the local administrator, if configured, always is. Before this setting existed every logged in user could fetch a direct file, so a deployment that relies on direct access must set it when upgrading. Membership is checked at login and carried in the session, so removing a user from the group takes effect only when their current session expires (<code>API_TOKEN_DURATION</code>) and they log in again; until then they can still fetch direct files. Issued and refused direct requests are recorded in the console's audit events. A configured group that does not exist in Keystone is logged as an error and makes nobody an administrator.</td>
 </tr>
 </tbody>
 </table>

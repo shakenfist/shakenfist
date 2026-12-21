@@ -16075,8 +16075,9 @@ next deploy — which ends every live SPICE session on that host.</p>
 <p>A Keystone login is any <code>keystone_*</code> setting, and the role installs
 <code>keystoneauth1</code> and <code>python-keystoneclient</code> when it sees one
 (<a href="/components/kerbside/installation/#client-libraries-for-console-sources">Client libraries for console sources</a>).
-Interactive login is Keystone-only
-(<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>).</p>
+Without Keystone, set <code>local_admin_username</code> and
+<code>local_admin_password_hash</code> in <code>kerbside_extra_settings</code> to log in as
+the local administrator (<a href="/components/kerbside/configuration/#logging-in">Logging in</a>).</p>
 <p>An environment variable still beats the file: Kerbside copies each INI
 key into <code>KERBSIDE_&lt;KEY&gt;</code> only when that variable is not already set.
 So a systemd drop-in with <code>EnvironmentFile=</code> pointing at a root-owned
@@ -16120,7 +16121,7 @@ Fist node, and checks that a second deploy restarts nothing.</p>
 </tr>
 <tr>
 <td>No lane deploys an extra setting</td>
-<td>The rootless test renders <code>kerbside_extra_settings</code> into <code>kerbside.ini</code> and proves a bad name is refused, but no lane starts a Kerbside configured through one, so nothing proves end to end that a Keystone login deployed this way works. Interactive login has no lane of its own either (<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>).</td>
+<td>The rootless test renders <code>kerbside_extra_settings</code> into <code>kerbside.ini</code> and proves a bad name is refused, but no lane starts a Kerbside configured through one, so nothing proves end to end that a Keystone login deployed this way works. No lane deploys Kerbside through the role with a login configured; the demo lane covers local login but not the role's rendering of it.</td>
 </tr>
 <tr>
 <td>Kerbside is started only with a Shaken Fist source, co-located</td>
@@ -16143,8 +16144,8 @@ Fist node, and checks that a second deploy restarts nothing.</p>
 <td>A redeploy that changes Kerbside restarts it on every host in the same task, dropping every session at once, unless the play runs with <code>serial</code>.</td>
 </tr>
 <tr>
-<td>Nobody can log in without Keystone</td>
-<td>Interactive login is Keystone-only (<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>), and the role configures no Keystone. Without one, people cannot log into the web UI, and something else has to hold credentials and call the API.</td>
+<td>One login without Keystone</td>
+<td>The role configures no Keystone. Without one, the only way into the web UI is the single local administrator account, which the role has no variables of its own for: set it through <code>kerbside_extra_settings</code>.</td>
 </tr>
 </tbody>
 </table>

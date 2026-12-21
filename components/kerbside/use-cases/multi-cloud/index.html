@@ -16014,10 +16014,9 @@ exchange, and oVirt, Proxmox VE and standalone deployments
 have no integrated broker at all. A Kerbside fronting all three
 fronts all three paths; it does not merge them. Kerbside's own
 web UI and REST API are the one place that does show the whole
-estate, and interactive login to them is Keystone-only today
-(<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>),
-which an estate with no OpenStack in it has nothing to point
-at. See the limitations table.</p>
+estate. An estate with no OpenStack in it has no Keystone to log
+in against, so its only interactive login is the single local
+administrator account. See the limitations table.</p>
 <h2 id="status-and-limitations">Status and limitations<a class="headerlink" href="#status-and-limitations" title="Permanent link">&para;</a></h2>
 <p>Kerbside is experimental overall, and this is the least
 exercised of the shapes documented here: every CI lane runs
@@ -16051,7 +16050,7 @@ lanes the sibling pages describe.</p>
 </tr>
 <tr>
 <td>Authentication does not aggregate</td>
-<td>The console list is one list, but the ways in are still one per platform, and Kerbside's own interactive login is Keystone-only (<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>). An estate of oVirt, Shaken Fist and static sources has no Keystone to log into, so it is driven by an API client holding a token something else minted.</td>
+<td>The console list is one list, but the ways in are still one per platform, and Kerbside's own interactive login is Keystone or one local administrator account. An estate of oVirt, Shaken Fist and static sources has no Keystone to log into, so anyone but that administrator reaches it through an API client holding a token something else minted.</td>
 </tr>
 </tbody>
 </table>

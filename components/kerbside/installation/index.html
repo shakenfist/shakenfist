@@ -8487,6 +8487,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#upgrading-past-the-source-username-withdrawal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading past the source username withdrawal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#upgrading-past-connect-time-ovirt-tickets" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16038,6 +16049,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#upgrading-past-the-source-username-withdrawal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading past the source username withdrawal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#upgrading-past-connect-time-ovirt-tickets" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16168,7 +16190,7 @@ what you use into the same virtual environment as Kerbside:</p>
 <td>The API answers 500 to the token exchange request and logs the import failure.</td>
 </tr>
 <tr>
-<td>Interactive login, whatever your sources</td>
+<td>Keystone login, whatever your sources</td>
 <td><code>keystoneauth1</code> and <code>python-keystoneclient</code></td>
 <td>The API answers 500 to login and logs the import failure.</td>
 </tr>
@@ -16184,11 +16206,11 @@ what you use into the same virtual environment as Kerbside:</p>
 </tr>
 </tbody>
 </table>
-<p>Login is Keystone-only today (issue
-<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>), so
-interactive login needs the Keystone libraries even if none of your
-sources are OpenStack. There is no tested version floor for the three
-OpenStack libraries.</p>
+<p>A deployment which logs people in through Keystone needs the Keystone
+libraries even if none of its sources are OpenStack. One which uses
+only the local administrator account
+(<a href="/components/kerbside/configuration/#logging-in">Logging in</a>) does not. There is no
+tested version floor for the three OpenStack libraries.</p>
 <h2 id="what-a-running-kerbside-needs">What a running Kerbside needs<a class="headerlink" href="#what-a-running-kerbside-needs" title="Permanent link">&para;</a></h2>
 <p>Installing the package gives you commands, not a running system. This
 section is the mental model: what has to exist before a console works.
@@ -16342,8 +16364,8 @@ presented certificate against the CA embedded in that same file.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>[demo] Waiting for the stack to finish starting...
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>[demo] Minting a bearer token...
 <a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>WARNING: this is a demonstration token, minted directly from
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>AUTH_SECRET_SEED because kerbside has no non-Keystone login (issue
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>#300). Do not use this pattern in production.
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>AUTH_SECRET_SEED. Do not use this pattern in production; log in
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>through /auth instead.
 <a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>Token written to /tmp/demo-token.169928
 <a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>[demo] Waiting for the console list...
 <a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>[demo] Looking up the console...
@@ -16399,12 +16421,11 @@ baked into the image.</p>
 <h3 id="where-the-token-comes-from">Where the token comes from<a class="headerlink" href="#where-the-token-comes-from" title="Permanent link">&para;</a></h3>
 <p><code>get-console.sh</code> runs <code>kerbside demo token</code> inside the container, and
 that command prints a warning every time it succeeds. The warning is
-worth reading: the command exists because interactive login is
-Keystone-only today
-(<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>), so a
-static deployment gives a human no way to log in at all. It stands in
-for authentication in a demonstration; it is not a preview of how your
-users will get consoles.</p>
+worth reading: the command mints a session straight from the signing
+seed, with no password, so it stands in for authentication in a
+demonstration; it is not a preview of how your users will get
+consoles. A real deployment with no Keystone logs in as the local
+administrator through <code>/auth</code>, which the demo also configures.</p>
 <p>It also refuses to mint unless every configured source is <code>static</code>,
 and refuses while the signing seed is unconfigured. Those refusals are
 deliberate rather than configuration problems to work around — in a
@@ -16421,8 +16442,8 @@ genuinely wrong.</p>
 </thead>
 <tbody>
 <tr>
-<td>No real authentication</td>
-<td>Login is Keystone-only (<a href="https://github.com/shakenfist/kerbside/issues/300">#300</a>), and the session JWT scheme has no revocation or issuance audit (<a href="https://github.com/shakenfist/kerbside/issues/301">#301</a>). The web UI on <code>http://127.0.0.1:13002</code> cannot be logged into</td>
+<td>Thin authentication</td>
+<td>The web UI on <code>http://127.0.0.1:13002</code> has one local administrator, <code>admin</code>, whose generated password is in the state volume (see <a href="https://github.com/shakenfist/kerbside/blob/develop/demo/README.md">demo/README.md</a>); <code>kerbside demo token</code> mints a session for anyone who can run it; and the session JWT scheme has no revocation or issuance audit (<a href="https://github.com/shakenfist/kerbside/issues/301">#301</a>)</td>
 </tr>
 <tr>
 <td>A self-signed CA</td>
@@ -16547,6 +16568,13 @@ else keeps using the proxied download. Membership is read at login, so
 a user gains or loses direct access when their current session expires
 (<code>API_TOKEN_DURATION</code>) and they log in again. See
 <a href="/components/kerbside/configuration/#keystone-settings">the configuration reference</a>.</p>
+<h3 id="upgrading-past-the-source-username-withdrawal">Upgrading past the source username withdrawal<a class="headerlink" href="#upgrading-past-the-source-username-withdrawal" title="Permanent link">&para;</a></h3>
+<p><code>GET /source</code> and <code>GET /source/&lt;name&gt;</code> no longer return a source's
+<code>username</code>. It is half of the service account's credential pair, and
+any holder of an API token could read it for every configured source.
+Nothing in Kerbside's own web UI read it; a REST client of your own
+that did needs the value from <code>sources.yaml</code> instead. <code>url</code> is still
+returned.</p>
 <h3 id="upgrading-past-connect-time-ovirt-tickets">Upgrading past connect-time oVirt tickets<a class="headerlink" href="#upgrading-past-connect-time-ovirt-tickets" title="Permanent link">&para;</a></h3>
 <p>Earlier releases minted an oVirt graphics-console ticket when a <code>.vv</code>
 file was downloaded and stored it on the console, for the engine's

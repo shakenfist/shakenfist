@@ -17361,19 +17361,23 @@ because no credential has ever had to be accepted, and the
 none of them. Those are listed in full rather than one at a time,
 because which of them <code>generic-api-key</code> reports turns on its entropy
 threshold and gitleaks' stopword list rather than on anything visible
-in the value — it catches two of the nine, and not the two with the
+in the value — it caught two of the first nine, and not the two with the
 highest entropy. <code>kerbside/tests/unit/test_gitleaks_config.py</code> holds
 the allowlist equal to the script's fixtures and fails on an entry
 that no longer occurs anywhere in the tree, so adding a fixture is
 caught by the unit suite rather than by this lane, and a stale entry
 cannot sit there quietly blinding the scan.</p>
-<p>One known gap: the SPICE console token minted by
-<code>kerbside/consoletoken.py</code> is 48 characters of unadorned base62, which
-no regex can tell apart from any other identifier of that length, so a
-leaked one would not be caught. Giving it an identifying prefix — the
-way GitHub uses <code>ghp_</code> and Shaken Fist uses <code>sfk_</code> — would make it
-scannable, but it is a wire-format change to a value SPICE carries as
-a password. Issue #357 tracks it.</p>
+<p>The SPICE console token <code>kerbside/consoletoken.py</code> mints is the one
+credential Kerbside invents, and it is shaped to be found: <code>kbt_</code>, 32
+random base62 characters and a six-character base62 CRC32, the way
+GitHub uses <code>ghp_</code> and Shaken Fist uses <code>sfk_</code>. The
+<code>kerbside-console-token</code> rule in <code>.gitleaks.toml</code> matches the shape,
+and the positive control plants one. The rule cannot check the
+checksum, so it would fire on a documented example too; examples end
+in <code>zzzzzz</code>, which exceeds every CRC32 and is allowlisted. The
+checksum-aware half is <code>kerbside/tests/unit/test_consoletoken.py</code>,
+which fails if any tracked file holds a token that would pass the
+checksum, and holds the rule and the generator to each other.</p>
 <p>This is distinct from GitHub's own secret scanning, which detects
 known third-party credential formats and needs GitHub Advanced
 Security for custom patterns. The fleet audit behind this lane is
