@@ -25,6 +25,7 @@ from shakenfist.schema.artifact_data import ArtifactData
 from shakenfist.schema.object_filter import ObjectFilterCriteria
 from shakenfist.schema.object_reference import references_to_grouped_dict
 from shakenfist.schema.object_types import ObjectType
+from shakenfist.schema.relationship_types import RelationshipType
 from shakenfist.util import callstack as util_callstack
 from shakenfist.util import general as util_general
 
@@ -727,13 +728,50 @@ class Artifact(dbowo):
             self.delete_old_versions()
             return entry
 
+    def _version_in_use(self, blob_uuid):
+        """Is this version's blob still the backing file of an instance?
+
+        An instance's disk chains to the blob its image version was fetched
+        as, so a blob an instance references cannot be evicted: qemu keeps
+        serving reads from the open inode, the deletion is invisible, and the
+        instance can never start again once its domain next stops.
+        """
+        for relationship in (RelationshipType.DISK,
+                             RelationshipType.NVRAM_TEMPLATE):
+            refs = mariadb.get_references_to(
+                ObjectType.BLOB, blob_uuid, relationship)
+            if any(ref.source_object_type == ObjectType.INSTANCE
+                   for ref in refs):
+                return True
+        return False
+
     def delete_old_versions(self):
-        """Count versions and if necessary remove oldest versions."""
-        indexes = [i['index'] for i in self.get_all_indexes()]
+        """Count versions and if necessary remove oldest versions.
+
+        A version whose blob an instance still uses as its backing file is
+        not evicted, so an artifact can sit above its maximum while long
+        lived instances hold old versions, and returns to the maximum as
+        those instances are deleted. Disk is recoverable; an instance whose
+        backing blob is gone is not (issue 5352).
+        """
+        index_data = {
+            i['index']: i['blob_uuid'] for i in self.get_all_indexes()}
         max = self.max_versions
-        if len(indexes) > max:
-            for i in sorted(indexes)[:-max]:
-                self.del_index(i, update_billing=False)
+        if len(index_data) <= max:
+            return
+
+        evicted = False
+        for i in sorted(index_data)[:-max]:
+            if self._version_in_use(index_data[i]):
+                self.log.with_fields({
+                    'index': i,
+                    'blob': index_data[i]
+                }).info('Refusing to evict a version which an instance uses')
+                continue
+            self.del_index(i, update_billing=False)
+            evicted = True
+
+        if evicted:
             self.update_billing()
 
     def del_index(self, index, update_billing=True):
