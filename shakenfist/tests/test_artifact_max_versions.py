@@ -257,3 +257,50 @@ class RetentionSparesVersionsAnInstanceUsesTestCase(base.ShakenFistTestCase):
         mock_del.assert_not_called()
         mock_billing.assert_not_called()
         mock_usage.assert_not_called()
+
+    @mock.patch('shakenfist.artifact.mariadb.get_objects_by_state')
+    @mock.patch('shakenfist.instance.instance_blob_usage')
+    @mock.patch('shakenfist.artifact.Artifact.add_event')
+    @mock.patch('shakenfist.artifact.Artifact.update_billing')
+    @mock.patch('shakenfist.artifact.Artifact.del_index')
+    @mock.patch('shakenfist.artifact.Artifact.get_all_indexes')
+    def test_an_unreadable_instance_list_defers(
+            self, mock_indexes, mock_del, mock_billing, mock_event,
+            mock_usage, mock_healthy):
+        # get_objects_by_state() returns None for a query which failed, as
+        # distinct from [] for one which matched nothing, so the empty map
+        # cannot be believed either. Without this case the None arm of the
+        # guard is never taken and dropping it passes the suite.
+        mock_indexes.return_value = self._indexes(5)
+        mock_usage.return_value = {}
+        mock_healthy.return_value = None
+
+        self._artifact(3).delete_old_versions()
+
+        mock_del.assert_not_called()
+        mock_billing.assert_called_once_with()
+
+    @mock.patch('shakenfist.artifact.mariadb.get_objects_by_state')
+    @mock.patch('shakenfist.instance.instance_blob_usage')
+    @mock.patch('shakenfist.artifact.Artifact.add_event')
+    @mock.patch('shakenfist.artifact.Artifact.update_billing')
+    @mock.patch('shakenfist.artifact.Artifact.del_index')
+    @mock.patch('shakenfist.artifact.Artifact.get_all_indexes')
+    def test_every_surplus_version_may_be_in_use(
+            self, mock_indexes, mock_del, mock_billing, mock_event,
+            mock_usage, mock_healthy):
+        # The shape the user guide promises: the single surplus version is
+        # the one an instance boots from, so the artifact sits above its
+        # maximum and nothing is evicted at all. The in-use case above
+        # always has a second surplus version free to evict, which would
+        # hide a guard that spared only the newest of them.
+        mock_indexes.return_value = self._indexes(4)
+        mock_usage.return_value = {'blob-1': ['instance-1']}
+
+        self._artifact(3).delete_old_versions()
+
+        mock_del.assert_not_called()
+        mock_billing.assert_called_once_with()
+        self.assertEqual(
+            {'versions': {'1': ['instance-1']}},
+            mock_event.call_args.kwargs['extra'])

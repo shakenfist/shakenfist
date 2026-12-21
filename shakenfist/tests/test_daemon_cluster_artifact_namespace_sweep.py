@@ -109,6 +109,12 @@ class ClusterArtifactNamespaceSweepTestCase(base.ShakenFistTestCase):
         kept.delete_old_versions.assert_called_once_with(
             usage={}, audit=False)
         orphan.delete_old_versions.assert_not_called()
+        # One instance walk serves the whole pass. Reading it per artifact
+        # or per blob repeats the walk and its per-disk dependency chain
+        # reads, which was the bulk of this daemon's idle database load
+        # (issue 3502), and nothing else here would notice the read moving
+        # back inside the loop.
+        mock_instance.instance_blob_usage.assert_called_once_with()
 
     @mock.patch('shakenfist.daemons.cluster.main.Nodes')
     @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
