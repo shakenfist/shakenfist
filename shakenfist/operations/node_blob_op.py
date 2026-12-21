@@ -70,6 +70,19 @@ class NodeBlobOp(BaseClusterOperation):
             'tasks': self.tasks
         })
 
+    @classmethod
+    def _upgrade_step_1_to_2(cls, static_values):
+        # A deliberate no-op. Version 2 only added the ensure_image_cache
+        # task to the enum, which is a name a version 1 row cannot carry
+        # and which changes no field, so a version 1 record needs no
+        # rewriting to become a version 2 one.
+        #
+        # The method must exist anyway: DatabaseBackedObject.upgrade()
+        # refuses to load a row whose version has no step to the next,
+        # raising UpgradeException, so without it a version 1 row fails to
+        # load during a rolling upgrade rather than upgrading.
+        return
+
     # Static values
     @property
     def node_uuid(self):
