@@ -172,6 +172,48 @@ and the holder usually goes on to succeed -- it recorded a
 and tearing down the instance on the first timeout, which is what used
 to happen.
 
+### When no copy of the blob is online
+
+A replication which failed and a replication which was refused now read
+differently. When every node holding a copy of the blob is out of service --
+stopped, shutting down, missing, errored, or in service but running without
+its transfers daemon -- the fetch does not attempt a transfer at all. It
+records `there are no online sources for this blob` as an audit event on the
+blob, and on the instance when one is waiting, and gives up on that attempt
+immediately rather than opening a connection to a node which cannot answer.
+Which node states count as in service, and why the answer takes both the
+node's state and its daemons' own reports, is in [the node state
+machine](../developer_guide/state_machine.md#in-service-and-able-to-serve).
+
+The retry budget above is unchanged and still applies: the fetch is re-queued
+after 15, then 30, then 60 seconds, so a node brought back within about a
+minute and three quarters still satisfies the fetch, and only after that does
+the artifact error and an instance waiting on it get torn down. What changed
+is what each attempt costs. A blob whose only copy was on a stopped node used
+to be asked for anyway -- a transfer request was created, the fetch waited
+thirty seconds for a server which was not running to set it up, and that was
+repeated four times before the attempt failed, which is about two and a half
+minutes an attempt and something over ten minutes before the artifact
+errored. The same outage now reads as four refusals inside two minutes, each
+naming the actual problem.
+
+Two things worth knowing when reading those events. The condition is a
+database answer rather than a network one, which is why the fetch does not
+retry it in a tight loop the way it retries a refused connection: ten seconds
+later the same rows say the same thing, and the retry which can help is the
+operation-level one, minutes apart, because what has to change is a node
+coming back. And `BlobMissing` is not one condition -- the fetch path raises
+it for "no online source holds this blob", which starting a node clears, the
+image cache raises it for "no cached version satisfies this request", and an
+instance start raises it for "this blob does not exist at all", which nothing
+clears. The event text rather than the exception is what tells those apart.
+
+The repair is a node rather than a blob: return the node holding the copy to
+service, or give the blob a second copy. A blob whose locations are all on
+nodes which will never come back is the case the cleaner reports
+separately, under [When a blob goes missing from a
+node](#when-a-blob-goes-missing-from-a-node).
+
 ## A fetch which is no longer wanted stops waiting
 
 A fetch waiting for another fetch of the same artifact re-reads, once
