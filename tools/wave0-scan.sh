@@ -190,11 +190,10 @@ bidi_files() {
     # check-bidi.sh skips paths that do not exist, so the list is
     # NUL-delimited: a name with a space must not become two misses.
     #
-    # Only the files this branch changes, not the whole tree. That is a
-    # different question from the pre-commit hook's rather than a weaker
-    # version of it: the hook asks whether the tree is clean, and this
-    # asks what the branch added, because a codepoint already in the
-    # tree is not the contributor's to answer for.
+    # Only the files this branch changes, not the whole tree: the
+    # pre-commit hook asks the same question of one commit, this asks it
+    # of the branch's diff, because a codepoint already in the tree is
+    # not the contributor's to answer for.
     # xargs -r runs nothing on an empty list and so reports success. A
     # branch with nothing added or modified (pure deletions) is stated
     # and passes: there is no file left to scan, and the history scan

@@ -279,8 +279,8 @@ repos:
           what the machine runs. Refuse them on the way in, over every
           file type rather than source alone: the ones which reached this
           tree came from pasting a web UI's rendering into Markdown.
-        entry: ./tools/check-bidi.sh
-        language: script
+        entry: bash tools/check-bidi.sh
+        language: system
         pass_filenames: true
 
   # Type checking with mypy (incremental rollout via tox)

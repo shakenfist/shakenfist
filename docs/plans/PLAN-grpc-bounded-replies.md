@@ -321,14 +321,19 @@ returns `None`, which is also what it returns for a row which is not
 there. `Node.get_daemon_state()` turns `None` into `State(value=None,
 update_time=0)`, a value every caller reads as "that daemon is not
 running", so a read which failed asserts that a daemon is down. The gRPC
-tier cannot reach this -- `_grpc_call()` raises `DatabaseUnavailable`
-rather than returning a sentinel, and `_use_database_service()` routes
-every caller but `sf-database` and `sf-ctl` through it -- so it is live
-only for a deployment with no `MARIADB_GATEWAY_HOSTS` configured. The
-shape to copy is one method away in the same class:
-`Node.get_degraded_daemons()` returns `None` for an unreadable read and
-only for that, and its caller in `set_daemon_state()` declines to
-reconcile rather than reading it as "nothing is degraded".
+tier does not close this: `_grpc_call()` raises only on a transport or
+status failure, and the `GetNodeDaemonState` servicer
+(`daemons/database/main.py:2986-2989`) is itself a direct caller, which
+turns the `None` into an OK reply with `found=False`. The client maps
+that to `None` as well, so the sentinel survives the tier and the audit
+covers both halves of the call site. The same servicer hop applies to
+`GetAllNodeDaemonStates` (`daemons/database/main.py:3017-3019`), which
+flattens an unreadable read to an empty reply, so
+`Node.get_degraded_daemons()` -- which returns `None` for an unreadable
+read on the direct path and on a transport failure -- returns an empty
+list over a gateway, and its caller in `set_daemon_state()` reads that as
+"nothing is degraded". The direct-path shape is the one to copy, once the
+servicer stops hiding the difference.
 
 `node.in_service_fqdn_by_mesh_ip()` is the exception to the claim
 `baseobject.py` makes beside `_find()`'s own truncation: that every
@@ -339,7 +344,11 @@ which is out of service. An empty iteration therefore claims that every
 in-flight transfer is to a node which has gone, which undercounts a blob's
 pending replicas rather than declining to count them -- the cluster daemon
 reads that as a blob needing more copies, and `request_replication()` as
-one needing fewer. Neither loses data, which is why this is recorded for
+one needing fewer. `request_replication()` also takes `present_nodes_len`
+from `Nodes([], prefilter='active')`, the same iterator in the same
+function, as its "run out of nodes to replicate to" guard; an empty
+iteration there only stops the give-up guard firing, which is benign
+today. Neither loses data, which is why this is recorded for
 phase 3 rather than fixed ahead of it, but it is the first caller to take
 absence from an iterator as a fact and the comment in `baseobject.py` has
 been corrected to say so.

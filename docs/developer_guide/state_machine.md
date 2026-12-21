@@ -633,8 +633,11 @@ Both reads distinguish "absent" from "unreadable" wherever they can, because
 the two have opposite safe answers. `get_daemon_state()` returns
 `State(value=None, update_time=0)` for a row which is not there, which reads
 as not running. `get_degraded_daemons()` returns `None` when the rows could
-not be read at all, precisely so that a database error cannot make the
-positive claim that nothing is degraded.
+not be read at all, on the direct read and on a gRPC transport failure, so
+that a database error cannot make the positive claim that nothing is
+degraded. A database error behind the gRPC servicer is currently flattened to
+an empty reply and so does make that claim; that is recorded with the rest of
+the family in `docs/plans/PLAN-grpc-bounded-replies.md`.
 
 The following transitions are possible:
 

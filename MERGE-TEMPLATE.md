@@ -321,26 +321,17 @@ the one result this must never report as clean.
 ### A note on `check-bidi.sh` and the whole tree
 
 `tools/check-bidi.sh` is a pre-commit hook as well as a
-Wave 0 tool, and it was not always. Seven pages under
-`docs/developer_guide/api_reference/` carried U+200B
-zero-width spaces, pasted out of the Swagger UI's rendering
-of long paths, so a tree-wide run reported those and nothing
-else and a hook would have failed every commit until they
-were gone. The sequencing which fixed that was to clean the
-codepoints and then wire the hook, rather than to give the
-scanner an exclusion path: an exclusion would have left it
-looking like a check while quietly not being one over the
-files most likely to be pasted out of a web UI. A path
-quoted here names the codepoint as `U+200B` rather than
-embedding one, so that this file passes the scan it
-describes.
+Wave 0 tool. It gets no exclusion path: an exclusion would
+look like a check while quietly not being one over the files
+most likely to be pasted out of a web UI (the U+200B spaces
+once found in the API reference pages were). This file
+names the codepoint as `U+200B` rather than embedding one,
+so that it passes the scan it describes.
 
-Wave 0 still passes the scanner only the branch's changed
-files, which asks a different question from the hook's. The
-hook asks whether the tree is clean. Wave 0 asks what this
-branch added, because a codepoint which arrives with the
-branch is the finding, and one which was already in the
-tree is not the contributor's to answer for.
+The hook scans the files in a commit; Wave 0 scans the files
+in the branch's whole diff, because a codepoint which arrives
+with the branch is the finding, and one which was already in
+the tree is not the contributor's to answer for.
 
 ### What CI adds, and why it is not a substitute
 

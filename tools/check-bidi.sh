@@ -9,8 +9,8 @@
 # Usage:
 #   check-bidi.sh                   Scan the whole tree (git ls-files).
 #   check-bidi.sh FILE [FILE ...]   Scan explicitly listed files
-#                                   (as wave0-scan.sh does, and as the
-#                                   pre-commit hook does in sibling repos).
+#                                   (as wave0-scan.sh and the
+#                                   pre-commit hook do).
 #
 # Exits 0 on clean, 1 if any suspicious codepoints are found, 2 if a
 # file could not be scanned.

@@ -176,8 +176,8 @@ to happen.
 
 A replication which failed and a replication which was refused now read
 differently. When every node holding a copy of the blob is out of service --
-stopped, shutting down, missing, errored, or in service but running without
-its transfers daemon -- the fetch does not attempt a transfer at all. It
+stopped, shutting down, deleted, missing, errored, or in service but with no
+transfers daemon reporting itself running -- the fetch does not attempt a transfer at all. It
 records `there are no online sources for this blob` as an audit event on the
 blob, and on the instance when one is waiting, and gives up on that attempt
 immediately rather than opening a connection to a node which cannot answer.

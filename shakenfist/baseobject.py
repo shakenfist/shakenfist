@@ -1346,14 +1346,8 @@ class DatabaseBackedObjectIterator:
             # to an empty iteration here, so a caller which reads
             # absence from the result reads a query which did not happen
             # as a fact. node.in_service_fqdn_by_mesh_ip() is the one
-            # which does: the missing keys of its map are the nodes it
-            # calls out of service. That undercounts a blob's in-flight
-            # transfers rather than refusing to count them, so it costs
-            # replication arithmetic and not data, and it is recorded
-            # with the rest of the family in the caller audit in
-            # PLAN-grpc-bounded-replies.md -- where the bounding
-            # mechanism answers it once -- rather than left here as an
-            # inherited default.
+            # which does; it costs replication arithmetic, not data. The
+            # caller audit in PLAN-grpc-bounded-replies.md has the rest.
             LOG.warning(
                 'get_objects_by_state returned None for '
                 f'{self.base_object.object_type}')
