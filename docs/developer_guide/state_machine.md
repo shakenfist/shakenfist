@@ -583,7 +583,11 @@ node constantly -- may it be scheduled on, and may its copy of a blob be read
 
 **Which states count as in service?** `Node.ACTIVE_STATES`: `initial`,
 `created` and `degraded`, defined once as `constants.NODE_ACTIVE_STATES`, and
-asked through `Node.in_service` rather than spelled out again at each caller.
+asked through `Node.in_service` by the blob replicator, the fetch path and the
+transfer accounting rather than each listing the states it excludes. A few
+callers still test `ACTIVE_STATES` directly and have not been converted: the
+floating IP reaper, `net_op`, and `sf-ctl`, which reads an API dict and has no
+`Node` to ask.
 `degraded` is in the set deliberately -- a node with one daemon down still
 schedules, and still serves the blobs it holds -- and `initial` is in it
 because a node which has a UUID but has not finished checking in is on its way
@@ -596,7 +600,7 @@ has already shut down. Filter positively on the active set; never subtract
 the inactive one. This is not a hypothetical: the blob fetch path subtracted
 `INACTIVE_STATES` for years, so a blob whose only copy was on a stopped node
 spent four transfer attempts on a node which could not answer before
-reporting a failure which did not say so (pull request 5359).
+reporting a failure which did not say so.
 
 **Node state and daemon state are different facts with different authors**,
 and that is why neither answers the question on its own. A node's lifecycle
@@ -632,7 +636,10 @@ daemon and the reconcile in `set_daemon_state()` moves the node out of
 Both reads distinguish "absent" from "unreadable" wherever they can, because
 the two have opposite safe answers. `get_daemon_state()` returns
 `State(value=None, update_time=0)` for a row which is not there, which reads
-as not running. `get_degraded_daemons()` returns `None` when the rows could
+as not running -- and for a row which could not be read, which it does not
+distinguish from an absent one, so a database error reading the daemon rows
+also reads as not running. That is recorded in the audit in
+`docs/plans/PLAN-grpc-bounded-replies.md`. `get_degraded_daemons()` returns `None` when the rows could
 not be read at all, on the direct read and on a gRPC transport failure, so
 that a database error cannot make the positive claim that nothing is
 degraded. A database error behind the gRPC servicer is currently flattened to

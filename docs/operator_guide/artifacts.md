@@ -177,8 +177,8 @@ to happen.
 A replication which failed and a replication which was refused now read
 differently. When every node holding a copy of the blob is out of service --
 stopped, shutting down, deleted, missing, errored, or in service but with no
-transfers daemon reporting itself running -- the fetch does not attempt a transfer at all. It
-records `there are no online sources for this blob` as an audit event on the
+transfers daemon reporting itself running -- the fetch does not attempt a
+transfer at all. It records `there are no online sources for this blob` as an audit event on the
 blob, and on the instance when one is waiting, and gives up on that attempt
 immediately rather than opening a connection to a node which cannot answer.
 Which node states count as in service, and why the answer takes both the
@@ -198,7 +198,10 @@ errored. The same outage now reads as four refusals inside two minutes, each
 naming the actual problem.
 
 Two things worth knowing when reading those events. The condition is a
-database answer rather than a network one, which is why the fetch does not
+database answer rather than a network one, and a database error reading the
+daemon rows produces the same event as a stopped daemon, so a burst of it
+across the whole cluster points at the database tier rather than at the nodes
+holding the blob. It is also why the fetch does not
 retry it in a tight loop the way it retries a refused connection: ten seconds
 later the same rows say the same thing, and the retry which can help is the
 operation-level one, minutes apart, because what has to change is a node

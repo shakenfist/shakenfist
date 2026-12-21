@@ -281,6 +281,7 @@ repos:
           tree came from pasting a web UI's rendering into Markdown.
         entry: bash tools/check-bidi.sh
         language: system
+        types: [text]
         pass_filenames: true
 
   # Type checking with mypy (incremental rollout via tox)
