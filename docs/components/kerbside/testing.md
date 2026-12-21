@@ -695,20 +695,24 @@ because no credential has ever had to be accepted, and the
 none of them. Those are listed in full rather than one at a time,
 because which of them `generic-api-key` reports turns on its entropy
 threshold and gitleaks' stopword list rather than on anything visible
-in the value — it catches two of the nine, and not the two with the
+in the value — it caught two of the first nine, and not the two with the
 highest entropy. `kerbside/tests/unit/test_gitleaks_config.py` holds
 the allowlist equal to the script's fixtures and fails on an entry
 that no longer occurs anywhere in the tree, so adding a fixture is
 caught by the unit suite rather than by this lane, and a stale entry
 cannot sit there quietly blinding the scan.
 
-One known gap: the SPICE console token minted by
-`kerbside/consoletoken.py` is 48 characters of unadorned base62, which
-no regex can tell apart from any other identifier of that length, so a
-leaked one would not be caught. Giving it an identifying prefix — the
-way GitHub uses `ghp_` and Shaken Fist uses `sfk_` — would make it
-scannable, but it is a wire-format change to a value SPICE carries as
-a password. Issue #357 tracks it.
+The SPICE console token `kerbside/consoletoken.py` mints is the one
+credential Kerbside invents, and it is shaped to be found: `kbt_`, 32
+random base62 characters and a six-character base62 CRC32, the way
+GitHub uses `ghp_` and Shaken Fist uses `sfk_`. The
+`kerbside-console-token` rule in `.gitleaks.toml` matches the shape,
+and the positive control plants one. The rule cannot check the
+checksum, so it would fire on a documented example too; examples end
+in `zzzzzz`, which exceeds every CRC32 and is allowlisted. The
+checksum-aware half is `kerbside/tests/unit/test_consoletoken.py`,
+which fails if any tracked file holds a token that would pass the
+checksum, and holds the rule and the generator to each other.
 
 This is distinct from GitHub's own secret scanning, which detects
 known third-party credential formats and needs GitHub Advanced

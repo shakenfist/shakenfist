@@ -122,20 +122,21 @@ a backend cloud do. That list is an allowlist rather than a list of
 things to strip, so a column added to the table is private until
 somebody decides otherwise.
 
-Three of the public fields are worth naming explicitly, because each
+`username` is not returned either. It is half of the service
+account's credential pair, so it tells an attacker which account to aim
+at and tells a console client nothing. It is not a credential on its
+own, so it is listed in `db.SOURCE_PRIVATE_FIELDS`, which keeps it out
+of API responses without forbidding it in a log line.
+
+Two of the public fields are worth naming explicitly, because each
 could plausibly have gone the other way:
 
 - `ca_cert` is the public half of the backend's TLS identity rather
   than a credential. The sources page renders it and clients need it
   to validate the connection they are pointed at.
 - `url` is the backend's management plane endpoint. It is public
-  because the list endpoint has always returned it and because a
-  console client that cannot see which cloud a source is cannot do
-  much with it.
-- `username` is half of a credential pair. It is public for the same
-  historical reason as `url`. Narrowing either is an API behaviour
-  change rather than part of withholding the password, and is tracked
-  in [issue #449](https://github.com/shakenfist/kerbside/issues/449).
+  because a console client that cannot see which cloud a source is
+  cannot do much with it.
 
 ### consoles
 
@@ -210,7 +211,7 @@ Time-limited access tokens for console connections.
 
 | Column | Type | Description |
 |--------|------|-------------|
-| token | string | Primary key, 48-character access token |
+| token | string | Primary key, 42-character `kbt_` access token (48 characters of unprefixed base62 in earlier releases) |
 | session_id | string | 12-character session identifier |
 | uuid | string | With source, foreign key to consoles (source, uuid) |
 | source | string | Foreign key to sources.name |
