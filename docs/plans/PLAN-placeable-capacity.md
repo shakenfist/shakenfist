@@ -448,7 +448,7 @@ landed reads `—`. Phases that land in client-python record
 | 3. Shape holds: schema and the node guard (`A`) | [PLAN-placeable-capacity-phase-03-holds-schema.md](PLAN-placeable-capacity-phase-03-holds-schema.md) | Complete | `1e323b61fc` (#5026) |
 | 4. Shape holds: consumption, release and displacement | [PLAN-placeable-capacity-phase-04-holds-lifecycle.md](PLAN-placeable-capacity-phase-04-holds-lifecycle.md) | Complete | `c9615ab0ad` (#5154) |
 | 5. The refusal contract | [PLAN-placeable-capacity-phase-05-refusal-contract.md](PLAN-placeable-capacity-phase-05-refusal-contract.md) | Complete | `86ff4df1c7` (#5175) |
-| 6. Client, modules and documentation | [PLAN-placeable-capacity-phase-06-client-docs.md](PLAN-placeable-capacity-phase-06-client-docs.md) | In progress | — |
+| 6. Client, modules and documentation | [PLAN-placeable-capacity-phase-06-client-docs.md](PLAN-placeable-capacity-phase-06-client-docs.md) | Complete | `4d2f2c7d0c` (#5252); client-python `5eab5df` (#483) |
 | 7. Push audit | Phase 7 section below | Not started | — |
 
 The order follows placeable-claims phase 0's `D1` and `D9`: `C`
