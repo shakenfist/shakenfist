@@ -1534,6 +1534,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../andris/plans/PLAN-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16170,12 +16198,13 @@ reply has to be sent before Kerbside knows which hypervisor the session will
 reach. The capabilities in it are therefore a fixed table per channel type
 (<code>caps::reply_channel_caps</code> in <code>rust/kerbside-proxy/src/caps.rs</code>), taken from
 what spice-server itself advertises for that channel type — the table cites
-the spice-server source for every bit — and reduced to what Kerbside relays.
-The offered set is tabulated per channel in
-<a href="/components/kerbside/proxy-architecture/#link-capabilities">Proxy Architecture</a>, and a client
-whose common capabilities lack MiniHeader or AuthSelection is refused at link
-time, as <a href="/components/kerbside/spice/spice-link-protocol/#capability-handling">the link protocol</a>
-describes.</p>
+the spice-server source for every bit — reduced to what Kerbside relays, and
+reduced again to those a backend cannot strand the client by lacking. The
+offered set is tabulated per channel in
+<a href="/components/kerbside/proxy-architecture/#link-capabilities">Proxy Architecture</a>, which argues
+that second reduction, and a client whose common capabilities lack MiniHeader
+or AuthSelection is refused at link time, as
+<a href="/components/kerbside/spice/spice-link-protocol/#capability-handling">the link protocol</a> describes.</p>
 <p><strong>Forwarded to the backend.</strong> The channel capabilities the client advertised
 go to the backend verbatim, through <code>caps::backend_channel_caps</code>, which
 <code>backend::run</code> in <code>rust/kerbside-proxy/src/backend.rs</code> calls for every relayed

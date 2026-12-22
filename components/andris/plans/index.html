@@ -1596,6 +1596,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="PLAN-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15861,6 +15889,13 @@ belongs in the plan itself rather than in this table.</p>
 <td>Whether andris can serve a GNOME Wayland desktop, decided from a running program rather than from documentation -- the portal and PipeWire capture path, libei input, and the two risks that decide it: whether Mutter reports real damage and whether a portal consent survives a reboot -- and then the backend if the verdict earns it</td>
 <td>Proposed</td>
 <td>1. Spike: pixels, damage, input, consent (phase plan pending), 2. The session source, and the verdict (phase plan pending), 3. Capture and damage (phase plan pending), 4. Input through libei (phase plan pending), 5. The declinable three: cursor, clipboard, resize (phase plan pending), 6. Packaging, CI and the dogfood week (phase plan pending), 7. Push audit (phase plan pending)</td>
+</tr>
+<tr>
+<td>2026-12-22</td>
+<td><a href="/components/andris/plans/PLAN-telemetry/">Telemetry: an exit for what andris already measures</a></td>
+<td>A machine-readable exit for the per-session figures <code>StatsSnapshot</code> already holds -- capture and encode cost, ack lag, ping, and the window and budget waits -- which today are rendered to one human line on stderr and discarded, plus a metric naming contract hosted and enforced in <code>shakenfist/development</code> so that andris and kerbside stop measuring ack-window stalling under two names</td>
+<td>Proposed</td>
+<td>1. The metric naming contract (development) (phase plan pending), 2. A structured session record (phase plan pending), 3. The session join (kerbside, then andris) (phase plan pending), 4. The metric-naming audit criterion (development) (phase plan pending), 5. Push audit (phase plan pending)</td>
 </tr>
 </tbody>
 </table>

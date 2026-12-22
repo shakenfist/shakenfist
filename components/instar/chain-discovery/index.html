@@ -1534,6 +1534,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../andris/plans/PLAN-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16495,6 +16523,16 @@ human output too.</p>
   errors. A differencing VHD or VHDX parent in the chain is recorded but not
   resolved — <code>check</code> refuses a differencing source outright, so it has
   nothing to validate through one.</li>
+<li><strong><code>instar check</code>, without <code>--chain</code></strong> - Runs discovery once to confirm the
+  image's backing chain opens, because <code>qemu-img check</code> opens the whole chain
+  and exits 1 when a backing file does not. A <code>--repair</code> runs it before the
+  guest starts, since a repair writes. Only the refusals that mean a backing
+  reference will not open end the command — a missing backing file, one
+  outside the allowlist, a circular reference, a chain past the depth limit,
+  and a reference in Windows or URL convention. Discovery's other refusals,
+  including a format it will not describe and an image its <code>info</code> probe
+  cannot parse, are left to the guest, which reports them as <code>check</code>'s own
+  findings.</li>
 <li><strong><code>instar commit</code></strong> - Discovers the backing chain to merge an overlay into
   its parent, and resolves the overlay's recorded parent, the image it
   writes into, through the same path validation. A differencing VHD or VHDX

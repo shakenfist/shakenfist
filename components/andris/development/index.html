@@ -1259,6 +1259,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#fork-pull-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fork pull requests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-smoke-tier" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1841,6 +1852,34 @@
     
   
     Serve a GNOME Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry
   
 
     
@@ -16209,6 +16248,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#fork-pull-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fork pull requests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-smoke-tier" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16984,7 +17034,7 @@ hooks are:</p>
 <li><strong>shellcheck</strong> over <code>scripts/</code> and <code>tools/</code>.</li>
 <li><strong>gitleaks</strong> for secrets.</li>
 <li><strong>skillsaw</strong>, which lints the agent context such as <code>AGENTS.md</code>.</li>
-<li>Whitespace, end-of-file, YAML syntax and merge-conflict checks.</li>
+<li>Whitespace, end-of-file, YAML and JSON syntax, and merge-conflict checks.</li>
 </ul>
 <p>Install pre-commit in a virtualenv, since Debian-based systems
 refuse a system-wide pip install.</p>
@@ -16994,6 +17044,69 @@ A pull request gets the cheap checks on self-hosted runners. What
 would actually land is then rebuilt and retested once, as the merge
 queue's candidate commit. The workflow is
 <a href="https://github.com/shakenfist/andris/blob/develop/.github/workflows/ci.yml"><code>ci.yml</code></a>.</p>
+<h3 id="fork-pull-requests">Fork pull requests<a class="headerlink" href="#fork-pull-requests" title="Permanent link">&para;</a></h3>
+<p><strong>A pull request from a fork runs no job that executes its code,
+as the workflows are written in this repository.</strong>
+Every self-hosted runner in this fleet holds the key that reaches
+every node in the CI mesh, and opening a fork pull request needs no
+permission at all, so each job that would build or test the head
+carries a job-level condition that is false when the head repository
+is not this one: <code>Lint</code>, <code>Build and test</code>, <code>cargo audit</code>, <code>cargo deny</code>
+and CodeQL's <code>Analyze</code>. Those jobs skip, which the gates accept as
+success, so the guard wedges nothing -- but the pull request arrives
+untested. <strong>Push a fork's branch to this repository to test it</strong>, and
+only enqueue a fork pull request after reading its code: the merge
+tier runs on the queue's own commit and cannot be guarded this way.</p>
+<p>What does run for a fork is the jobs that execute nothing from the
+head. <code>Check paths</code>, in both <code>ci.yml</code> and <code>codeql-analysis.yml</code>, asks
+the pull request API for the changed-file list and checks out no tree
+on a <code>pull_request</code>. <code>Can see status</code> and <code>Can enqueue</code> run a shell
+builtin and a <code>jq</code> expression over the <code>needs</code> context. <code>gitleaks</code>
+checks the head out but reads it as data, running a scanner installed
+from the distribution. A clean <code>gitleaks</code> result on a fork branch is
+advisory only: a scanned tree may carry its own rules (<code>.gitleaks.toml</code>),
+ignore file (<code>.gitleaksignore</code>) or inline <code>gitleaks:allow</code> annotations --
+this repository carries none, but a fork's branch can -- so no invocation
+can make it authoritative. Each of those jobs carries an
+<code>audit-ok: fork-guards</code> comment on the line above its <code>runs-on:</code>, or above
+its <code>needs:</code> for a job with no <code>runs-on:</code>, repeating the reason, so
+dropping one is a decision rather than an omission.
+<code>Automated reviewer</code> is guarded by dependency instead: all four of its
+<code>needs</code> jobs skip for a fork, a skipped dependency skips a job that has
+no <code>always()</code>, and the shared reviewer workflow restricts forks too.
+It carries the same comment.</p>
+<p>The job-level guards are defence in depth, not the control that
+holds. For a <code>pull_request</code> event GitHub runs the workflow files from
+the pull request's own merge commit, so a fork controls the file the
+guards live in and can delete a guard, or add a step to an exempt job,
+on its own branch; so can a colleague with write access, where branch
+protection rather than CI is the cover. What stops that reaching a
+runner is the repository's Actions setting <strong>Require approval for all
+external contributors</strong> (Settings &gt; Actions &gt; General &gt; Fork pull
+request workflows from outside collaborators), which is set to
+<code>all_external_contributors</code> here. GitHub's default covers first-time
+contributors only, so one merged trivial pull request would clear the
+gate for good; do not relax this setting. Approving a fork's workflow
+run is running its code on the fleet, so read the diff, including
+<code>.github/</code>, first.
+<a href="https://github.com/shakenfist/andris/blob/develop/.github/fork-posture.json"><code>.github/fork-posture.json</code></a>
+records the posture (<code>approval+guards</code>) for <a href="https://github.com/shakenfist/development/blob/main/docs/audits/fork-guards.md">the fork-guards
+audit</a>.</p>
+<p><code>pr-retest.yml</code> and <code>pr-re-review.yml</code> are a third lane: they fire on
+<code>issue_comment</code>, which anyone can produce on their own pull request.
+They are guarded by <code>pr-bot-trigger</code>'s same-repository check, which
+they re-check, not by a head-repository <code>if:</code>. They are verbatim copies
+of fleet templates, so they carry no <code>audit-ok</code> comment and must not
+grow one. <code>codeql-analysis.yml</code> is also a template copy, but its
+<code>Check paths</code> job carries the marker, so it is a documented
+per-repository copy until the marker is added to the template
+(shakenfist/development tracks that); a re-sync must keep the line.</p>
+<p>Whatever is added to a fork-reachable workflow next has to meet this:
+a guard, or an <code>audit-ok: fork-guards</code> comment saying why the job
+cannot reach the head's code. The pre-commit hooks do not check this;
+the fork-guards audit in shakenfist/development does, after the push.
+The <code>all_external_contributors</code> setting is verified by eye only, last
+on 2026-12-22.</p>
 <h3 id="the-smoke-tier">The smoke tier<a class="headerlink" href="#the-smoke-tier" title="Permanent link">&para;</a></h3>
 <p>Runs on <code>pull_request</code> and on <code>workflow_dispatch</code>, and gates the
 <code>Can enqueue</code> status:</p>
@@ -17026,12 +17139,8 @@ queue's candidate commit. The workflow is
 <p>An <code>Automated reviewer</code> job runs after these four through the shared
 workflow in shakenfist/actions and posts a review on the pull
 request. It does not gate anything.</p>
-<p>None of the four runs for a pull request from a fork, since each
-would execute the fork's code on runners that hold the CI mesh key:
-they are skipped, which <code>Can enqueue</code> accepts, so push a fork's
-branch to this repository to test it. The merge tier cannot be
-guarded this way, so only enqueue a fork pull request after
-reviewing its code.</p>
+<p>None of the four runs for a pull request from a fork; see <a href="#fork-pull-requests">Fork pull
+requests</a> above.</p>
 <h3 id="the-merge-tier">The merge tier<a class="headerlink" href="#the-merge-tier" title="Permanent link">&para;</a></h3>
 <p>Runs only on <code>merge_group</code> and gates <code>Can merge</code>. Four jobs run.
 <code>Build and test the merge commit</code> runs <code>make release test</code>, then

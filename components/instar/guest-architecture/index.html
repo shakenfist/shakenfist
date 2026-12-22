@@ -1534,6 +1534,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../andris/plans/PLAN-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16223,7 +16251,12 @@ provides a modular architecture with:
  <code>corrupt</code>-bit write ordering — set bit → correct refcounts →
  reconcile COPIED → clear bit, each fsync-separated — reusing the
  <code>crates/check</code> planner crate and <code>crates/snapshot</code>'s refcount
- mutators; refuses on snapshotted/compressed/corrupt images)
+ mutators; refuses on compressed/corrupt images, on snapshots
+ or persistent bitmaps whose tables could not be walked, and
+ always on bitmaps under the <code>all</code> tier. The guest has a second
+ module, <code>inactive_refs.rs</code>, which marks snapshot- and
+ bitmap-owned clusters before the leak scan, and reads a
+ <code>CheckConfig</code> carrying <code>input_byte_length</code>, as <code>map</code> does)
 - <strong>operations/compare/</strong> - Image comparison operation (format-aware virtual
  content comparison between two images, supporting raw, QCOW2, VMDK,
  VHD, and VHDX inputs including compressed clusters, backing chain

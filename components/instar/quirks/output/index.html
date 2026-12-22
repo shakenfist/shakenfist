@@ -1534,6 +1534,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../andris/plans/PLAN-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16714,13 +16742,24 @@ both modes; see <a href="/components/instar/check/#the-report">The report</a>.</
   image, and keeps corruptions and leaks separate.</li>
 <li><code>refcount-errors</code> is instar's own count. qemu-img folds refcount
   errors into <code>corruptions</code>.</li>
-<li>A qcow2 with an internal snapshot or a persistent bitmap is reported
-  with leaks that qemu-img does not see, because instar's walk does not
-  visit the clusters only those structures reference
-  (<a href="https://github.com/shakenfist/instar/issues/1143">#1143</a>).</li>
 <li>A qcow2 with more clusters than the scratch tracking bitmap can hold
   is not leak-scanned, so its image end offset is the walk's alone and
   can be lower than qemu-img's.</li>
+<li>An overlay whose backing reference is absolute and missing, but whose
+  backing file sits beside the overlay, is checked and exits 0 where
+  qemu-img exits 1. Every instar chain reader finds a backing file
+  beside the image that names it when the recorded path does not
+  resolve; see <a href="/components/instar/chain-discovery/">chain discovery</a>.</li>
+<li>The post-run confirmation that a named backing file opens covers qcow2
+  only. A VMDK whose <code>parentFileNameHint</code>, or a VHD or VHDX whose
+  parent locator, does not resolve is still checked and can exit 0 where
+  qemu-img exits 1.</li>
+<li>An ancestor whose sandboxed probe fails because the image is corrupt or
+  unparsable is not refused: only the top image is read by the check
+  guest, so a structurally sound overlay over such a base exits 0 where
+  qemu-img exits 1, and <code>--repair</code> is not stopped from writing to it.
+  Only a backing reference that does not resolve or is not permitted is
+  refused.</li>
 </ul>
 <h2 id="a-raw-sources-virtual-size-is-its-file-length-rounded-to-a-sector">A raw source's virtual size is its file length, rounded to a sector<a class="headerlink" href="#a-raw-sources-virtual-size-is-its-file-length-rounded-to-a-sector" title="Permanent link">&para;</a></h2>
 <p><strong>Classification: Not a quirk</strong> (recorded because it was one)</p>

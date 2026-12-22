@@ -1972,6 +1972,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/PLAN-telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16676,9 +16704,9 @@ Docker.</p>
 </code></pre></div>
 <p>Put the sha you mean there. Each run recorded below names the one it
    built, and they differ: following this runbook with another run's sha
-   measures that run's code rather than yours, which is how a reader
-   reproducing the phase 4 figures could end up measuring a build from
-   before the byte budget existed.</p>
+   measures that run's code rather than yours. Reproducing the
+   2026-12-16 figures with the 2026-12-11 run's sha, say, measures a
+   build from before the byte budget existed.</p>
 <p><code>ANDRIS_SRC</code> defaults to <code>../andris</code> beside the kerbside checkout. The
    script prints <code>[build-andris] andris &lt;sha&gt;</code>, which is the sha to
    record. The binary is <code>$SCRATCH/andris/andris/target/release/andris</code>.</p>
@@ -18066,8 +18094,8 @@ reachable sources: Shaken Fist can attach a helper, Nova and oVirt
 cannot.</p>
 <h3 id="the-spice-server-references-against-octobers-figures">The spice-server references against October's figures<a class="headerlink" href="#the-spice-server-references-against-octobers-figures" title="Permanent link">&para;</a></h3>
 <p>Neither reference display runs andris, so these fourteen figures are a
-control on the rig and the host rather than a measurement of anything
-this plan changed.</p>
+control on the rig and the host rather than a measurement of the byte
+budget or the heat counting.</p>
 <table>
 <thead>
 <tr>
@@ -18121,8 +18149,8 @@ this plan changed.</p>
 </table>
 <p>Every pair agrees within a few per cent, including 7315 ms against
 7299 ms on the slowest cell in the matrix, taken five weeks apart under
-load averages of 5 to 21 and of 1.93. This phase measured the references
-in the same run as the helper on the grounds that October's margins were
+load averages of 5 to 21 and of 1.93. This run measured the references
+alongside the helper on the grounds that October's margins were
 the kind a load average of 5 to 21 can manufacture, and so could not be
 trusted. That premise was wrong: this rig's spice-server figures are
 stable to a few per cent across the host's moods, and a comparison
@@ -18194,8 +18222,8 @@ binary, with the helper alone and <code>--display-byte-budget 0</code>. That
 reproduces pre-byte-budget display pacing -- an ack window of 20 and a
 ceiling of 41 messages -- while keeping the heat change's counting,
 which has no flag. So it isolates the byte budget, and does not
-recover the state of the tree before this plan began. The argument
-reached andris on both checks: <code>host.txt</code> ends <code>(andris 0.2.0, commit
+recover the state of the tree before the byte budget and the heat
+counting landed. The argument reached andris on both checks: <code>host.txt</code> ends <code>(andris 0.2.0, commit
 9e09301) args --display-byte-budget 0</code>, and <code>budget waits</code> is 0 with
 <code>budget_wait_ms</code> 0 in all sixteen sessions, against 1 to 12 waits a
 case with the budget on. <code>window waits</code> is now non-zero in fourteen of
@@ -18368,7 +18396,7 @@ helper row. The display Mbit/s taken from <code>/metrics</code> is <code>nan</co
 <p>The fourth corner of the comparison -- the byte budget on with heat
 counting off -- was not run. Two cells of it were measured on
 2026-12-13, and with the budget and the heat counting shown here to
-compose rather than to overlap, nothing in this phase's conclusions
+compose rather than to overlap, nothing in this run's conclusions
 turns on the missing corner.</p>
 
 
