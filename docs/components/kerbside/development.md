@@ -578,7 +578,7 @@ mint. A refused cookie GET is a plain 401, never the login page:
 that would clear the cookie, and let another site log the operator
 out. A form POST would not do, because `JWT_CSRF_CHECK_FORM` is off,
 so the consoles page's Proxy button is a `<button>` whose delegated
-listener (`templates/includes/proxy-vv-download.html`) fetches the
+listener (`templates/includes/vv-download.html`) fetches the
 file and hands it to the browser as a download. That is JavaScript no
 CI lane runs in a browser
 ([#764](https://github.com/shakenfist/kerbside/issues/764)).
@@ -586,13 +586,16 @@ CI lane runs in a browser
 the server's half.
 
 The direct `.vv` download (`/console/direct/<source>/<uuid>/console.vv`)
-is the one state-changing GET left under a cookie session. For a source
-that mints tickets it rotates the console's SPICE password, so a page
-an administrator visits can drop live sessions on a named console by
-navigating there: a denial of service, not a disclosure, as the
-response cannot be read cross-origin. It is administrator-only and was
-left as a GET for now; closing it the way the proxy route was is
-tracked in [#865](https://github.com/shakenfist/kerbside/issues/865).
+is split the same way, and for the same reason
+([#865](https://github.com/shakenfist/kerbside/issues/865)). For a
+source that mints tickets it rotates the console's SPICE password, so
+under a cookie GET a page an administrator visited could drop live
+sessions on a named console by navigating there: a denial of service,
+not a disclosure, as the response cannot be read cross-origin. Being
+administrator-only narrowed who could be made to do it, but not
+whether it worked. The Direct button shares the Proxy button's
+listener, which keys on `data-kb-vv-url` rather than on either route.
+`DirectVvCsrfTestCase` holds the server's half.
 
 ### When a session goes
 

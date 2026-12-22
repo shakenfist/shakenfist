@@ -96,7 +96,8 @@ reply and can deny connections:
 - `--permitted-channels CSV` / `MOCK_GRPC_PERMITTED_CHANNELS` — channel
   NAMES (`main,display,inputs,cursor,playback,record,tunnel,smartcard,usbredir,port,webdav`)
   mapped to `ChannelType` discriminants 1..11, exactly like
-  `kerbside/rpc/servicer.py`. Empty (default) = permit all channels.
+  `kerbside/rpc/servicer.py`. Empty (default) = every modeled channel,
+  which excludes record, tunnel and smartcard.
 - `--deny-token TOKEN` (repeatable) / `MOCK_GRPC_DENY_TOKEN` (CSV) —
   return `Denied(reason=...)` instead of a `Target` when the decrypted
   plaintext token matches — drives the proxy's
