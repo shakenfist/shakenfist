@@ -246,11 +246,31 @@ cites the spice-server source for each):
 | display | MONITORS_CONFIG, STREAM_REPORT, PREF_COMPRESSION, PREF_VIDEO_CODEC_TYPE |
 | inputs | KEY_SCANCODE |
 | playback | VOLUME, OPUS |
-| record | VOLUME, OPUS |
-| usbredir, port, webdav | DATA_COMPRESS_LZ4 |
-| cursor, smartcard | none |
+| record | VOLUME |
+| cursor, smartcard, usbredir, port, webdav | none |
 
 Every message those capabilities let a client send is in the L1 allowlist.
+
+Part of what spice-server advertises for a channel type it advertises only
+under a build option or a particular device configuration, so an offer made
+before the backend is known can be wrong about it. Which end acts on the
+capability decides what that costs. Where the backend acts on it, a backend
+without it does the simpler thing and the client follows: spice-server picks
+the playback format and announces it, so an Opus-less one sends RAW. Where
+the *client* acts on it, the client encodes for a capability the backend
+never advertised, and spice-server disconnects the channel client rather
+than falling back — a record channel told to decode Opus it was not built
+for, or a spicevmc channel sent LZ4 it cannot decompress, answers `false`
+and is torn down mid-session. So Kerbside offers a conditional capability
+only where the backend is the end that acts on it, which is why record
+offers VOLUME alone and the spicevmc channels offer nothing (issue #572).
+The cost is that the client does not compress what it sends on those
+channels: microphone input goes RAW on every session (about 1.4 Mbit/s
+against about 64 kbit/s for Opus), and usbredir, port and webdav
+client-to-server data is uncompressed. Recovering Opus and LZ4 safely
+needs L3 rewriting, which is future work; an opt-in setting for
+deployments whose backends all have them is not implemented. What the backend sends is unaffected, because spice-server tests
+the client's own forwarded capabilities, not Kerbside's reply.
 
 The backend leg then advertises the *client's* capabilities, verbatim and
 including any extra capability words, so spice-server chooses image
@@ -265,17 +285,17 @@ If a backend grants fewer channel capabilities than Kerbside offered the
 client, the proxy names the missing capability bits at one of two levels,
 and logs the backend's full reply at debug level. A capability that
 `caps::optional_channel_caps` lists as one a backend of that channel type
-may legitimately lack is logged at DEBUG. Those are Opus on either sound
-channel, LZ4 on usbredir, port or webdav, and `PREF_COMPRESSION` on a
-streaming-agent display channel. A spice-server built without Opus or LZ4
-is therefore normal, and does not warn. Any other missing capability is a
-WARN: every implementation of that channel type sets it, so the backend is
-not the spice-server the offer assumed. Either way, the client may then send
-something that backend refuses, which cannot be undone once the client leg's
-reply has been sent. A DEBUG gap can still break a session: issue #572 is
-the record channel offering Opus to a backend without it. The
-[direct-qemu harness](/components/kerbside/direct-qemu-harness/) shows how to find these lines
-in a proxy log.
+may legitimately lack is logged at DEBUG: playback Opus, and
+`PREF_COMPRESSION` on a streaming-agent display channel. A spice-server
+built without Opus is therefore normal, and does not warn. Any other missing
+capability is a WARN: every implementation of that channel type sets it, so
+the backend is not the spice-server the offer assumed. Because the only
+capabilities offered conditionally are the ones the backend itself acts on,
+a DEBUG gap costs the session nothing — the backend does the simpler thing
+and the client follows it. A WARN still means the client may send something
+that backend refuses, which cannot be undone once the client leg's reply has
+been sent. The [direct-qemu harness](/components/kerbside/direct-qemu-harness/) shows how to
+find these lines in a proxy log.
 
 ### Packet Framing and the Relay
 

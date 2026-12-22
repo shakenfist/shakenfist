@@ -37,9 +37,24 @@ For QCOW2 images, check validates:
 - Overlap detection (two L2 entries referencing same host cluster)
 - Refcount validation for all widths (1/2/4/8/16/32/64-bit refcounts)
 - Leak detection (clusters with refcount > 0 but no L2 reference),
-  including correct handling of compressed cluster host ranges
+  including correct handling of compressed cluster host ranges. A
+  cluster that only an internal snapshot or a persistent dirty bitmap
+  references is not a leak: the snapshot table, each snapshot's L1 and
+  L2 tables and the data they map, and the bitmap directory, tables and
+  data are walked for their references before the scan, as `qemu-img
+  check` counts them. They are walked for references only; a fault
+  inside a snapshot's tables is not reported. Bitmaps whose autoclear
+  bit is clear are not counted, because qemu treats them as absent and
+  reports their clusters as leaked too
 - Cluster sizes from 512B to 2MB (cluster_bits 9-21)
-- Dirty/corrupt incompatible feature flags
+- Dirty/corrupt incompatible feature flags. Both are reported as flags
+  (`"dirty"` and `"corrupt"` in the JSON report), not counted as errors:
+  as in `qemu-img check`, a corrupt-flagged image whose walk finds nothing
+  wrong exits 0. This covers the image under check; with `--chain`, the
+  chain validator (instar's own, with no `qemu-img` equivalent) still
+  counts a backing image's corrupt bit as a chain error. The bit says an earlier writer saw corruption, not that
+  the image has any. It still keeps the lossy `all` repair tier off the
+  image
 - External data files: data clusters are bounds-checked against the
   data file's length (when one was provided), and overlap and refcount
   validation is skipped for them, because those track the metadata
@@ -52,9 +67,11 @@ image in place: the safe `leaks` tier reclaims unreferenced clusters
 (crash-safe, lossless), and the lossy `all` tier rebuilds refcounts and
 reconciles COPIED flags under a crash-safe `corrupt`-bit write ordering —
 mirroring `qemu-img check -r leaks`/`-r all`. It refuses rather than guessing:
-snapshotted images are repaired by neither tier, and the lossy `all` tier
-declines its rebuild on compressed, external-data, or already-corrupt images
-(the safe leak reclamation still runs, and the result is reported incomplete).
+snapshotted images are repaired by neither tier, nor is an image whose
+persistent bitmaps could not be walked, and the lossy `all` tier declines its
+rebuild on compressed, external-data, already-corrupt or bitmap-carrying
+images (the safe leak reclamation still runs, and the result is reported
+incomplete).
 See
 [qcow2/qcow2-refcount.md](/components/instar/qcow2/qcow2-refcount/#repairing-refcount-inconsistencies).
 
@@ -166,7 +183,9 @@ via parentFileNameHint), check validates:
   bounds, marker-plus-data within file)
 - Redundant Grain Directory (RGD) cross-check when FLAG_USE_RGD is set
 - Overlap detection via 1-bit-per-grain bitmap (same pattern as QCOW2)
-- streamOptimized footer validation (magic, GD offset)
+- streamOptimized footer validation (magic, GD offset). The footer is
+  found 1024 bytes before the end of the file itself, not of the device the
+  file is served through, whose capacity is rounded up to a whole sector
 - Fragmentation measurement
 
 A flat extent has none of that to walk: it is its own sectors, byte
@@ -317,6 +336,44 @@ For VHDX images, check validates:
   against `check`'s own parsed region table so the two agree. See
   "Malformed block tables" below.
 - Fragmentation tracking (non-sequential block allocation)
+
+## Backing files
+
+Without `--chain`, `check` validates the image it was given and nothing
+behind it, but it still requires that image's backing chain to open, as
+`qemu-img check` does: qemu opens the whole chain and exits 1 when a
+backing file is missing. When the guest reports that a qcow2 image names a
+backing file, the host runs the same sandboxed discovery `--chain` uses.
+If that fails, `check` prints no report and exits 1, naming the reason:
+
+```
+$ instar check top.qcow2
+Error: "check: could not open the backing chain of top.qcow2: Backing file not found: /images/base.qcow2"
+```
+
+Discovery is instar's, not qemu's, so it differs from qemu in the two ways
+every chain reader does (see [chain-discovery.md](/components/instar/chain-discovery/)): a
+backing file outside the backing path allowlist is refused, where qemu
+would open it, and a missing absolute reference is found under the same
+name beside the image, where qemu would fail. Only the image itself is
+read, so an ancestor's external data file is not refused.
+
+`--repair` asks before the guest starts, because a repair writes and must
+not write to an image `qemu-img` would refuse to open. The guest cannot say
+whether the image names a backing file until it has run, so a repair
+confirms the chain of every image, at the cost of one sandboxed probe per
+image in the chain (at least one, even when no backing file is named).
+An image read from a URL has no directory to resolve a backing reference
+against, so its backing file is not confirmed.
+
+Only the discovery failures that mean a backing reference will not open end
+the command there: a missing backing file, one outside the allowlist, a
+circular reference, a chain past the depth limit, and a reference in Windows
+or URL convention. Discovery refuses plenty besides, and those images name no
+backing file at all — a format it will not describe, which `check` answers
+with exit 63; an image whose probe cannot parse it, which is the very damage
+`--repair` exists for; a path that does not resolve, which is a missing image
+— so each is left to the guest, or to the open, to report in its own words.
 
 ## Chain validation
 

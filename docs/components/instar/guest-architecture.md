@@ -315,7 +315,12 @@ provides a modular architecture with:
  `corrupt`-bit write ordering — set bit → correct refcounts →
  reconcile COPIED → clear bit, each fsync-separated — reusing the
  `crates/check` planner crate and `crates/snapshot`'s refcount
- mutators; refuses on snapshotted/compressed/corrupt images)
+ mutators; refuses on compressed/corrupt images, on snapshots
+ or persistent bitmaps whose tables could not be walked, and
+ always on bitmaps under the `all` tier. The guest has a second
+ module, `inactive_refs.rs`, which marks snapshot- and
+ bitmap-owned clusters before the leak scan, and reads a
+ `CheckConfig` carrying `input_byte_length`, as `map` does)
 - **operations/compare/** - Image comparison operation (format-aware virtual
  content comparison between two images, supporting raw, QCOW2, VMDK,
  VHD, and VHDX inputs including compressed clusters, backing chain

@@ -533,13 +533,24 @@ both modes; see [The report](/components/instar/check/#the-report).
   image, and keeps corruptions and leaks separate.
 - `refcount-errors` is instar's own count. qemu-img folds refcount
   errors into `corruptions`.
-- A qcow2 with an internal snapshot or a persistent bitmap is reported
-  with leaks that qemu-img does not see, because instar's walk does not
-  visit the clusters only those structures reference
-  ([#1143](https://github.com/shakenfist/instar/issues/1143)).
 - A qcow2 with more clusters than the scratch tracking bitmap can hold
   is not leak-scanned, so its image end offset is the walk's alone and
   can be lower than qemu-img's.
+- An overlay whose backing reference is absolute and missing, but whose
+  backing file sits beside the overlay, is checked and exits 0 where
+  qemu-img exits 1. Every instar chain reader finds a backing file
+  beside the image that names it when the recorded path does not
+  resolve; see [chain discovery](/components/instar/chain-discovery/).
+- The post-run confirmation that a named backing file opens covers qcow2
+  only. A VMDK whose `parentFileNameHint`, or a VHD or VHDX whose
+  parent locator, does not resolve is still checked and can exit 0 where
+  qemu-img exits 1.
+- An ancestor whose sandboxed probe fails because the image is corrupt or
+  unparsable is not refused: only the top image is read by the check
+  guest, so a structurally sound overlay over such a base exits 0 where
+  qemu-img exits 1, and `--repair` is not stopped from writing to it.
+  Only a backing reference that does not resolve or is not permitted is
+  refused.
 
 ## A raw source's virtual size is its file length, rounded to a sector
 

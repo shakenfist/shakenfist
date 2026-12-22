@@ -276,6 +276,16 @@ The chain discovery infrastructure is used by the following operations:
   errors. A differencing VHD or VHDX parent in the chain is recorded but not
   resolved — `check` refuses a differencing source outright, so it has
   nothing to validate through one.
+- **`instar check`, without `--chain`** - Runs discovery once to confirm the
+  image's backing chain opens, because `qemu-img check` opens the whole chain
+  and exits 1 when a backing file does not. A `--repair` runs it before the
+  guest starts, since a repair writes. Only the refusals that mean a backing
+  reference will not open end the command — a missing backing file, one
+  outside the allowlist, a circular reference, a chain past the depth limit,
+  and a reference in Windows or URL convention. Discovery's other refusals,
+  including a format it will not describe and an image its `info` probe
+  cannot parse, are left to the guest, which reports them as `check`'s own
+  findings.
 - **`instar commit`** - Discovers the backing chain to merge an overlay into
   its parent, and resolves the overlay's recorded parent, the image it
   writes into, through the same path validation. A differencing VHD or VHDX

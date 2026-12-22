@@ -737,7 +737,7 @@ hooks are:
 - **shellcheck** over `scripts/` and `tools/`.
 - **gitleaks** for secrets.
 - **skillsaw**, which lints the agent context such as `AGENTS.md`.
-- Whitespace, end-of-file, YAML syntax and merge-conflict checks.
+- Whitespace, end-of-file, YAML and JSON syntax, and merge-conflict checks.
 
 Install pre-commit in a virtualenv, since Debian-based systems
 refuse a system-wide pip install.
@@ -749,6 +749,75 @@ A pull request gets the cheap checks on self-hosted runners. What
 would actually land is then rebuilt and retested once, as the merge
 queue's candidate commit. The workflow is
 [`ci.yml`](https://github.com/shakenfist/andris/blob/develop/.github/workflows/ci.yml).
+
+### Fork pull requests
+
+**A pull request from a fork runs no job that executes its code,
+as the workflows are written in this repository.**
+Every self-hosted runner in this fleet holds the key that reaches
+every node in the CI mesh, and opening a fork pull request needs no
+permission at all, so each job that would build or test the head
+carries a job-level condition that is false when the head repository
+is not this one: `Lint`, `Build and test`, `cargo audit`, `cargo deny`
+and CodeQL's `Analyze`. Those jobs skip, which the gates accept as
+success, so the guard wedges nothing -- but the pull request arrives
+untested. **Push a fork's branch to this repository to test it**, and
+only enqueue a fork pull request after reading its code: the merge
+tier runs on the queue's own commit and cannot be guarded this way.
+
+What does run for a fork is the jobs that execute nothing from the
+head. `Check paths`, in both `ci.yml` and `codeql-analysis.yml`, asks
+the pull request API for the changed-file list and checks out no tree
+on a `pull_request`. `Can see status` and `Can enqueue` run a shell
+builtin and a `jq` expression over the `needs` context. `gitleaks`
+checks the head out but reads it as data, running a scanner installed
+from the distribution. A clean `gitleaks` result on a fork branch is
+advisory only: a scanned tree may carry its own rules (`.gitleaks.toml`),
+ignore file (`.gitleaksignore`) or inline `gitleaks:allow` annotations --
+this repository carries none, but a fork's branch can -- so no invocation
+can make it authoritative. Each of those jobs carries an
+`audit-ok: fork-guards` comment on the line above its `runs-on:`, or above
+its `needs:` for a job with no `runs-on:`, repeating the reason, so
+dropping one is a decision rather than an omission.
+`Automated reviewer` is guarded by dependency instead: all four of its
+`needs` jobs skip for a fork, a skipped dependency skips a job that has
+no `always()`, and the shared reviewer workflow restricts forks too.
+It carries the same comment.
+
+The job-level guards are defence in depth, not the control that
+holds. For a `pull_request` event GitHub runs the workflow files from
+the pull request's own merge commit, so a fork controls the file the
+guards live in and can delete a guard, or add a step to an exempt job,
+on its own branch; so can a colleague with write access, where branch
+protection rather than CI is the cover. What stops that reaching a
+runner is the repository's Actions setting **Require approval for all
+external contributors** (Settings > Actions > General > Fork pull
+request workflows from outside collaborators), which is set to
+`all_external_contributors` here. GitHub's default covers first-time
+contributors only, so one merged trivial pull request would clear the
+gate for good; do not relax this setting. Approving a fork's workflow
+run is running its code on the fleet, so read the diff, including
+`.github/`, first.
+[`.github/fork-posture.json`](https://github.com/shakenfist/andris/blob/develop/.github/fork-posture.json)
+records the posture (`approval+guards`) for [the fork-guards
+audit](https://github.com/shakenfist/development/blob/main/docs/audits/fork-guards.md).
+
+`pr-retest.yml` and `pr-re-review.yml` are a third lane: they fire on
+`issue_comment`, which anyone can produce on their own pull request.
+They are guarded by `pr-bot-trigger`'s same-repository check, which
+they re-check, not by a head-repository `if:`. They are verbatim copies
+of fleet templates, so they carry no `audit-ok` comment and must not
+grow one. `codeql-analysis.yml` is also a template copy, but its
+`Check paths` job carries the marker, so it is a documented
+per-repository copy until the marker is added to the template
+(shakenfist/development tracks that); a re-sync must keep the line.
+
+Whatever is added to a fork-reachable workflow next has to meet this:
+a guard, or an `audit-ok: fork-guards` comment saying why the job
+cannot reach the head's code. The pre-commit hooks do not check this;
+the fork-guards audit in shakenfist/development does, after the push.
+The `all_external_contributors` setting is verified by eye only, last
+on 2026-12-22.
 
 ### The smoke tier
 
@@ -766,12 +835,8 @@ An `Automated reviewer` job runs after these four through the shared
 workflow in shakenfist/actions and posts a review on the pull
 request. It does not gate anything.
 
-None of the four runs for a pull request from a fork, since each
-would execute the fork's code on runners that hold the CI mesh key:
-they are skipped, which `Can enqueue` accepts, so push a fork's
-branch to this repository to test it. The merge tier cannot be
-guarded this way, so only enqueue a fork pull request after
-reviewing its code.
+None of the four runs for a pull request from a fork; see [Fork pull
+requests](#fork-pull-requests) above.
 
 ### The merge tier
 
