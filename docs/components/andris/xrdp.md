@@ -296,12 +296,13 @@ visible to the other. This is what to expect.
   running session, and from then on SPICE keys type through the new
   layout too: the same key that typed `y` types `z`. Andris needs no
   restart for this.
-- **Lock keys follow whoever synchronised last.** Each client sets the
-  desktop's Caps Lock, Num Lock and Scroll Lock to match its own when
-  it synchronises. FreeRDP does so whenever its window takes the
-  focus. Ryll does so when it connects, and sends Num Lock on and Caps
-  Lock off. A lock set from one client therefore holds until the other
-  synchronises.
+- **Lock keys follow whoever synchronised last.** The desktop has one
+  set of Caps Lock, Num Lock and Scroll Lock, and each client sets them
+  to match its own when it synchronises; how that works is in
+  [several-clients.md](/components/andris/several-clients/#lock-keys). FreeRDP
+  synchronises whenever its window takes the focus, so moving the focus
+  between an RDP window and a SPICE one hands the locks over, to
+  whichever host's keyboard the window just focused belongs.
 - **A resize reaches SPICE as a new surface.** When the RDP client
   resizes the session, or reconnects with another size, the X server
   changes size and andris tells the SPICE client about a new surface of

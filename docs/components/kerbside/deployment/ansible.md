@@ -94,7 +94,11 @@ describes, call the role from a playbook of your own. The README's
 [Entry points](https://github.com/shakenfist/kerbside/blob/develop/ansible/README.md#entry-points)
 gives a minimal playbook. Run the `validate` entry point as a play of
 its own, before the deploy, so that a configuration which cannot work
-is refused before any host changes. Your sources go in as a list, in
+is refused before any host changes. A playbook which calls the role
+through `main` runs `validate` not at all; `bootstrap` repeats the few
+of its checks which stop a deploy doing something other than what it
+was asked, but not the rest, which only say more clearly why a deploy
+was going to fail anyway. Your sources go in as a list, in
 the form [console-sources.md](/components/kerbside/console-sources/) describes, and
 the README's
 [Console sources](https://github.com/shakenfist/kerbside/blob/develop/ansible/README.md#console-sources)
@@ -173,9 +177,10 @@ and say nothing.
 
 Each value is written as one INI line, so it must be one line of
 text, a number or a boolean. `validate` refuses a null (usually a
-vault variable which did not resolve), a list or a mapping (which
-would be written as its Python repr), and text with a line break in
-it (which would be written as more than one line). A setting which
+vault variable which did not resolve), and `validate` and `bootstrap`
+both refuse a list or a mapping (which would be written as its Python
+repr) and text with a line break in it (which would be written as more
+than one line). A setting which
 takes several values, such as `firewall_permitted_channels`, takes
 them as one line, the way [configuration.md](/components/kerbside/configuration/)
 spells it.

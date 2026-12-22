@@ -1184,6 +1184,40 @@ spelling either threshold out, or a pattern is added to either exclude
 file. It is a manual proof and no CI lane runs it. What
 CI enforces is the unit test.
 
+## Paths from one machine
+
+No tracked file names an absolute path that exists on one developer's
+workstation. A default like that works for its author and fails for
+every other checkout -- and fails silently where the path happens to
+exist and hold something else. Derive the path instead, usually from
+the script's own location, and let the validation name what it tried.
+
+Two things enforce it: the `developer-paths` pre-commit hook, which is
+the fast local signal, and
+`kerbside/tests/unit/test_developer_paths.py`, which reads the hook's
+own pattern and sweeps every tracked file, so `tox -e py3` gates the
+merge of a code change pushed with `--no-verify`. A docs-only branch
+skips that job, so it relies on the hook alone.
+
+The hook matches this fleet's two Linux workstation roots literally
+rather than a general `/home/<user>/`, because the CI images use
+`/home/debian/` for real -- `functional-tests.yml` reads an ansible
+inventory from there. The macOS home root needs no such care and is
+matched in general, since no image in the fleet has one. The gap that
+leaves is a contributor whose home is some third Linux path: the hook
+will not catch them, and the review that reads their patch is what
+does.
+
+The hook's own file is the only place the matched roots are spelled
+out. Naming one anywhere else -- in this file, or in a test fixture --
+is itself a workstation path in a tracked file, so
+`test_the_pattern_catches_each_workstation_root` assembles its samples
+from pieces rather than writing them. `docs/plans/` is exempt: plans are dated records
+of the tree as it was, and several are retired and pinned by sha, so
+rewriting one falsifies the record. A blanket widening of the
+exemptions fails the test, which asserts by behaviour that a handful
+of ordinary files are still read.
+
 ## Dependency pinning
 
 Indirect (transitive) dependencies are pinned in `pyproject.toml`

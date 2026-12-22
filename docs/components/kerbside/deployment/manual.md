@@ -54,7 +54,13 @@ network. `systemd-analyze security kerbside-daemon` shows what each
 directive buys. The units assume systemd 247 or later, which every
 directive in them needs; an older systemd starts them anyway,
 ignoring the directives it does not know with a warning in the
-journal, so check there on an older host.
+journal, so check there on an older host. To check a host of your
+own rather than its journal, run
+[`tools/sf-e2e/check-unit-sandbox.py`](https://github.com/shakenfist/kerbside/blob/develop/tools/sf-e2e/check-unit-sandbox.py)
+there: it compares what each unit asks for with what systemd reports
+applying, and says which directive went missing. The `sf-e2e` lane runs
+it on every pull request, so the claims above are checked against a real
+systemd and not only against the unit text.
 
 Every file this page has you copy, the units included, lives in the
 repository rather than in the wheel. The links here go to `develop`,

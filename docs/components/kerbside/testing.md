@@ -235,6 +235,18 @@ in this repository: the tier's target list does not carry the demo
 lane. Its own silence is covered by `nightly-watchdog.yml`, which is
 what notices a cron GitHub has disabled for repository inactivity.
 
+Both modes publish on moved host ports --
+`KERBSIDE_DEMO_HOST_API_PORT=23002`,
+`KERBSIDE_DEMO_HOST_SPICE_TLS_PORT=15900` and
+`KERBSIDE_DEMO_HOST_SPICE_PLAIN_PORT=15901`, set in the job's `env`.
+The defaults are what a developer gets locally and are covered there;
+what nothing else covers is a moved port, where a host-side port used
+in place of a container-side one stops working. Inside the container
+the proxy still binds 5900/5901 and gunicorn 13002 whatever those say,
+so the two numbers differ for the whole run and anything that confuses
+them fails the lane. `kerbside/tests/unit/test_demo_stack.py` asserts
+the same wiring textually; this is what exercises it.
+
 The demo's shell scripts are linted by `tox -e shellcheck` in
 `sanity_checks`, not in the demo lane. The lane's path filter would
 leave `tools/`, which holds most of the repository's shell, unchecked
@@ -832,10 +844,12 @@ daemon via the standalone mock harness — see
 
 Ryll is the upstream Rust SPICE client at
 [shakenfist/ryll](https://github.com/shakenfist/ryll). The latency
-loadtest image builds the Ryll binary from source (stage 1 of
-`loadtests/latency/Dockerfile`) and ships it in the runtime stage. A
-Python orchestrator at `loadtests/latency/orchestrator.py` drives
-Ryll's control socket and writes a CSV of latency samples.
+loadtest image installs a pinned Ryll release from PyPI, whose wheel
+carries the binary, so the image needs no Rust toolchain and a run
+names the client version it measured. Move the pin in
+`loadtests/latency/Dockerfile` to adopt a newer release. A Python
+orchestrator at `loadtests/latency/orchestrator.py` drives Ryll's
+control socket and writes a CSV of latency samples.
 
 The metric measured is keypress-to-screen latency: the time between
 the orchestrator sending a `send_key down` and the first
@@ -885,6 +899,18 @@ against the relay:
   time and RSS from `/proc` into `proc.txt`, every 0.5 s. `summarise.py`
   reports cores used over the key presses, mean and peak RSS, and a
   transcoded channel's pixmap cache peak from the proxy's log.
+- **Repeats that took no samples.** Each is recorded as a marker file in
+  its own directory, and `summarise.py` counts them in the Repeats
+  column as `good (died, failed, probe)`. `qemu-died` or `andris-died`
+  is a server exit; `setup-failed` is the rig, which includes ryll
+  having been built without the `rect` patch, since that invalidates
+  every repeat in the run; `probe-unanswered` means the probe key press
+  drew nothing inside `--timeout`, which on a slow link is usually a
+  measurement of the link rather than a fault. The last has a count of
+  its own because it cannot be pooled with the good repeats and must
+  not be read as a broken rig; `keydraw-latency.py` exits 3 for the rig
+  fault and 4 for the unanswered probe so that `run-matrix.sh` can tell
+  them apart.
 - **Image quality.** `QUALITY=1` adds screenshots, taken through
   Ryll's control socket `screenshot` verb, which returns a lossless PNG
   of what the client holds. Once every latency sample is taken,
@@ -1208,6 +1234,20 @@ SF-minted token through offline verification, exchange, and a
 proxied SPICE session against the Sextant guest booted inside the SF
 instance — followed by an adversarial matrix covering replay,
 expiry, wrong audience, unknown kid, and cross-namespace mint.
+
+The lane also asks systemd what it applied.
+`tools/sf-e2e/check-unit-sandbox.py` compares the sandbox directives in each
+deployed unit (`systemctl cat`, drop-ins included) with the properties systemd
+reports for it (`systemctl show`), and fails the lane on a directive
+systemd dropped — a misspelling, or one newer than the host's systemd,
+either of which systemd ignores with a journal warning while starting
+the unit anyway. `kerbside/tests/unit/test_systemd_units.py` can only
+see the unit text, so without this the confinement
+[deployment/manual.md](/components/kerbside/deployment/manual/) promises could go missing
+with every test still passing. It prints
+`systemd-analyze security` for both units into the step log as well,
+which is a number to read rather than an assertion, since it moves with
+the host's systemd version.
 
 Driver scripts live in `tools/sf-e2e/` (see
 `tools/sf-e2e/README.md`). It is a smoke-tier PR gate, and also runs
@@ -1557,7 +1597,10 @@ can copy into a container image.
 
 This is the first load test that was implemented. It uses a UEFI
 binary as a test target and drives Ryll (the upstream Rust SPICE
-client) in headless mode against an OpenStack-provisioned instance. A
+client, installed from a pinned release) in headless mode against an
+OpenStack-provisioned instance. No CI lane builds this image, so a bump
+of the ryll, openstacksdk or python-openstackclient pin is validated by
+building it and running a latency test by hand. A
 Python orchestrator at `loadtests/latency/orchestrator.py` connects to
 Ryll via its control socket, sends spacebar keypresses every two
 seconds, and writes keypress-to-screen latency samples (each keypress
@@ -1572,4 +1615,6 @@ docker build . -f loadtests/latency/Dockerfile -t kerbside-latency:latest
 ```
 
 For your convenience, there is also a version of this image at
-https://images.shakenfist.com/testimages/kerbside-latency.tar.gz
+https://images.shakenfist.com/testimages/kerbside-latency.tar.gz, which
+predates the pinned-release build: it carries an unpinned ryll, so
+`docker build` above is what matches this tree.

@@ -323,7 +323,7 @@ Not covered, and worth knowing before you deploy:
 | Live migration during a session | Still untested -- it needs a two-node cluster the CI lane does not build ([actions#216](https://github.com/shakenfist/actions/issues/216)) -- but no longer expected to break: a mint finds the VM's current node, and where `spiceproxy` reports that node's certificate subject, the backend leg is pinned against it for the rest of the session instead of the console row's stale one. The row itself catches up on the next scrape. See [Which VMs are listed](/components/kerbside/console-sources/#which-vms-are-listed). |
 | Ticket lifetime | Set by Proxmox, not Kerbside: 30 seconds from the mint, whatever `CONSOLE_TOKEN_DURATION` says. A channel connecting after the reuse window mints again, which changes the VM's SPICE password. |
 | No direct consoles | `/console/direct` answers 409 for a Proxmox console. Every console is proxied. |
-| One client per VM | A second session on a VM displaces the first, as qemu's SPICE server does for any client. |
+| One client per VM | A second session on a VM displaces the first, because qemu's SPICE server serves one client at a time. |
 | API certificate from another CA | One `ca_cert` checks both the API and the SPICE servers, so an API certificate issued by any CA other than the cluster's, such as an ACME one, is not supported. |
 | SPICE VMs only | Containers and VMs without a SPICE display are not listed, and PVE's noVNC and terminal consoles are not brokered. |
 | API availability | The API is called when a session connects, so an API that is down stops new sessions connecting, not only discovery. Channels already connected are unaffected. |
