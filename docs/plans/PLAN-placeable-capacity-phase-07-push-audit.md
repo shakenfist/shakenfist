@@ -271,11 +271,441 @@ Each item is falsifiable.
 - The four D6 targets each have an explicit verdict, including the
   negative ones.
 
+## Audit record
+
+Run on 2026-12-22 (AEDT) at `$TIP` `2b12f44db8`, the branch head when the
+lenses ran. Every finding below was confirmed at that commit, per `D7`;
+findings the lenses raised which no longer read as described at `$TIP`
+were dropped and are not listed.
+
+### Wave 1, once at `$TIP`
+
+Per `D4` these answer whether the tree passes now, not what each range
+passed at its own merge.
+
+| Command | Result |
+|---|---|
+| `pre-commit run --all-files` | exit 0, every hook passed |
+| `tox` (`py3`, `flake8`, `cover`) | exit 0; 10,512 tests, 10,170 passed, 0 failed, 73% coverage, 299s |
+| `tools/mermaid-lint.sh`, status read directly | exit 0 |
+| `tox -e genprotos` then `git diff --exit-code shakenfist/protos` | exit 0 and exit 0; regeneration leaves no diff |
+
+The suite ran under `ulimit -v 8000000` and never approached the cap.
+
+### The ten ranges
+
+Each range was read as `git diff <sha>^1 <sha>`; `git log` was not used
+on any of them. The greps are `PUSH-AUDIT.md`'s wave-1 style set and its
+wave-2 opening mechanical sweep.
+
+| # | Phase | sha | Repo | Mechanical hits | New `def test_` |
+|---|-------|-----|------|-----------------|-----------------|
+| 1 | 0 | `ab19cf67e7` | shakenfist | `D2` check only: two parents, nothing outside `docs/plans/` | — |
+| 2 | 1 | `d20a7d7516` | shakenfist | one TODO, since removed by `f3e0750af6` | 23 |
+| 3 | 2 | `e02a35e514` | shakenfist | none | 43 |
+| 4 | 2 review | `1d1e5df2aa` | shakenfist | none | 5 |
+| 5 | 3 | `1e323b61fc` | shakenfist | one >120 column line, one triple-quote | 241 |
+| 6 | 4 | `c9615ab0ad` | shakenfist | one >120 column line | 333 |
+| 7 | 5 | `86ff4df1c7` | shakenfist | none | 37 |
+| 8 | 6 | `4d2f2c7d0c` | shakenfist | none | 45 |
+| 9 | 2 client | `4ff8a7d` (#448) | client-python | none | 6 |
+| 10 | 6 client | `5eab5df` (#483) | client-python | 34 `print(`, all `click` CLI output | 60 |
+
+No range anywhere produced a hit for `etcd`, an untagged
+`mariadb.get_all_*(`, a new `# noqa` / `# type: ignore` /
+`pragma: no cover`, or `subprocess.` / `os.system` / `shell=True`. Both
+>120-column hits are the generated `DESCRIPTOR` line in
+`shakenfist/protos/database_pb2.py:28`, which is 98,936 characters of
+regenerated output.
+
+### The four `D6` targets
+
+| Target | Verdict |
+|---|---|
+| The phase 4 → 5 refusal contract | **Fails.** One stale paraphrase survives server-side (`B4`) and one client-side (`A19`). Every other surface resynced: the OpenAPI response list, the capability comment, `scheduler.md`, `subsystem_internals.md`, the holds `POST` responses, the client docstring, and both transient readers. |
+| `capacity_held` and `TRANSIENT_CAPACITY_STAGES` | **Passes.** The stage is in neither classified set, `constants.py:338-354` says why, `TRANSIENT_CAPACITY_STAGES` names the exclusion in its own `capacity_guard` entry, transience is derived through one classifier, and the literal is pinned by `tests/external_api/test_capacity_error.py:300`. |
+| The `claim-shape-holds` capability | **Passes, re-derived rather than assumed.** Advertised at `external_api/app.py:542`, read byte-identically at `client-python apiclient.py:1386`, `:3013`, `:3065`, `:3091`, with whole-token matching rather than substring; a third consumer turns the client's refusal into a named Ansible failure. Phase 3 really did advertise nothing: its range touches no `external_api/app.py`. |
+| Held room in the published ledger | **Passes.** Server publishes `cpu_held` (`scheduler.py:1096`), `ram_held_mb` (`:1141`) and `disk_held_gb` (`:1180`) between the committed and available figures; the client still appends the trio last, with the divergence explained at `node.py:205-209` and pinned by a test asserting the first 24 keys and the trio separately. All three render in pretty output. |
+
+### What crosses the repository boundary
+
+Twenty-eight values cross between this repository and client-python on
+this surface. Every one matches character for character, including the
+`memory` (request) against `memory_mb` (response) asymmetry, and the CLI
+shape parser coerces with `int(value)` at `client_python util.py:236`, so
+the string-for-integer defect the phase went looking for is absent. What
+is true instead is that **no crossing value is read from a real peer
+message anywhere**: both sides are pinned by fixtures, and the functional
+lane that could cover them does not reach this surface (`A1`).
+
+### Blocking findings
+
+All five go to one follow-up pull request, which records this phase's
+merge commit and marks the plan `Complete`. None is fixed here: an audit
+that edits the code it audits cannot be read as a record of what it
+found.
+
+**`B1`. The scheduler pre-filter never received the consuming
+exemption, so a hold does not defend its own node.** Found independently
+by the G2 and the G3/G4 lenses, from the ledger arithmetic and from the
+`Retry-After` inventory respectively, and re-derived here.
+
+Phase 3 put `committed + held + request <= limit` into the pre-filter so
+that it would agree with the node guard (`scheduler.py:1379-1381` for
+vCPUs, `:1484` for memory). Phase 4 then removed the request term from
+the guard for a *consuming* create and left the pre-filter alone. The
+guard's own docstring states what that omission is for
+(`mariadb.py:29966-29973`):
+
+> that omission is the whole promise a hold makes: the node its holder
+> reserved cannot refuse the create it reserved for. A node booked
+> exactly to its limit is the normal state for such a create, so
+> charging the request here would report all three dimensions as
+> exceeded on every one of them.
+
+The pre-filter charges exactly that. `find_candidates()`
+(`scheduler.py:1615`) takes no namespace and no hold, and
+`best_fit_holds()` resolves bookings only *over* the candidate list
+(`instance.py:467-493`) while `hold_ordered_candidates()` merely
+reorders it, so a node the pre-filter dropped is never a candidate and
+its booking is never seen. Whenever a node's free room sits between one
+and two times the request — the state a hold is *for* — the holder's own
+create is refused on the node it reserved.
+
+Phase 5 then made that refusal worse rather than causing it. Before it,
+the drop was a non-transient 409. Phase 5 publishes a drop at a
+transient stage as a transient 507 with `Retry-After: 15`
+(`external_api/instance.py:909-916`), reasoning that such a drop is "a
+momentary shortage on one node". For a holder's own create the shortage
+is its own unconsumed booking, held deliberately, and no wait clears it
+— which is the promise `constants.py:383-394` forbids in terms:
+
+> Keeping the three apart keeps this entry honest: either of the others,
+> inheriting it, would promise a retry that can never succeed.
+
+`docs/operator_guide/scheduler.md:1019-1022` states the opposite of the
+behaviour. The named agreement test
+(`tests/test_mariadb_capacity_admission.py:3687`) proves the two sides
+agree, but every one of its cases is an unheld create.
+
+**This is latent rather than live.** It fires only once a namespace
+actually books a hold, and holds became bookable with phase 4 on
+2026-12-01. Issue #5138 is the same 507 signature on `sfcbr` but is
+dated 2026-11-29, when held room was still zero everywhere, so that
+occurrence has a different cause and is cited here rather than
+reattributed.
+
+**`B2`. `_RECONCILE_HELD_SQL` has no deleted-instance filter.**
+`_RECONCILE_USAGE_SQL` excludes instances whose state is `deleted` with
+a `LEFT JOIN object_states` and
+`AND (s.state_value IS NULL OR s.state_value != 'deleted')`
+(`mariadb.py:27910-27938`). The held fold (`:28234-28261`) joins
+`instances` with no such term. A hold naming a deleted-but-not-yet-reaped
+instance therefore contributes nothing to `used_*` while its request is
+still netted out of `held_*`, so the node under-charges the booking and
+can admit another namespace into it. `instance.py:2535-2543` relies on
+the opposite, which is true of `used_*` and false of `held_*`.
+
+**`B3`. `hard_delete()`'s hold backstop cannot release a hold in the
+cases it exists for.** The comment above the call lists them — "node row
+gone, placement lost, or a partial earlier delete" — and asserts "A
+double release is a no-op: with no reference rows left there is nothing
+to release" (`instance.py:2629-2641`). Those are exactly the cases where
+`_instance_location_nodes()` is empty, and `_probe_release_rows()` then
+returns `_ReleaseProbe(nodes=[], claim_uuid=None, holds=[])`
+(`mariadb.py:30763-30767`) having released nothing. The hold keeps
+`instance_uuid` set and keeps charging its node, while
+`_read_departing_node_holds` filters on `instance_uuid IS NULL`
+(`mariadb.py:28441-28442`), so it can be neither consumed nor re-placed.
+The comment states a guarantee the code does not provide.
+
+**`B4`. `docs/operator_guide/capacity_refusals.md:314-316` states phase
+4's superseded contract, and its own page contradicts it.** The passage
+reads:
+
+> A create which names a hold with the `hold` parameter and cannot use
+> it is not this refusal. It is a `404` or a `409` with a `reason` key.
+
+`:392-400` gives the current answer, a transient 507 naming the filter
+stage, as the first of two. `git blame -L 313,317` dates the stale text
+to `45cf7fdebbb`, an ancestor of phase 4's merge, and phase 5 did not
+touch it. The sentence contains none of `507`, `stage`, `transient` or
+`Retry-After`, so a keyword sweep could not have found it — which is the
+precedent's failure mode exactly, and the reason this lens was told to
+read pages rather than grep them.
+
+**`B5`. `sf_claim` never catches `IncapableException`.** It is not an
+`APIException` subclass (`client-python apiclient.py:52` against `:69`),
+and all three hold verbs raise it against a server without
+`claim-shape-holds`. `sf_claim.py` catches only `APIException`
+descendants, so a current client against an older server exits with a
+Python traceback and loses its accumulated `log`.
+`sf_network.py:138` and `sf_instance.py:1734` both handle it; `sf_claim`
+is the outlier.
+
+### Advisory findings
+
+Each is an issue, a Future work entry, or a recorded decline. None
+blocks the phase.
+
+**`A1`. The plan's surface has no functional coverage at all.** Three
+lenses found this independently. Nothing in
+`shakenfist/deploy/shakenfist_ci/cluster_ci_tests` calls `POST
+/placement`, the hold verbs, `hold=` on create, the `capacity_held` 507
+or the held ledger figures; the plan's only change to that tree in seven
+phases is one docstring in `test_saturation.py`, and
+`cluster_ci_tests/test_placement.py` predates the plan and tests
+ordinary placement. The master plan's success criteria ask that the work
+be reasoned about against a running cluster. Graded advisory on
+Michael's decision of 2026-12-22: building that lane is a body of work
+closer to a phase than to a push-audit fix, and the unit and
+live-MariaDB coverage beneath it is deep. Filed as an issue and carried
+in the master plan's Future work.
+
+**`A2`. The dry run's docstring overclaims.**
+`external_api/placement.py:21-26` says "It publishes no events of its
+own" and names the token-use audit as "The one event a query does
+cause". `Scheduler.__init__` refreshes metrics unconditionally
+(`scheduler.py:1219`), and `get_active_node_metrics()` writes a node
+audit event per stale, empty or unreadable row (`scheduler.py:608`,
+`:623`, `:633`). The substantive promise holds — those events are
+addressed to `Node` objects, the create path triggers the same refresh,
+and nothing is written against a tenant's instance — so this is a
+documentation defect, not a behavioural one. `placement.py:18-20`
+("writes nothing. No instance row, no capacity counter, no claim") is
+true as written, and the dry run reaches no ledger write on any of the
+paths the G1 lens followed.
+
+**`A3`. A second `Scheduler` singleton with its own cache.**
+`placement.py:64` duplicates the lazy global at `instance.py:80`, so a
+worker holds two independent metrics caches and a query can neither use
+nor warm the create path's. With `SCHEDULER_CACHE_TIMEOUT` defaulting to
+5 (`config.py:771-772`), a query more than once per five seconds per
+worker triggers a full refresh: one active-node scan plus one
+`get_node_metrics` per node (`scheduler.py:591-595`), reachable by any
+caller with `scope(verb='read')`. A single `get_scheduler()` is the fix;
+`node_inst_netdesc_op.py:200` builds a third one per operation.
+
+**`A4`. A vacuous assertion.**
+`tests/test_mariadb_capacity_holds.py:402-404` builds `reads_before`
+from `router.transactional[:1]` filtered to `SELECT`, three lines after
+asserting that same element starts with `UPDATE namespace_claims`, so
+the list is always empty. The test's named invariant is still carried by
+that earlier assertion; the last three lines are dead weight rather than
+a hole, which is why this is advisory and not blocking.
+
+**`A5`. Bare plan-decision citations in code**, forbidden by
+`plan-references-in-code` and not even naming their plan: `(D14)` at
+`namespace_claim.py:795`, `external_api/validation.py:427`,
+`mariadb.py:30982` and `tests/test_external_api.py:2377`; `D9` at
+`mariadb.py:29834`; `D6` at `tests/test_scheduler.py:4750`. A sweep of
+every range's added lines confirms they entered in exactly two,
+`d20a7d7516` and `c9615ab0ad`. Pre-existing citations elsewhere are
+backlog, not findings against these ranges. The `PLAN-grpc-bounded-replies.md`
+link at `mariadb.py:28621` is permitted: it marks a deliberate gap whose
+lifting is planned.
+
+**`A6`. Comments narrating their own review rounds**, against
+`comment-proportion`, which asks that history live in the commit
+message: "review round two, item 1" at
+`external_api/validation.py:426`, `tests/mock_mariadb.py:72`,
+`tests/test_external_api.py:2383`, `tests/external_api/test_claims.py:1640`
+and `tests/test_mariadb_capacity_holds_live.py:883`; and "used to"
+narration at `scheduler.py:132`, `:183`, `:1576`, `:2161` and
+`mariadb.py:701`.
+
+**`A7`. Two stale comments describing disclosures that are now
+closed.** `scheduler.py:727-731` says a `different namespace` affinity
+skip names the foreign namespace on "the caller's own instance"; that
+detail now leaves under `figures=` (`scheduler.py:2128-2131`), which
+`_publish_decision` routes to the node's admin-only log. Same class as
+`B4`, found by a different lens.
+
+**`A8`. `ARCHITECTURE.md` does not reflect the plan's shape changes.**
+It describes admission only as "a guarded capacity claim against
+`scheduler_node_capacity`" (`:192-228`) and says nothing of shape holds,
+the `namespace_claim_holds` table, the five hold RPCs or the dry run.
+The detail correctly lives in `scheduler.md` and `database.md`; what is
+owed is the pointer.
+
+**`A9`-`A15`, smaller code findings.** The affinity tier narrowing drops
+candidates with no stage label (`scheduler.py:2167`), so the commonest
+affinity-caused hold refusal reports `error_stage: None`.
+`auth.py:2367-2369` hardcodes `NODE_DENIAL_STAGE` rather than reading the
+reply's stage — sound today, unasserted. `_integer` at
+`placement.py:102-115` is a verbatim copy of `auth.py:2471-2483`.
+`placement.py:157` sums `disk_spec` non-strictly where the create path
+uses `strict=True`, so a malformed size is a silent 0 GB to a query and a
+raise on a create. The negative-size guard `_integer` applies at
+`placement.py:113` has no `disk_spec` equivalent. `placement.py` is a new
+module with no annotations and no `tox.ini` mypy entry. `_refusal_with_fields`
+(`external_api/instance.py:870-899`) argues in its own docstring against a
+second copy, and the same commit writes a fourth at `auth.py:2465-2469`.
+
+**`A16`-`A18`, client and collection.** `_apply_hold_plan` reports
+`changed=True` when every release 404s as already gone
+(`sf_claim.py:768`). `client-python node.py:533` prints `left_node` as a
+raw UUID while the overbooked branch nine lines below maps through
+`names`. `base.py:288` reads `d.get('exceeded')` where `:351` indexes the
+same dicts.
+
+**`A19`-`A21`, documentation.** `client-python
+docs/namespace-claims.md:227-234` tells a reader to "wait for capacity to
+be released" on a 507, which is wrong advice for the two non-transient
+forms. `capacity_refusals.md:308` places `capacity_refusal_is_transient()`
+in `external_api/base.py`; it is defined only in `constants.py:414`.
+`client-python docs/cluster-capacity.md:280` documents overbooked
+dimensions as `cpus, disk` where the server emits `cpus, memory_mb,
+disk_gb`, and `:277` shows a node name where the code prints a UUID.
+`client-python node.py:205` claims to list "Every per_node key" and omits
+`ram_measured`.
+
+**`A22`. Zero-sized holds are bookable without bound.** `_claim_limit`
+accepts `0` (`auth.py:2478-2482`) and nothing caps holds per claim, so
+rows that charge nothing accumulate 64 at a time. Admin-only, hence low.
+
+**`A23`. The hold refusal vocabulary has no reader.** `consumed`,
+`displaced`, `too_small`, `node_not_a_candidate`, `hold`,
+`hold_retained`, `stage` and `dimensions` are documented in the client
+and parsed by nothing; only `transient` and `Retry-After` have a real
+reader. A renamed token breaks no test anywhere.
+
+**`A24`. `mariadb.py` is 35,430 lines**, +3,730 across ranges 5 and 6.
+Neither range could have raised `tools/source-size-baseline`, which did
+not exist at either merge, so the current entry records the post-growth
+figure and the stated reason is owed rather than withheld. #5112 tracks
+extracting `mariadb_capacity.py`. `sf_claim.py` went 471 to 1,049 lines;
+its pure hold-planning functions are a clean seam.
+
+### Declined
+
+`_RECONCILE_HELD_SQL = sa.text('''` at `mariadb.py:28234` breaks the
+no-triple-single-quotes rule, and is declined as a finding against these
+ranges: `mariadb.py` has used `'''` for SQL since long before this plan,
+with 19 such sites at `$TIP`. One new instance following an established
+file convention is not this audit's to re-litigate; changing the
+convention is a sweep of its own.
+
+The 34 `print(` calls in range 10 are declined for the same reason: they
+are `click` CLI output in files that already hold 174 such calls.
+
+The gRPC hold RPCs carry no authorisation of their own, which is the
+sf-database tier's posture for all of its methods rather than anything
+these ranges changed. Recorded so the holds surface is not later assumed
+to be defended there; the fix belongs to the mTLS work.
+
+### Security: no blocking finding
+
+Stated as verdicts, with the mechanism named, because a clean security
+result is worth as much as a defect and is easier to assert than to
+check.
+
+- **Authorisation on every hold verb.** All three REST hold verbs carry
+  `caller_is_admin`, `requires_namespace_ownership`, `arg_is_namespace`,
+  `arg_is_claim_ref` and `log_token_use` (`auth.py:3067-3071`,
+  `:3127-3131`, `:3170-3173`). `caller_is_admin` is not "namespace ==
+  system": `caller_has_admin_rights()` (`base.py:675-694`) also requires
+  the `ADMIN` scope, so an admin-namespace key with a narrow scope
+  reaches nothing.
+- **The body-override shape**, which the precedent found and found
+  closed in three places, is closed here too. Only two surfaces take a
+  namespace from a body: `POST /instances` gates it with
+  `namespace_is_trusted()` (`external_api/instance.py:1138`), and `POST
+  /placement` cannot be overridden at all, because `_expand()` is called
+  with `request_namespace()` (`placement.py:329`) and a per-shape
+  `namespace` key is refused by the unknown-key check against
+  `SHAPESPEC_SCHEMA`. The three hold verbs take namespace from the path.
+- **Cross-namespace isolation holds in SQL, not only in decorators.**
+  Four independent predicates were read: `arg_is_claim_ref` answers a
+  foreign claim with the same 404 as a missing one, so the URL discloses
+  nothing; named consumption resolves through namespace-scoped claims;
+  automatic consumption predicates on the namespace's active claim; and
+  release deletes only uuids its namespace-scoped read returned.
+- **Disclosure through refusal is the plan's strongest work.**
+  `PUBLISHED_DIMENSION_FIELDS` (`base.py:259`) deliberately omits `held`
+  and `exceeded`, so a caller is never told how much is booked. The
+  tenant's event log carries only `candidates_refused`, `failing_stages`
+  and the caller's own claim; per-candidate figures go to the node's
+  admin-only log. `capacity_held` carries no `Retry-After`, and the
+  header's value is a fixed constant, so it cannot encode another
+  tenant's release horizon. A hostile caller learns that *some* other
+  namespace has booked the room and that retrying is pointless, which is
+  what it must know in order not to retry, and nothing identifies the
+  holder.
+- No SQL injection: the two f-string statements the ranges add are DDL
+  over module constants, and `_RECONCILE_HELD_SQL` is a static string
+  with its one parameter bound as a dict. No `subprocess`, `os.system`,
+  `shell=True`, `open()` or archive handling is added anywhere, so
+  `path-traversal-review` has no candidates. Lock ordering is documented
+  *and* enumerated per function by
+  `tests/test_mariadb_transaction_ordering.py`, so a reordering fails a
+  test rather than only violating a comment.
+
+### Execution notes
+
+- Run on 2026-12-22 (AEDT). `7a` landed in this phase's planning commit,
+  as its row says. `7b` ran alone; `7c` to `7k` then ran in parallel on
+  Michael's decision, which is the plan's own wording — they are
+  read-only and cannot collide.
+- Steps `7c` to `7k` were told not to run `pre-commit`, `tox` or any
+  build, because nine agents shared one worktree. `7h` built mkdocs into
+  its scratch directory for the same reason. `7b` established wave 1
+  alone, beforehand, which is what `D4` asks for anyway.
+- `D7` did real work. Several hits the lenses raised were no longer
+  present at `$TIP` and were dropped, among them range 2's only TODO,
+  removed by `f3e0750af6`.
+- One lens cited `instance.py:1773-1783` for the transient hold refusal;
+  the code is in `external_api/instance.py`, and the citation in `B1`
+  above is to the verified location. Reported because a plausible-looking
+  `file:line` that does not resolve is the failure this phase's own `D7`
+  exists to catch, and it was caught by checking rather than by reading.
+- The risk table asked `7l` to re-derive one of `D6`'s targets
+  independently. Target 1 was re-derived here with
+  `git blame -L 313,317 docs/operator_guide/capacity_refusals.md` and
+  `git merge-base --is-ancestor 45cf7fdebbb c9615ab0ad`, confirming the
+  stale passage is phase 4's and untouched by phase 5.
+- `B1` was checked against #5138, whose 507 signature matches. It is a
+  different cause: that occurrence is dated 2026-11-29, when held room
+  was still zero on every node because holds did not become bookable
+  until phase 4 merged on 2026-12-01. Cited, not reattributed.
+- `A1`'s grading was Michael's, on 2026-12-22, as was the decision to
+  carry all five blocking findings into a follow-up pull request rather
+  than fixing any of them here.
+- One Definition-of-done check was unsatisfiable as written. It greps
+  the master plan for `accumulated diff`, which the planning commit's own
+  correction had to use in order to name the rule it refuses. The
+  correction was reworded to say "a union of every phase's changes"
+  instead, so the grep stays a canary rather than being relaxed to
+  accommodate the sentence that proves the point.
+- The plan's Definition of done says `7l` sets `docs/plans/index.md` to
+  `Complete` and `8 of 8`. The count moves to `8 of 8`; the status does
+  not move to `Complete`, because `D8` holds the phase open until the
+  blocking findings are disposed of and they are disposed of in the
+  follow-up. That pull request moves the status and records this phase's
+  merge commit.
+
 ## Future work
 
-Nothing is deferred by this phase at planning time. Anything the audit
-finds and grades advisory lands in the master plan's Future work or as
-an issue, per D8, and is listed here by `7l` before the phase closes.
+Deferred by this phase, each with its disposition recorded in the audit
+record above:
+
+- **The functional-coverage gap (`A1`).** An issue, and an entry in the
+  master plan's Future work. It is the largest thing the audit found
+  that is not a defect: the surface is correct today and nothing would
+  notice if it stopped being.
+- **The five blocking findings (`B1` to `B5`).** One follow-up pull
+  request, which records this phase's merge commit and moves the plan to
+  `Complete`.
+- **The advisory code and documentation findings (`A2` to `A24`).**
+  Entries in the master plan's Future work, which `D8` allows in place
+  of an issue each. Several are one sweep rather than one fix: the
+  plan-decision citations (`A5`), the review-round comments (`A6`) and
+  the client documentation (`A19` to `A21`) are three sweeps between
+  them, and filing twenty-three issues for them would bury the five that
+  matter.
+- **The triple-quote convention in `mariadb.py`** is declined as a
+  finding and left as a question: either SQL literals in that file are
+  exempted in writing, or all 19 are swept. Not this phase's to choose.
 
 ## Back brief
 
