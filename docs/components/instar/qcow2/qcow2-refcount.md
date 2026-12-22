@@ -264,7 +264,9 @@ means each free is already crash-safe on its own, so the bracket would
 buy no atomicity the tier does not have. And step 4 is sound only
 because the `all` tier's gate guarantees the
 image is clean by construction once steps 1-3 complete: `corruptions ==
-0` was a precondition of running at all, and every remaining issue was a
+0` and a clear `corrupt` bit were preconditions of running at all (`check`
+reports the bit as a flag rather than counting it as a corruption, so the
+gate tests it by name), and every remaining issue was a
 refcount, leak or COPIED discrepancy that those steps have just
 corrected to the bitmap ground truth. The leaks tier has no such gate —
 it runs on images carrying unrelated corruptions it makes no claim to
@@ -284,11 +286,21 @@ metadata. The safe `leaks` reclamation is lossless, so it still runs in these
 cases (the image is only guaranteed byte-identical for snapshotted images,
 where both tiers refuse):
 
-- **Snapshotted images** (`nb_snapshots > 0`) — the detection walk does not
-  traverse snapshot L1/L2 tables, so a cluster referenced only by an internal
-  snapshot looks unreferenced; freeing it would corrupt the snapshot. This
-  guard refuses **both** tiers (it takes precedence over the `all` tier), so a
-  snapshotted image is left byte-identical.
+- **Snapshotted images** (`nb_snapshots > 0`) — the detection walk marks the
+  clusters snapshots reference, but walks their tables for references only
+  and does not validate them, and a snapshot whose tables cannot be walked
+  leaves clusters that look unreferenced; freeing one would corrupt the
+  snapshot. This guard refuses **both** tiers (it takes precedence over the
+  `all` tier), so a snapshotted image is left byte-identical.
+- **Images with persistent bitmaps** (the bitmaps header extension or the
+  autoclear bitmaps bit) — the `all` tier was not written to account for a
+  bitmap's directory, tables and data, so it declines. The `leaks` tier runs
+  once every bitmap has been walked and its clusters marked; when one cannot
+  be — an extension the header buffer does not hold, a directory or table
+  past the end of the file, bitmaps whose autoclear bit is clear — both tiers
+  refuse and the image is left byte-identical, because an unmarked bitmap
+  cluster reads as a leak and freeing it leaves the bitmap naming a free
+  cluster.
 - **Compressed and external-data images** (zstd `INCOMPAT_COMPRESSION`,
   `INCOMPAT_EXTERNAL_DATA`, or any `OFLAG_COMPRESSED` cluster) — shared
   compressed host clusters and the COPIED-on-compressed rule fall outside the
@@ -300,6 +312,17 @@ where both tiers refuse):
 - **Structural overlaps** (two L2 entries → one host cluster) — the leaks tier
   reclaims any genuine leak but leaves the overlap in place: a safe *partial*
   repair, reported incomplete.
+
+Both walks spend from one read budget of a table entry per eight bytes of the
+file, which an ordinary image does not approach: every entry it holds is eight
+bytes of a table that lives in the file, and its header and refcounts are not
+tables. An image dominated by allocated but largely empty snapshot-only L2
+tables spends at the rate the file supplies, so it can reach the budget.
+An image that does exhaust the budget has pointed more structures at a table
+than the file can account for — thousands of snapshots or bitmaps naming one
+16M-entry table, which is ~10^10 reads that are each legitimate — and the walk
+stops there and reports itself incomplete, which refuses repair as any other
+unwalked structure does.
 
 The safe (`leaks`) tier is deliberately narrower than `qemu-img check -r
 leaks`, which also trims over-counts; see

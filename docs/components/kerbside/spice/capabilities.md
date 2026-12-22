@@ -25,12 +25,13 @@ reply has to be sent before Kerbside knows which hypervisor the session will
 reach. The capabilities in it are therefore a fixed table per channel type
 (`caps::reply_channel_caps` in `rust/kerbside-proxy/src/caps.rs`), taken from
 what spice-server itself advertises for that channel type — the table cites
-the spice-server source for every bit — and reduced to what Kerbside relays.
-The offered set is tabulated per channel in
-[Proxy Architecture](/components/kerbside/proxy-architecture/#link-capabilities), and a client
-whose common capabilities lack MiniHeader or AuthSelection is refused at link
-time, as [the link protocol](/components/kerbside/spice/spice-link-protocol/#capability-handling)
-describes.
+the spice-server source for every bit — reduced to what Kerbside relays, and
+reduced again to those a backend cannot strand the client by lacking. The
+offered set is tabulated per channel in
+[Proxy Architecture](/components/kerbside/proxy-architecture/#link-capabilities), which argues
+that second reduction, and a client whose common capabilities lack MiniHeader
+or AuthSelection is refused at link time, as
+[the link protocol](/components/kerbside/spice/spice-link-protocol/#capability-handling) describes.
 
 **Forwarded to the backend.** The channel capabilities the client advertised
 go to the backend verbatim, through `caps::backend_channel_caps`, which

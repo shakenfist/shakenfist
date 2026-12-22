@@ -37,7 +37,7 @@ is meant to become.
   CPU, memory and bandwidth of one, two and three clients, how that
   tracks how much of the desktop changes, and choosing `--max-clients`
 - [Development](/components/andris/development/) - Building, testing, mutation
-  testing, pre-commit, CI and the merge queue
+  testing, pre-commit, CI, the merge queue and fork pull requests
 - [Releasing andris](/components/andris/releasing/) - Publishing the wheels to PyPI:
   the one-time setup, the two-stage release, and what it produces
 - [Reading andris](/components/andris/reading-guide/) - An order to read the code in,
