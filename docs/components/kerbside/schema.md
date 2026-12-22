@@ -20,6 +20,7 @@ erDiagram
         string user_domain_id "OpenStack only"
         string project_domain_id "OpenStack only"
         boolean deleted
+        boolean require_host_subject
     }
 
     sources ||--o{ consoles : "sources provide consoles"
@@ -112,6 +113,7 @@ Console sources (cloud platforms) that provide virtual machines.
 | user_domain_id | string | OpenStack user domain (OpenStack only) |
 | project_domain_id | string | OpenStack project domain (OpenStack only) |
 | deleted | boolean | Soft delete flag |
+| require_host_subject | boolean | Whether a console of this source is refused when its backend has no certificate subject to pin against. `NOT NULL`, defaulting to false |
 
 `password` is a live credential for the backend cloud's management
 plane, and is never returned by the REST API or rendered by the web UI.

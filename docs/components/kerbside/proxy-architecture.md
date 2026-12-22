@@ -86,7 +86,9 @@ carries a `host_subject`, the backend leg verifies the server certificate's
 subject against it using spice-common matching semantics, substituting for
 hostname verification, so a mis-issued or substituted backend certificate is
 rejected. When the console has no `host_subject`, the CA chain is the only
-identity check. The rustls `aws-lc-rs` crypto provider is installed at startup.
+identity check by default; a source can instead refuse such consoles with
+`require_host_subject` (see
+[Console Sources](/components/kerbside/console-sources/#requiring-a-backend-certificate-subject)). The rustls `aws-lc-rs` crypto provider is installed at startup.
 
 The `host_subject` in the `Target` is the console row's, except where the
 source reported the host it minted this session's ticket on -- Proxmox VE
@@ -145,8 +147,10 @@ certificate subject (`spice_server_cert_subject`), and carried through to the
 proxy in the `AuthorizeConnection` `Target`. That pin is conditional. A node
 that publishes no subject (an older cluster, or a node without a SPICE
 certificate) yields no `host_subject`, and the backend leg for its consoles
-is then relayed without host-subject enforcement rather than refused
-(`backend.rs` maps an empty subject to none). The per-source
+is by default relayed without host-subject enforcement rather than refused
+(`backend.rs` maps an empty subject to none); `require_host_subject` on the
+source refuses it instead (see
+[Console Sources](/components/kerbside/console-sources/#requiring-a-backend-certificate-subject)). The per-source
 `synthesize_host_subject` option substitutes `CN=<node fqdn>` in that case,
 which is only correct on the stock `cn=hostname` PKI and so is off by
 default. See [Console Sources](/components/kerbside/console-sources/#shaken-fist).
@@ -323,7 +327,8 @@ direction from the ryll `shakenfist-spice-protocol` message-type tables.
 
 ## Transcoding the display channel (experimental)
 
-By default the proxy relays every channel. An experimental alternative
+By default the proxy relays every channel except `record`, `tunnel` and
+`smartcard`, which the channel gate denies unless a deployment names them. An experimental alternative
 terminates the display channel instead: the proxy decodes what the
 hypervisor sends and re-encodes it for the client, sending only what changed,
 as JPEG where the picture is photographic and losslessly otherwise, at the
@@ -631,7 +636,26 @@ For every framed message the relay's `pump` runs:
    classify as `ChannelUnmodeled` and get L0-only enforcement plus
    observe-only handling for their message types (never a type-based
    terminate), rather than treating every type on those channels as a
-   violation.
+   violation. Because that is enforcement the firewall cannot perform,
+   the three are excluded from the shipped default permitted set, so the
+   channel gate below fences them unless a deployment names them in
+   `FIREWALL_PERMITTED_CHANNELS` (issue #137). A deployment which does
+   name one is accepting observe-only handling for it.
+
+   **Upgrading.** Releases before this one permitted all eleven channels
+   by default. A deployment using audio capture or smartcard passthrough
+   must now name the channel, and every other channel it wants, in
+   `FIREWALL_PERMITTED_CHANNELS`. spice-gtk clients normally open a
+   `record` channel when the server offers one, so on default
+   configuration expect a permission-denied, a
+   `kerbside_proxy_denied_total` increment and an audit event beginning
+   "Channel type not permitted by firewall policy" per session until `record`
+   is named or client audio is disabled. An operator who sees that event
+   for `record`, `tunnel` or `smartcard` without ever having set
+   `FIREWALL_PERMITTED_CHANNELS` is seeing the shipped default, not a
+   policy of their own. `FIREWALL_MODE=warn` forwards and logs them
+   (`rule=channel_not_permitted`, `action=observed`) instead; warn mode is
+   visible in that metric and the log but writes no audit event.
 4. **Verdict.** `Forward` (write the original framed bytes unchanged) or
    `Terminate` (flush and end the whole relay — a single SPICE channel is
    one duplex TCP connection, so either direction ending ends the
@@ -699,8 +723,11 @@ summary `RecordAuditEvent` for the whole connection (e.g. "Firewall
 verdicts this connection: disallowed_type (enforced=2, observed=0)").
 Every verdict is also exported live as the Prometheus counter
 `kerbside_proxy_firewall_verdicts_total{channel,direction,rule,action}`,
-where `rule` is one of `disallowed_type`, `unmodeled_type`, `size_cap`, or
-`rate_cap`, and `action` is `enforced` or `observed`.
+where `rule` is one of `disallowed_type`, `unmodeled_type`, `size_cap`,
+`rate_cap`, or `channel_not_permitted`, and `action` is `enforced` or
+`observed`. `channel_not_permitted` is emitted once per denied or observed
+channel by the pre-relay channel gate rather than from the per-connection
+verdict tally, and its `direction` is always `client_to_server`.
 
 ### Policy delivery
 
