@@ -120,7 +120,9 @@ Design commitments:
   remote-viewer works only where it supports those encodings, as a
   best effort.
 - **One client at a time.** A new connection replaces the old one,
-  as spice-server does.
+  as spice-server does. *Reversed by
+  [PLAN-multi-client.md](/components/andris/plans/PLAN-multi-client/): andris now serves
+  several clients at once.*
 
 Not covered: Wayland, multiple simultaneous viewers (planned
 separately in [PLAN-multi-client.md](/components/andris/plans/PLAN-multi-client/),
@@ -1016,7 +1018,8 @@ file) and keep its status in step with the Execution table.
   client's own volume reaches a guest. Andris's in-process agent
   ignores it.
 - VA-API H.264 encode; multi-monitor; the record channel
-  (microphone); usbredir and webdav; several simultaneous viewers.
+  (microphone); usbredir and webdav; several simultaneous viewers
+  (shipped: see [PLAN-multi-client.md](/components/andris/plans/PLAN-multi-client/)).
 - Kerbside L2 inspection reusing the phase 2 wire types.
 - Move andris's set-1 scancode decoder into ryll's protocol crate,
   beside the encoder's tables, so that encode and decode can be tested

@@ -1,6 +1,6 @@
 # HTTP input phase 12: whole-body sources and `--spool`
 
-## Status: In progress
+## Status: Complete
 
 ## Planning effort
 

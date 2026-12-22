@@ -25,6 +25,11 @@ is meant to become.
 - [Running andris alongside xrdp](/components/andris/xrdp/) - The systemd user unit, what
   happens when the session ends, how RDP and SPICE input,
   clipboard and resizing interact, and how to give both clients sound
+- [Several clients at once](/components/andris/several-clients/) - What changes once
+  more than one client holds the desktop: up to `--max-clients` clients
+  at once, three by default, which session makes way for a new one and
+  what it is told, the fixed desktop size, the shared clipboard and the
+  lock keys
 - [Running andris on a desktop of its own](/components/andris/own-session/) - Starting an
   X server and a desktop session for andris to export, as systemd user
   units, and how that desktop differs from the xrdp session

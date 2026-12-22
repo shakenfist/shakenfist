@@ -66,13 +66,13 @@ andris --ticket-file PATH [options]
 | `--metrics-allow-remote` | off | Let `--metrics-address` bind an address other than loopback. The exposition is unauthenticated, so this asserts that only a scraper can reach it |
 | `--frame-interval-ms MS` | `33` | The shortest time between two frames, a cap on the frame rate (33 is about 30 frames a second); at least 20. It is a cap, not a timer: see [What a client gets](#what-a-client-gets) |
 | `--scrub-period SECONDS` | `4` | How long the scrub takes to re-read the whole desktop, looking for changes the X server did not report, a sixteenth of it at a time; from 1 to 3600. A longer period costs less CPU and leaves a change damage missed unsent for longer; it is not the whole of what a still desktop costs (see [High CPU use](#high-cpu-use)) |
-| `--max-clients CLIENTS` | `3` | How many clients may hold the desktop at once, 1 or more; at that many, a new client evicts the longest-quiet one (see [Listeners, TLS and the loopback rule](#listeners-tls-and-the-loopback-rule)) |
-| `--client-timeout SECONDS` | `90` | The longest a session may go without andris receiving any message on any of its channels, a `PONG` included; `0` disables the deadline, and 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see [Listeners, TLS and the loopback rule](#listeners-tls-and-the-loopback-rule)) |
+| `--max-clients CLIENTS` | `3` | How many clients may hold the desktop at once, 1 or more; at that many, a new client evicts the longest-quiet one (see [several-clients.md](/components/andris/several-clients/#how-many-clients-and-who-makes-way)) |
+| `--client-timeout SECONDS` | `90` | The longest a session may go without andris receiving any message on any of its channels, a `PONG` included; `0` disables the deadline, and 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see [several-clients.md](/components/andris/several-clients/#a-client-that-goes-quiet)) |
 | `--jpeg-quality QUALITY` | `85` | The JPEG quality, 1 to 100, for areas that look photographic; `0` never sends JPEG (see [What a client gets](#what-a-client-gets)) |
 | `--no-audio` | off | Capture no sound, and offer clients no playback channel (see [Audio](#audio)) |
 | `--audio-source NAME` | `@DEFAULT_MONITOR@` | The PulseAudio source to capture the desktop's sound from; used by `--platform x11`, and refused with `--no-audio` and with `--platform synthetic` |
-| `--no-clipboard` | off | Share no clipboard in either direction, and announce no clipboard capability (see [Clipboard](#clipboard)) |
-| `--share-clipboard-secrets` | off | Read and share text a password manager marked as a secret, which andris otherwise leaves on the desktop; used by `--platform x11`, and refused with `--no-clipboard` and with any other platform (see [Clipboard](#clipboard)) |
+| `--no-clipboard` | off | Share no clipboard in either direction, and announce no clipboard capability (see [What a client gets](#what-a-client-gets)) |
+| `--share-clipboard-secrets` | off | Read and share text a password manager marked as a secret, which andris otherwise leaves on the desktop; used by `--platform x11`, and refused with `--no-clipboard` and with any other platform (see [What a client gets](#what-a-client-gets)) |
 
 `andris --help` prints the same list. Logs go to stderr at `info`
 level; set `RUST_LOG` (for example `RUST_LOG=andris=debug`) to
@@ -536,54 +536,10 @@ second limit: on the TLS listener the TLS handshake and then the
 SPICE link message each get 3 seconds, and on the plain listener the
 link message does. Every later step has a 10 second limit.
 
-Andris serves up to `--max-clients` clients at once, three by
-default. When that many already hold the desktop, a client that
-authenticates evicts the one that has been quiet longest, meaning
-longest since andris last received any message on any of its
-channels, a `PONG` included. Linking a channel counts as well, so a
-client still opening its channels is never the quiet one. With a
-limit of 1 each new client replaces the one before it. The evicted
-client is told why on its main channel: first a `NOTIFY` (severity
-warn, visibility high) whose text gives the IP address that took the
-session over, then `DISCONNECTING` with reason `SPICE_LINK_ERR_OK`.
-spice-server never sends `DISCONNECTING`, so a client can read it as
-"andris ended this session on purpose; do not reconnect by
-yourself". Otherwise an auto-reconnecting client takes the desktop
-straight back from the client that has just taken it, and the two
-fight over it.
-
-From the moment of the eviction, the old client's input no longer
-reaches the desktop. Its other channels close as soon as the two
-messages are written, so the client hears why before it sees any
-channel go. Its main channel closes once the client closes it, or 2
-seconds after the replacement if it does not. A session that ends
-for any other reason, such as andris shutting down, closes without
-either message, so a client still reconnects after a restart. The
-same goes for a session that goes quiet. Andris ends a session it
-has heard nothing from for `--client-timeout` seconds, measured as
-above so that a `PONG` counts: 90 seconds by default, which is three
-ping intervals, and `0` disables the deadline. Nothing shorter than
-two ping intervals is accepted, because a client is only asked
-anything once an interval: at one, the deadline would fall as the
-next `PING` was written and no answer to it could arrive in time, so
-every idle session would end however healthy it was. The client is
-sent nothing and its socket simply closes, because the farewell
-exists to stop a client reconnecting, and one that went quiet
-because its machine slept must be free to reconnect when it wakes.
-The session's slot is free as soon as it ends, and its `session
-ends` line says how long it had been quiet. The deadline counts
-messages received, so it does not reclaim a connection that keeps
-answering pings with nobody behind it; ryll currently opens two
-connections per reconnect attempt, and a leaked one may answer pings
-and keep its slot
-([ryll#810](https://github.com/shakenfist/ryll/issues/810)). The log
-line for a replacement gives both clients' addresses and ports, and
-the old session's `session ends` line says which address replaced
-it.
-
-Input from several clients interleaves in the desktop's queue in the
-order it arrives, as it already does between RDP and SPICE (see
-[xrdp.md](/components/andris/xrdp/)).
+Which session makes way when `--max-clients` clients already hold
+the desktop, what that client is told, when a session that has gone
+quiet ends, and how the input of several clients reaches the desktop
+are in [several-clients.md](/components/andris/several-clients/).
 
 A session has at most one channel of each type: a new link of a type
 the session already has replaces, and closes, the old channel.
@@ -727,31 +683,10 @@ desktop's clipboard owner does not answer a request for its text within
 10 seconds, andris gives up on that fetch and offers the client
 nothing.
 
-**More than one client.** With more than one client connected, four
-rules apply. The desktop's text is offered to every client. A client's
-text goes to the desktop, and the last client to set it wins. A
-client's text is also offered to every *other* client, so a copy on one
-machine pastes on another; andris hands it to them itself, because the
-desktop cannot report back text andris put there. And text does not
-come back to the client that sent it. Text identical to what last
-crossed is not sent again, in any of those directions, which is what
-breaks the loop a shared clipboard would otherwise make.
-
-Two limits are worth knowing. A client that connects after another has
-copied is not offered that text. It is on the desktop's clipboard, so
-pasting on the desktop still works, and the next copy anywhere reaches
-it.
-
-And the comparison that breaks the loop is against the *last* text that
-crossed, one text per client, not against every text that has crossed.
-With three or more clients and copies interleaved with the desktop's,
-a slow echo can arrive after newer text has crossed, no longer be
-recognised, and cross again -- so a text can come round once more
-rather than never. It is a flap and not an endless loop: it needs an
-echo that outlived a newer copy, and each pass needs another. Keeping
-one text per client is deliberate -- the alternative is holding a
-record of every text that has crossed for the life of the session,
-which is the opposite of what the rest of this section is for.
+**More than one client.** With more than one client connected the
+clipboard follows four further rules, and has two limits worth
+knowing; they are in
+[several-clients.md](/components/andris/several-clients/#the-clipboard).
 
 **What the clipboard shares.** Because andris offers each copy as it
 is made, and ryll fetches what it is offered at once, every text copied
@@ -767,12 +702,8 @@ the text has it. Text that came from *another client* is not withdrawn
 that way: andris put that text on the desktop itself, and is not told
 about text it set, so "the desktop's clipboard is empty" is what taking
 the selection looks like from here rather than news that the text has
-gone. The consequence is worth stating plainly: once a client's text
-has crossed to the others, nothing retracts it from them -- not a
-desktop clipboard clear, not another program taking `CLIPBOARD` --
-until some other text is offered in its place, which the next copy
-anywhere does. Copy something harmless after a password if that
-matters.
+gone. What that means for text that has crossed between clients is
+stated in [several-clients.md](/components/andris/several-clients/#the-clipboard).
 
 **When andris reads the desktop's clipboard.** Only while a client is
 asking for it. The clipboard is read once a client has presented its
@@ -853,21 +784,10 @@ client gets the same error reply either way. RandR is optional:
 without it, or without RandR 1.2, andris still serves the desktop and
 refuses every resize in the same way.
 
-While more than one client holds the desktop its size is fixed, so
-that two windows of different sizes do not fight over it. A client
-that asks for a different size is refused with the same error reply,
-and is told why on its main channel with a notification. Only that
-client is told, not the other one, and it is told once per spell of
-being refused rather than once per request: the next resize that is
-applied ends the spell, so a refusal after that is notified again. A
-client that asks for the size the desktop already has is not refused,
-however many clients are connected, which is what a client re-sending
-its configuration on a window event is doing. When the other client
-leaves, the desktop keeps the size it had until the remaining client
-asks again, which it does on its next window event or when it
-reconnects. A refused resize counts against the allowance below, so a
-client that keeps asking runs into the same limit as one whose
-resizes are being applied.
+A resize is also refused while more than one client holds the
+desktop, which is a different cause from the one above and is
+described in
+[several-clients.md](/components/andris/several-clients/#the-desktops-size-is-fixed).
 
 How often a client may resize is limited, because each resize
 reconfigures the operator's real screen and makes andris re-encode

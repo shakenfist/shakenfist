@@ -332,8 +332,9 @@ Keys, lock keys, the pointer and buttons. Look at `HeldInput`: its
 is full, so a client that vanishes cannot leave a key held. When the
 session is replaced the guard is dropped at once, not when the channel
 closes, so the old client cannot lift a key the new one pressed. Look at
-`set_locks()`: `KEY_MODIFIERS` is also ryll's idle keepalive, so only a
-lock that differs is toggled, and never one whose key the client holds.
+`set_locks()`: `KEY_MODIFIERS` arrives again whenever ryll's window
+takes the focus, so it must be idempotent: only a lock that differs
+is toggled, and never one whose key the client holds.
 Absolute positions apply only in client mouse mode, relative motion only
 in server mode, and every motion message counts towards
 `MOUSE_MOTION_ACK` whether applied or not. The desktop size used for

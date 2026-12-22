@@ -102,6 +102,7 @@ nav:
             - "Running andris": components/andris/running.md
             - "Running andris alongside xrdp": components/andris/xrdp.md
             - "Running andris on a desktop of its own": components/andris/own-session.md
+            - "Several clients at once": components/andris/several-clients.md
             - Performance:
                 - "Flow-control baseline on a shaped link": components/andris/performance/flow-control-baseline.md
             - Plans:

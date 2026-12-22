@@ -254,8 +254,8 @@ of `CONSOLE_TOKEN_DURATION`; an errored source answers 404 and any other
 failure 502.
 
 Only one client is served per VM at a time: when a second session
-connects to a VM, the SPICE server drops the first session's client,
-regardless of tickets. That is unchanged by how tickets are minted.
+connects to a VM, the hypervisor's SPICE server drops the first session's
+client, regardless of tickets. That is unchanged by how tickets are minted.
 
 Kerbside connects to the hypervisor's SPICE ports directly, so it needs L3
 reachability to every hypervisor, and oVirt's own SPICE proxy
@@ -367,7 +367,7 @@ reuse the ticket until 10 seconds before it expires, and a channel which
 connects after that mints a fresh one. Minting a ticket replaces the VM's
 password, which does not disconnect clients already connected. A second session
 to the same console does disconnect the first, because qemu's SPICE server
-serves one client at a time, as it does for any SPICE client.
+serves one client at a time.
 
 A mint reads the VM list and the VM's configuration before it asks for the
 ticket, and each request is bounded at 5 seconds. A failure denies the channel

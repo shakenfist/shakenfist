@@ -43,7 +43,10 @@ authenticates begins a session and replaces the one before it:
 A secondary channel must name the current session or be refused
 with `BadConnectionId` (`server/link.rs:337`). That was the right
 call for phase 4 of the X11 desktop plan, and it is written down
-as a commitment in seven places:
+as a commitment in eight places. The quotations and line numbers
+below are as this plan found them on 2026-11-17; phase 1 made all
+eight say something true, and every line has since moved (see
+`PLAN-multi-client-phase-05-docs.md`, finding 1):
 
 | Where | What it says |
 |-------|--------------|
@@ -186,6 +189,9 @@ Specifically:
    explicitly deferred with numbers behind the decision.
 6. The documentation reversal is complete: no page says andris
    serves one client at a time while another says it does not.
+   **Met in phase 5**, which also gave the rules for a shared
+   desktop one home in `docs/several-clients.md` and retired the
+   commitment at `PLAN-x11-desktop.md:122`.
 
 Not covered: multi-monitor, migration, per-client views of
 different regions or sizes, read-only or view-only clients, any
@@ -327,13 +333,22 @@ is planned. Each carries a recommendation.
    a time" in its documentation describes the *backend* SPICE
    server's behaviour rather than a rule kerbside enforces --
    `docs/console-sources.md:256-258` and
-   `docs/proxy-architecture.md:501-504` -- which is exactly the
+   `docs/proxy-architecture.md:518-524` -- which is exactly the
    property this plan removes from andris. What that leaves is a
-   cross-repository documentation debt for phase 5:
-   `docs/console-sources.md:256` and `:367`,
-   `docs/proxy-architecture.md:502` and `docs/testing.md:1148`
-   state the limit as general to SPICE backends, and will be wrong
-   for an andris backend.
+   cross-repository documentation debt for phase 5, and phase 5's
+   survey found it both larger and milder than this answer first
+   recorded. Seven places say it, not four:
+   `docs/console-sources.md:256` and `:370`,
+   `docs/proxy-architecture.md:523`, `docs/testing.md:1447`,
+   `docs/use-cases/ovirt.md:124`,
+   `docs/use-cases/proxmox.md:117-118` and `:326`, and
+   `docs/direct-qemu-harness.md:294`. None of them is wrong today:
+   kerbside has no andris console source, so each is a true
+   statement about the hypervisor it reaches. Four of them
+   generalise it to SPICE servers as a class, which andris is a
+   counter-example to, so what phase 5 owes them is narrowing to
+   name qemu's or the hypervisor's SPICE server, not reversal. See
+   `PLAN-multi-client-phase-05-docs.md`, finding 5 and decision 7.
 
 ## Execution
 
@@ -345,8 +360,8 @@ as each phase comes up.
 | 1. A registry of N sessions | PLAN-multi-client-phase-01-registry.md | Complete | dc460de |
 | 2. Liveness and eviction | PLAN-multi-client-phase-02-liveness.md | Complete | f2b9f34 |
 | 3. Arbitrating the unshareable | PLAN-multi-client-phase-03-arbitration.md | Complete | cd8fb72 |
-| 4. The cost of a second client | PLAN-multi-client-phase-04-cost.md | In progress | |
-| 5. The documentation reversal | PLAN-multi-client-phase-05-docs.md | Not started | |
+| 4. The cost of a second client | PLAN-multi-client-phase-04-cost.md | Complete | ef0dced |
+| 5. The documentation reversal | PLAN-multi-client-phase-05-docs.md | In progress | |
 | 6. Push audit | This file, below | Not started | |
 
 Phases 1, 2 and 3 turn on concurrency and protocol semantics and
@@ -518,22 +533,34 @@ Future work. A deferral with measurements behind it is a result.
 
 ### Phase 5: The documentation reversal
 
-Phase 1 already made the seven places in the table above say
+Planned in
+[PLAN-multi-client-phase-05-docs.md](/components/andris/plans/PLAN-multi-client-phase-05-docs/).
+
+Phase 1 already made the eight places in the table above say
 something true, because a default of 3 left them wrong the moment
 it landed: the design commitment is now a bounded number of
-clients, three by default, rather than one client. What this phase
-owes is the rest -- check that none of them contradicts another
-after phases 2 to 4 have changed behaviour again, and add a
-`docs/` page on sharing a desktop between clients that states the
-arbitration rules in one place. The cross-reference at
-`PLAN-x11-desktop.md:125` was added when this plan was created;
-what phase 5 still owes is the commitment at
-`PLAN-x11-desktop.md:122`, which this plan reverses and which
-should say so once the code has landed.
+clients, three by default, rather than one client. Phase 5's
+survey checked all eight against the tree and found every one of
+them still true after phases 2 to 4, and no two live pages
+contradicting each other.
 
-`ARCHITECTURE.md` changes because the shape of the system changed —
-the session registry row and the design commitments. `AGENTS.md`
-changes only if a convention did.
+What that leaves is where the rules live rather than whether they
+are right. The arbitration rules are stated across four sections
+of `docs/running.md` -- the cap and the eviction under a heading
+about listeners and TLS -- and the lock-key rule only in
+`docs/xrdp.md`, framed as RDP beside SPICE. The phase gives them
+one home, `docs/several-clients.md`, by moving them there rather
+than restating them. It also retires the commitment at
+`PLAN-x11-desktop.md:122`, which this plan reverses and which the
+cross-reference at `:125` already says it reverses, and the
+Future work entry at `:1019` that this plan has shipped; and it
+narrows kerbside's seven general claims (open question 5).
+
+`ARCHITECTURE.md` does **not** change for the shape of the system:
+phases 1 to 3 already edited the session-registry row and the
+design commitment, and both say the right thing. What it gains is
+a link to the new page. `AGENTS.md` does not change: no convention
+did.
 
 ### Phase 6: Push audit
 
@@ -596,7 +623,15 @@ because the following statements will be true:
   `logging::message_names`, so kerbside will accept it.
 * No code was translated from x11spice or spice-server.
 * No page of documentation says andris serves one client at a time
-  while another says it does not.
+  while another says it does not. **Met.** Phase 5 checked it by
+  grep over `README.md`, `AGENTS.md`, `ARCHITECTURE.md` and
+  `docs/*.md`: no live page says it at all, every page that names
+  the cap's default says three, and each of the nine rules is
+  stated in `docs/several-clients.md` and reached from the others
+  by a link. `docs/plans/` is out of that scope on purpose -- a
+  phase plan records what was true when it ran. The commands and
+  their output are in
+  [PLAN-multi-client-phase-05-docs.md](/components/andris/plans/PLAN-multi-client-phase-05-docs/).
 
 ### Documentation index maintenance
 

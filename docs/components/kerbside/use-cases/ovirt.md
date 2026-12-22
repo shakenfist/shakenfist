@@ -121,10 +121,10 @@ same way when the file is downloaded, with a lifetime of
 file and the hypervisor. An errored source answers 404; any other
 failure answers 502.
 
-**Two sessions on one VM.** SPICE servers serve one client at a time:
-when a second client links, the hypervisor drops the first. A second
-kerbside session on the same VM therefore disconnects the first,
-whatever the tickets. This is how SPICE behaves, not something
+**Two sessions on one VM.** The hypervisor's SPICE server serves one
+client at a time: when a second client links, it drops the first. A
+second kerbside session on the same VM therefore disconnects the first,
+whatever the tickets. That limit is the hypervisor's, not something
 kerbside adds, and the ticket handling above does not change it. Each
 mint also sets the VM's one SPICE password, so a second session's
 mint, or a direct console download, leaves the first session's stored
