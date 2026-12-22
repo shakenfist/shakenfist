@@ -38,7 +38,9 @@ phase's range is `<sha>^1..<sha>`; where a phase names several
 merges, each is its own range and the commands are run once
 per range. A phase whose cell names another repository is
 audited there, as part of the pull request that lands it, and
-this audit cites that one rather than re-running it. A phase
+this audit cites that one rather than re-running it -- provided
+that audit exists. If that repository's pull request records none,
+audit the range from here. A phase
 whose cell records paths rather than a range is scoped to
 those paths.
 

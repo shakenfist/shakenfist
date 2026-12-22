@@ -52,8 +52,14 @@ also states that a blank `Merged` cell makes a plan unauditable and the
 audit must stop and say so (`:47-50`). The scheduler-reservations audit
 hit the same contradiction and recorded the correction as its D1 and F1
 (`PLAN-scheduler-reservations-phase-09-push-audit.md:223-226`), so this
-is the second occurrence of a master plan written before the range rule
-and never resynced against it.
+is the second occurrence. The master plan was faithful to the
+instruction it was given: `AGENTS.md` said the audit runs "over the
+accumulated diff of all of that plan's phases", and the canonical
+`plan-push-audit-phase` shared block (v5, `PLAN-TEMPLATE.md`, a do-not-edit
+copy of shakenfist/development) still says "the accumulated diff of every
+phase in the plan against the default branch". `AGENTS.md` is corrected
+here to the per-merge rule; the shared block is tracked at
+shakenfist/development#611.
 
 **The client-python claim cannot be followed.** There is no audit in
 either client pull request to cite: client-python has no
@@ -152,7 +158,7 @@ which step `7b` establishes once at `$TIP`.
 **D5. Lens groups follow the plan's own seams, and phases 3 and 4 share
 one.** G1 is the placement core and the dry run with its review round
 (1, 2, 2-review: 3,756 insertions); G2 is the holds schema and lifecycle
-(3, 4: 21,355 insertions, 74% of the total, and the only two ranges that
+(3, 4: 21,355 insertions, 70% of the total, and the only two ranges that
 touch `protos/database.proto`); G3 is the refusal contract (5); G4 is
 the client, modules and documentation (6); G5 is the client-python pair.
 Phases 3 and 4 are grouped rather than split despite their size because
@@ -211,7 +217,13 @@ would otherwise refile; cite them instead.
 declined it (its D5, F10) and that holds: writing one is a change to
 another repository's conventions, which is not this phase's to make.
 G5 audits the two client ranges from here against the
-`plan-push-audit-phase` floor checklist (`PLAN-TEMPLATE.md:126`).
+`plan-push-audit-phase` floor checklist (the `plan-push-audit-phase v5`
+block in `PLAN-TEMPLATE.md`, its list for a repository with no
+`PUSH-AUDIT.md`). The "audited there and cited here" rule is itself the
+defect: `PUSH-AUDIT.md` and the shared block both carried it. `PUSH-AUDIT.md`
+is amended here to say a cited audit must exist or the range is audited
+from this repository, and the shared block is tracked at
+shakenfist/development#611.
 
 ### Steps
 
@@ -340,7 +352,8 @@ lane that could cover them does not reach this surface (`A1`).
 
 ### Blocking findings
 
-All five go to one follow-up pull request, which records this phase's
+All five are tracked as issues (`B1` #5389, `B2` #5390, `B3` #5391,
+`B4` #5392, `B5` #5393) and go to one follow-up pull request, which records this phase's
 merge commit and marks the plan `Complete`. None is fixed here: an audit
 that edits the code it audits cannot be read as a record of what it
 found.

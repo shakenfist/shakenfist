@@ -438,7 +438,10 @@ spelling above is the one to write.
 The `Merged` column is last, and records what put each phase on
 `develop` for the push-audit phase to read. A phase that has not
 landed reads `—`. Phases that land in client-python record
-`client-python <sha> (#pr)` and are audited there.
+`client-python <sha> (#pr)`, and the push-audit phase audits that range
+unless client-python's own pull request records an audit to cite. The
+push-audit row's `Merged` cell is filled by the findings pull request,
+since an audit cannot record its own merge.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
@@ -975,7 +978,7 @@ stale (see the Prompt).
   carries the evidence and the `file:line` for each; they are listed
   here because `D8` allows the master plan's Future work in place of an
   issue each, and because several are one sweep rather than one fix.
-  The blocking five are not here: they are a follow-up pull request.
+  The blocking five are not here: they are #5389 to #5393 and a follow-up pull request.
   - A second `Scheduler` singleton in `external_api/placement.py` with
     its own five-second metrics cache, so a query neither uses nor warms
     the create path's and re-runs a per-node scan. One `get_scheduler()`
