@@ -48,7 +48,9 @@ Run the whole audit once per range and pool the findings; a
 plan with four merges gets four passes, not one pass over a
 union that git cannot express. If a plan's `Merged` column is
 missing or a cell is blank, stop and say so -- that is an
-unauditable plan, and reporting a clean run against an empty
+unauditable plan. The one legitimate blank is the push-audit
+phase's own row, which stays blank until its findings pull
+request records it. Reporting a clean run against an empty
 diff is the failure this range rule exists to prevent.
 
 ## Wave 1: Mechanical checks

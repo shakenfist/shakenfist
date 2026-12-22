@@ -440,8 +440,9 @@ The `Merged` column is last, and records what put each phase on
 landed reads `—`. Phases that land in client-python record
 `client-python <sha> (#pr)`, and the push-audit phase audits that range
 unless client-python's own pull request records an audit to cite. The
-push-audit row's `Merged` cell is filled by the findings pull request,
-since an audit cannot record its own merge.
+push-audit row's `Merged` cell is filled, and its status moved to
+`Complete`, by the findings pull request, since an audit cannot record
+its own merge.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
@@ -452,7 +453,7 @@ since an audit cannot record its own merge.
 | 4. Shape holds: consumption, release and displacement | [PLAN-placeable-capacity-phase-04-holds-lifecycle.md](PLAN-placeable-capacity-phase-04-holds-lifecycle.md) | Complete | `c9615ab0ad` (#5154) |
 | 5. The refusal contract | [PLAN-placeable-capacity-phase-05-refusal-contract.md](PLAN-placeable-capacity-phase-05-refusal-contract.md) | Complete | `86ff4df1c7` (#5175) |
 | 6. Client, modules and documentation | [PLAN-placeable-capacity-phase-06-client-docs.md](PLAN-placeable-capacity-phase-06-client-docs.md) | Complete | `4d2f2c7d0c` (#5252); client-python `5eab5df` (#483) |
-| 7. Push audit | [PLAN-placeable-capacity-phase-07-push-audit.md](PLAN-placeable-capacity-phase-07-push-audit.md) | Complete | — |
+| 7. Push audit | [PLAN-placeable-capacity-phase-07-push-audit.md](PLAN-placeable-capacity-phase-07-push-audit.md) | In progress | — |
 
 The order follows placeable-claims phase 0's `D1` and `D9`: `C`
 first, `A` second, on one core, and the live-memory measurement
