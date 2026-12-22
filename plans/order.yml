@@ -37,3 +37,4 @@
 - PLAN-node-key-by-uuid.md: One rule for how a node names itself — UUID keying in every table
 - PLAN-pr5321-followup.md: Follow-up to PR #5321 — the namespace delete rule on the state machine page
 - PLAN-floating-ip-reconciliation.md: Floating IP reconciliation — audit the one network drift class nothing checks
+- PLAN-pr5359-followup.md: Follow-up to PR #5359 — which nodes can serve a blob transfer
