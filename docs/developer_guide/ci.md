@@ -13,7 +13,7 @@ Every workflow in `.github/workflows/`:
 | `functional-tests.yml` | Main CI: lint, unit tests, functional tests, credential scanning, and the automated reviewer, delinter and exception fixer jobs. The functional jobs deploy nested test clusters via the `shakenfist.shakenfist` Ansible collection (`shakenfist/deploy/collection/`), driven by the reusable `smoke-cluster` workflow in the `shakenfist/actions` repository | PR, merge_group |
 | `docs-tests.yml` | Build and test documentation | PR touching `docs/**`, `mkdocs.yml` or `mkdocs.yml.tmpl` (the build reads only `mkdocs.yml`; the template is guarded by the unit suite) |
 | `agent-context.yml` | Lint the agent context -- `AGENTS.md` and `.claude/` -- for malformed frontmatter, smuggled instructions, embedded credentials and dangerous hook configuration, by running the `skillsaw` pre-commit hook. Advisory: see Branch Protection | PR or push to `develop` touching the agent context, `.pre-commit-config.yaml` or the workflow itself |
-| `mermaid-lint.yml` | Render every tracked mermaid diagram and fail on one that does not parse (runs `tools/mermaid-lint.sh` in the pinned mermaid-cli container, on a `debian-13-docker` runner because it needs a docker daemon). Advisory: see Branch Protection | PR or push to `develop` touching markdown, the script, its exclude file or the workflow itself |
+| `mermaid-lint.yml` | Render every tracked mermaid diagram and fail on one that does not parse (via the shared `shakenfist/actions/mermaid-lint` composite action in the pinned mermaid-cli container, on a `debian-13-docker` runner because it needs a docker daemon; `tools/mermaid-lint.sh` is the by-hand wrapper). Advisory: see Branch Protection | PR or push to `develop` touching markdown, the script, its exclude file or the workflow itself |
 | `code-formatting.yml` | Whole-tree formatting sweep | Daily schedule, manual, self-test PR |
 | `codeql-analysis.yml` | CodeQL static analysis | Push, PR, weekly schedule |
 | `pin-indirect-dependencies.yml` | Reconcile pinned indirect dependencies, adding new ones and removing obsolete ones (runs `tools/pin-indirect-dependencies.sh`) | Daily schedule, PR self-test |
@@ -2227,6 +2227,20 @@ Workflow runs from a fork wait for a maintainer's approval:
 makes the static runner pool safe to use for jobs that execute
 repository content.
 
+That posture is `approval` rather than per-job guards, and
+`.github/fork-posture.json` declares it for the fleet's consistency
+audit, pointing `documented` back at this heading. Rename the heading
+and the audit fails rather than passing quietly, which is what the
+pointer is for: the declaration and the sentence a contributor reads
+are one fact in two places.
+
+The per-job inventory lives in `.github/fork-exposure.json`. It carries
+an entry, with a level and a reason, for every self-hosted job a fork's
+pull request can reach, plus the guarded and the unreachable ones that
+`EXPOSURE` omits or marks, so the entry survives a guard being loosened,
+and `tools/fork-exposure.py` fails when it and `EXPOSURE` disagree. A
+new such job therefore needs an entry in both.
+
 It matters most for `agent-context.yml`. That lane runs on
 `[self-hosted, static]` -- a long-lived, shared host with the fleet
 proxy and devpi reachable -- and it builds its hook environment from
@@ -2254,12 +2268,14 @@ conventions it is given come from the base branch rather than from the
 checkout, because on somebody else's branch `AGENTS.md` is theirs to
 write.
 
-`mermaid-lint.yml` executes `tools/mermaid-lint.sh` from the pull
-request head under the same rule, but on an ephemeral `vm` runner, and
-the container it starts gets `--network none`. It also refuses a fork's
-pull request outright, as defence in depth: the script itself runs on
-the runner, outside that container. The guard lives in the workflow a
-pull request can edit, so the approval setting stays the control.
+`mermaid-lint.yml` checks out the branch and lints its markdown with the
+shared `shakenfist/actions/mermaid-lint` composite action, so it reads the
+branch as data rather than executing `tools/mermaid-lint.sh` from the head.
+It runs on an ephemeral `vm` runner, and the container it starts gets
+`--network none`. It also refuses a fork's pull request outright, as defence
+in depth: the action's wrapper runs on the runner, outside that container.
+The guard lives in the workflow a pull request can edit, so the approval
+setting stays the control.
 
 ## Branch Protection
 

@@ -1,0 +1,110 @@
+{
+  "agent-context.yml:skillsaw": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Builds its pre-commit hook environment from the head's own .pre-commit-config.yaml, which is also one of its path triggers, so the change under test chooses which third-party code is installed and run -- on a long-lived shared host with the fleet proxy and devpi reachable. The sharpest lane here."
+  },
+  "functional-tests.yml:sanity_checks": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Runs tox -e flake8, tox -e mypy, tox -e py3 and five tools/ci-test-*.sh scripts out of the checkout. The branch's tox.ini chooses the dependency set and the command, .stestr.conf chooses what is collected, and the test files are themselves arbitrary Python that runs."
+  },
+  "functional-tests.yml:credential_scan": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Runs tools/gitleaks-scan.sh from the checkout. The gitleaks binary is pinned and sha256-checked in the workflow, but the script that drives it is the branch's."
+  },
+  "docs-tests.yml:build-docs": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Builds the documentation site with mkdocs, reading the branch's mkdocs.yml and installing whatever plugins its requirements name."
+  },
+  "functional-tests.yml:schema_enum_widening": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "apt-installs a real MariaDB on an ephemeral vm runner and runs the branch's live test modules against it. Narrowly path-filtered on a pull request, but that filter is in a file the branch can edit."
+  },
+  "functional-tests.yml:source_size_ratchet": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Runs tools/source-size-ratchet.py from the checkout, under python3 -I so tools/ stays off sys.path. Fork-guarded for that reason: a fork's pull request reports no ratchet verdict rather than running its own copy of the script on the static pool."
+  },
+  "functional-tests.yml:automated_delinter": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Runs tools/fix-lint-with-claude.sh from the checkout on a claude-code runner, with a push token in the checkout. Fork-guarded as well as gated by approval, because that pool carries credentials."
+  },
+  "pin-indirect-dependencies.yml:indirect-dependencies": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Its pull_request trigger fires precisely when somebody edits tools/pin-indirect-dependencies.sh, which the job then executes on an ephemeral vm runner with passwordless sudo. Fork-guarded as defence in depth, so a fork never runs its own copy of that self-test."
+  },
+  "code-formatting.yml:code-formatters": {
+    "exposure": "READS_PR_CODE",
+    "reason": "Checks out this repository, but the formatters it runs come from a shakenfist/actions checkout rather than from the branch. Path-filtered to its own workflow file, so the only pull request that starts it is one editing that control file."
+  },
+  "codeql-analysis.yml:analyze": {
+    "exposure": "READS_PR_CODE",
+    "reason": "Reads the branch's sources without running them. Autobuild is live and the checkout is the fork's own head, but the Python extractor's root identifiers are setup.py, requirements.txt and Pipfile, none of which this tree has. A fork adding one hands it a root to install branch-chosen dependencies from, which is why those paths are in wave0-scan.sh's BUILD_PATHS."
+  },
+  "functional-tests.yml:check_bot_commit": {
+    "exposure": "READS_PR_CODE",
+    "reason": "A git log read over the checkout. Nothing from it runs."
+  },
+  "functional-tests.yml:check_paths": {
+    "exposure": "READS_PR_CODE",
+    "reason": "Checks out, then reads the changed paths with dorny/paths-filter. Nothing from the checkout runs."
+  },
+  "mermaid-lint.yml:mermaid-lint": {
+    "exposure": "READS_PR_CODE",
+    "reason": "Checks out the branch and lints its diagrams with the shared shakenfist/actions composite action, which reads the markdown and tools/mermaid-lint-exclude as data and runs none of the branch. The mermaid container gets --network none. Fork-guarded as defence in depth, because the action's wrapper runs on the runner outside that container."
+  },
+  "functional-tests.yml:can_see_status": {
+    "exposure": "NO_CHECKOUT",
+    "reason": "A jq expression over the needs context, with no checkout step at all."
+  },
+  "functional-tests.yml:can_enqueue": {
+    "exposure": "NO_CHECKOUT",
+    "reason": "A jq expression over the needs context, with no checkout step at all."
+  },
+  "functional-tests.yml:can_merge": {
+    "exposure": "NO_CHECKOUT",
+    "reason": "A jq expression over the needs context, with no checkout step at all."
+  },
+  "functional-tests.yml:automated_reviewer": {
+    "exposure": "READS_PR_CODE",
+    "reason": "Calls a reusable workflow in shakenfist/actions with allow_external, so this is the one such call a fork's pull request is not guarded out of: its branch is checked out on a claude-code runner and read there, never executed. Claude Code gets Read, Grep and Glob confined to the checkout, no shell and no token, git hooks are disabled, and the conventions it is given come from the base branch rather than the checkout. Reaching it also needs the external-review-ok label, which only write access can apply."
+  },
+  "functional-tests.yml:issue_link_check": {
+    "exposure": "ELSEWHERE",
+    "reason": "Calls a reusable workflow in shakenfist/actions, which may hold a static runner there. The exemption is recorded rather than resolved, because nothing here can read that file."
+  },
+  "functional-tests.yml:smoke_collection": {
+    "exposure": "ELSEWHERE",
+    "reason": "Calls a reusable workflow in shakenfist/actions, and is fork-guarded here as well, so a fork's pull request skips it before the call is made."
+  },
+  "functional-lanes.yml:debian_13_cluster": {
+    "exposure": "UNREACHABLE",
+    "reason": "functional-lanes.yml is called by functional_lanes, whose if: admits merge_group and workflow_dispatch only, so no pull_request event reaches this job."
+  },
+  "functional-lanes.yml:ubuntu_2404_cluster": {
+    "exposure": "UNREACHABLE",
+    "reason": "functional-lanes.yml is called by functional_lanes, whose if: admits merge_group and workflow_dispatch only, so no pull_request event reaches this job."
+  },
+  "functional-lanes.yml:guests": {
+    "exposure": "UNREACHABLE",
+    "reason": "functional-lanes.yml is called by functional_lanes, whose if: admits merge_group and workflow_dispatch only, so no pull_request event reaches this job."
+  },
+  "functional-lanes.yml:debian_13_tier": {
+    "exposure": "UNREACHABLE",
+    "reason": "functional-lanes.yml is called by functional_lanes, whose if: admits merge_group and workflow_dispatch only, so no pull_request event reaches this job."
+  },
+  "functional-lanes.yml:debian_13_single_machine": {
+    "exposure": "UNREACHABLE",
+    "reason": "functional-lanes.yml is called by functional_lanes, whose if: admits merge_group and workflow_dispatch only, so no pull_request event reaches this job."
+  },
+  "functional-lanes.yml:ansible_modules_collection": {
+    "exposure": "UNREACHABLE",
+    "reason": "functional-lanes.yml is called by functional_lanes, whose if: admits merge_group and workflow_dispatch only, so no pull_request event reaches this job."
+  },
+  "functional-lanes.yml:node_lifecycle_collection": {
+    "exposure": "UNREACHABLE",
+    "reason": "Reached only through functional_lanes, whose if: admits merge_group and workflow_dispatch only. It runs on the bound pool, so a pull_request event that did reach it would hold a bound runner."
+  },
+  "test-drift-fix.yml:test-and-fix": {
+    "exposure": "UNREACHABLE",
+    "reason": "Declares workflow_dispatch and workflow_call only, and is called from the issue_comment lanes, which shakenfist/actions' pr-bot-trigger gates on its authorized and same-repo outputs. Those gates are a control with nothing behind them here."
+  }
+}

@@ -174,13 +174,14 @@ repos:
         description: >-
           tools/fork-exposure.py inventories what approving a fork's CI
           run would execute, and fails when a self-hosted job a pull
-          request can reach has no entry in its EXPOSURE table. Run here
+          request can reach has no entry in its EXPOSURE table, or when
+          .github/fork-exposure.json disagrees with that table. Run here
           so that a change which adds such a job, or the table drifting,
           goes red on our own pull request rather than surfacing as a
           finding in an external contributor's review.
         entry: python3 -I tools/fork-exposure.py
         language: system
-        files: ^(\.github/(workflows/.*\.ya?ml|actionlint\.yaml)|tools/(fork-exposure\.py|wave0-scan\.sh))$
+        files: ^(\.github/(workflows/.*\.ya?ml|actionlint\.yaml|fork-exposure\.json)|tools/(fork-exposure\.py|wave0-scan\.sh))$
         pass_filenames: false
 
       - id: check-plan-phase-references
