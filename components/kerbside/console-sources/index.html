@@ -8336,6 +8336,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#requiring-a-backend-certificate-subject" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requiring a backend certificate subject
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -16004,6 +16015,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#requiring-a-backend-certificate-subject" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requiring a backend certificate subject
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -16277,6 +16299,43 @@ the deliberate trade: a transient failure is common and used to be silently
 destructive, whereas a permanently dead source is visible as an errored
 source in the administrative interface, and removing it from <code>sources.yaml</code>
 deletes it and its consoles on the next pass.</p>
+<h3 id="requiring-a-backend-certificate-subject">Requiring a backend certificate subject<a class="headerlink" href="#requiring-a-backend-certificate-subject" title="Permanent link">&para;</a></h3>
+<p>A console's <code>host_subject</code> is the certificate subject the proxy pins the
+backend TLS leg against, so that a certificate signed by the right CA is
+not on its own enough: it must also be <em>this</em> hypervisor's. When a
+console has no subject the proxy relays it with the CA chain as the only
+check, which means any host holding a certificate from that CA satisfies
+the handshake.</p>
+<p>Setting <code>require_host_subject: true</code> on a source refuses such a console
+instead. <code>AuthorizeConnection</code> denies the channel with
+<code>backend is not certificate-subject pinned</code>, and records
+<code>Refused a backend with no certificate subject to pin against</code> in the
+console's audit events. It applies to every source type and defaults to
+false.</p>
+<p>Two things an operator should know before setting it:</p>
+<ul>
+<li><strong>It refuses whole consoles, not just unpinned legs.</strong> A source where
+  only some nodes publish a subject will have those consoles fail to
+  open rather than degrade, so check the whole fleet publishes one
+  first. For Shaken Fist on the stock <code>cn=hostname</code> PKI,
+  <code>synthesize_host_subject</code> is how a node without a published subject
+  gets one.</li>
+<li><strong>For a source which mints tickets, the refusal lands after the
+  mint.</strong> The subject can come from the mint rather than the console
+  row -- a Proxmox VM which has migrated mints on its new node -- so it
+  is only final once minting has happened. The mint has already
+  replaced the console's SPICE password by then, so repeated attempts
+  against an unpinned console of a minting source churn that password.</li>
+</ul>
+<p>The flag requires a subject to exist; it does not require the backend
+leg to be TLS. Pinning applies only to the secure leg, which the proxy
+uses when the hypervisor has no plaintext port or refuses plaintext, so
+a console with both ports and a subject passes the gate and may still
+be relayed over a plaintext backend leg. Refusing a plaintext-dialable
+target under this flag is not implemented.</p>
+<p>The flag governs proxied relays only: an administrator's direct <code>.vv</code>
+download bypasses <code>AuthorizeConnection</code> and is outside it.</p>
+<p>OpenStack consoles are never pinned, so this option refuses all of them.</p>
 <h2 id="shaken-fist">Shaken Fist<a class="headerlink" href="#shaken-fist" title="Permanent link">&para;</a></h2>
 <p>Shaken Fist sources are periodically scraped for their available consoles, but
 both the scrape and the console-access flow differ from the other scraped
@@ -16335,9 +16394,10 @@ credential at all; auditing them would let an unauthenticated caller grow the
 is pinned from the hypervisor node's published SPICE server certificate subject
 (<code>spice_server_cert_subject</code>), so the proxy's backend TLS leg can verify it is
 talking to the expected hypervisor. A node that publishes no subject (an older
-cluster, or a node without a cert) leaves <code>host_subject</code> unset, and the proxy
-skips host-subject enforcement for that backend rather than refusing it. The
-optional <code>synthesize_host_subject</code> knob (below) lets an operator on the stock
+cluster, or a node without a cert) leaves <code>host_subject</code> unset, and by default
+the proxy skips host-subject enforcement for that backend rather than refusing
+it; <code>require_host_subject</code> (above) refuses it instead. The optional
+<code>synthesize_host_subject</code> knob (below) lets an operator on the stock
 <code>cn=hostname</code> PKI turn enforcement on before the node-side change is deployed.</p>
 <p>The following options are used to configure a Shaken Fist console source
 (<code>type: shakenfist</code>).</p>
@@ -16372,6 +16432,10 @@ optional <code>synthesize_host_subject</code> knob (below) lets an operator on t
 <tr>
 <td>ca_cert</td>
 <td>Required: the SSL CA public key certificate to validate API and VDI connections against</td>
+</tr>
+<tr>
+<td>require_host_subject</td>
+<td>Optional (default false): refuse any console of this source with no certificate subject to pin the backend leg against (does not require the backend leg to be TLS). See <a href="#requiring-a-backend-certificate-subject">Requiring a backend certificate subject</a>.</td>
 </tr>
 <tr>
 <td>synthesize_host_subject</td>
@@ -16439,6 +16503,10 @@ change, and the error names the node references it could not resolve.</p>
 <tr>
 <td>ca_cert</td>
 <td>Required: the SSL CA public key certificate to validate API and VDI connections against. Inline PEM text, not a path</td>
+</tr>
+<tr>
+<td>require_host_subject</td>
+<td>Optional (default false): refuse any console of this source with no certificate subject to pin the backend leg against (does not require the backend leg to be TLS). See <a href="#requiring-a-backend-certificate-subject">Requiring a backend certificate subject</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -16521,6 +16589,10 @@ the network prerequisites, and what is and is not proven.</p>
 <tr>
 <td>ca_cert</td>
 <td>Required: the cluster's CA certificate, inline PEM text, not a path. It is <code>/etc/pve/pve-root-ca.pem</code> on any node. Kerbside uses it to validate the API, and as the CA for the TLS connection to each VM's SPICE server, which the same CA signed</td>
+</tr>
+<tr>
+<td>require_host_subject</td>
+<td>Optional (default false): refuse any console of this source with no certificate subject to pin the backend leg against (does not require the backend leg to be TLS). See <a href="#requiring-a-backend-certificate-subject">Requiring a backend certificate subject</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -16685,6 +16757,10 @@ connection to the hypervisor.</p>
 <td>ca_cert</td>
 <td>Optional: inline PEM text for the CA which validates the hypervisor's VDI TLS port, used by the proxy on the backend leg. This is not the Keystone CA -- see <code>verify</code> above</td>
 </tr>
+<tr>
+<td>require_host_subject</td>
+<td>Optional (default false): refuse any console of this source with no certificate subject to pin the backend leg against (does not require the backend leg to be TLS). See <a href="#requiring-a-backend-certificate-subject">Requiring a backend certificate subject</a>.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Note</strong>: OpenStack integration requires Nova 2025.1+ with SPICE direct console
@@ -16733,6 +16809,10 @@ by failing to connect.</p>
 <tr>
 <td>ca_cert</td>
 <td>PEM CA certificate used to verify the target's TLS certificate when the proxy escalates to the secure port.  Required for any console in this source which declares a <code>secure_port</code>; without it the target is verified against the public web trust store, which an internal certificate will not satisfy</td>
+</tr>
+<tr>
+<td>require_host_subject</td>
+<td>Optional (default false): refuse any console of this source with no certificate subject to pin the backend leg against (does not require the backend leg to be TLS). See <a href="#requiring-a-backend-certificate-subject">Requiring a backend certificate subject</a>.</td>
 </tr>
 <tr>
 <td>consoles</td>

@@ -1743,6 +1743,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#items-deferred-from-the-push-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Items deferred from the push audit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#documentation-index-maintenance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16339,6 +16350,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#items-deferred-from-the-push-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Items deferred from the push audit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#documentation-index-maintenance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16862,13 +16884,13 @@ as each phase comes up.</p>
 <tr>
 <td>5. The documentation reversal</td>
 <td>PLAN-multi-client-phase-05-docs.md</td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>b8f76fd (#216), kerbside 9ac30ad (#872)</td>
 </tr>
 <tr>
 <td>6. Push audit</td>
-<td>This file, below</td>
-<td>Not started</td>
+<td>PLAN-multi-client-phase-06-push-audit.md</td>
+<td>Complete</td>
 <td></td>
 </tr>
 </tbody>
@@ -17042,8 +17064,86 @@ design commitment, and both say the right thing. What it gains is
 a link to the new page. <code>AGENTS.md</code> does not change: no convention
 did.</p>
 <h3 id="phase-6-push-audit">Phase 6: Push audit<a class="headerlink" href="#phase-6-push-audit" title="Permanent link">&para;</a></h3>
+<p>Planned in <a href="/components/andris/plans/PLAN-multi-client-phase-06-push-audit/">PLAN-multi-client-phase-06-push-audit.md</a>.</p>
 <p>Run <code>PUSH-AUDIT.md</code> over the merge commits recorded in the <code>Merged</code>
-column for every phase above.</p>
+column for every phase above. Those are five merge commits, each read
+against its first parent, together 45 distinct paths and +8,957 /
+-954: <code>dc460de</code> (#118), <code>f2b9f34</code> (#123), <code>cd8fb72</code> (#129), <code>ef0dced</code>
+(#165) and <code>b8f76fd</code> (#216). Phase 5 also landed in kerbside as
+<code>9ac30ad</code> (#872); the <code>plan-push-audit-phase</code> block would have that
+audited in its own pull request and cited here, which did not happen,
+so phase 6 reviews it directly and records that the citation route was
+missed.</p>
+<p>This phase records no <code>Merged</code> cell of its own: it closes itself out
+in its own pull request, and the plan reaches <code>Complete</code> only once the
+findings it raises are resolved or declined in writing.</p>
+<p>The audit ran on 2026-12-22 (AEDT). Its six slices were proved to
+partition the whole range exactly before anything was read:</p>
+<table>
+<thead>
+<tr>
+<th>Slice</th>
+<th>Paths</th>
+<th>Added</th>
+<th>Removed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>andris/src/server</code></td>
+<td>9</td>
+<td>1,630</td>
+<td>187</td>
+</tr>
+<tr>
+<td><code>andris/src</code> outside server and platform</td>
+<td>2</td>
+<td>249</td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>andris/tests</code></td>
+<td>9</td>
+<td>1,748</td>
+<td>304</td>
+</tr>
+<tr>
+<td><code>scripts</code>, <code>tools</code>, <code>Makefile</code>, <code>.github</code>, pre-commit</td>
+<td>7</td>
+<td>1,189</td>
+<td>213</td>
+</tr>
+<tr>
+<td>Markdown outside <code>docs/plans</code></td>
+<td>10</td>
+<td>733</td>
+<td>150</td>
+</tr>
+<tr>
+<td><code>docs/plans</code></td>
+<td>8</td>
+<td>3,408</td>
+<td>94</td>
+</tr>
+<tr>
+<td><strong>Whole range</strong></td>
+<td><strong>45</strong></td>
+<td><strong>8,957</strong></td>
+<td><strong>954</strong></td>
+</tr>
+</tbody>
+</table>
+<p><code>andris/src/platform</code> contributes nothing to the range: five phases of
+this work changed the server, the tests and the harness and never
+reached a platform backend.</p>
+<p>One gap in the range is recorded rather than hidden. The cross-client
+clipboard -- <code>Session::cross</code>, the per-session mailbox and the
+<code>last_crossed</code> comparison -- reached <code>develop</code> through #135 and #152,
+which are standalone pull requests rather than phases of this plan, and
+so are outside the <code>Merged</code> column and outside this audit. Both carried
+an automated review of their own. <code>docs/several-clients.md</code> states the
+crossing rule as a rule of this feature, so a reader could reasonably
+assume the audit covered it; it did not.</p>
 <h2 id="agent-guidance">Agent guidance<a class="headerlink" href="#agent-guidance" title="Permanent link">&para;</a></h2>
 <h3 id="execution-model">Execution model<a class="headerlink" href="#execution-model" title="Permanent link">&para;</a></h3>
 <p>All implementation is done by sub-agents briefed from the phase
@@ -17093,16 +17193,141 @@ because the following statements will be true:</p>
   <code>logging::message_names</code>, so kerbside will accept it.</li>
 <li>No code was translated from x11spice or spice-server.</li>
 <li>No page of documentation says andris serves one client at a time
-  while another says it does not. <strong>Met.</strong> Phase 5 checked it by
-  grep over <code>README.md</code>, <code>AGENTS.md</code>, <code>ARCHITECTURE.md</code> and
-  <code>docs/*.md</code>: no live page says it at all, every page that names
-  the cap's default says three, and each of the nine rules is
-  stated in <code>docs/several-clients.md</code> and reached from the others
-  by a link. <code>docs/plans/</code> is out of that scope on purpose -- a
-  phase plan records what was true when it ran. The commands and
-  their output are in
-  <a href="/components/andris/plans/PLAN-multi-client-phase-05-docs/">PLAN-multi-client-phase-05-docs.md</a>.</li>
+  while another says it does not. <strong>Not met</strong>, which the push audit
+  found after phase 5 had recorded it as met.
+  <code>docs/reading-guide.md:242</code> says, in the present tense, "The
+  <code>SessionRegistry</code> holds the one current <code>Session</code>. Look at the
+  single-client replacement", which contradicts
+  <code>docs/several-clients.md</code>. Phase 5's evidence was a grep over three
+  fixed phrasings -- "one client at a time", "one client is served",
+  "one session at a time" -- and this paragraph says the same thing
+  in none of those words; phase 5 edited two other lines of that file
+  without noticing it. The rest of phase 5's claim holds: every page
+  naming the cap's default says three, and each rule is stated in
+  <code>docs/several-clients.md</code> and reached from the others by a link.
+  <code>docs/plans/</code> is out of scope on purpose -- a phase plan records
+  what was true when it ran. The commands and their output are in
+  <a href="/components/andris/plans/PLAN-multi-client-phase-05-docs/">PLAN-multi-client-phase-05-docs.md</a>.
+  Fixing the paragraph is finding 2 below.</li>
 </ul>
+<h3 id="items-deferred-from-the-push-audit">Items deferred from the push audit<a class="headerlink" href="#items-deferred-from-the-push-audit" title="Permanent link">&para;</a></h3>
+<p>Phase 6 ran <code>PUSH-AUDIT.md</code> over the whole plan on 2026-12-22. Wave 1
+passed clean -- <code>pre-commit run --all-files</code>, <code>make lint</code> and
+<code>make test</code>, the last with 795 tests across 18 suites and no failures,
+including the #215 assertion that has flaked under load. Wave 2's
+mechanical scan found no <code>TODO</code>, <code>FIXME</code>, <code>HACK</code> or <code>XXX</code>, no new
+<code>unsafe</code> and no new <code>dead_code</code> allow, and all four of this
+repository's style invariants hold: <code>NOTIFY</code> and <code>DISCONNECTING</code> are
+both named in ryll's <code>logging::message_names</code> at the pinned revision,
+nothing depends on <code>shakenfist-spice-renderer</code>, platform concerns stay
+behind their traits, and no field changed units without a rename. The
+citation grep found no <code>phase N</code> or <code>PLAN-</code> reference outside
+<code>docs/plans/</code>.</p>
+<p>The findings below land as their own pull request against <code>develop</code>,
+after this phase merges. The plan is not complete until each is fixed
+or declined in writing here.</p>
+<p><strong>1. <code>andris/src/server/stats.rs:1321-1325</code> fails on any non-Linux
+build.</strong> <code>a_session_snapshot_carries_the_process_figures</code> asserts
+<code>snapshot.process_cpu_us.is_some()</code> with no target gate, while the
+resident-set assertion directly below it is wrapped in
+<code>#[cfg(target_os = "linux")]</code>. <code>process.rs:33-36</code> returns <code>None</code> for
+<code>cpu_time()</code> off Linux, so the assertion is false everywhere else. CI
+builds only Linux, so nothing catches it; the first person to build
+for another target under
+<a href="/components/andris/plans/PLAN-cross-platform/">PLAN-cross-platform.md</a> meets a failure that
+has nothing to do with their change. Phase 4 added the process
+figures, so this is a finding against this plan rather than a
+pre-existing fault. <strong>Fix:</strong> gate the assertion as its neighbour is.</p>
+<p><strong>2. <code>docs/reading-guide.md:242</code> describes single-client behaviour as
+current.</strong> It says "The <code>SessionRegistry</code> holds the one current
+<code>Session</code>. Look at the single-client replacement", and says nothing of
+the cap or the quiet-client deadline. This is what falsifies success
+criterion 6 above. <strong>Fix:</strong> rewrite the paragraph for a registry of up
+to <code>--max-clients</code> sessions, and link <code>docs/several-clients.md</code>.</p>
+<p><strong>3. <code>docs/several-clients.md</code>, three wording defects.</strong> Its clipboard
+section says "Two limits are worth knowing" and is followed by three
+paragraphs, the third having been moved in during phase 5;
+<code>docs/running.md:686</code> repeats the count when it points here. Its size
+section calls the desktop's size "fixed" without the exception at
+<code>andris/src/server/agent.rs:1030-1049</code>, where a size that cannot be
+read lets a resize through. Its first section justifies the tie-break
+with "so a client is never evicted the moment it arrives", which does
+not follow: an arriving session is not in the live set when the victim
+is chosen (<code>session.rs:575-593</code> pushes it afterwards), so it could
+never be a candidate, and the tie-break only decides between sessions
+already there. The rule is right; the reason given for it is not.
+<strong>Fix:</strong> correct all three.</p>
+<p><strong>4. <code>docs/performance.md</code> carries four loose figures.</strong> The "ten
+times" comparison at line 15 is 5.6x at one client and 7.6x at three
+by the curve table's own numbers, and only the marginal per-client
+comparison approaches ten; "7 to 10 MB" a client at line 17 sits
+beside "about 10 MB" in the Choosing section; the 640x480 marginal is
+"between 12 and 17" at line 180 and "13 to 17" at line 208; and the
+Method section lists four commands for a six-row table, so the
+256x192 at 5 fps and 320x240 at 25 fps rows cannot be reproduced.
+Every cell named as run has a result and every unrun item is named as
+such, and the arithmetic for the ceilings, marginals, the 6.9% wall
+time and the 16x bandwidth ratio checks out. <strong>Fix:</strong> reconcile the
+four.</p>
+<p><strong>5. The registry is passed where only a count is wanted.</strong>
+<code>ChannelContext</code>, <code>Agent::new</code> and <code>SessionSummary::new</code> each take the
+whole <code>SessionRegistry</code> and, in three copies of one comment, promise
+to read it only through <code>len()</code>. Each copy has <code>begin</code>, <code>end</code> and
+<code>close</code> within reach, and <code>agent.rs:1364</code> already calls
+<code>registry.sessions()</code>, so the promise is already broken. <strong>Fix:</strong> pass
+a count handle, so the rule is enforced by the type rather than by a
+comment repeated three times.</p>
+<p><strong>6. <code>andris/src/server/channel.rs</code> is three lines under the size
+ratchet</strong>, at 1,497 of 1,500, with <code>AckWindow</code> and <code>round_trip</code> the
+obvious seam. The next change to it fails the hook. <code>agent.rs</code> is
+2,284 lines and <code>config.rs</code> 1,613, both already in the baseline, with
+seams the code itself names -- the clipboard bridge, resize policy and
+flow control in the first, the private-file and ticket helpers in the
+second. <strong>Fix or decline:</strong> splitting is real work and nothing is
+broken today; a decision is owed either way.</p>
+<p><strong>7. Test gaps at four decision points.</strong> Every rule this plan states
+has a test beneath it, and the eviction tie is pinned by
+<code>at_capacity_the_newest_session_is_not_evicted</code> under a paused clock,
+so it would fail if the comparison became <code>&gt;=</code>. What is missing: the
+held-key release at eviction is covered only by a single-session unit
+test, never end to end with a second client taking the desktop, and
+never for a timed-out session, which ends by cancel with no <code>replace</code>;
+<code>andris/tests/liveness.rs</code> pins <code>max_clients = 1</code> in every constructor
+but one, so nothing shows one session timing out while another stays
+live; the shipped default of three never runs with three live clients
+and a fourth arriving; and <code>the_slot_a_timed_out_session_held_is_free</code>
+asserts the <em>absence</em> of a log string in a registry that is already
+empty, which would keep passing if the message were reworded. All four
+are testable on CI. <strong>Fix:</strong> add the cases.</p>
+<p><strong>8. Two properties of the eviction model that are design, not
+defect, and are Mikal's to rule on.</strong> First: a client is evicted on
+the measure it controls least. <code>channel.rs:539</code> stamps <code>heard()</code>
+before a message is classified -- deliberately, because stamping in
+the handlers would miss every <code>PONG</code>, which is all an idle client
+sends -- so any well-framed message resets the measure. A client that
+chatters is never the quietest, while a person watching a static
+desktop answers only <code>PING</code> every 30 seconds, so a client that wants
+the desktop can take it and keep taking it. All clients share one
+ticket, so nothing makes this self-harm. Second: nothing sets
+<code>SO_KEEPALIVE</code> or <code>TCP_USER_TIMEOUT</code> anywhere in <code>andris/src/</code> --
+<code>mod.rs:659</code> sets only <code>set_nodelay</code> -- so <code>--client-timeout</code> is the
+only thing that reclaims a slot from a half-open connection, and
+<code>--client-timeout 0</code> holds such a slot until restart while its help
+text says only that it "disables the deadline". <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/810" title="GitHub Issue: shakenfist/ryll #810">ryll#810</a> opens two
+connections per reconnect attempt, so the one spare slot that
+<code>DEFAULT_MAX_CLIENTS</code> reasons for is one short of known client
+behaviour. Neither is a fault in what the phases built; both are
+consequences of the model those phases chose, and they were not
+visible while andris served one client.</p>
+<p><strong>9. The cross-client clipboard was not audited.</strong> It is outside the
+range, for the reason in the phase 6 section. Reading the current
+<code>agent.rs</code> rather than the patch, its loop-breaking is as documented
+-- one remembered text per session, compared after line-ending
+normalisation, the sender skipped by id, each crossing bounded by
+<code>MAX_CLIPBOARD_TEXT</code> -- but that is not a verdict reached by this
+audit. <strong>Decision owed:</strong> audit #135 and #152 in a pull request of
+their own, or accept their own automated reviews as sufficient and
+record that.</p>
 <h3 id="documentation-index-maintenance">Documentation index maintenance<a class="headerlink" href="#documentation-index-maintenance" title="Permanent link">&para;</a></h3>
 <p>This plan has a row in the <em>Master plans</em> table of
 <code>docs/plans/index.md</code>, added when it was created. Each phase plan
@@ -17195,6 +17420,10 @@ asked:</p>
   carrying the farewell reaches PyPI; 0.2.0 is unpublished, so the
   next release may still take that number.</li>
 </ul>
+<p>Phase 6's audit looked for anything else five phases had fixed and
+found nothing to add here: the plan's work was building the feature,
+not repairing faults, and the two entries above remain the whole list.
+What it found instead is in <em>Items deferred from the push audit</em>.</p>
 <h3 id="back-brief">Back brief<a class="headerlink" href="#back-brief" title="Permanent link">&para;</a></h3>
 <p>Before executing any step of this plan, please back brief the
 operator as to your understanding of the plan and how the work you

@@ -16388,12 +16388,12 @@ connection.</p>
 <tr>
 <td>FIREWALL_MODE</td>
 <td>String (default "enforce")</td>
-<td>Enforcement mode delivered to the proxy. "enforce" applies blocking verdicts (a disallowed message type or an over-cap message terminates the session). "warn" downgrades every blocking verdict to forward-and-log (metric <code>action=observed</code>) so an operator can observe what enforcement <em>would</em> trip against real traffic before enabling it. Case-insensitive; an unrecognised value falls back to "enforce".</td>
+<td>Enforcement mode delivered to the proxy. "enforce" applies blocking verdicts (a disallowed message type or an over-cap message terminates the session). "warn" downgrades every blocking verdict, including the channel gate, to forward-and-log (metric <code>action=observed</code>) so an operator can observe what enforcement <em>would</em> trip against real traffic before enabling it. Case-insensitive; an unrecognised value falls back to "enforce".</td>
 </tr>
 <tr>
 <td>FIREWALL_PERMITTED_CHANNELS</td>
 <td>String (default empty)</td>
-<td>Comma-separated SPICE channel names the proxy may relay (main, display, inputs, cursor, playback, record, tunnel, smartcard, usbredir, port, webdav). Empty means permit all channels; a channel not listed is denied before relay (the client receives a protocol-correct permission-denied).</td>
+<td>Comma-separated SPICE channel names the proxy may relay (main, display, inputs, cursor, playback, record, tunnel, smartcard, usbredir, port, webdav). Empty means every channel the firewall models a message grammar for, which is all of them except <code>record</code>, <code>tunnel</code> and <code>smartcard</code>: the proxy can only observe those, so permitting them is a deployment's decision rather than a default. A deployment that uses audio capture or smartcard passthrough must list the channel here along with every other channel it wants, because naming any channel replaces the default set rather than adding to it. A channel not listed is denied before relay (the client receives a protocol-correct permission-denied).</td>
 </tr>
 </tbody>
 </table>

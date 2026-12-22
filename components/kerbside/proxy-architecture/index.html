@@ -16673,7 +16673,9 @@ carries a <code>host_subject</code>, the backend leg verifies the server certifi
 subject against it using spice-common matching semantics, substituting for
 hostname verification, so a mis-issued or substituted backend certificate is
 rejected. When the console has no <code>host_subject</code>, the CA chain is the only
-identity check. The rustls <code>aws-lc-rs</code> crypto provider is installed at startup.</p>
+identity check by default; a source can instead refuse such consoles with
+<code>require_host_subject</code> (see
+<a href="/components/kerbside/console-sources/#requiring-a-backend-certificate-subject">Console Sources</a>). The rustls <code>aws-lc-rs</code> crypto provider is installed at startup.</p>
 <p>The <code>host_subject</code> in the <code>Target</code> is the console row's, except where the
 source reported the host it minted this session's ticket on -- Proxmox VE
 does, in the <code>spiceproxy</code> response -- in which case that one is used and is
@@ -16728,8 +16730,10 @@ certificate subject (<code>spice_server_cert_subject</code>), and carried throug
 proxy in the <code>AuthorizeConnection</code> <code>Target</code>. That pin is conditional. A node
 that publishes no subject (an older cluster, or a node without a SPICE
 certificate) yields no <code>host_subject</code>, and the backend leg for its consoles
-is then relayed without host-subject enforcement rather than refused
-(<code>backend.rs</code> maps an empty subject to none). The per-source
+is by default relayed without host-subject enforcement rather than refused
+(<code>backend.rs</code> maps an empty subject to none); <code>require_host_subject</code> on the
+source refuses it instead (see
+<a href="/components/kerbside/console-sources/#requiring-a-backend-certificate-subject">Console Sources</a>). The per-source
 <code>synthesize_host_subject</code> option substitutes <code>CN=&lt;node fqdn&gt;</code> in that case,
 which is only correct on the stock <code>cn=hostname</code> PKI and so is off by
 default. See <a href="/components/kerbside/console-sources/#shaken-fist">Console Sources</a>.</p>
@@ -16917,7 +16921,8 @@ SPICE firewall" below.</p>
 allowlist (<code>rust/kerbside-proxy/src/allowlist.rs</code>) is derived per channel and
 direction from the ryll <code>shakenfist-spice-protocol</code> message-type tables.</p>
 <h2 id="transcoding-the-display-channel-experimental">Transcoding the display channel (experimental)<a class="headerlink" href="#transcoding-the-display-channel-experimental" title="Permanent link">&para;</a></h2>
-<p>By default the proxy relays every channel. An experimental alternative
+<p>By default the proxy relays every channel except <code>record</code>, <code>tunnel</code> and
+<code>smartcard</code>, which the channel gate denies unless a deployment names them. An experimental alternative
 terminates the display channel instead: the proxy decodes what the
 hypervisor sends and re-encodes it for the client, sending only what changed,
 as JPEG where the picture is photographic and losslessly otherwise, at the
@@ -17236,7 +17241,25 @@ application-level SPICE firewall, on by default.</p>
    classify as <code>ChannelUnmodeled</code> and get L0-only enforcement plus
    observe-only handling for their message types (never a type-based
    terminate), rather than treating every type on those channels as a
-   violation.
+   violation. Because that is enforcement the firewall cannot perform,
+   the three are excluded from the shipped default permitted set, so the
+   channel gate below fences them unless a deployment names them in
+   <code>FIREWALL_PERMITTED_CHANNELS</code> (issue #137). A deployment which does
+   name one is accepting observe-only handling for it.</p>
+<p><strong>Upgrading.</strong> Releases before this one permitted all eleven channels
+   by default. A deployment using audio capture or smartcard passthrough
+   must now name the channel, and every other channel it wants, in
+   <code>FIREWALL_PERMITTED_CHANNELS</code>. spice-gtk clients normally open a
+   <code>record</code> channel when the server offers one, so on default
+   configuration expect a permission-denied, a
+   <code>kerbside_proxy_denied_total</code> increment and an audit event beginning
+   "Channel type not permitted by firewall policy" per session until <code>record</code>
+   is named or client audio is disabled. An operator who sees that event
+   for <code>record</code>, <code>tunnel</code> or <code>smartcard</code> without ever having set
+   <code>FIREWALL_PERMITTED_CHANNELS</code> is seeing the shipped default, not a
+   policy of their own. <code>FIREWALL_MODE=warn</code> forwards and logs them
+   (<code>rule=channel_not_permitted</code>, <code>action=observed</code>) instead; warn mode is
+   visible in that metric and the log but writes no audit event.
 4. <strong>Verdict.</strong> <code>Forward</code> (write the original framed bytes unchanged) or
    <code>Terminate</code> (flush and end the whole relay — a single SPICE channel is
    one duplex TCP connection, so either direction ending ends the
@@ -17298,8 +17321,11 @@ summary <code>RecordAuditEvent</code> for the whole connection (e.g. "Firewall
 verdicts this connection: disallowed_type (enforced=2, observed=0)").
 Every verdict is also exported live as the Prometheus counter
 <code>kerbside_proxy_firewall_verdicts_total{channel,direction,rule,action}</code>,
-where <code>rule</code> is one of <code>disallowed_type</code>, <code>unmodeled_type</code>, <code>size_cap</code>, or
-<code>rate_cap</code>, and <code>action</code> is <code>enforced</code> or <code>observed</code>.</p>
+where <code>rule</code> is one of <code>disallowed_type</code>, <code>unmodeled_type</code>, <code>size_cap</code>,
+<code>rate_cap</code>, or <code>channel_not_permitted</code>, and <code>action</code> is <code>enforced</code> or
+<code>observed</code>. <code>channel_not_permitted</code> is emitted once per denied or observed
+channel by the pre-relay channel gate rather than from the per-connection
+verdict tally, and its <code>direction</code> is always <code>client_to_server</code>.</p>
 <h3 id="policy-delivery">Policy delivery<a class="headerlink" href="#policy-delivery" title="Permanent link">&para;</a></h3>
 <p>Python continues to own policy; the Rust proxy only enforces it
 ("Python decides policy; Rust enforces it"). The tunable knobs — mode and

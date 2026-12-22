@@ -17155,20 +17155,23 @@ mint. A refused cookie GET is a plain 401, never the login page:
 that would clear the cookie, and let another site log the operator
 out. A form POST would not do, because <code>JWT_CSRF_CHECK_FORM</code> is off,
 so the consoles page's Proxy button is a <code>&lt;button&gt;</code> whose delegated
-listener (<code>templates/includes/proxy-vv-download.html</code>) fetches the
+listener (<code>templates/includes/vv-download.html</code>) fetches the
 file and hands it to the browser as a download. That is JavaScript no
 CI lane runs in a browser
 (<a href="https://github.com/shakenfist/kerbside/issues/764">#764</a>).
 <code>ProxyVvCsrfTestCase</code> in <code>kerbside/tests/unit/test_api_auth.py</code> holds
 the server's half.</p>
 <p>The direct <code>.vv</code> download (<code>/console/direct/&lt;source&gt;/&lt;uuid&gt;/console.vv</code>)
-is the one state-changing GET left under a cookie session. For a source
-that mints tickets it rotates the console's SPICE password, so a page
-an administrator visits can drop live sessions on a named console by
-navigating there: a denial of service, not a disclosure, as the
-response cannot be read cross-origin. It is administrator-only and was
-left as a GET for now; closing it the way the proxy route was is
-tracked in <a href="https://github.com/shakenfist/kerbside/issues/865">#865</a>.</p>
+is split the same way, and for the same reason
+(<a href="https://github.com/shakenfist/kerbside/issues/865">#865</a>). For a
+source that mints tickets it rotates the console's SPICE password, so
+under a cookie GET a page an administrator visited could drop live
+sessions on a named console by navigating there: a denial of service,
+not a disclosure, as the response cannot be read cross-origin. Being
+administrator-only narrowed who could be made to do it, but not
+whether it worked. The Direct button shares the Proxy button's
+listener, which keys on <code>data-kb-vv-url</code> rather than on either route.
+<code>DirectVvCsrfTestCase</code> holds the server's half.</p>
 <h3 id="when-a-session-goes">When a session goes<a class="headerlink" href="#when-a-session-goes" title="Permanent link">&para;</a></h3>
 <p>An operator's session can be expired, missing (the cookie cleared, or
 never set in this browser) or unusable (a cookie which is not a token

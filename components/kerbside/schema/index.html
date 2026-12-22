@@ -16102,6 +16102,7 @@
         string user_domain_id "OpenStack only"
         string project_domain_id "OpenStack only"
         boolean deleted
+        boolean require_host_subject
     }
 
     sources ||--o{ consoles : "sources provide consoles"
@@ -16247,6 +16248,11 @@
 <td>deleted</td>
 <td>boolean</td>
 <td>Soft delete flag</td>
+</tr>
+<tr>
+<td>require_host_subject</td>
+<td>boolean</td>
+<td>Whether a console of this source is refused when its backend has no certificate subject to pin against. <code>NOT NULL</code>, defaulting to false</td>
 </tr>
 </tbody>
 </table>
