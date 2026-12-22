@@ -352,6 +352,14 @@ so a red pull request run blocks enqueue rather than only being visible;
 on a pull request which does not touch those paths the job is skipped, and
 `can_enqueue` counts a skip as success.
 
+The same second step holds a `site_config` filter, exported as
+`site_config_changed`, which has nothing to do with MariaDB: `mkdocs.yml` and
+`mkdocs.yml.tmpl` are excluded from the `code` filter, so a footer-only edit
+to either would skip `sanity_checks`, whose unit suite holds the tests pinning
+the mach33labs footer (`test_mach33labs_links.py`). `sanity_checks` therefore
+also runs when `site_config_changed` is true, which costs a full lint and unit
+run for a one-line edit and is the trade chosen over a separate job.
+
 Two asymmetries are deliberate. The pull request arm is narrower than a code
 change, because installing a database server on every pull request is not
 the trade. The `merge_group` arm is not narrowed at all and stays on

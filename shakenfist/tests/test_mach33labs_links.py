@@ -19,6 +19,8 @@ import os
 import re
 import tomllib
 
+import yaml
+
 from shakenfist.tests import base
 
 
@@ -43,7 +45,7 @@ def _copyright_block(filename):
     placeholders -- so the block is matched textually, and a regex that
     stops matching must not read as an empty footer.
     """
-    with open(os.path.join(_root(), filename)) as f:
+    with open(os.path.join(_root(), filename), encoding='utf-8') as f:
         text = f.read()
 
     return _extract_copyright(text)
@@ -121,3 +123,40 @@ class Mach33labsLinksTestCase(base.ShakenFistTestCase):
             'the template and copies the preamble verbatim, so an edit '
             'made only to mkdocs.yml is lost at the next sync. Change the '
             'template, and mirror it here.')
+
+
+class FooterCiGateTestCase(base.ShakenFistTestCase):
+    """The footer tests only guard the footer if CI runs them on its edits."""
+
+    def setUp(self):
+        super().setUp()
+        path = os.path.join(
+            _root(), '.github', 'workflows', 'functional-tests.yml')
+        with open(path, encoding='utf-8') as f:
+            self.workflow = yaml.safe_load(f)
+        self.jobs = self.workflow['jobs']
+
+    def test_the_filter_names_both_mkdocs_files(self):
+        steps = self.jobs['check_paths']['steps']
+        step = [s for s in steps if s.get('id') == 'live_filter']
+        self.assertEqual(1, len(step), 'check_paths has no live_filter step')
+        filters = yaml.safe_load(step[0]['with']['filters'])
+        self.assertEqual(
+            ['mkdocs.yml', 'mkdocs.yml.tmpl'],
+            sorted(filters.get('site_config', [])),
+            'The site_config filter no longer names both mkdocs files, so '
+            'a footer-only edit skips the unit suite which pins the footer.')
+
+    def test_check_paths_exports_the_filter(self):
+        output = self.jobs['check_paths']['outputs'].get(
+            'site_config_changed', '')
+        self.assertIn('steps.live_filter.outputs.site_config', output)
+        # The filter step does not run on workflow_dispatch, where an unset
+        # output must mean "run it".
+        self.assertIn("|| 'true'", output)
+
+    def test_sanity_checks_reads_the_output(self):
+        self.assertIn(
+            'needs.check_paths.outputs.site_config_changed',
+            str(self.jobs['sanity_checks'].get('if', '')),
+            'sanity_checks no longer runs on a footer-only edit.')

@@ -141,9 +141,9 @@ jobs:
       # 'every' a file must match ALL of a filter's patterns, so a
       # multi-pattern filter there matches nothing at all -- the trap the
       # 'plans' comment above describes. This step takes the default
-      # quantifier, where any one pattern matching is enough, which is the
-      # correct semantics for "did the change touch what the live MariaDB
-      # tests cover?".
+      # quantifier, where any one pattern matching is enough: the right
+      # semantics for "did the change touch what the live MariaDB tests
+      # cover?", and for site_config, which shares the step for that reason.
       #
       # What it covers is the subject of
       # shakenfist/tests/test_mariadb_*_live.py: the migration machinery and
