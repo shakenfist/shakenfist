@@ -46,11 +46,37 @@ def _copyright_block(filename):
     with open(os.path.join(_root(), filename)) as f:
         text = f.read()
 
-    match = re.search(r'^copyright: >-\n((?:[ \t]+\S.*\n)+)', text,
-                      re.MULTILINE)
-    if not match:
+    return _extract_copyright(text)
+
+
+def _extract_copyright(text):
+    # The block runs to the next line starting at column zero, so an
+    # internal blank line (a paragraph break) does not end it.
+    match = re.search(
+        r'^copyright: >-[ \t]*\n((?:(?:[ \t]+\S.*|[ \t]*)\n)*)(?=\S|\Z)',
+        text, re.MULTILINE)
+    if not match or not match.group(1).strip():
         return None
     return ' '.join(match.group(1).split())
+
+
+class CopyrightBlockHelperTestCase(base.ShakenFistTestCase):
+    def test_block_with_internal_blank_line_is_read_whole(self):
+        text = 'site: x\ncopyright: >-\n  one\n\n  two\nnav:\n  - a\n'
+        self.assertEqual('one two', _extract_copyright(text))
+
+    def test_block_at_end_of_file(self):
+        self.assertEqual(
+            'one', _extract_copyright('copyright: >-\n  one\n'))
+
+    def test_different_scalar_marker_is_absent(self):
+        self.assertIsNone(_extract_copyright('copyright: |\n  one\n'))
+
+    def test_absent_block(self):
+        self.assertIsNone(_extract_copyright('site_name: x\n'))
+
+    def test_empty_block(self):
+        self.assertIsNone(_extract_copyright('copyright: >-\nnav: []\n'))
 
 
 class Mach33labsLinksTestCase(base.ShakenFistTestCase):

@@ -82,6 +82,7 @@ jobs:
       code_changed: ${{ steps.filter.outputs.code || 'true' }}
       plans_changed: ${{ steps.filter.outputs.plans || 'true' }}
       live_mariadb_changed: ${{ steps.live_filter.outputs.live_mariadb || 'true' }}
+      site_config_changed: ${{ steps.live_filter.outputs.site_config || 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: github.event_name != 'workflow_dispatch'
@@ -173,6 +174,13 @@ jobs:
               - 'tools/ci-enum-widening-test.sh'
               - 'tools/ci-install-mariadb.sh'
               - 'tools/bootstrap-mariadb.sql'
+            # mkdocs.yml and its template are excluded from 'code' above,
+            # so a footer-only edit would skip the unit suite, which holds
+            # the tests pinning that footer (test_mach33labs_links.py). It
+            # lives in this step because it needs the default quantifier.
+            site_config:
+              - 'mkdocs.yml'
+              - 'mkdocs.yml.tmpl'
 
       # A superseded merge group run cancels itself here, before any of its
       # jobs enter the merge-group-keyed concurrency groups below. Without
@@ -315,6 +323,7 @@ jobs:
     if: >-
       needs.check_paths.outputs.code_changed != 'false'
       || needs.check_paths.outputs.plans_changed == 'true'
+      || needs.check_paths.outputs.site_config_changed == 'true'
     outputs:
       flake8_failed: ${{ steps.flake8.outcome == 'failure' }}
     # Keyed as automated_delinter's is, for the reasons given there.
