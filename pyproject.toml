@@ -193,7 +193,7 @@ dependencies = [
 [project.urls]
 "Homepage" = "https://shakenfist.com"
 "Bug Tracker" = "https://github.com/shakenfist/shakenfist/issues"
-"Commercial support" = "https://mach33labs.com/work-with-us/"
+"Commercial support" = "https://mach33labs.com/projects/shakenfist/"
 
 [project.scripts]
 sf-ctl = "shakenfist.client.ctl:cli"

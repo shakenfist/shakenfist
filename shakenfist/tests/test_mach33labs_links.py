@@ -1,0 +1,97 @@
+# Copyright 2026 Michael Still and contributors
+
+"""Tests for the links to mach33labs.com.
+
+The mach33labs-links audit requires a URL on mach33labs.com to be this
+repository's project sheet wherever the site publishes one. It reads
+the sitemap to learn which sheets exist, which a unit test cannot, so
+SHEET_URL is pinned here instead.
+
+Both links fail silently, so they are pinned at commit time rather
+than left to the audit a day later. pyproject.toml's entry reads as a
+support link whichever page it names, and the docs sync regenerates
+mkdocs.yml from mkdocs.yml.tmpl, copying the preamble verbatim, so a
+footer edit made only to the generated file works until the next sync
+drops it. The audit never reads the footer at all.
+"""
+
+import os
+import re
+import tomllib
+
+from shakenfist.tests import base
+
+
+# Retiring the sheet is a decision to take deliberately, in the
+# company of these tests, and not a URL to quietly replace.
+SHEET_URL = 'https://mach33labs.com/projects/shakenfist/'
+
+MKDOCS_FILES = ['mkdocs.yml', 'mkdocs.yml.tmpl']
+
+
+def _root():
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.dirname(os.path.dirname(here))
+
+
+def _copyright_block(filename):
+    """Return the mkdocs copyright footer as one whitespace-collapsed line.
+
+    Returns None when the block is absent, which the callers treat as a
+    failure: neither file parses as YAML -- mkdocs.yml carries
+    python/name: tags and the template's nav holds %%component%%
+    placeholders -- so the block is matched textually, and a regex that
+    stops matching must not read as an empty footer.
+    """
+    with open(os.path.join(_root(), filename)) as f:
+        text = f.read()
+
+    match = re.search(r'^copyright: >-\n((?:[ \t]+\S.*\n)+)', text,
+                      re.MULTILINE)
+    if not match:
+        return None
+    return ' '.join(match.group(1).split())
+
+
+class Mach33labsLinksTestCase(base.ShakenFistTestCase):
+    def test_pyproject_support_url_is_the_sheet(self):
+        with open(os.path.join(_root(), 'pyproject.toml'), 'rb') as f:
+            urls = tomllib.load(f)['project']['urls']
+
+        self.assertIn(
+            SHEET_URL, list(urls.values()),
+            'No pyproject.toml [project.urls] entry points at %s. The '
+            'mach33labs-package-urls audit requires this repository\'s '
+            'sheet there while the site publishes one, so a more '
+            'inviting page such as /work-with-us/ fails it. Found: %s'
+            % (SHEET_URL, sorted(urls.values())))
+
+    def test_site_footer_links_to_the_sheet(self):
+        for filename in MKDOCS_FILES:
+            block = _copyright_block(filename)
+            self.assertIsNotNone(
+                block,
+                '%s has no copyright block, or its shape changed so that '
+                'the footer is no longer read. Either way the sheet link '
+                'below is unguarded.' % filename)
+            self.assertIn(
+                SHEET_URL, block,
+                'The %s copyright footer no longer links to %s. That link '
+                'is what makes shakenfist.com a project site which links '
+                'back to mach33labs.com, which other repositories rely on '
+                'to satisfy the mach33labs-links rule with a '
+                'shakenfist.com URL.' % (filename, SHEET_URL))
+
+    def test_site_footer_matches_its_template(self):
+        blocks = {f: _copyright_block(f) for f in MKDOCS_FILES}
+        for filename, block in blocks.items():
+            self.assertIsNotNone(
+                block, '%s has no copyright block to compare.' % filename)
+
+        self.assertEqual(
+            blocks['mkdocs.yml.tmpl'], blocks['mkdocs.yml'],
+            'The copyright footer in mkdocs.yml has drifted from '
+            'mkdocs.yml.tmpl. The docs sync regenerates mkdocs.yml from '
+            'the template and copies the preamble verbatim, so an edit '
+            'made only to mkdocs.yml is lost at the next sync. Change the '
+            'template, and mirror it here.')
