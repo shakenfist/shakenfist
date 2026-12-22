@@ -11,7 +11,7 @@ Every workflow in `.github/workflows/`:
 | Workflow | Purpose | Trigger |
 |----------|---------|---------|
 | `functional-tests.yml` | Main CI: lint, unit tests, functional tests, credential scanning, and the automated reviewer, delinter and exception fixer jobs. The functional jobs deploy nested test clusters via the `shakenfist.shakenfist` Ansible collection (`shakenfist/deploy/collection/`), driven by the reusable `smoke-cluster` workflow in the `shakenfist/actions` repository | PR, merge_group |
-| `docs-tests.yml` | Build and test documentation | PR touching `docs/**` or `mkdocs.yml` |
+| `docs-tests.yml` | Build and test documentation | PR touching `docs/**`, `mkdocs.yml` or `mkdocs.yml.tmpl` (the build reads only `mkdocs.yml`; the template is guarded by the unit suite) |
 | `agent-context.yml` | Lint the agent context -- `AGENTS.md` and `.claude/` -- for malformed frontmatter, smuggled instructions, embedded credentials and dangerous hook configuration, by running the `skillsaw` pre-commit hook. Advisory: see Branch Protection | PR or push to `develop` touching the agent context, `.pre-commit-config.yaml` or the workflow itself |
 | `mermaid-lint.yml` | Render every tracked mermaid diagram and fail on one that does not parse (runs `tools/mermaid-lint.sh` in the pinned mermaid-cli container, on a `debian-13-docker` runner because it needs a docker daemon). Advisory: see Branch Protection | PR or push to `develop` touching markdown, the script, its exclude file or the workflow itself |
 | `code-formatting.yml` | Whole-tree formatting sweep | Daily schedule, manual, self-test PR |
@@ -351,6 +351,14 @@ multi-pattern filter matches nothing at all. `can_enqueue` needs the job,
 so a red pull request run blocks enqueue rather than only being visible;
 on a pull request which does not touch those paths the job is skipped, and
 `can_enqueue` counts a skip as success.
+
+The same second step holds a `site_config` filter, exported as
+`site_config_changed`, which has nothing to do with MariaDB: `mkdocs.yml` and
+`mkdocs.yml.tmpl` are excluded from the `code` filter, so a footer-only edit
+to either would skip `sanity_checks`, whose unit suite holds the tests pinning
+the mach33labs footer (`test_mach33labs_links.py`). `sanity_checks` therefore
+also runs when `site_config_changed` is true, which costs a full lint and unit
+run for a one-line edit and is the trade chosen over a separate job.
 
 Two asymmetries are deliberate. The pull request arm is narrower than a code
 change, because installing a database server on every pull request is not

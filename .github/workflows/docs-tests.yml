@@ -11,6 +11,7 @@ on:
     paths:
       - 'docs/**'
       - mkdocs.yml
+      - mkdocs.yml.tmpl
 
 
 env:
