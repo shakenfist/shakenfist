@@ -15820,7 +15820,7 @@ commands available on a PR.</p>
 <tr>
 <td><code>docs-tests.yml</code></td>
 <td>Build and test documentation</td>
-<td>PR touching <code>docs/**</code> or <code>mkdocs.yml</code></td>
+<td>PR touching <code>docs/**</code>, <code>mkdocs.yml</code> or <code>mkdocs.yml.tmpl</code> (the build reads only <code>mkdocs.yml</code>; the template is guarded by the unit suite)</td>
 </tr>
 <tr>
 <td><code>agent-context.yml</code></td>
@@ -16283,6 +16283,13 @@ multi-pattern filter matches nothing at all. <code>can_enqueue</code> needs the 
 so a red pull request run blocks enqueue rather than only being visible;
 on a pull request which does not touch those paths the job is skipped, and
 <code>can_enqueue</code> counts a skip as success.</p>
+<p>The same second step holds a <code>site_config</code> filter, exported as
+<code>site_config_changed</code>, which has nothing to do with MariaDB: <code>mkdocs.yml</code> and
+<code>mkdocs.yml.tmpl</code> are excluded from the <code>code</code> filter, so a footer-only edit
+to either would skip <code>sanity_checks</code>, whose unit suite holds the tests pinning
+the mach33labs footer (<code>test_mach33labs_links.py</code>). <code>sanity_checks</code> therefore
+also runs when <code>site_config_changed</code> is true, which costs a full lint and unit
+run for a one-line edit and is the trade chosen over a separate job.</p>
 <p>Two asymmetries are deliberate. The pull request arm is narrower than a code
 change, because installing a database server on every pull request is not
 the trade. The <code>merge_group</code> arm is not narrowed at all and stays on
