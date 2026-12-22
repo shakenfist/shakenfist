@@ -1390,6 +1390,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../several-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Several clients at once
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1399,10 +1427,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1420,8 +1448,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1482,10 +1510,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1503,8 +1531,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16273,12 +16301,13 @@ visible to the other. This is what to expect.</p>
   running session, and from then on SPICE keys type through the new
   layout too: the same key that typed <code>y</code> types <code>z</code>. Andris needs no
   restart for this.</li>
-<li><strong>Lock keys follow whoever synchronised last.</strong> Each client sets the
-  desktop's Caps Lock, Num Lock and Scroll Lock to match its own when
-  it synchronises. FreeRDP does so whenever its window takes the
-  focus. Ryll does so when it connects, and sends Num Lock on and Caps
-  Lock off. A lock set from one client therefore holds until the other
-  synchronises.</li>
+<li><strong>Lock keys follow whoever synchronised last.</strong> The desktop has one
+  set of Caps Lock, Num Lock and Scroll Lock, and each client sets them
+  to match its own when it synchronises; how that works is in
+  <a href="/components/andris/several-clients/#lock-keys">several-clients.md</a>. FreeRDP
+  synchronises whenever its window takes the focus, so moving the focus
+  between an RDP window and a SPICE one hands the locks over, to
+  whichever host's keyboard the window just focused belongs.</li>
 <li><strong>A resize reaches SPICE as a new surface.</strong> When the RDP client
   resizes the session, or reconnects with another size, the X server
   changes size and andris tells the SPICE client about a new surface of

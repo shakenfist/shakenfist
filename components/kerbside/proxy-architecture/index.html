@@ -1214,6 +1214,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../andris/several-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Several clients at once
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1223,10 +1251,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1244,8 +1272,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1306,10 +1334,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1327,8 +1355,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -17009,6 +17037,14 @@ escapes are emitted only when stdout is a terminal, and a redirected log gets
 plain text. This matters for anything that parses the log — with colour on,
 <code>tracing</code> renders a structured field as <code>name&lt;esc&gt;[0m&lt;esc&gt;[2m=&lt;esc&gt;[0mvalue</code>,
 so a search for a literal <code>name=</code> finds nothing at all.</p>
+<p>Every relayed channel logs exactly one <code>relay ended</code> line when it finishes,
+carrying its <code>connection_ref</code>. A client that drops its TCP connection without
+a TLS <code>close_notify</code> ends routinely: the line stays at INFO and names the
+cause in a <code>reason=</code> field, because ryll's client does this on every channel
+of every session and a lane full of WARNs that mean nothing hides the one
+that does not. <code>relay ended with error</code>, at WARN with an <code>error=</code> field, is
+therefore a relay fault: a write that failed, a frame the policy refused, or
+a stream that broke in some other way.</p>
 <h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Permanent link">&para;</a></h2>
 <h3 id="token-validation">Token Validation<a class="headerlink" href="#token-validation" title="Permanent link">&para;</a></h3>
 <p>Tickets are validated by the control plane, not the proxy: <code>AuthorizeConnection</code>
@@ -17082,10 +17118,10 @@ is:</p>
 </ol>
 <p>The maintenance loop clears a stored ticket once it or its token has expired.
 A replacement ticket leaves a session's established channels connected;
-QEMU's <code>set_password</code> keeps connected clients. Separately, a SPICE server
-serves one client at a time and drops its connected client when another
-links, so a second session on the same VM disconnects the first regardless of
-tickets.</p>
+QEMU's <code>set_password</code> keeps connected clients. Separately, the hypervisor's
+SPICE server serves one client at a time and drops its connected client when
+another links, so a second session on the same VM disconnects the first
+regardless of tickets.</p>
 <p><strong>Worst case for the gRPC worker pool.</strong> Every channel waiting on the row lock
 occupies one of the <code>API_GRPC_WORKERS</code> threads (default 8) serving
 <code>AuthorizeConnection</code> for the whole of the wait. With a healthy engine the

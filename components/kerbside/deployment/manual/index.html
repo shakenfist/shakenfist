@@ -1214,6 +1214,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../../andris/several-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Several clients at once
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1223,10 +1251,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1244,8 +1272,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1306,10 +1334,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1327,8 +1355,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15946,7 +15974,13 @@ network. <code>systemd-analyze security kerbside-daemon</code> shows what each
 directive buys. The units assume systemd 247 or later, which every
 directive in them needs; an older systemd starts them anyway,
 ignoring the directives it does not know with a warning in the
-journal, so check there on an older host.</p>
+journal, so check there on an older host. To check a host of your
+own rather than its journal, run
+<a href="https://github.com/shakenfist/kerbside/blob/develop/tools/sf-e2e/check-unit-sandbox.py"><code>tools/sf-e2e/check-unit-sandbox.py</code></a>
+there: it compares what each unit asks for with what systemd reports
+applying, and says which directive went missing. The <code>sf-e2e</code> lane runs
+it on every pull request, so the claims above are checked against a real
+systemd and not only against the unit text.</p>
 <p>Every file this page has you copy, the units included, lives in the
 repository rather than in the wheel. The links here go to <code>develop</code>,
 which is the code being worked on rather than the release you

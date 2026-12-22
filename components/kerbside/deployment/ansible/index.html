@@ -1214,6 +1214,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../../andris/several-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Several clients at once
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1223,10 +1251,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1244,8 +1272,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1306,10 +1334,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1327,8 +1355,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15996,7 +16024,11 @@ describes, call the role from a playbook of your own. The README's
 <a href="https://github.com/shakenfist/kerbside/blob/develop/ansible/README.md#entry-points">Entry points</a>
 gives a minimal playbook. Run the <code>validate</code> entry point as a play of
 its own, before the deploy, so that a configuration which cannot work
-is refused before any host changes. Your sources go in as a list, in
+is refused before any host changes. A playbook which calls the role
+through <code>main</code> runs <code>validate</code> not at all; <code>bootstrap</code> repeats the few
+of its checks which stop a deploy doing something other than what it
+was asked, but not the rest, which only say more clearly why a deploy
+was going to fail anyway. Your sources go in as a list, in
 the form <a href="/components/kerbside/console-sources/">console-sources.md</a> describes, and
 the README's
 <a href="https://github.com/shakenfist/kerbside/blob/develop/ansible/README.md#console-sources">Console sources</a>
@@ -16063,9 +16095,10 @@ rather than refusing it: a misspelled name would otherwise do nothing,
 and say nothing.</p>
 <p>Each value is written as one INI line, so it must be one line of
 text, a number or a boolean. <code>validate</code> refuses a null (usually a
-vault variable which did not resolve), a list or a mapping (which
-would be written as its Python repr), and text with a line break in
-it (which would be written as more than one line). A setting which
+vault variable which did not resolve), and <code>validate</code> and <code>bootstrap</code>
+both refuse a list or a mapping (which would be written as its Python
+repr) and text with a line break in it (which would be written as more
+than one line). A setting which
 takes several values, such as <code>firewall_permitted_channels</code>, takes
 them as one line, the way <a href="/components/kerbside/configuration/">configuration.md</a>
 spells it.</p>

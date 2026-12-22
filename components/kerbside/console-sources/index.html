@@ -1214,6 +1214,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../andris/several-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Several clients at once
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1223,10 +1251,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1244,8 +1272,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1306,10 +1334,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1327,8 +1355,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16424,8 +16452,8 @@ only; oVirt, not Proxmox) mint through the same deadline with a lifetime
 of <code>CONSOLE_TOKEN_DURATION</code>; an errored source answers 404 and any other
 failure 502.</p>
 <p>Only one client is served per VM at a time: when a second session
-connects to a VM, the SPICE server drops the first session's client,
-regardless of tickets. That is unchanged by how tickets are minted.</p>
+connects to a VM, the hypervisor's SPICE server drops the first session's
+client, regardless of tickets. That is unchanged by how tickets are minted.</p>
 <p>Kerbside connects to the hypervisor's SPICE ports directly, so it needs L3
 reachability to every hypervisor, and oVirt's own SPICE proxy
 (<code>SpiceProxyDefault</code>) is not in the path. See
@@ -16543,7 +16571,7 @@ reuse the ticket until 10 seconds before it expires, and a channel which
 connects after that mints a fresh one. Minting a ticket replaces the VM's
 password, which does not disconnect clients already connected. A second session
 to the same console does disconnect the first, because qemu's SPICE server
-serves one client at a time, as it does for any SPICE client.</p>
+serves one client at a time.</p>
 <p>A mint reads the VM list and the VM's configuration before it asks for the
 ticket, and each request is bounded at 5 seconds. A failure denies the channel
 (<code>console ticket unavailable</code>) and is audited with the exception's class name.

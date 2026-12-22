@@ -1214,6 +1214,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../../andris/several-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Several clients at once
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1223,10 +1251,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1244,8 +1272,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1306,10 +1334,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1327,8 +1355,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16572,7 +16600,7 @@ there is a confined process to put it in.</p>
 <td>9. Tests and fuzzing</td>
 <td><a href="/components/instar/plans/PLAN-http-input-phase-09-tests/">PLAN-http-input-phase-09-tests.md</a></td>
 <td>Complete</td>
-<td>98c5a483</td>
+<td>57210d82, 98c5a483</td>
 </tr>
 <tr>
 <td>10. Documentation and threat model</td>
@@ -16589,13 +16617,13 @@ there is a confined process to put it in.</p>
 <tr>
 <td>12. Whole-body sources and <code>--spool</code></td>
 <td><a href="/components/instar/plans/PLAN-http-input-phase-12-spool/">PLAN-http-input-phase-12-spool.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>7f9264da</td>
 </tr>
 <tr>
 <td>13. Push audit</td>
-<td>-</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-http-input-phase-13-push-audit/">PLAN-http-input-phase-13-push-audit.md</a></td>
+<td>Complete</td>
 <td></td>
 </tr>
 </tbody>
@@ -16605,7 +16633,11 @@ more than one pull request, and the push audit reads every commit it
 names. Phase 6 has two: <code>4e579ebd</code> is the phase itself (#1073), and
 <code>df33a60a</code> is #1076, a follow-up that corrected documentation claims
 the phase's own review had questioned. The follow-up is listed because
-an audit that read only the first commit would never see that diff.</p>
+an audit that read only the first commit would never see that diff.
+Phase 9 has two for a different reason: <code>57210d82</code> is #1098, which
+landed the phase plan alone, and <code>98c5a483</code> is #1112, which landed the
+work. Phase 9 is the only phase whose plan did not land inside its
+implementation's pull request.</p>
 <p><strong>1. Guest I/O wait.</strong> Replace the iteration-counted spin in
 <code>src/core/src/virtio.rs</code> <code>do_request</code> with a wait that does not
 expire because the host was slow. Open question 5 settled this as a
@@ -17064,7 +17096,9 @@ and revalidated on every read with <code>If-Range</code>, and a contradiction is
 from the byte the body stopped at rather than from the start of the
 block, and that is an optimisation of a 64 KiB retry rather than a
 failure semantic.</p>
-<p><em><code>--spool</code> is not a flag, and it is not this phase.</em> The fetcher holds
+<p><em><code>--spool</code> is not a flag, and it is not this phase.</em> <strong>Phase 12
+measured the reasoning below false; it is kept as the record of why the
+split was made, not as a description of the code.</strong> The fetcher holds
 no <code>open</code> syscall and a deny-all Landlock ruleset, so it cannot write a
 spool file; and <code>refusal_at_open</code> rejects a <code>200</code> outright, so there is
 no path on which a whole body is even read. Spooling therefore needs a
@@ -17073,9 +17107,15 @@ and a privileged-side writer with its own size, disk-full and
 temp-file-safety story. The operator split it out on 2026-12-12 as
 <strong>phase 12</strong>, with the push audit moved to 13, on the same reasoning
 that put chain reuse at 11: appending costs no renumbering, and the
-promise already shipped in <code>client.rs:143</code> ("reading a source whole
-needs <code>--spool</code>, which instar does not have yet") stays honest while
-it waits.</p>
+promise already shipped in <code>client.rs</code> ("reading a source whole needs
+<code>--spool</code>, which instar does not have yet") stays honest while it
+waits.</p>
+<p>What phase 12 found is that the fetcher cannot <em>open</em> a file but can
+<em>write</em> one: <code>write</code>, <code>writev</code>, <code>close</code> and <code>recvmsg</code> are all in its
+allowlist, and the Landlock ruleset governs path-based access and so
+never reaches a descriptor that arrived over a socket. The body
+therefore drains to a descriptor the privileged side creates, and no
+sequential-stream mode was needed. See the phase 12 section.</p>
 <p><em>Progress is absent for a remote input, and nearly absent for a local
 one.</em> The guest's call-table progress reaches the host and is rendered
 by <code>format_message</code> (<code>src/vmm/src/main.rs:2685-2712</code>), but every caller
@@ -18333,6 +18373,26 @@ chosen to defer to here, so that we do not forget them.</p>
   and is asserted nowhere. Phase 10 found this while deciding what the
   threat model may claim, and the section is written to claim only what
   the file-backed read-back supports.</li>
+<li><strong>A chunked-transfer decoder, so that a server with no
+  <code>Content-Length</code> could be spooled.</strong> Phase 12 drains a whole body
+  only when it knows the length in advance; a chunked reply is refused
+  rather than decoded. Deferred by phase 12 and recorded here at its
+  close-out.</li>
+<li><strong>A <code>--spool</code> that copies only when the server forces it.</strong> The flag
+  as shipped is the operator asserting that a whole-body copy is
+  acceptable, so it spools whenever the source needs it. A mode that
+  spools only on a range-less <code>200</code>, and streams otherwise, would need
+  its own flag and its own contract. Deferred by phase 12.</li>
+<li><strong>No end-to-end test of the <code>SIGXFSZ</code> backstop.</strong> The spool writer's
+  size cap is enforced twice, by the privileged side's own accounting
+  and by <code>RLIMIT_FSIZE</code> on the fetcher, and only the first is covered
+  by a test. The second fires as a signal, which is awkward to provoke
+  from the integration harness. Deferred by phase 12.</li>
+<li><strong>The windowed tests' server rig should come out of
+  <code>src/fetch/src/remote/tests.rs</code>.</strong> Drain and window cases now share
+  one file large enough that the source-size ratchet carries a raised
+  baseline for it; extracting the rig would let both shrink. Deferred
+  by phase 12.</li>
 </ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <p>This section should list any bugs we encounter during development

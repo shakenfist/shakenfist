@@ -1214,6 +1214,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../andris/several-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Several clients at once
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1223,10 +1251,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1244,8 +1272,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1306,10 +1334,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1327,8 +1355,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -8676,6 +8704,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#paths-from-one-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paths from one machine
+      
+    </span>
+  </a>
   
 </li>
       
@@ -16497,6 +16536,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#paths-from-one-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paths from one machine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#dependency-pinning" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -17612,6 +17662,35 @@ each one. Thirteen mutations now; add one whenever a file starts
 spelling either threshold out, or a pattern is added to either exclude
 file. It is a manual proof and no CI lane runs it. What
 CI enforces is the unit test.</p>
+<h2 id="paths-from-one-machine">Paths from one machine<a class="headerlink" href="#paths-from-one-machine" title="Permanent link">&para;</a></h2>
+<p>No tracked file names an absolute path that exists on one developer's
+workstation. A default like that works for its author and fails for
+every other checkout -- and fails silently where the path happens to
+exist and hold something else. Derive the path instead, usually from
+the script's own location, and let the validation name what it tried.</p>
+<p>Two things enforce it: the <code>developer-paths</code> pre-commit hook, which is
+the fast local signal, and
+<code>kerbside/tests/unit/test_developer_paths.py</code>, which reads the hook's
+own pattern and sweeps every tracked file, so <code>tox -e py3</code> gates the
+merge of a code change pushed with <code>--no-verify</code>. A docs-only branch
+skips that job, so it relies on the hook alone.</p>
+<p>The hook matches this fleet's two Linux workstation roots literally
+rather than a general <code>/home/&lt;user&gt;/</code>, because the CI images use
+<code>/home/debian/</code> for real -- <code>functional-tests.yml</code> reads an ansible
+inventory from there. The macOS home root needs no such care and is
+matched in general, since no image in the fleet has one. The gap that
+leaves is a contributor whose home is some third Linux path: the hook
+will not catch them, and the review that reads their patch is what
+does.</p>
+<p>The hook's own file is the only place the matched roots are spelled
+out. Naming one anywhere else -- in this file, or in a test fixture --
+is itself a workstation path in a tracked file, so
+<code>test_the_pattern_catches_each_workstation_root</code> assembles its samples
+from pieces rather than writing them. <code>docs/plans/</code> is exempt: plans are dated records
+of the tree as it was, and several are retired and pinned by sha, so
+rewriting one falsifies the record. A blanket widening of the
+exemptions fails the test, which asserts by behaviour that a handful
+of ordinary files are still read.</p>
 <h2 id="dependency-pinning">Dependency pinning<a class="headerlink" href="#dependency-pinning" title="Permanent link">&para;</a></h2>
 <p>Indirect (transitive) dependencies are pinned in <code>pyproject.toml</code>
 between the <code># START_OF_INDIRECT_DEPS</code> and <code># END_OF_INDIRECT_DEPS</code>

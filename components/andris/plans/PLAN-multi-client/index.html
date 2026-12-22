@@ -1216,6 +1216,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../several-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Several clients at once
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1225,10 +1253,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1246,8 +1274,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1310,10 +1338,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" checked>
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1331,8 +1359,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16392,7 +16420,10 @@ authenticates begins a session and replaces the one before it:
 A secondary channel must name the current session or be refused
 with <code>BadConnectionId</code> (<code>server/link.rs:337</code>). That was the right
 call for phase 4 of the X11 desktop plan, and it is written down
-as a commitment in seven places:</p>
+as a commitment in eight places. The quotations and line numbers
+below are as this plan found them on 2026-11-17; phase 1 made all
+eight say something true, and every line has since moved (see
+<code>PLAN-multi-client-phase-05-docs.md</code>, finding 1):</p>
 <table>
 <thead>
 <tr>
@@ -16610,7 +16641,10 @@ instead of stealing it.</p>
    duplication of capture and encode is either shared or
    explicitly deferred with numbers behind the decision.</li>
 <li>The documentation reversal is complete: no page says andris
-   serves one client at a time while another says it does not.</li>
+   serves one client at a time while another says it does not.
+   <strong>Met in phase 5</strong>, which also gave the rules for a shared
+   desktop one home in <code>docs/several-clients.md</code> and retired the
+   commitment at <code>PLAN-x11-desktop.md:122</code>.</li>
 </ol>
 <p>Not covered: multi-monitor, migration, per-client views of
 different regions or sizes, read-only or view-only clients, any
@@ -16744,13 +16778,22 @@ is planned. Each carries a recommendation.</p>
    a time" in its documentation describes the <em>backend</em> SPICE
    server's behaviour rather than a rule kerbside enforces --
    <code>docs/console-sources.md:256-258</code> and
-   <code>docs/proxy-architecture.md:501-504</code> -- which is exactly the
+   <code>docs/proxy-architecture.md:518-524</code> -- which is exactly the
    property this plan removes from andris. What that leaves is a
-   cross-repository documentation debt for phase 5:
-   <code>docs/console-sources.md:256</code> and <code>:367</code>,
-   <code>docs/proxy-architecture.md:502</code> and <code>docs/testing.md:1148</code>
-   state the limit as general to SPICE backends, and will be wrong
-   for an andris backend.</p>
+   cross-repository documentation debt for phase 5, and phase 5's
+   survey found it both larger and milder than this answer first
+   recorded. Seven places say it, not four:
+   <code>docs/console-sources.md:256</code> and <code>:370</code>,
+   <code>docs/proxy-architecture.md:523</code>, <code>docs/testing.md:1447</code>,
+   <code>docs/use-cases/ovirt.md:124</code>,
+   <code>docs/use-cases/proxmox.md:117-118</code> and <code>:326</code>, and
+   <code>docs/direct-qemu-harness.md:294</code>. None of them is wrong today:
+   kerbside has no andris console source, so each is a true
+   statement about the hypervisor it reaches. Four of them
+   generalise it to SPICE servers as a class, which andris is a
+   counter-example to, so what phase 5 owes them is narrowing to
+   name qemu's or the hypervisor's SPICE server, not reversal. See
+   <code>PLAN-multi-client-phase-05-docs.md</code>, finding 5 and decision 7.</p>
 <h2 id="execution">Execution<a class="headerlink" href="#execution" title="Permanent link">&para;</a></h2>
 <p>Phases land in andris. Phase plans are written with <code>/next-phase</code>
 as each phase comes up.</p>
@@ -16785,13 +16828,13 @@ as each phase comes up.</p>
 <tr>
 <td>4. The cost of a second client</td>
 <td>PLAN-multi-client-phase-04-cost.md</td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>ef0dced</td>
 </tr>
 <tr>
 <td>5. The documentation reversal</td>
 <td>PLAN-multi-client-phase-05-docs.md</td>
-<td>Not started</td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16945,21 +16988,31 @@ feeding N encoders, each keeping its own shadow — is worth
 building, and either build it or record the numbers and defer it to
 Future work. A deferral with measurements behind it is a result.</p>
 <h3 id="phase-5-the-documentation-reversal">Phase 5: The documentation reversal<a class="headerlink" href="#phase-5-the-documentation-reversal" title="Permanent link">&para;</a></h3>
-<p>Phase 1 already made the seven places in the table above say
+<p>Planned in
+<a href="/components/andris/plans/PLAN-multi-client-phase-05-docs/">PLAN-multi-client-phase-05-docs.md</a>.</p>
+<p>Phase 1 already made the eight places in the table above say
 something true, because a default of 3 left them wrong the moment
 it landed: the design commitment is now a bounded number of
-clients, three by default, rather than one client. What this phase
-owes is the rest -- check that none of them contradicts another
-after phases 2 to 4 have changed behaviour again, and add a
-<code>docs/</code> page on sharing a desktop between clients that states the
-arbitration rules in one place. The cross-reference at
-<code>PLAN-x11-desktop.md:125</code> was added when this plan was created;
-what phase 5 still owes is the commitment at
-<code>PLAN-x11-desktop.md:122</code>, which this plan reverses and which
-should say so once the code has landed.</p>
-<p><code>ARCHITECTURE.md</code> changes because the shape of the system changed —
-the session registry row and the design commitments. <code>AGENTS.md</code>
-changes only if a convention did.</p>
+clients, three by default, rather than one client. Phase 5's
+survey checked all eight against the tree and found every one of
+them still true after phases 2 to 4, and no two live pages
+contradicting each other.</p>
+<p>What that leaves is where the rules live rather than whether they
+are right. The arbitration rules are stated across four sections
+of <code>docs/running.md</code> -- the cap and the eviction under a heading
+about listeners and TLS -- and the lock-key rule only in
+<code>docs/xrdp.md</code>, framed as RDP beside SPICE. The phase gives them
+one home, <code>docs/several-clients.md</code>, by moving them there rather
+than restating them. It also retires the commitment at
+<code>PLAN-x11-desktop.md:122</code>, which this plan reverses and which the
+cross-reference at <code>:125</code> already says it reverses, and the
+Future work entry at <code>:1019</code> that this plan has shipped; and it
+narrows kerbside's seven general claims (open question 5).</p>
+<p><code>ARCHITECTURE.md</code> does <strong>not</strong> change for the shape of the system:
+phases 1 to 3 already edited the session-registry row and the
+design commitment, and both say the right thing. What it gains is
+a link to the new page. <code>AGENTS.md</code> does not change: no convention
+did.</p>
 <h3 id="phase-6-push-audit">Phase 6: Push audit<a class="headerlink" href="#phase-6-push-audit" title="Permanent link">&para;</a></h3>
 <p>Run <code>PUSH-AUDIT.md</code> over the merge commits recorded in the <code>Merged</code>
 column for every phase above.</p>
@@ -17012,7 +17065,15 @@ because the following statements will be true:</p>
   <code>logging::message_names</code>, so kerbside will accept it.</li>
 <li>No code was translated from x11spice or spice-server.</li>
 <li>No page of documentation says andris serves one client at a time
-  while another says it does not.</li>
+  while another says it does not. <strong>Met.</strong> Phase 5 checked it by
+  grep over <code>README.md</code>, <code>AGENTS.md</code>, <code>ARCHITECTURE.md</code> and
+  <code>docs/*.md</code>: no live page says it at all, every page that names
+  the cap's default says three, and each of the nine rules is
+  stated in <code>docs/several-clients.md</code> and reached from the others
+  by a link. <code>docs/plans/</code> is out of that scope on purpose -- a
+  phase plan records what was true when it ran. The commands and
+  their output are in
+  <a href="/components/andris/plans/PLAN-multi-client-phase-05-docs/">PLAN-multi-client-phase-05-docs.md</a>.</li>
 </ul>
 <h3 id="documentation-index-maintenance">Documentation index maintenance<a class="headerlink" href="#documentation-index-maintenance" title="Permanent link">&para;</a></h3>
 <p>This plan has a row in the <em>Master plans</em> table of
