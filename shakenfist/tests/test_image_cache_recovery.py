@@ -161,6 +161,7 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
         remote.ensure_local.assert_called_once_with(instance_object=None)
         self.assertTrue(path.endswith('%s.qcow2' % BLOB_UUID))
 
+    @mock.patch('shakenfist.images.os.replace')
     @mock.patch('shakenfist.blob._local_node_uuid')
     @mock.patch('shakenfist.images.util_general.stat_log_fields')
     @mock.patch('shakenfist.images.shutil.chown')
@@ -173,7 +174,7 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
     def test_a_gzip_is_decompressed_before_the_format_is_examined(
             self, mock_blob, mock_exists, mock_link, mock_identify,
             mock_execute, mock_event, mock_chown, mock_stat,
-            mock_local_node):
+            mock_local_node, mock_replace):
         mock_exists.return_value = None
         mock_blob.filepath.return_value = '/srv/sf/blobs/%s' % BLOB_UUID
         mock_identify.return_value = {
@@ -215,6 +216,7 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
         mock_create.assert_not_called()
         mock_link.assert_called_once()
 
+    @mock.patch('shakenfist.images.os.replace')
     @mock.patch('shakenfist.blob._local_node_uuid')
     @mock.patch('shakenfist.images.ic_create_and_enqueue')
     @mock.patch('shakenfist.images.util_general.get_request_id')
@@ -229,7 +231,7 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
     def test_anything_else_is_converted_and_its_transcode_archived(
             self, mock_blob, mock_exists, mock_identify, mock_convert,
             mock_create, mock_event, mock_chown, mock_stat, mock_request_id,
-            mock_enqueue, mock_local_node):
+            mock_enqueue, mock_local_node, mock_replace):
         mock_exists.return_value = None
         mock_blob.filepath.return_value = '/srv/sf/blobs/%s' % BLOB_UUID
         mock_identify.return_value = {'file format': 'raw'}
@@ -238,8 +240,11 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
 
         path = images.ensure_image_cache(self._blob())
 
+        # The conversion writes to a .partial name and is renamed into place,
+        # so an interrupted convert never leaves a truncated entry behind.
         mock_create.assert_called_once_with(
-            '/srv/sf/blobs/%s' % BLOB_UUID, path)
+            '/srv/sf/blobs/%s' % BLOB_UUID, path + '.partial')
+        mock_replace.assert_called_once_with(path + '.partial', path)
         # The transcode is cached as a blob later, so the instance is not
         # waiting for that.
         mock_enqueue.assert_called_once()

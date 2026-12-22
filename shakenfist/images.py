@@ -417,10 +417,6 @@ def ensure_image_cache(b, instance_object=None, objects=None):
     if objects is None:
         objects = [b]
 
-    # If this blob uuid is not the most recent index for the artifact,
-    # set that. Done by the caller, which is the only thing holding an
-    # artifact: recovery has no artifact to reindex.
-
     # Transcode if required, placing the transcoded file in a well known location.
     # Note that even if we cache the transcoded version as another blob, the
     # transcoded version is stored in the image cache under the original blob's
@@ -491,11 +487,23 @@ def ensure_image_cache(b, instance_object=None, objects=None):
                 ...
         else:
             objects_with_blob = copy.deepcopy(objects)
-            objects_with_blob.append(b)
+            if not any(o.uuid == b.uuid for o in objects):
+                objects_with_blob.append(b)
+            # The conversion writes straight to the name it is given, so it is
+            # given a name which is not the entry: an interrupted convert
+            # leaves a .partial behind, not a truncated qcow2 which
+            # file_permutation_exists() would read as a finished entry for
+            # ever. Any .partial from an earlier interrupted run is removed
+            # first, because create_qcow2() returns early when its target
+            # exists and would otherwise rename that stale file into place.
+            partial_path = f'{cache_path}.partial'
+            if os.path.exists(partial_path):
+                os.unlink(partial_path)
             with util_general.RecordedOperation('transcode image', instance_object):
                 add_event_multi(
                     EVENT_TYPE_STATUS, objects_with_blob, 'transcoding blob')
-                util_image.create_qcow2(blob_path, cache_path)
+                util_image.create_qcow2(blob_path, partial_path)
+                os.replace(partial_path, cache_path)
 
             # We will cache this transcode, but we do it later as part of a
             # task so the instance isn't waiting for it.

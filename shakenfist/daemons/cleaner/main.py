@@ -517,6 +517,14 @@ class Monitor(daemon.Daemon):
             self._cache_repair_backoff.pop(blob_uuid, None)
             return
 
+        # The same guard the re-fetch branch uses: two of the branches of
+        # ensure_image_cache() leave nothing at the entry's name for far
+        # longer than the first backoff interval, so without this a pass can
+        # ask for a second repair while the first is still running and two
+        # of them can write the same path at once.
+        if _blob_op_pending_on_node(blob_uuid, node_uuid):
+            return
+
         now = time.time()
         backoff = self._cache_repair_backoff.get(blob_uuid)
         if backoff:
