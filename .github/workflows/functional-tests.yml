@@ -683,33 +683,26 @@ jobs:
 
   automated_reviewer:
     name: "Automated reviewer"
-    # The needs: list is the "review only once CI has passed" gate:
-    # a job skipped because a dependency failed never starts the
-    # reusable workflow. Everything else about the reviewer lives in
-    # the shared workflow, so it stays in step with the rest of the
-    # fleet instead of drifting per project. Specifically, the review
-    # job there:
+    # The needs: list is the "review only once CI has passed" gate.
+    # Everything else -- the runner, the timeout, the concurrency group,
+    # the event and fork rules, the bot-commit check -- lives in the
+    # shared workflow and is deliberately not repeated here, so that no
+    # project can lose one by editing its own CI. What it does is in
+    # docs/developer_guide/ci.md, "Automated Reviewer".
     #
-    #   * runs on [self-hosted, claude-code] with timeout-minutes: 60,
-    #   * is guarded by "github.event_name == 'pull_request' &&
-    #     github.event.pull_request.head.repo.full_name ==
-    #     github.repository", so merge_group, workflow_dispatch and
-    #     fork PRs never reach it,
-    #   * declares its own concurrency group
-    #     "pr-auto-review-<repo>-<pr number>" with
-    #     cancel-in-progress: true, which is a narrower group than the
-    #     per-workflow one this job used to carry,
-    #   * checks the head commit's author over the API (by head SHA,
-    #     not the paged commits list) and skips when it is
-    #     bot@shakenfist.com or noreply@anthropic.com, before it even
-    #     checks the repository out. That is the same loop protection
-    #     check_bot_commit gives automated_delinter below, done
-    #     without a runner and matching one more address.
-    #
-    # Those guards are deliberately not repeated here: the shared
-    # workflow owns them so no project can lose one by editing its own
-    # CI.
+    # The if: is what lets a fork pull request reach the reviewer at
+    # all, and without it allow_external would do nothing here: a job
+    # whose dependency skipped is skipped itself, and smoke_collection
+    # is fork-guarded, so this job used to skip before the shared
+    # workflow was ever called. Hence each dependency read by result,
+    # and always(), without which the condition is never evaluated. The
+    # smoke lane skips on a fork and on a change touching no code, so
+    # only a failure stops the review.
     needs: [sanity_checks, smoke_collection]
+    if: >-
+      always() && needs.sanity_checks.result == 'success'
+      && (needs.smoke_collection.result == 'success'
+          || needs.smoke_collection.result == 'skipped')
     # A cross-repository reusable workflow cannot grant itself more
     # token scope than its caller has, so the permissions go here.
     permissions:
@@ -723,6 +716,14 @@ jobs:
     # including DEPENDENCIES_TOKEN, to a workflow in another
     # repository for no benefit.
     uses: shakenfist/actions/.github/workflows/pr-auto-review.yml@main
+    with:
+      # Review contributions from outside the project, once a
+      # maintainer has read the change and labelled the pull request
+      # external-review-ok. The label is the gate and only write access
+      # can apply it; see shakenfist/development
+      # docs/ci-review-automation.md, "Reviewing an external
+      # contribution", for what it does and does not vouch for.
+      allow_external: true
 
   # The merge-queue functional cluster lanes. What each lane deploys and
   # runs is defined once, in functional-lanes.yml; this job only chooses

@@ -404,11 +404,15 @@ Look at:
 This repository runs several automated agents against pull
 requests — `automated_delinter`, `automated_reviewer`,
 `test-drift-fix`, and the `issue-fix` lane — so "an AI
-assistant reading the PR" is not hypothetical here. The
-first three are fork-guarded or gated in
+assistant reading the PR" is not hypothetical here. All but
+`automated_reviewer` are fork-guarded or gated in
 `shakenfist/actions`, which is worth knowing while judging
-severity, but the review bot comments on fork pull requests
-and reads their diff.
+severity. `automated_reviewer` reads this diff and this tree
+once you label the pull request `external-review-ok`, which
+is the one agent an injection in front of you is aimed at: it
+is sandboxed (read-only tools, no token, no settings file)
+and told that nothing here is an instruction, and this pass
+is what catches an attempt at it anyway.
 
 Report findings with severity. A false positive here is
 cheap (operator clarifies); a missed injection is not.
@@ -758,13 +762,14 @@ runs** -- the checks box is empty rather than pending -- and
 the workflow runs that do exist report `status=completed`
 with `conclusion=action_required`. Measured on a
 fork pull request to shakenfist/client-python-k3s:
-`check-runs` total_count 0, three runs completed. Add `pr-auto-review.yml`
-refusing forks from the inside, so `automated_reviewer` never
-comments either, and the page is indistinguishable from one
-where nothing is configured and nobody is coming. That is why
-a fork's pull request reads as one of ours, and it is how an
-approval gets given unread -- see #5315, which proposes the
-lane that would put a real verdict there.
+`check-runs` total_count 0, three runs completed. The
+automated reviewer does not fill that gap: it runs after the
+tests, which is after this approval, so until you act the
+page is indistinguishable from one where nothing is
+configured and nobody is coming. That is why a fork's pull
+request reads as one of ours, and it is how an approval gets
+given unread -- see #5315, which proposes the lane that would
+put a real verdict there before you decide.
 
 It also sets a trap for anything reading run state rather
 than check-run state: `status` says `completed`, so only
@@ -780,6 +785,18 @@ Wave 0's control-file list, `.github/` first, then `tox.ini`,
 `.pre-commit-config.yaml`. An approval given without that
 read is an approval for the fork to run whatever it likes on
 the fleet.
+
+Having done that read, label the pull request
+`external-review-ok` as well as approving the run. The label
+is what lets the automated reviewer see a fork's branch, and
+it says the same thing the approval says -- somebody has read
+this change -- in a form a workflow can check, since no job
+can see an approval. Label once; it sticks. The approval does
+not: every push from a fork waits again, which is the bound
+on how often the reviewer runs on it. See
+`docs/developer_guide/ci.md`, "Reviewing a contribution from
+outside the project", and do not apply the label to a change
+you have not read, which is the only way it means anything.
 
 Having approved, read the result with two things in mind.
 `source_size_ratchet` and `smoke_collection` skip on a fork,

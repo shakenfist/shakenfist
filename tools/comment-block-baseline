@@ -14,7 +14,7 @@
 25 25 .github/workflows/agent-context.yml
 21 21 .github/workflows/ci-headroom-health.yml
 81 47 .github/workflows/functional-lanes.yml
-239 40 .github/workflows/functional-tests.yml
+213 40 .github/workflows/functional-tests.yml
 131 90 .github/workflows/issue-fix.yml
 82 82 .github/workflows/merge-failure-triage.yml
 72 38 .github/workflows/mermaid-lint.yml

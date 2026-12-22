@@ -249,12 +249,17 @@ EXPOSURE = {
     # Cross-repository reusable workflow calls. The called workflow
     # runs only that repository's code (issue_link_check may hold a
     # static runner here), so the exemption is recorded rather than
-    # resolved: this script cannot read those files. automated_reviewer
-    # and the smoke-cluster lanes are guarded in shakenfist/actions, on
-    # the jobs that actually hold the runner, which is a stronger place
-    # for a guard than here because a pull request to this repository
-    # cannot edit it.
-    ('functional-tests.yml', 'automated_reviewer'): ELSEWHERE,
+    # resolved: this script cannot read those files. The smoke-cluster
+    # lanes are guarded in shakenfist/actions, on the jobs holding the
+    # runner, which a pull request to this repository cannot edit.
+    #
+    # automated_reviewer is the one that is not guarded there, because
+    # this caller passes allow_external: a fork's branch is checked out
+    # on a claude-code runner and read, never executed, and reaching it
+    # needs the external-review-ok label, which a pull request cannot
+    # apply to itself. docs/developer_guide/ci.md, "Reviewing a
+    # contribution from outside the project".
+    ('functional-tests.yml', 'automated_reviewer'): READS_PR_CODE,
     ('functional-tests.yml', 'issue_link_check'): ELSEWHERE,
     ('functional-lanes.yml', 'debian_13_cluster'): UNREACHABLE,
     ('functional-lanes.yml', 'ubuntu_2404_cluster'): UNREACHABLE,

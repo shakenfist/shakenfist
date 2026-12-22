@@ -1756,12 +1756,47 @@ After successful tests, the `automated_reviewer` job calls the shared
 `shakenfist/actions/.github/workflows/pr-auto-review.yml@main` reusable
 workflow, which reviews the PR with the `review-pr-with-claude` action.
 All the gating other than "CI passed" lives in that shared workflow: the
-runner, the 60 minute timeout, the pull-request-event and
-same-repository restrictions, its own concurrency group, and the
+runner, the 60 minute timeout, the pull-request-event restriction, the
+rule for a fork's branch (below), its own concurrency group, and the
 bot-commit check which keeps a bot push from triggering a review which
 triggers another bot push. What this repository supplies is the `needs:`
-list naming the test jobs and the token `permissions`, which a
-cross-repository reusable workflow cannot grant itself.
+list naming the test jobs, the token `permissions`, which a
+cross-repository reusable workflow cannot grant itself, and
+`allow_external`.
+
+#### Reviewing a contribution from outside the project
+
+This repository passes `allow_external: true`, so a pull request from a
+fork is reviewed once it carries the **`external-review-ok`** label.
+Only somebody with write access can apply that label, and applying it is
+the whole of the decision: it records that a maintainer has read the
+change. The shared workflow reads it from the API rather than from the
+event payload, because an external contributor's push creates a run that
+waits for approval, and the maintainer reads, labels and approves it
+afterwards -- so the payload's labels predate the label.
+
+Two things follow for anyone working such a pull request.
+
+The reviewer's `if:` reads its dependencies by result rather than
+relying on `needs:` alone. `smoke_collection` is fork-guarded, and a job
+whose dependency skipped is skipped itself, so without that the review
+would never start on a fork however it was labelled.
+
+A fork's pull request is reviewed **per head**, where one of ours is
+reviewed once. A further round is normally asked for by commenting
+`@shakenfist-bot please re-review`, which needs write access, so a
+contributor pushing fixes would otherwise have nothing look at them. The
+shared workflow passes `review-scope: head` for a fork for that reason.
+Every push from a fork needs a maintainer's approval before any workflow
+runs, so that approval click is what bounds the loop. There is no way to
+ask for a fresh review of a fork's *current* head: `pr-re-review.yml`
+refuses fork pull requests, and the automatic lane will not review a
+head twice, so the recovery from a review that ended unusably is the
+next push.
+
+Reviews on these pull requests are answered by the contributor, not by
+us. The reviewer is told so, and writes its items for somebody new to
+the codebase who cannot run the fleet's bot commands.
 
 The `@shakenfist-bot please re-review` command in `pr-re-review.yml`
 still uses the `shakenfist/actions/review-pr-with-claude@main` action
@@ -2200,6 +2235,16 @@ configuration is read. `tools/fork-exposure.py` regenerates the full
 inventory. The fork-approval setting is the control, so if it is ever
 relaxed this lane moves to an ephemeral `vm` runner rather than staying
 where it is.
+
+`automated_reviewer` is the one job that reaches the `claude-code`
+pool on a fork's pull request, and it needs the `external-review-ok`
+label as well as the approval (see "Reviewing a contribution from
+outside the project"). It reads the branch and runs none of it: Claude
+Code gets `Read`, `Grep` and `Glob` confined to the checkout, no shell,
+no token, no settings file, and git hooks are disabled. The project
+conventions it is given come from the base branch rather than from the
+checkout, because on somebody else's branch `AGENTS.md` is theirs to
+write.
 
 `mermaid-lint.yml` executes `tools/mermaid-lint.sh` from the pull
 request head under the same rule, but on an ephemeral `vm` runner, and
