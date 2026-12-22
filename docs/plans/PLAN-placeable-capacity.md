@@ -966,7 +966,12 @@ stale (see the Prompt).
   No known caller needs it; the eight-instance `kerbside-patches`
   topology is the candidate if one does, and phase 2's shadow
   scoring is the instrument that would show it.
-- **What the push audit found, graded advisory.** Phase 7's record
+- **Shape holds have no functional coverage (#5387).** Every value
+  crossing to client-python is pinned by fixtures on both sides, with
+  nothing reading a real message from the peer. The audit checked all 28
+  and found no mismatch; the finding is that nothing would notice one.
+  The lane exists and already runs the claim verbs for real.
+- **What else the push audit found, graded advisory.** Phase 7's record
   carries the evidence and the `file:line` for each; they are listed
   here because `D8` allows the master plan's Future work in place of an
   issue each, and because several are one sweep rather than one fix.

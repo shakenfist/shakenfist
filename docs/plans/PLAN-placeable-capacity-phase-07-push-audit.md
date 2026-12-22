@@ -459,8 +459,8 @@ ordinary placement. The master plan's success criteria ask that the work
 be reasoned about against a running cluster. Graded advisory on
 Michael's decision of 2026-12-22: building that lane is a body of work
 closer to a phase than to a push-audit fix, and the unit and
-live-MariaDB coverage beneath it is deep. Filed as an issue and carried
-in the master plan's Future work.
+live-MariaDB coverage beneath it is deep. Filed as #5387 and carried in
+the master plan's Future work.
 
 **`A2`. The dry run's docstring overclaims.**
 `external_api/placement.py:21-26` says "It publishes no events of its
@@ -689,8 +689,8 @@ check.
 Deferred by this phase, each with its disposition recorded in the audit
 record above:
 
-- **The functional-coverage gap (`A1`).** An issue, and an entry in the
-  master plan's Future work. It is the largest thing the audit found
+- **The functional-coverage gap (`A1`).** Issue #5387, and an entry in
+  the master plan's Future work. It is the largest thing the audit found
   that is not a defect: the surface is correct today and nothing would
   notice if it stopped being.
 - **The five blocking findings (`B1` to `B5`).** One follow-up pull
