@@ -271,9 +271,10 @@ def _report_unstartable_instance(inst, missing, log_ctx):
 
     * the blob is here and only its image cache entry has gone, which is
       the usual shape when a disk was lost, because _maintain_blobs()
-      removes both together. Fetching the blob back does not rebuild the
-      transcode and nothing else does either, so this one needs an
-      operator (issue 5279).
+      removes both together. The cleaner asks for that transcode itself,
+      on the same backoff as the blob re-fetch, so an operator is only
+      needed when that repair cannot close the gap -- and what it
+      restores is the backing file, not the running guest (issue 5279).
 
     The instance is recorded powered off rather than errored. Every
     instance error state is terminal, so erroring it would make a

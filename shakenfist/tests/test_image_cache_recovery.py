@@ -249,6 +249,39 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
         # waiting for that.
         mock_enqueue.assert_called_once()
 
+    @mock.patch('shakenfist.images.os.unlink')
+    @mock.patch('shakenfist.images.os.replace')
+    @mock.patch('shakenfist.images.os.path.exists')
+    @mock.patch('shakenfist.blob._local_node_uuid')
+    @mock.patch('shakenfist.images.util_general.stat_log_fields')
+    @mock.patch('shakenfist.images.shutil.chown')
+    @mock.patch('shakenfist.images.add_event_multi')
+    @mock.patch('shakenfist.images.util_image.create_qcow2')
+    @mock.patch('shakenfist.images.util_image.convert_numeric_qemu_value')
+    @mock.patch('shakenfist.images.util_image.identify')
+    @mock.patch('shakenfist.images.util_general.file_permutation_exists')
+    @mock.patch('shakenfist.images.blob.Blob')
+    def test_a_stale_partial_is_removed_before_the_conversion(
+            self, mock_blob, mock_cache_exists, mock_identify, mock_convert,
+            mock_create, mock_event, mock_chown, mock_stat, mock_local_node,
+            mock_exists, mock_replace, mock_unlink):
+        mock_cache_exists.return_value = None
+        mock_exists.side_effect = lambda path: path.endswith('.partial')
+        mock_blob.filepath.return_value = '/srv/sf/blobs/%s' % BLOB_UUID
+        mock_identify.return_value = {'file format': 'raw'}
+        mock_convert.return_value = 196608
+        mock_local_node.return_value = None
+
+        path = images.ensure_image_cache(self._blob())
+
+        # create_qcow2() returns early when its target exists, so a .partial
+        # left by an earlier interrupted convert has to go before this one
+        # starts or the stale file is what gets renamed into place.
+        mock_unlink.assert_called_once_with(path + '.partial')
+        mock_create.assert_called_once_with(
+            '/srv/sf/blobs/%s' % BLOB_UUID, path + '.partial')
+        mock_replace.assert_called_once_with(path + '.partial', path)
+
     def test_the_new_task_is_in_the_schema(self):
         self.assertEqual(
             3, nbo_schema.model_tasks.ensure_image_cache.value)

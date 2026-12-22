@@ -450,9 +450,21 @@ backing chain; they have the *transcode* of each backing blob, in
 `$STORAGE_PATH/image_cache/<blob uuid>.qcow2`. The cleaner's blob sweep
 removes a blob's cache entry whenever it removes the blob file, and a
 lost disk takes both, so the usual shape after a disk failure is a blob
-which comes back and a transcode which does not. Nothing rebuilds the
-transcode today -- see
-[issue 5279](https://github.com/shakenfist/shakenfist/issues/5279).
+which comes back and a transcode which does not.
+
+The cleaner rebuilds that transcode itself now, on the same backoff as
+the blob re-fetch: a pass which finds the blob present and its cache
+entry absent asks for the same work an instance create would do. The
+blob's events say when that happened --
+`image cache transcode missing for a blob instances on this node boot
+from, rebuild requested` -- and it is written once per gap rather than
+once per pass. What the repair restores is the backing file, not the
+running guest: the instance was recorded powered off when its restore
+found the gap, and nothing starts it again, so it still needs starting
+once the entry is back. The manual recipe below is the fallback for a
+node which cannot convert, or for a gap the cleaner has stopped asking
+about (see [issue
+5279](https://github.com/shakenfist/shakenfist/issues/5279)).
 
 The `transcode_only` field in the log line and the instance's event lists
 exactly the blobs in that position: present in this node's blob store,
@@ -472,9 +484,11 @@ accept the loss). A blob with no copy left anywhere is the one case on
 this page where nothing the cluster does will help, so it is worth
 checking rather than assuming the fetch is still in flight.
 
-To put a transcode back by hand, run this on the node hosting the
-instance for each blob the event named, with the same cluster size Shaken
-Fist transcodes with -- a backing file with a different one still works,
+To put a transcode back by hand -- only when the automatic repair has
+not closed the gap, because converting onto the same path by hand races
+the cleaner's own conversion -- run this on the node hosting the instance
+for each blob the event named, with the same cluster size Shaken Fist
+transcodes with -- a backing file with a different one still works,
 but every instance built on it then differs from the rest of the cluster:
 
 ```

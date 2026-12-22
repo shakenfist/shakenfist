@@ -530,6 +530,28 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, self.mock_nbo.create_and_enqueue.call_count)
         self.assertEqual(1, len(b.events))
 
+    def test_a_repair_already_running_is_not_asked_for_again(self):
+        """The guard the re-fetch branch uses, on the repair branch too.
+
+        Two of ensure_image_cache()'s branches leave nothing at the
+        entry's name for longer than the first backoff interval, so a pass
+        after the backoff expires can meet an operation which is still
+        running and ask for a second one at the same path.
+        """
+        self.blob_present = True
+        self.cache_present = False
+        b = FakeBlob([])
+
+        with mock.patch.object(
+                cleaner_main, '_blob_op_pending_on_node', return_value=True):
+            m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        self.assertEqual([], b.events)
+        # Nor does the skipped pass spend the backoff, which would push the
+        # next attempt out as though one had been made.
+        self.assertNotIn(BLOB_UUID, m._cache_repair_backoff)
+
     def test_the_loss_is_evented_and_logged_once(self):
         """One discovery, one report, on both channels.
 

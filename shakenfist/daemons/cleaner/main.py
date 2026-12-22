@@ -411,9 +411,11 @@ class Monitor(daemon.Daemon):
         what an instance boots from: the backing chain points at the
         transcode of the blob in image_cache, and _maintain_blobs()
         removes both together, so a lost disk takes both. Fetching the
-        blob back does not rebuild the transcode and nothing else does
-        either, which is why the queues daemon's restore reports those two
-        halves separately rather than promising a start (issue 5279).
+        blob back does not rebuild the transcode, so the pass which finds
+        the blob present asks for that as well
+        (_maybe_repair_image_cache()), which is why the queues daemon's
+        restore reports those two halves separately rather than promising
+        a start (issue 5279).
 
         One instance walk per pass rather than one per blob, because
         instance_blob_usage() reads every healthy instance on this node
