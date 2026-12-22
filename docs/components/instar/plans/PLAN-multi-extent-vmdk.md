@@ -726,7 +726,7 @@ this table whether it is merged.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Pin and measure qemu's output | [PLAN-multi-extent-vmdk-phase-01-pin.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-01-pin/) | Complete | 34832d47 |
-| 2. Fixtures and baselines | [PLAN-multi-extent-vmdk-phase-02-fixtures.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-02-fixtures/) | Complete | 2e8a3022 |
+| 2. Fixtures and baselines | [PLAN-multi-extent-vmdk-phase-02-fixtures.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-02-fixtures/) | Complete | 2e8a3022; shakenfist/instar-testdata 9649f3333f..cfa419d591 |
 | 3. Read side: lift the extent ceiling | [PLAN-multi-extent-vmdk-phase-03-read-ceiling.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-03-read-ceiling/) | Complete | 64e6fbc6 |
 | 4. Multi-extent descriptor emitter | [PLAN-multi-extent-vmdk-phase-04-descriptor.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-04-descriptor/) | Complete | 3aa85cc5 |
 | 5. Host-only flat create | [PLAN-multi-extent-vmdk-phase-05-flat-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/) | Complete | 31e8391c |
@@ -741,8 +741,8 @@ this table whether it is merged.
 | 14. Baselines across the version matrix | [PLAN-multi-extent-vmdk-phase-14-baselines.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-14-baselines/) | Complete | 3d74551a |
 | 15. Integration tests | [PLAN-multi-extent-vmdk-phase-15-integration.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-15-integration/) | Complete | d4dab571 |
 | 16. Fuzzing | [PLAN-multi-extent-vmdk-phase-16-fuzz.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-16-fuzz/) | Complete | 81f2c81f |
-| 17. Documentation | [PLAN-multi-extent-vmdk-phase-17-docs.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-17-docs/) | In progress | |
-| 18. Push audit | - | Not started | |
+| 17. Documentation | [PLAN-multi-extent-vmdk-phase-17-docs.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-17-docs/) | Complete | 428af293 |
+| 18. Push audit | [PLAN-multi-extent-vmdk-phase-18-push-audit.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-18-push-audit/) | Complete | |
 
 ### Phase intents
 
@@ -1717,6 +1717,33 @@ Filled in as the plan runs.
 
   All three are fixed on the phase 2 branch, together with the test
   helper that was masking the first one.
+
+* Eight issues this plan's phases filed and left open, which the push
+  audit found were cited in the Execution table's prose or in a phase
+  plan but were absent from this section, as
+  `PUSH-AUDIT.md`'s plan-file check requires:
+  [#927](https://github.com/shakenfist/instar/issues/927),
+  `info --chain` reporting a VMDK descriptor's allocation without its
+  extents, filed from phase 2's review;
+  [#948](https://github.com/shakenfist/instar/issues/948), host-side
+  VMDK extent header reads happening for every operation rather than
+  only `info`, from phase 3's review;
+  [#973](https://github.com/shakenfist/instar/issues/973), five copies
+  of the testdata-root resolution under `tests/`, from phase 4;
+  [#1028](https://github.com/shakenfist/instar/issues/1028), ten
+  hand-written stub call tables with one outside the workspace, raised
+  by the automated review of phase 6's pull request;
+  [#1110](https://github.com/shakenfist/instar/issues/1110), `measure`
+  refusing VMDK descriptor sources that `info`, `check`, `compare` and
+  `convert` read, from phase 12;
+  [#1115](https://github.com/shakenfist/instar/issues/1115), `info`
+  describing a split VMDK whose sparse extent is truncated where both
+  `qemu-img` and `instar check` refuse it, from phase 13;
+  [#1119](https://github.com/shakenfist/instar/issues/1119), `check`
+  not saying which extent of a split VMDK holds the errors, phase 13's
+  finding filed during phase 14; and
+  [#1134](https://github.com/shakenfist/instar/issues/1134), no fuzz
+  target reaching `plan_vmdk_sparse_extent`, from phase 16's review.
 
 ### Back brief
 

@@ -51,8 +51,14 @@ workflow files alone, so a reviewer confirms it instead.
   `issues: write` is not needed, since the reviewer files no issues; a
   caller that still grants it is not at fault, because the reusable
   workflow narrows what it is given.
-* The automatic review does not pass `force`, and runs on
-  same-repository pull requests only.
+* The automatic review does not pass `force`. It runs on
+  same-repository pull requests unless the project has opted in with
+  `allow_external: true` (available once shakenfist/actions#328 has
+  merged; before that an unknown `with:` input fails the calling job),
+  in which case a fork's pull request is reviewed only when it carries
+  the `external-review-ok` label -- see the Why section below. Whether a project opts in, and whether it did
+  the setup the opt-in needs, is not part of this criterion; see the
+  template README.
 * Optional, for suites prone to drift: `pr-fix-tests.yml` +
   `test-drift-fix.yml`.
 * The reviewer prompt asks it to check that `docs/` was updated for
@@ -116,15 +122,20 @@ still passes because it works, and a repository should not be filed
 against for a copy that is correct; it is a re-sync to make when
 convenient, not a defect.
 
-**Same-repository pull requests only.** The diff is untrusted input,
-and the reviewer reads it on a shared, long-lived runner pool in a job
-that holds a write-capable token. Claude Code runs there with
-read-only tools, confined to the checkout and without the token in its
-environment (shakenfist/actions#168), but a fork's diff would reach it
-with nobody having read it first. So the
-bot never reviews a fork pull request, whoever asks. To have a fork's
-change reviewed, a maintainer pushes the branch to the repository and
-opens the pull request from there.
+**Fork pull requests only on opt-in and a label.** The diff is
+untrusted input, and the reviewer reads it on a shared, long-lived
+runner pool in a job that holds a write-capable token. Claude Code runs
+there with read-only tools, confined to the checkout and without the
+token in its environment (shakenfist/actions#168), but a fork's diff
+would reach it with nobody having read it first. So the
+comment-triggered lanes never review a fork pull request, whoever
+asks; that is what this criterion measures. The automatic lane can
+review a fork when the project opts in with `allow_external: true` and
+a maintainer labels the pull request (see
+[Reviewing an external contribution](/components/development/ci-review-automation/#reviewing-an-external-contribution)).
+Failing that, a maintainer pushes the branch to the repository and
+opens the pull request from there, which is no longer a fork pull
+request.
 
 **The shared trigger action is a security requirement.**
 `pr-bot-trigger` refuses fork pull requests; a hand-rolled copy does

@@ -164,7 +164,9 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   guards" below.
 - `source-size-ratchet`, which fails when a source file over 1,500
   lines has grown past its entry in `tools/source-size-baseline`, or
-  has crossed 1,500 without one. See "Source file size" below.
+  has crossed 1,500 without one, or a comment block over fifteen lines
+  has grown past its file's entry in `tools/comment-block-baseline`.
+  See "Source file size" below.
 
 To auto-fix formatting issues:
 
@@ -196,16 +198,60 @@ had run `pre-commit install`.
 
 The same script carries a second pass, over comment blocks, which is
 the enforcement half of `PUSH-AUDIT.md`'s `comment-proportion` block in
-the way this one is of `source-file-size`. instar has not adopted it:
-there is no `tools/comment-block-baseline`, so every run prints a note
-saying how many comment blocks are over fifteen lines -- 299 of them, in
-147 files, when the pass arrived -- and passes. The note is advisory and
-nothing fails on it. Adopting the pass means writing that baseline with
-`python3 -I tools/source-size-ratchet.py --init comments`, which is a
-decision of its own rather than a step that was missed: the file it
-writes is a list of every long comment in the tree, and from then on
-lengthening any of them is a hand edit to a baseline. Comment length is
-the reviewer's call here until that happens.
+the way this one is of `source-file-size`. A comment block is a run of
+full-line `#` or `//` comments (not `///` or `//!` doc comments, though
+a `////` ruler is a comment line and does not split a block) with no
+code line between them, and one over fifteen lines is oversize.
+Blank lines neither end a block nor count towards its length, so
+comment paragraphs separated only by blank lines are one block, and a
+file of nothing but comments is a single block. A first-line `#!` is a
+shebang, not a comment. The detector matches bytes at the start of a
+line and parses nothing else, so a line beginning with the marker
+inside a heredoc, a YAML block scalar or a multi-line string counts as
+a comment line though it is not one; such a false positive is stable,
+because the baseline was written by the same detector. Docstrings,
+`/* */` block comments and `.cfg` `;` comments are not counted, and
+moving a header comment into a docstring is not a way to clear the
+hook. The pass reads the source extensions (less
+`.css`) plus shell, YAML, TOML and `.cfg`, which is why workflow YAML
+and `.gitleaks.toml` carry entries. It never reads a file with no
+extension or a markdown file, so an extensionless script escapes it.
+
+`tools/comment-block-baseline` lists every file holding an oversize
+block with two numbers: the total length of its oversize blocks and the
+length of its longest. Either rising past its entry fails, so
+lengthening a long comment, or adding a new one, is the same hand edit
+to the baseline as growing a long file, with the reason in the pull
+request description. The baseline was written from the tree as it
+stood on adoption (every file outside the exclude file with an
+oversize block; `--report` lists every oversize block with its file
+and line) and is a starting point rather than an endorsement:
+rewriting one of those blocks to the `comment-proportion` rule is
+welcome, and `--update` then tightens its entry.
+
+Some changes fail the hook without adding a comment line. Deleting or
+moving the code between two comment blocks merges them into one,
+measured as a single block. Renaming a file, or splitting one so an
+oversize block lands in a new file, needs the entry moved to the new
+path by hand: `--update` drops the old entry but never adds the new
+one. A block the rule would accept can still fail the hook by
+outgrowing its entry; that asks for a raised entry and a reason, not a
+shorter comment. A header block that doubles as `--help` text
+(`tools/test-package-functional.sh`) is ratcheted like any other, and
+extending that help text is a legitimate raised entry.
+
+`tools/comment-block-exclude` is the comment pass's own exclude file,
+in the same format as `tools/source-size-exclude` below. It holds
+`prototypes/`, for the same reason the length pass skips it, and the
+byte-identical copies of shakenfist/development templates, whose
+comments can only change in the template. A path belongs there only
+when a change reviewed here cannot alter its comments (a template
+copy) or its comments are not reviewed here at all (`prototypes/`). A
+merely long comment belongs in the baseline, where its length is
+visible. Files only partly synced from a template (`release.yml`,
+`propose-release.sh`, `release-version.sh`) stay baselined, and a
+re-sync that lengthens their shared comments is a hand edit naming the
+re-sync as the reason.
 
 There is no cap and nothing is ever forced to split. Every tracked
 source file over 1,500 lines is listed in `tools/source-size-baseline`
@@ -505,7 +551,7 @@ suite). See [running the tests](/components/instar/testing/running/).
 - `tools/ci/test-check-no-changelog.sh` - Tests for that guard: the root file, a nested one, no extension, another case, and names that only contain the word; the `ci-tooling` CI job runs it
 - `tools/ci/check-no-named-temporary-file.sh` - Fails if a Python file under `tests/` names `NamedTemporaryFile`: a failed `convert`, `dd` or `copy` removes the empty output it created (#849), and on Python 3.10 and 3.11 the stdlib's cleanup then raises, which only the merge queue's older-Python legs see (#959). Tests use `ScratchFile` from `tests/helpers/scratch.py`, the one exempt file. Runs as the `no-named-temporary-file` pre-commit hook and in the `ci-tooling` CI job
 - `tools/ci/test-check-no-named-temporary-file.sh` - Tests for that guard: the refused-convert shape #959 was about, an import by name, a helper module, every hit counted, the exemption holding only for its named file, code outside `tests/` not read, and a git failure exiting 2 rather than reading as clean; the `ci-tooling` CI job runs it
-- `tools/source-size-ratchet.py` - Fails when a tracked source file over 1,500 lines has grown past its entry in `tools/source-size-baseline`, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's `templates/source-size-ratchet/` and not to be edited here; `tools/source-size-exclude` is this repository's own, and holds `prototypes/`. Its comment-block pass is unadopted -- there is no `tools/comment-block-baseline` -- so that half reports a count and passes. Runs as the `source-size-ratchet` pre-commit hook and, because instar does not run `pre-commit run --all-files` in CI, also as a step of `functional-tests.yml`'s `Check paths` job, which every pull request and merge group runs. See "Source file size" above
+- `tools/source-size-ratchet.py` - Fails when a tracked source file over 1,500 lines has grown past its entry in `tools/source-size-baseline`, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's `templates/source-size-ratchet/` and not to be edited here; `tools/source-size-exclude` is this repository's own, and holds `prototypes/`. Its comment-block pass fails when a comment block over fifteen lines has grown past its file's entry in `tools/comment-block-baseline`, or a file gains one with no entry; `tools/comment-block-exclude` holds `prototypes/` and the byte-identical template copies for that pass. Runs as the `source-size-ratchet` pre-commit hook and, because instar does not run `pre-commit run --all-files` in CI, also as a step of `functional-tests.yml`'s `Check paths` job, which every pull request and merge group runs. See "Source file size" above
 - `tools/check-no-capability-claims.py` - Fails, naming the line, if anything in the tree claims instar cannot read or compose a differencing image; five operations compose one, so the claim is false wherever it is made. It reads flattened paragraphs across `src/**/*.rs`, `tests/**/*.py`, `docs/**/*.md`, `tools/**/*.py` and `scripts/**/*.py`, so a sentence wrapped mid-phrase and one inside an assertion message are both caught. `docs/plans/` is exempt: it records what was true when each phase was planned. `--self-test` checks the pattern against the nine forms it must and must not catch, plus that the globs still read the tree from any working directory; the `ci-tooling` CI job runs both
 - `tools/ci/check-stestr-run.sh` - Decides whether a stestr run is a result at all: a worker lost to the subunit >4MB packet-size limit, a worker reported with `N/A` elapsed, a test left at `inprogress` with no elapsed time (a failing `subTest`, which stestr reports in the subunit stream but not in its totals -- named here so the diagnosis does not cost a second run), a missing totals block, a run shorter than its own discovery count, and a selection in which every test skipped all exit 0 with a totals block that reads like a pass. Takes the output file and the discovery count, the count either as a number or as `in-output` to read the `selection contains N tests` line the run printed; the count is mandatory, because the one caller that could omit it did, and a count of zero is refused in either spelling, because a selection that matched nothing clears every floor there is. It expects one run per file and refuses a file holding two totals blocks, because every number it reads is the last one in the file. The `integration-core` and two `integration-convert-*` CI jobs and `tools/test-package-functional.sh` all call it, so every job that runs a stestr selection shares one implementation
 - `tools/ci/test-check-stestr-run.sh` - Tests for that guard against totals blocks in the shape stestr really prints, including that a legitimate run with many skips still passes; the `ci-tooling` CI job runs it

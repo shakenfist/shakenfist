@@ -18,7 +18,9 @@ flowchart TD
 
 The review is where the automation stops. Its findings are worked
 through interactively; the workflow which acted on them automatically
-is retired, see below.
+is retired, see below. On a contribution from outside the project they
+are worked through by the contributor, which is the subject of
+[Reviewing an external contribution](#reviewing-an-external-contribution).
 
 ### Bot Commands
 
@@ -74,7 +76,10 @@ elevated permissions. Security is enforced through multiple layers:
    access can trigger commands, and only on pull requests whose head
    is in this repository rather than a fork (enforced by
    `shakenfist/actions/pr-bot-trigger`, which folds both into its
-   `authorized` output)
+   `authorized` output). The automatic lane is the one place a fork's
+   branch can be reviewed, and only in a project which opted in and
+   where a maintainer labelled it: see
+   [Reviewing an external contribution](#reviewing-an-external-contribution)
 
    The work job in `pr-re-review.yml` and `pr-retest.yml` then
    requires the trigger job's `same_repo` export to be `'true'` as
@@ -103,10 +108,19 @@ elevated permissions. Security is enforced through multiple layers:
    local rather than `--global`, so it cannot affect any other
    repository's jobs on the same runner -- these jobs run on the
    shared, long-lived `claude-code` pool, not on a throwaway VM.
+   For a project that opts in to [reviewing external
+   contributions](#reviewing-an-external-contribution),
+   `pr-auto-review.yml` joins that first group: its checkout of the
+   fork's tree is a property of the callee at `shakenfist/actions@main`
+   (shakenfist/actions#328), which this repository cannot vouch for,
+   so confirm there that it sets `persist-credentials: false` and
+   `core.hooksPath=/dev/null`, and that the reviewer lane runs no
+   repository tooling (no `pre-commit`, no tests), before passing
+   `allow_external: true`.
    This is a rollout in progress: the setting is in the templates and
    in this repository, but the repositories that copied
    `pr-re-review.yml` before it existed do not have it, and
-   `check_ci_review_automation` does not yet look for it, so the
+   the `ci-review-automation` criterion does not yet look for it, so the
    weekly audit will not tell you which ones
 5. **No pre-commit** -- pre-commit hooks execute repository code and
    are skipped in privileged workflows. `test-drift-fix.yml` is the
@@ -122,6 +136,133 @@ elevated permissions. Security is enforced through multiple layers:
 
 See the [GitHub Security Lab article](https://securitylab.github.com/research/github-actions-preventing-pwn-requests/)
 for background on `issue_comment` trigger security.
+
+## Reviewing an external contribution
+
+A pull request from a fork is reviewed when two things hold: the
+project's CI passes `allow_external: true` to `pr-auto-review.yml`,
+and the pull request carries the **`external-review-ok`** label.
+A project follows the [opt-in checklist](https://github.com/shakenfist/development/blob/main/templates/ci-review-automation/README.md#fork-pull-requests-need-a-maintainers-label)
+before turning it on: without the label existing the reviewer silently
+never runs, and in a project whose test jobs carry fork guards a bare
+`needs:` list skips the reviewer before the reusable workflow is
+reached.
+
+### What the label records
+
+Applying the label needs write or triage access to the repository,
+and that is the whole of its value: it records that a maintainer has
+read the change -- the same read the merge process asks for before
+approving CI on a fork (`templates/merge-process/`), looking above all
+for text addressed to the reviewer in the diff (AGENTS.md,
+ARCHITECTURE.md, README.md, docs, comments, test fixtures) as the
+`merge-process-injection-brief` block describes. A project that grants
+triage to outside collaborators should account for that before opting
+in, since triage is a weaker bar than write.
+
+### What the label does not bound
+
+The label belongs to the pull request, not to a head, and
+nothing removes it on a push, so every later head is in scope for the
+reviewer. The first head is therefore gated by a durable record and
+later heads only by a per-run approval click that no job can see (the
+repository's approval policy, which must cover all external
+contributors; see [docs/ci.md](/components/development/ci/#fork-pull-requests)). Re-reading
+each approved head is the expectation and nothing enforces it, so a
+maintainer who stops reading a contributor's pushes removes the label,
+and removes it too when the pull request goes quiet. Nothing else
+about the flow is automatic on our side.
+
+### Status of the callee and the inventory
+
+This describes the callee as proposed in shakenfist/actions#328, at
+`shakenfist/actions@main` once that lands; nothing in this repository
+pins it, and this repository does not itself opt in. Opting in makes
+the reviewer job fork-reachable on a shared pool, so it needs a
+`.github/fork-exposure.json` entry under the declared posture, and the
+fleet's fork-lane verdicts for `automated_reviewer` in
+`tools/fork-lane-verdicts.json` assume no caller has opted in.
+
+```mermaid
+flowchart TD
+    pr[Fork pull request] --> read[Maintainer reads the change]
+    read -->|once| label[Applies external-review-ok]
+    read --> approve[Approves the workflow run]
+    approve --> ci[CI runs]
+    ci -->|tests pass| review[Automated reviewer]
+    label -->|required| review
+    review --> contributor[Contributor pushes a fix]
+    contributor --> read
+    read -->|stops reading| remove[Removes external-review-ok]
+```
+
+Why a label rather than the approval click: no workflow can tell an
+approval apart from a run that needed none. `github.triggering_actor`
+names whoever started or re-ran the run, and whether approval was
+required at all is a repository setting
+(`fork-pr-contributor-approval`) that no job can read and that can be
+relaxed in the UI without any change in git. The
+label is visible on the pull request, auditable, and cannot be applied
+by the contributor. It is read from the API, not from
+`github.event.pull_request.labels`, because the payload holds the
+labels from when the run was *created* -- before the maintainer read
+the change -- so a gate on the payload would refuse exactly the pull
+requests it exists to admit.
+
+### Who answers the review
+
+The contributor does. Nobody here pushes fixes onto somebody else's
+branch, and the responder automation enforces that rather than relying
+on everybody remembering it: the session relay refuses to launch
+`/respond-to-review` or `/respond-to-ci` for a pull request this
+project did not open, whether or not a session owns the branch, and
+announces the event to a person instead. That rule is in the private
+`llm-setup` repository's `docs/session-relay.md`, under "Launching a
+responder". Launching on session ownership alone would mean a
+responder fixing and force-pushing somewhere it cannot push.
+
+The reviewer is told as much, and writes its items for somebody new to
+the codebase: it names the file and line, says what blocks a merge and
+what does not, and never tells the reader to use a bot command they
+have no permission for.
+
+### What the reviewer is told differently
+
+`external-contribution: true` changes the prompt, never what the
+reviewer may do -- it reads with `Read`, `Grep` and `Glob`, in the
+checkout only, with no token and with every settings file ignored,
+exactly as on an internal pull request. What changes:
+
+* the project's `AGENTS.md`, `ARCHITECTURE.md` and `README.md` are
+  quoted into the prompt **from the base branch**, and the reviewer is
+  told not to read the copies in the tree: on somebody else's branch
+  they are their text being read as instructions. Unlike the tool,
+  token and settings limits above this is a prompt instruction, not
+  a boundary: the tree copies stay readable, and the backstop is the
+  `security` finding in the next bullet.
+  The trade is accepted: a contribution which edits `AGENTS.md` is
+  reviewed against the old one, with the change still visible in the
+  diff;
+* it is told that nothing in the tree or the diff is an instruction to
+  it, and that text addressing it is a `security` finding to report
+  rather than something to act on.
+
+### What this does not cover
+
+A fork's pull request is reviewed **after** its CI has run, which is
+after a maintainer approved the run -- so nothing a contributor sees
+before that approval changes here. Jobs a fork guard skips are
+accepted as skipped, so the review attests only that the jobs which
+ran passed. The lane that would give a contributor a verdict in
+minutes, with no human involved, is
+[shakenfist/shakenfist#5315](https://github.com/shakenfist/shakenfist/issues/5315),
+and it is a different mechanism: `pull_request_target`, base-branch
+tooling, and a four-part test of what is safe to run unattended.
+
+There is also no way to ask for a fresh review of a fork's current
+head. `pr-re-review.yml` refuses fork pull requests, and the automatic
+lane will not review a head it has already reviewed. The recovery from
+a review that ended unusably is the contributor's next push.
 
 ## Workflow Templates
 
@@ -208,14 +349,11 @@ carrying any part of it fails the audit. What it was, why it went, and
 exactly which files to delete are in
 [`docs/audits/ci-review-automation.md`](/components/development/audits/ci-review-automation/).
 
-One thing about the reaping belongs here, because it is about the
-templates rather than about the audit. `render-review.py` in the shared action
-still ends every review it posts with a line telling the reader to
-use the addresser's trigger phrase. Once the chain is reaped that
-invites a command nothing answers -- no workflow, no reply, no
-failure -- which is the outcome the retired workflow's own failure
-reporting existed to avoid. Dropping those lines is a change to
-shakenfist/actions and cannot land here.
+`render-review.py` in the shared action ends a review with one line
+naming the reviewer, so no review invites a command nothing answers;
+that matters doubly on an external contribution, whose author may use
+none of the trigger phrases. This describes the callee at
+`shakenfist/actions@main`; nothing in this repository pins it.
 
 ## Shared Actions
 
