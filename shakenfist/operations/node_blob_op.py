@@ -219,8 +219,22 @@ class NodeBlobOp(BaseClusterOperation):
         from shakenfist import images
         from shakenfist import instance as instance_module
 
+        # placement_filter() matches the node a disk is placed on against
+        # inst.placement['node'], which is the node uuid -- every other
+        # caller passes config.NODE_UUID or str(node.uuid). A name here
+        # would match nothing and this task would return before doing
+        # anything on a real node.
         if not instance_module.instance_usage_for_blob_uuid(
-                b.uuid, node=config.NODE_NAME):
+                b.uuid, node=config.NODE_UUID):
+            return
+
+        # ensure_local returns quietly when it could not fetch the blob --
+        # no disk space, or another transfer held it for the whole retry
+        # budget -- and the operation still reaches this task. There is
+        # nothing to transcode yet, and raising would put the operation into
+        # ERROR with a misleading FileNotFoundError instead of leaving the
+        # cleaner's backoff to retry the fetch.
+        if not os.path.exists(Blob.filepath(b.uuid)):
             return
 
         images.ensure_image_cache(b)

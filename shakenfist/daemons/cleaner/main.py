@@ -166,6 +166,15 @@ class Monitor(daemon.Daemon):
         # exists to prevent arriving by another route.
         self._refetch_backoff = {}
 
+        # The same shape for image cache repairs: a blob whose store copy
+        # is here but whose transcode is not is repaired by an operation
+        # which transcodes it, and that takes long enough that asking every
+        # pass would start a second conversion of the same blob while the
+        # first is still running. _requested_cache_repairs is the event
+        # memo, so an operator hears about the gap once.
+        self._requested_cache_repairs = set()
+        self._cache_repair_backoff = {}
+
         # The blob store and the image cache, provisioned once and reported
         # once per change rather than once per pass (issue 5285).
         self._storage_directories = util_storage.StorageDirectories()
@@ -460,6 +469,11 @@ class Monitor(daemon.Daemon):
             blob_uuid: backoff
             for blob_uuid, backoff in self._refetch_backoff.items()
             if blob_uuid in needed}
+        self._requested_cache_repairs &= needed
+        self._cache_repair_backoff = {
+            blob_uuid: backoff
+            for blob_uuid, backoff in self._cache_repair_backoff.items()
+            if blob_uuid in needed}
 
     def _forget_blob(self, blob_uuid):
         """This blob is here or on its way, so start its memos over.
@@ -474,12 +488,74 @@ class Monitor(daemon.Daemon):
         self._reported_unfetchable_blobs.pop(blob_uuid, None)
         self._requested_refetch_blobs.discard(blob_uuid)
         self._refetch_backoff.pop(blob_uuid, None)
+        # The cache repair memos are deliberately not cleared here: this
+        # method is about the blob store copy arriving, and a blob which
+        # arrives with its transcode still missing is a gap that continues.
+        # _maybe_repair_image_cache() clears them when the entry is there.
+
+    def _maybe_repair_image_cache(self, node_uuid, blob_uuid, users):
+        """Rebuild the transcode of a blob whose store copy is here.
+
+        The other half of issue 5279. An instance's disks chain to the
+        transcode in the image cache, not to the blob store copy, so a node
+        which lost only the transcode has a blob that looks present and an
+        instance that still cannot start. Nothing else repairs it: the
+        fetch path writes the transcode only while creating an instance,
+        and a restored instance does not re-run the block device
+        configuration which would ask for it.
+
+        Two other paths can also fetch a lost blob back before this pass
+        sees it missing -- the cluster maintainer's under-replication
+        sweep and Blob.ensure_local()'s own request -- and both enqueue
+        only ensure_local, so waiting for the blob to be missing would
+        miss exactly the case where the fetch already happened.
+        """
+        cache_dir = os.path.join(config.STORAGE_PATH, 'image_cache')
+        if util_general.file_permutation_exists(
+                os.path.join(cache_dir, str(blob_uuid)), ['iso', 'qcow2']):
+            self._requested_cache_repairs.discard(blob_uuid)
+            self._cache_repair_backoff.pop(blob_uuid, None)
+            return
+
+        now = time.time()
+        backoff = self._cache_repair_backoff.get(blob_uuid)
+        if backoff:
+            next_attempt, interval = backoff
+            if now < next_attempt:
+                return
+            interval = min(interval * 2, REFETCH_RETRY_MAX)
+        else:
+            interval = REFETCH_RETRY_INITIAL
+        self._cache_repair_backoff[blob_uuid] = (now + interval, interval)
+
+        log_ctx = LOG.with_fields({'blob': blob_uuid, 'instances': users})
+        log_ctx.warning(
+            'Re-fetching the image cache transcode of a blob instances on '
+            'this node need')
+
+        # The event does not repeat, for the same reason the loss report
+        # does not: it is durable, and one fact repeated for as long as the
+        # gap lasts is the eventlog flooding the memo exists to prevent.
+        if blob_uuid not in self._requested_cache_repairs:
+            self._requested_cache_repairs.add(blob_uuid)
+            b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
+            if b:
+                b.add_event(
+                    EVENT_TYPE_AUDIT,
+                    'image cache transcode missing for a blob instances on '
+                    'this node boot from, rebuild requested')
+
+        nbo_schema.create_and_enqueue(
+            node_uuid, blob_uuid,
+            [nbo_schema.model_tasks.ensure_image_cache],
+            bco_schema.PRIORITY.background_high_io)
 
     def _recover_one_needed_blob(self, n, node_uuid, blob_uuid, users):
         """Fetch back one blob this node's instances need, or report it lost."""
         blob_path = Blob.filepath(blob_uuid)
         if os.path.exists(blob_path):
             self._forget_blob(blob_uuid)
+            self._maybe_repair_image_cache(node_uuid, blob_uuid, users)
             return
 
         # A transfer which is under way writes to <uuid>.partial and only

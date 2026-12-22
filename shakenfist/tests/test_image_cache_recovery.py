@@ -15,6 +15,7 @@
 from unittest import mock
 
 from shakenfist import images
+from shakenfist.config import config
 from shakenfist.constants import TRANSCODE_DESCRIPTION
 from shakenfist.operations.node_blob_op import NodeBlobOp
 from shakenfist.schema.operations import node_blob_op as nbo_schema
@@ -33,30 +34,54 @@ class EnsureImageCacheTaskTestCase(base.ShakenFistTestCase):
         b.uuid = BLOB_UUID
         return b
 
+    @mock.patch('shakenfist.operations.node_blob_op.os.path.exists')
     @mock.patch('shakenfist.images.ensure_image_cache')
     @mock.patch('shakenfist.instance.instance_usage_for_blob_uuid')
     def test_a_blob_no_instance_here_uses_is_left_alone(
-            self, mock_usage, mock_ensure):
+            self, mock_usage, mock_ensure, mock_exists):
         # A blob this node holds only as a replica is not worth a
         # transcode of several gigabytes, and the operation which fetches
         # replicas enqueues this task too.
         mock_usage.return_value = []
+        mock_exists.return_value = True
 
         NodeBlobOp._ensure_image_cache(mock.MagicMock(), self._blob())
 
-        mock_usage.assert_called_once_with(BLOB_UUID, node=mock.ANY)
+        # The node identifier is the uuid, which is what placement holds:
+        # asserting it rather than any value is what would have caught the
+        # task returning early on every real node.
+        mock_usage.assert_called_once_with(BLOB_UUID, node=config.NODE_UUID)
         mock_ensure.assert_not_called()
 
+    @mock.patch('shakenfist.operations.node_blob_op.os.path.exists')
     @mock.patch('shakenfist.images.ensure_image_cache')
     @mock.patch('shakenfist.instance.instance_usage_for_blob_uuid')
     def test_a_blob_an_instance_here_uses_is_transcoded(
-            self, mock_usage, mock_ensure):
+            self, mock_usage, mock_ensure, mock_exists):
         mock_usage.return_value = [INSTANCE_UUID]
+        mock_exists.return_value = True
 
         b = self._blob()
         NodeBlobOp._ensure_image_cache(mock.MagicMock(), b)
 
         mock_ensure.assert_called_once_with(b)
+
+    @mock.patch('shakenfist.operations.node_blob_op.os.path.exists')
+    @mock.patch('shakenfist.images.ensure_image_cache')
+    @mock.patch('shakenfist.instance.instance_usage_for_blob_uuid')
+    def test_a_blob_which_did_not_arrive_is_not_transcoded(
+            self, mock_usage, mock_ensure, mock_exists):
+        # ensure_local returns quietly when it had no disk space, or when
+        # another transfer held the blob for its whole retry budget, and
+        # this task still runs. There is nothing to transcode, and raising
+        # would error the operation out with a misleading FileNotFoundError
+        # instead of leaving the cleaner to retry.
+        mock_usage.return_value = [INSTANCE_UUID]
+        mock_exists.return_value = False
+
+        NodeBlobOp._ensure_image_cache(mock.MagicMock(), self._blob())
+
+        mock_ensure.assert_not_called()
 
 
 class EnsureImageCacheTestCase(base.ShakenFistTestCase):
