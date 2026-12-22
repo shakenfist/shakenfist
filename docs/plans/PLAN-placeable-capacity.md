@@ -449,7 +449,7 @@ landed reads `—`. Phases that land in client-python record
 | 4. Shape holds: consumption, release and displacement | [PLAN-placeable-capacity-phase-04-holds-lifecycle.md](PLAN-placeable-capacity-phase-04-holds-lifecycle.md) | Complete | `c9615ab0ad` (#5154) |
 | 5. The refusal contract | [PLAN-placeable-capacity-phase-05-refusal-contract.md](PLAN-placeable-capacity-phase-05-refusal-contract.md) | Complete | `86ff4df1c7` (#5175) |
 | 6. Client, modules and documentation | [PLAN-placeable-capacity-phase-06-client-docs.md](PLAN-placeable-capacity-phase-06-client-docs.md) | Complete | `4d2f2c7d0c` (#5252); client-python `5eab5df` (#483) |
-| 7. Push audit | Phase 7 section below | Not started | — |
+| 7. Push audit | [PLAN-placeable-capacity-phase-07-push-audit.md](PLAN-placeable-capacity-phase-07-push-audit.md) | In progress | — |
 
 The order follows placeable-claims phase 0's `D1` and `D9`: `C`
 first, `A` second, on one core, and the live-memory measurement
@@ -561,7 +561,8 @@ before either admission change.
   CLI verb that phase 2 deferred, the operator and user guides,
   and the stale claim-verbs documentation (`Q7`). It spans two
   repositories, so it lands as two pull requests, client first.
-- **Phase 7** runs `PUSH-AUDIT.md` over the whole plan's diff.
+- **Phase 7** runs `PUSH-AUDIT.md` once per phase's recorded merge
+  range, pooling the findings.
 
 Phases 3, 4 and 5 change what the ledger and the admission guards
 do, and are high effort. Phase 1 is a behaviour-preserving refactor
@@ -788,11 +789,22 @@ copies are why it rotted five times.
 
 ### Phase 7: push audit
 
-Run `PUSH-AUDIT.md` over the accumulated diff of every phase against
-`develop`, reading each phase's `Merged` cell for its range. Phases
-that landed in client-python are audited in their own pull requests
-and cited here. Findings land as their own pull request; the plan is
-not complete until they are resolved or declined in writing.
+Run `PUSH-AUDIT.md` once per range, reading each phase's `Merged` cell
+for its range: `<sha>^1..<sha>` for a phase recorded as one merge, and
+one range per merge where a cell names several. The findings are
+pooled. An accumulated diff against `develop` is **not** the range and
+`PUSH-AUDIT.md:32-50` rules it out — by the time this phase runs,
+`develop...HEAD` is empty, so a union-shaped range reports a clean run
+against nothing.
+
+The two client-python ranges are audited here rather than cited.
+client-python has no `PUSH-AUDIT.md` and neither #448 nor #483 records
+an audit, so there is nothing to cite; writing that repository a push
+audit of its own is out of scope, as it was for the
+scheduler-reservations audit that faced the same gap.
+
+Findings land as their own pull request; the plan is not complete until
+they are resolved or declined in writing.
 
 ## Relationship to other plans
 
