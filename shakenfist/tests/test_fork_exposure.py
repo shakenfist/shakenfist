@@ -565,6 +565,34 @@ class ForkExposureTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, rc)
         self.assertIn("states exposure 'RUN_PR_CODE'", err)
 
+    def test_json_inventory_level_that_is_not_a_string_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.NO_CHECKOUT},
+            inventory={'a.yml:build': {'exposure': ['NO_CHECKOUT'],
+                                       'reason': 'A fixture job.'}})
+        self.assertEqual(1, rc)
+        self.assertIn("states exposure ['NO_CHECKOUT']", err)
+
+    def test_json_inventory_entry_without_a_reason_fails(self):
+        root = self._tree({'a.yml': """
+            on: pull_request
+            jobs:
+              build:
+                runs-on: [self-hosted]
+        """})
+        rc, _, err = self._run(
+            root, {('a.yml', 'build'): checker.NO_CHECKOUT},
+            inventory={'a.yml:build': {'exposure': 'NO_CHECKOUT',
+                                       'reason': '  '}})
+        self.assertEqual(1, rc)
+        self.assertIn('entry a.yml:build has no reason', err)
+
     def test_json_inventory_entry_that_is_not_an_object_fails(self):
         root = self._tree({'a.yml': """
             on: pull_request

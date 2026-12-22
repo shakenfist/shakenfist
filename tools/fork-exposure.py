@@ -765,11 +765,12 @@ def check_json_inventory(root, described, guarded):
         if not isinstance(entry, dict):
             failures.append(f'{JSON_INVENTORY} entry {key} is not an object')
             continue
-        stated = JSON_LEVELS.get(entry.get('exposure'))
+        value = entry.get('exposure')
+        stated = JSON_LEVELS.get(value) if isinstance(value, str) else None
         if stated is None:
             failures.append(
                 f'{JSON_INVENTORY} entry {key} states exposure '
-                f'{entry.get("exposure")!r}, which is none of '
+                f'{value!r}, which is none of '
                 f'{", ".join(JSON_LEVELS)}'
             )
             continue
@@ -779,6 +780,11 @@ def check_json_inventory(root, described, guarded):
                 f'EXPOSURE in tools/fork-exposure.py says it {level}. One of '
                 f'the two was changed without the other; read the job and fix '
                 f'whichever is wrong.'
+            )
+        if not isinstance(entry.get('reason'), str) or not entry['reason'].strip():
+            failures.append(
+                f'{JSON_INVENTORY} entry {key} has no reason; the audit '
+                f'requires a sentence saying why the job is at that level.'
             )
     return failures
 

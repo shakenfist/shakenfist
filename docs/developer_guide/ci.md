@@ -2226,6 +2226,12 @@ and the audit fails rather than passing quietly, which is what the
 pointer is for: the declaration and the sentence a contributor reads
 are one fact in two places.
 
+The per-job inventory lives in `.github/fork-exposure.json`. It carries
+an entry, with a level and a reason, for every self-hosted job a fork's
+pull request reaches, including the guarded ones that `EXPOSURE` omits,
+and `tools/fork-exposure.py` fails when it and `EXPOSURE` disagree. A
+new such job therefore needs an entry in both.
+
 It matters most for `agent-context.yml`. That lane runs on
 `[self-hosted, static]` -- a long-lived, shared host with the fleet
 proxy and devpi reachable -- and it builds its hook environment from
@@ -2253,12 +2259,14 @@ conventions it is given come from the base branch rather than from the
 checkout, because on somebody else's branch `AGENTS.md` is theirs to
 write.
 
-`mermaid-lint.yml` executes `tools/mermaid-lint.sh` from the pull
-request head under the same rule, but on an ephemeral `vm` runner, and
-the container it starts gets `--network none`. It also refuses a fork's
-pull request outright, as defence in depth: the script itself runs on
-the runner, outside that container. The guard lives in the workflow a
-pull request can edit, so the approval setting stays the control.
+`mermaid-lint.yml` checks out the branch and lints its markdown with the
+shared `shakenfist/actions/mermaid-lint` composite action, so it reads the
+branch as data rather than executing `tools/mermaid-lint.sh` from the head.
+It runs on an ephemeral `vm` runner, and the container it starts gets
+`--network none`. It also refuses a fork's pull request outright, as defence
+in depth: the action's wrapper runs on the runner, outside that container.
+The guard lives in the workflow a pull request can edit, so the approval
+setting stays the control.
 
 ## Branch Protection
 
