@@ -34,7 +34,7 @@
 2905 shakenfist/tests/test_ansible_sf_instance.py
 3245 shakenfist/tests/test_ci_headroom_report.py
 1592 shakenfist/tests/test_cluster_operation_targets.py
-2877 shakenfist/tests/test_daemon_cleaner.py
+2928 shakenfist/tests/test_daemon_cleaner.py
 4545 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
 2432 shakenfist/tests/test_daemon_network_maintain.py
 1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py

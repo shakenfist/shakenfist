@@ -23,8 +23,8 @@ image_cache, which for a qcow2 blob with the cluster size Shaken Fist
 uses is a hard link to the blob file -- so removing the blob store path
 here drops one link and leaves the instance bootable, and getting the
 file back is the whole of what the cleaner can do. The other half, where
-the transcode went too, is not recovered by anything today and so cannot
-be asserted here: see issue 5279.
+the transcode went and the blob store copy stayed, is
+test_a_transcode_which_went_missing_is_rebuilt() below (issue 5279).
 
 The instance which needs the blob also carries a blank extra disk, which
 is not decoration. A disk with no backing blob used to reach the recovery
@@ -53,6 +53,22 @@ from shakenfist_ci import base
 RECOVERY_WAIT = 600
 
 BLOB_STORE = '/srv/shakenfist/blobs'
+
+IMAGE_CACHE = '/srv/shakenfist/image_cache'
+
+# A repair waits for a cleaner pass (300 seconds) and then a qemu-img
+# convert of the blob; the backoff only delays a second attempt, since the
+# first is enqueued in the pass which finds the gap. This covers one pass,
+# the convert, and room for one backed-off retry. Generous against that
+# rather than tight against a measurement, for the same reason
+# RECOVERY_WAIT is.
+TRANSCODE_WAIT = 900
+
+# What the cleaner writes on the blob when it asks for a transcode back.
+# docs/operator_guide/artifacts.md names this string to operators.
+TRANSCODE_MISSING_MESSAGE = (
+    'image cache transcode missing for a blob instances on this node boot '
+    'from, rebuild requested')
 
 # str(None)[0:2], which is the shard directory a blob uuid of None names.
 # Nothing should ever create it: a shard is the first two characters of a
@@ -207,6 +223,121 @@ class TestBlobRecovery(base.BaseNamespacedTestCase):
                 return
         self.fail('Blob %s is on disk on %s but is not recorded there'
                   % (blob_uuid, victim.get('name')))
+
+    def _image_cache_entry_on_node(self, node, blob_uuid):
+        """The transcode's path in a node's image cache, or None.
+
+        Found rather than computed for the same reason the blob store path
+        is: a test which hard coded the layout would start passing
+        vacuously the day the layout changed. The .partial name a
+        conversion in progress uses is not an entry and is skipped, which
+        is also what makes finding nothing mean the conversion has not
+        finished.
+        """
+        out, _ = self._node_exec(
+            node, ['find', IMAGE_CACHE, '-name', '%s.*' % blob_uuid],
+            sudo=True, check_exit_code=False)
+        for line in out.splitlines():
+            path = line.strip()
+            if path.endswith('.qcow2') or path.endswith('.iso'):
+                return path
+        return None
+
+    def test_a_transcode_which_went_missing_is_rebuilt(self):
+        """A node which lost only the transcode gets it back by itself.
+
+        The usual shape after a disk failure: the cleaner removes a blob
+        and its cache entry together, the blob comes back, the transcode
+        does not, and the instance still cannot start because its disks
+        chain to the transcode rather than to the blob. Nothing rebuilt
+        that before issue 5279, and the operator guide's answer was a
+        qemu-img recipe for a human. This asserts the cleaner now asks for
+        it, that the entry it writes is a finished one, and that the
+        instance starts from it again.
+        """
+        inst1 = self.create_instance(
+            'transcode-recovery-source', 1, 1024,
+            [{'network_uuid': self.net['uuid']}],
+            [{'size': 8, 'base': base.CLUSTER_CI_IMAGE, 'type': 'disk'}],
+            None, None)
+        self._await_instance_ready(inst1['uuid'])
+
+        blob_uuid = self._snapshot_blob_uuid(inst1['uuid'])
+        self.addDetail('blob_uuid', content.text_content(blob_uuid))
+
+        # The instance whose backing chain is the transcode of that blob.
+        inst2 = self.create_instance(
+            'transcode-recovery-user', 1, 1024,
+            [{'network_uuid': self.net['uuid']}],
+            [{'size': 20, 'base': 'sf://blob/%s' % blob_uuid,
+              'type': 'disk'}],
+            None, None)
+        self._await_instance_ready(inst2['uuid'])
+
+        nodes = self._get_cluster_nodes()
+        victim = self._node_by_identifier(nodes, inst2['node'])
+        self.assertIsNotNone(
+            victim, 'Could not resolve the node hosting %s' % inst2['uuid'])
+        self._require_node_exec(victim)
+        self._require_node_sudo(victim)
+
+        entry = self._image_cache_entry_on_node(victim, blob_uuid)
+        self.assertIsNotNone(
+            entry, 'Blob %s has no image cache entry on %s, so the instance '
+            'using it is not booting from one'
+            % (blob_uuid, victim.get('name')))
+
+        # The gap this test is about is the transcode-only one, so the blob
+        # store copy has to stay. If it is not there the cleaner is looking
+        # at the other half of the loss and the assertion below would be
+        # about a different repair.
+        blob_path = self._blob_file_on_node(victim, blob_uuid)
+        self.assertIsNotNone(
+            blob_path, 'Blob %s is not in %s\'s blob store, so this is the '
+            'blob store half of the loss rather than the transcode half'
+            % (blob_uuid, victim.get('name')))
+
+        # Powered off first: the repair is what makes the instance
+        # startable again, and starting it is how that is asserted.
+        self._flush_guest_writes(inst2['uuid'])
+        self.test_client.power_off_instance(inst2['uuid'])
+        self._await_instance_not_ready(inst2['uuid'])
+        self._assert_power_state(inst2['uuid'], 'off', 'after power off')
+
+        self._emit_tracing_event({
+            'msg': 'Removing an image cache transcode an instance needs',
+            'node': victim.get('name'), 'blob': blob_uuid, 'path': entry})
+        self._node_exec(victim, ['rm', '-f', entry], sudo=True)
+        self.assertIsNone(self._image_cache_entry_on_node(victim, blob_uuid))
+
+        # The blob store copy is untouched, which is what makes this the
+        # transcode-only case the cleaner has to repair on its own.
+        self.assertIsNotNone(self._blob_file_on_node(victim, blob_uuid))
+
+        deadline = time.time() + TRANSCODE_WAIT
+        while time.time() < deadline:
+            if self._image_cache_entry_on_node(victim, blob_uuid):
+                break
+            time.sleep(10)
+
+        self.assertIsNotNone(
+            self._image_cache_entry_on_node(victim, blob_uuid),
+            'The image cache transcode of blob %s was not rebuilt on %s '
+            'within %d seconds, so the instance using it cannot start'
+            % (blob_uuid, victim.get('name'), TRANSCODE_WAIT))
+
+        # The repair is recorded on the blob, which is where the operator
+        # guide tells an operator to look for it.
+        messages = [e.get('message') for e in
+                    self.system_client.get_blob_events(blob_uuid)]
+        self.assertIn(
+            TRANSCODE_MISSING_MESSAGE, messages,
+            'The transcode was rebuilt but no event on blob %s says a '
+            'rebuild was requested' % blob_uuid)
+
+        self.test_client.power_on_instance(inst2['uuid'])
+        self._await_instance_ready(inst2['uuid'])
+        self._assert_power_state(inst2['uuid'], 'on', 'after power on')
 
     def _assert_no_blank_disk_data_loss(self, node, instance_uuid):
         """A disk with no blob is not a blob whose copies are all gone.

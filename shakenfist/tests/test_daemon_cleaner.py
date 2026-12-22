@@ -2241,6 +2241,57 @@ class MaintainBlobsSentinelTestCase(base.ShakenFistTestCase):
         self.assertFalse(os.path.lexists(dangling_removed))
         self.assertTrue(os.path.lexists(dangling_kept))
 
+    @mock.patch('shakenfist.daemons.cleaner.main.instance')
+    @mock.patch('shakenfist.daemons.cleaner.main.Blob')
+    @mock.patch('shakenfist.daemons.cleaner.main.mariadb')
+    @mock.patch('shakenfist.daemons.cleaner.main.node')
+    def test_a_stale_image_cache_partial_is_reclaimed(
+            self, mock_node, mock_mariadb, mock_blob, mock_instance):
+        """A conversion which died leaves a .partial the sweep must delete.
+
+        The image cache sweep treats a name as an entry when its first dot
+        separated component is a uuid, which a .partial is, and its in-use
+        branch touches the file. Without a branch of its own a .partial from
+        a killed convert would therefore be kept alive for the life of the
+        blob, at the size of an image. A conversion still running is not at
+        risk: qemu-img keeps the mtime current.
+        """
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+
+        blob_dir = os.path.join(tempdir.name, 'blobs')
+        cache_dir = os.path.join(tempdir.name, 'image_cache')
+        os.makedirs(blob_dir)
+        os.makedirs(cache_dir)
+
+        stale = os.path.join(
+            cache_dir,
+            'abcdefab-1234-4321-8234-123456789012.qcow2.4711-deadbeef.partial')
+        running = os.path.join(
+            cache_dir,
+            'abcdefab-1234-4321-8234-123456789012.qcow2.4712-cafebabe.partial')
+        for path in [stale, running]:
+            with open(path, 'w') as f:
+                f.write('...')
+        os.utime(stale, (0, 0))
+
+        mock_mariadb.get_active_blob_uuids.return_value = []
+        mock_mariadb.get_node_blob_uuids.return_value = []
+        mock_node.Node.from_db.return_value = mock.MagicMock()
+        mock_blob.from_db.return_value = mock.MagicMock()
+        mock_instance.instance_usage_for_blob_uuid.return_value = ['instance']
+
+        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
+        m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
+
+        with mock.patch('shakenfist.daemons.cleaner.main.config',
+                        FakeConfig(STORAGE_PATH=tempdir.name)):
+            m._maintain_blobs()
+
+        self.assertFalse(os.path.exists(stale))
+        self.assertTrue(os.path.exists(running))
+
     @mock.patch('shakenfist.daemons.cleaner.main.Blob')
     @mock.patch('shakenfist.daemons.cleaner.main.mariadb')
     @mock.patch('shakenfist.daemons.cleaner.main.node')

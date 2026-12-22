@@ -6,6 +6,8 @@ from shakenfist.blob import Blob
 from shakenfist.config import config
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import GiB
+from shakenfist import images
+from shakenfist import instance as instance_module
 from shakenfist import mariadb
 from shakenfist.schema.operations import node_blob_op as schema
 from shakenfist.exceptions import BlobAlreadyBeingTransferred
@@ -69,6 +71,19 @@ class NodeBlobOp(BaseClusterOperation):
             'blob_uuid': self.blob_uuid,
             'tasks': self.tasks
         })
+
+    @classmethod
+    def _upgrade_step_1_to_2(cls, static_values):
+        # A deliberate no-op. Version 2 only added the ensure_image_cache
+        # task to the enum, which is a name a version 1 row cannot carry
+        # and which changes no field, so a version 1 record needs no
+        # rewriting to become a version 2 one.
+        #
+        # The method must exist anyway: DatabaseBackedObject.upgrade()
+        # refuses to load a row whose version has no step to the next,
+        # raising UpgradeException, so without it a version 1 row fails to
+        # load during a rolling upgrade rather than upgrading.
+        return
 
     # Static values
     @property
@@ -181,3 +196,44 @@ class NodeBlobOp(BaseClusterOperation):
                     'cannot replicate blob, retry budget exhausted while blob '
                     'already being transferred')
                 return
+
+    def _ensure_image_cache(self, b):
+        """Rebuild the image cache entry an instance on this node boots from.
+
+        A disk chains to the transcode of its backing blob in the image
+        cache, not to the blob store copy, so a blob fetched back after a
+        loss leaves the instance unable to start until the transcode is
+        rebuilt too (issue 5279). Nothing else rebuilds it: the fetch path
+        writes it only while creating an instance, and a restored instance
+        does not re-run the block device configuration which would ask for
+        it.
+
+        Idempotent and cheap when there is nothing to do. Only a blob an
+        instance on this node uses is worth transcoding -- a blob this
+        node holds merely as a replica is not -- and an entry which is
+        already there is touched rather than rebuilt, which is what
+        ensure_image_cache() does.
+
+        The transcode of a multi-gigabyte blob is why this is a task of
+        its own rather than inline in the cleaner's pass: this runs in the
+        queues worker, sequenced after ensure_local in the same operation.
+        """
+        # placement_filter() matches the node a disk is placed on against
+        # inst.placement['node'], which is the node uuid -- every other
+        # caller passes config.NODE_UUID or str(node.uuid). A name here
+        # would match nothing and this task would return before doing
+        # anything on a real node.
+        if not instance_module.instance_usage_for_blob_uuid(
+                b.uuid, node=config.NODE_UUID):
+            return
+
+        # ensure_local returns quietly when it could not fetch the blob --
+        # no disk space, or another transfer held it for the whole retry
+        # budget -- and the operation still reaches this task. There is
+        # nothing to transcode yet, and raising would put the operation into
+        # ERROR with a misleading FileNotFoundError instead of leaving the
+        # cleaner's backoff to retry the fetch.
+        if not os.path.exists(Blob.filepath(b.uuid)):
+            return
+
+        images.ensure_image_cache(b)

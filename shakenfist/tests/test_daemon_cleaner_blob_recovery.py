@@ -60,6 +60,11 @@ class FakeBlob:
 
 
 class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
+    def _fake_cache(self, path, extensions):
+        if self.cache_present:
+            return '%s.%s' % (path, extensions[0])
+        return None
+
     def _fake_exists(self, path):
         if path.endswith('.partial'):
             return self.partial_present
@@ -72,6 +77,10 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
 
         self.blob_present = False
         self.partial_present = False
+        # Whether this node holds the blob's image cache transcode. The
+        # default keeps the scenarios below about the blob store copy; the
+        # tests which are about the transcode set it False.
+        self.cache_present = True
         self.node = mock.MagicMock()
         self.node.uuid = NODE_UUID
         self.node.fqdn = THIS_NODE
@@ -95,9 +104,12 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
             mock.patch.object(cleaner_main, 'mariadb'),
             mock.patch.object(cleaner_main.os.path, 'exists',
                               side_effect=self._fake_exists),
+            mock.patch.object(
+                cleaner_main.util_general, 'file_permutation_exists',
+                side_effect=self._fake_cache),
         ]
         (self.mock_node, self.mock_instance, self.mock_blob,
-         self.mock_nbo, self.mock_mariadb, _) = [
+         self.mock_nbo, self.mock_mariadb, _, _) = [
              p.start() for p in patches]
         for p in patches:
             self.addCleanup(p.stop)
@@ -124,6 +136,10 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         m._reported_unfetchable_blobs = {}
         m._requested_refetch_blobs = set()
         m._refetch_backoff = {}
+        m._requested_cache_repairs = set()
+        m._cache_repair_backoff = {}
+        m._cache_repair_attempts = {}
+        m._reported_unrepaired_cache = set()
         return m
 
     def _expire_backoff(self, m, blob_uuid=BLOB_UUID):
@@ -136,6 +152,11 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         _, interval = m._refetch_backoff[blob_uuid]
         m._refetch_backoff[blob_uuid] = (0, interval)
 
+    def _expire_cache_backoff(self, m, blob_uuid=BLOB_UUID):
+        """The same trick for the repair backoff."""
+        _, interval = m._cache_repair_backoff[blob_uuid]
+        m._cache_repair_backoff[blob_uuid] = (0, interval)
+
     def _run(self, usage, blob):
         self.mock_instance.instance_blob_usage.return_value = usage
         self.mock_blob.from_db.return_value = blob
@@ -147,9 +168,13 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
     def test_a_blob_with_a_peer_copy_is_refetched(self):
         self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6']))
 
+        # Both halves of what the instance needs, in this order: the blob
+        # store copy, then the image cache transcode its disks chain to
+        # (issue 5279).
         self.mock_nbo.create_and_enqueue.assert_called_once_with(
             NODE_UUID, BLOB_UUID,
-            [self.mock_nbo.model_tasks.ensure_local],
+            [self.mock_nbo.model_tasks.ensure_local,
+             self.mock_nbo.model_tasks.ensure_image_cache],
             bco_schema.PRIORITY.background_high_io)
 
     def test_a_blob_with_no_copy_left_is_reported_everywhere(self):
@@ -473,7 +498,7 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
 
         self.assertEqual(2, self.mock_nbo.create_and_enqueue.call_count)
 
-    def test_a_present_blob_is_left_alone(self):
+    def test_a_present_blob_with_its_transcode_is_left_alone(self):
         self.blob_present = True
 
         self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob([]))
@@ -481,6 +506,110 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         self.mock_nbo.create_and_enqueue.assert_not_called()
         self.assertEqual([], self.node.events)
         self.assertEqual([], self.instance_obj.events)
+
+    def test_a_present_blob_without_its_transcode_is_repaired(self):
+        """The other half of issue 5279.
+
+        A node can lose only the transcode: the blob store copy is there,
+        the instance still cannot start, and nothing else rebuilds it. The
+        pass which sees the blob present must ask for the transcode.
+        """
+        self.blob_present = True
+        self.cache_present = False
+        b = FakeBlob([])
+
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        self.mock_nbo.create_and_enqueue.assert_called_once_with(
+            NODE_UUID, BLOB_UUID,
+            [self.mock_nbo.model_tasks.ensure_image_cache],
+            bco_schema.PRIORITY.background_high_io)
+        self.assertEqual(
+            [(EVENT_TYPE_AUDIT,
+              'image cache transcode missing for a blob instances on this '
+              'node boot from, rebuild requested')],
+            [(e[0], e[1]) for e in b.events])
+
+        # A transcode takes long enough that asking every pass would start
+        # a second conversion of the same blob, so the request backs off
+        # and the event does not repeat.
+        m._find_missing_blobs()
+        self.assertEqual(1, self.mock_nbo.create_and_enqueue.call_count)
+        self.assertEqual(1, len(b.events))
+
+    def test_a_repair_already_running_is_not_asked_for_again(self):
+        """The guard the re-fetch branch uses, on the repair branch too.
+
+        Two of ensure_image_cache()'s branches leave nothing at the
+        entry's name for longer than the first backoff interval, so a pass
+        after the backoff expires can meet an operation which is still
+        running and ask for a second one at the same path.
+        """
+        self.blob_present = True
+        self.cache_present = False
+        b = FakeBlob([])
+
+        with mock.patch.object(
+                cleaner_main, '_blob_op_pending_on_node', return_value=True):
+            m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        self.assertEqual([], b.events)
+        # Nor does the skipped pass spend the backoff, which would push the
+        # next attempt out as though one had been made.
+        self.assertNotIn(BLOB_UUID, m._cache_repair_backoff)
+
+    def test_a_blob_which_is_not_created_is_not_repaired(self):
+        """The state check the re-fetch branch makes, on the repair branch.
+
+        instance_blob_usage() reads uuids off disk specifications, which can
+        name a blob that has since been deleted, so without this a deleted
+        blob whose file is still on disk buys a conversion of several
+        gigabytes whose output the next sweep unlinks as an orphan.
+        """
+        self.blob_present = True
+        self.cache_present = False
+        b = FakeBlob([], state='deleted')
+
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        self.assertEqual([], b.events)
+        self.assertNotIn(BLOB_UUID, m._cache_repair_backoff)
+
+    def test_a_repair_which_keeps_failing_is_escalated_once(self):
+        """A repair which cannot succeed has to stop sounding like a request.
+
+        The re-fetch branch reports at error once per gap when it cannot
+        proceed; the repair branch retried for ever having written only
+        that a rebuild was requested, which is the opposite of the signal
+        an operator needs for the case the manual recipe exists for.
+        """
+        self.blob_present = True
+        self.cache_present = False
+        b = FakeBlob([])
+
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+        self.assertEqual(
+            1, self.mock_nbo.create_and_enqueue.call_count)
+
+        for _ in range(cleaner_main.CACHE_REPAIR_ESCALATE_AFTER - 1):
+            self._expire_cache_backoff(m)
+            m._find_missing_blobs()
+
+        messages = [e[1] for e in b.events]
+        escalated = [m for m in messages if 'could not be rebuilt' in m]
+        self.assertEqual(1, len(escalated))
+        self.assertIn('an operator is needed', escalated[0])
+        self.assertEqual(
+            cleaner_main.CACHE_REPAIR_ESCALATE_AFTER,
+            self.mock_nbo.create_and_enqueue.call_count)
+
+        # Once reported, the escalation does not repeat.
+        self._expire_cache_backoff(m)
+        m._find_missing_blobs()
+        self.assertEqual(
+            1, len([e for e in b.events if 'could not be rebuilt' in e[1]]))
 
     def test_the_loss_is_evented_and_logged_once(self):
         """One discovery, one report, on both channels.

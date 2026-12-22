@@ -23,12 +23,20 @@ LOG, HANDLER = logs.setup(__name__)
 
 object_type = ObjectType.NODE_BLOB_OP
 initial_version = 1
-current_version = 1
+# Version 2 added the ensure_image_cache task. A blob fetched back onto a
+# node is not by itself something an instance can start from, because the
+# instance's disks chain to the transcode of the blob in the image cache
+# rather than to the blob store copy, and nothing rebuilt that transcode
+# once it was lost (issue 5279). A node running an older version of this
+# schema refuses the operation rather than running only part of it, which
+# is the loud failure rather than a silent half recovery.
+current_version = 2
 
 
 class model_tasks(Enum):
     verify_size_and_checksum = 1
     ensure_local = 2
+    ensure_image_cache = 3
 
 
 class model(BaseModel):

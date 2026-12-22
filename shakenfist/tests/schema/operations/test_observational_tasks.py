@@ -38,7 +38,14 @@ CLASSIFICATION = {
         'network_apply_delete_network_node': MUT,
     },
     'node_aop_op': {'preflight': MUT},
-    'node_blob_op': {'verify_size_and_checksum': OBS, 'ensure_local': MUT},
+    'node_blob_op': {
+        'verify_size_and_checksum': OBS,
+        'ensure_local': MUT,
+        # Writes an image cache entry beside the blob, so it mutates
+        # what this node holds even though the blob itself is only
+        # read.
+        'ensure_image_cache': MUT,
+    },
     'node_inst_net_iface_op': {
         'hot_plug_instance_interface': MUT,
         'attach_instance_interface': MUT,
