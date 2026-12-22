@@ -16579,7 +16579,11 @@ spelling above is the one to write.</p>
 <p>The <code>Merged</code> column is last, and records what put each phase on
 <code>develop</code> for the push-audit phase to read. A phase that has not
 landed reads <code>—</code>. Phases that land in client-python record
-<code>client-python &lt;sha&gt; (#pr)</code> and are audited there.</p>
+<code>client-python &lt;sha&gt; (#pr)</code>, and the push-audit phase audits that range
+unless client-python's own pull request records an audit to cite. The
+push-audit row's <code>Merged</code> cell is filled, and its status moved to
+<code>Complete</code>, by the findings pull request, since an audit cannot record
+its own merge.</p>
 <table>
 <thead>
 <tr>
@@ -16629,13 +16633,13 @@ landed reads <code>—</code>. Phases that land in client-python record
 <tr>
 <td>6. Client, modules and documentation</td>
 <td><a href="../PLAN-placeable-capacity-phase-06-client-docs/">PLAN-placeable-capacity-phase-06-client-docs.md</a></td>
-<td>In progress</td>
-<td>—</td>
+<td>Complete</td>
+<td><code>4d2f2c7d0c</code> (#5252); client-python <code>5eab5df</code> (#483)</td>
 </tr>
 <tr>
 <td>7. Push audit</td>
-<td>Phase 7 section below</td>
-<td>Not started</td>
+<td><a href="../PLAN-placeable-capacity-phase-07-push-audit/">PLAN-placeable-capacity-phase-07-push-audit.md</a></td>
+<td>In progress</td>
 <td>—</td>
 </tr>
 </tbody>
@@ -16750,7 +16754,8 @@ before either admission change.</p>
   CLI verb that phase 2 deferred, the operator and user guides,
   and the stale claim-verbs documentation (<code>Q7</code>). It spans two
   repositories, so it lands as two pull requests, client first.</li>
-<li><strong>Phase 7</strong> runs <code>PUSH-AUDIT.md</code> over the whole plan's diff.</li>
+<li><strong>Phase 7</strong> runs <code>PUSH-AUDIT.md</code> once per phase's recorded merge
+  range, pooling the findings.</li>
 </ul>
 <p>Phases 3, 4 and 5 change what the ledger and the admission guards
 do, and are high effort. Phase 1 is a behaviour-preserving refactor
@@ -16955,11 +16960,21 @@ built — and only its prose changes; the phase plan's <code>D3</code>
 consolidates the version statement into one place, because five
 copies are why it rotted five times.</p>
 <h3 id="phase-7-push-audit">Phase 7: push audit<a class="headerlink" href="#phase-7-push-audit" title="Permanent link">&para;</a></h3>
-<p>Run <code>PUSH-AUDIT.md</code> over the accumulated diff of every phase against
-<code>develop</code>, reading each phase's <code>Merged</code> cell for its range. Phases
-that landed in client-python are audited in their own pull requests
-and cited here. Findings land as their own pull request; the plan is
-not complete until they are resolved or declined in writing.</p>
+<p>Run <code>PUSH-AUDIT.md</code> once per range, reading each phase's <code>Merged</code> cell
+for its range: <code>&lt;sha&gt;^1..&lt;sha&gt;</code> for a phase recorded as one merge, and
+one range per merge where a cell names several. The findings are
+pooled. A union of every phase's changes is <strong>not</strong> the range, and
+<code>PUSH-AUDIT.md:32-50</code> rules it out — by the time this phase runs,
+<code>develop...HEAD</code> is empty, so a union-shaped range reports a clean run
+against nothing. Git cannot express such a range anyway, which is why
+the rule is per merge rather than per plan.</p>
+<p>The two client-python ranges are audited here rather than cited.
+client-python has no <code>PUSH-AUDIT.md</code> and neither #448 nor #483 records
+an audit, so there is nothing to cite; writing that repository a push
+audit of its own is out of scope, as it was for the
+scheduler-reservations audit that faced the same gap.</p>
+<p>Findings land as their own pull request; the plan is not complete until
+they are resolved or declined in writing.</p>
 <h2 id="relationship-to-other-plans">Relationship to other plans<a class="headerlink" href="#relationship-to-other-plans" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>shakenfist/private-ci <code>PLAN-placeable-claims</code>.</strong> This plan is
@@ -17115,6 +17130,49 @@ stale (see the Prompt).</p>
   No known caller needs it; the eight-instance <code>kerbside-patches</code>
   topology is the candidate if one does, and phase 2's shadow
   scoring is the instrument that would show it.</li>
+<li><strong>Shape holds have no functional coverage (#5387).</strong> Every value
+  crossing to client-python is pinned by fixtures on both sides, with
+  nothing reading a real message from the peer. The audit checked all 28
+  and found no mismatch; the finding is that nothing would notice one.
+  The lane exists and already runs the claim verbs for real.</li>
+<li><strong>What else the push audit found, graded advisory.</strong> Phase 7's record
+  carries the evidence and the <code>file:line</code> for each; they are listed
+  here because <code>D8</code> allows the master plan's Future work in place of an
+  issue each, and because several are one sweep rather than one fix.
+  The blocking five are not here: they are #5389 to #5393 and a follow-up pull request.</li>
+<li>A second <code>Scheduler</code> singleton in <code>external_api/placement.py</code> with
+    its own five-second metrics cache, so a query neither uses nor warms
+    the create path's and re-runs a per-node scan. One <code>get_scheduler()</code>
+    is the fix, and there is a third caller for it.</li>
+<li>The placement dry run's docstring claims it publishes no events of
+    its own; the unconditional metrics refresh can write node audit
+    events. The substantive promise — nothing against a tenant's
+    instance — holds, so this is prose to correct.</li>
+<li>A sweep of bare plan-decision citations (<code>(D14)</code>, <code>D9</code>, <code>D6</code>) added
+    to code by two of the ranges, which <code>plan-references-in-code</code>
+    forbids, and a second sweep of comments narrating their own review
+    rounds, which <code>comment-proportion</code> sends to the commit message.</li>
+<li>Two comments describing disclosures phase 5 closed, in
+    <code>shakenfist/scheduler.py</code>, where the code is right and the prose
+    is not.</li>
+<li><code>ARCHITECTURE.md</code> says nothing of shape holds, the holds table, the
+    five hold RPCs or the dry run. What is owed is a pointer, not a
+    section: the detail belongs where it already is.</li>
+<li>Smaller code findings: the affinity tier narrowing drops candidates
+    with no stage label; <code>_integer</code> is duplicated between the placement
+    and claim handlers; the dry run sums <code>disk_spec</code> non-strictly where
+    the create path is strict, and guards a negative size in one branch
+    and not the other; <code>external_api/placement.py</code> is new and untyped;
+    and <code>_refusal_with_fields</code> argues against a second copy in the
+    docstring of a commit that writes a fourth.</li>
+<li>Client and collection findings: <code>_apply_hold_plan</code> reports a change
+    when every release found nothing to release; <code>left_node</code> prints as a
+    UUID beside a sibling that maps it to a name; three client
+    documentation pages disagree with what the server now sends; and the
+    hold refusal vocabulary the server mints has no reader anywhere, so
+    renaming a token breaks no test.</li>
+<li>Zero-sized holds are bookable without bound, charging nothing.
+    Admin-only, so self-inflicted.</li>
 </ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <ul>
