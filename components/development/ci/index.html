@@ -15980,7 +15980,10 @@ code on this project's runners. In detail, per lane:</p>
   fork's approved run and reads the pull request description through
   the API; as far as the caller can see neither checks out the
   branch. Their steps are one
-  repository away, so this page cannot vouch for them. The
+  repository away, so this page cannot vouch for them. <code>ci.yml</code> passes
+  no <code>allow_external</code>, so the reusable workflow documents a
+  same-repository guard and no review is expected on a fork (see
+  <a href="/components/development/ci-review-automation/#reviewing-an-external-contribution">reviewing an external contribution</a>). The
   comment-triggered workflows (<code>pr-retest.yml</code>, <code>pr-re-review.yml</code>)
   run only when a maintainer comments.</li>
 </ul>

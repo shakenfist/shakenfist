@@ -15970,8 +15970,14 @@ workflow files alone, so a reviewer confirms it instead.</p>
   <code>issues: write</code> is not needed, since the reviewer files no issues; a
   caller that still grants it is not at fault, because the reusable
   workflow narrows what it is given.</li>
-<li>The automatic review does not pass <code>force</code>, and runs on
-  same-repository pull requests only.</li>
+<li>The automatic review does not pass <code>force</code>. It runs on
+  same-repository pull requests unless the project has opted in with
+  <code>allow_external: true</code> (available once <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/328" title="GitHub Issue: shakenfist/actions #328">actions#328</a> has
+  merged; before that an unknown <code>with:</code> input fails the calling job),
+  in which case a fork's pull request is reviewed only when it carries
+  the <code>external-review-ok</code> label -- see the Why section below. Whether a project opts in, and whether it did
+  the setup the opt-in needs, is not part of this criterion; see the
+  template README.</li>
 <li>Optional, for suites prone to drift: <code>pr-fix-tests.yml</code> +
   <code>test-drift-fix.yml</code>.</li>
 <li>The reviewer prompt asks it to check that <code>docs/</code> was updated for
@@ -16028,15 +16034,20 @@ action does not set in resolve mode is a finding. The inline shape
 still passes because it works, and a repository should not be filed
 against for a copy that is correct; it is a re-sync to make when
 convenient, not a defect.</p>
-<p><strong>Same-repository pull requests only.</strong> The diff is untrusted input,
-and the reviewer reads it on a shared, long-lived runner pool in a job
-that holds a write-capable token. Claude Code runs there with
-read-only tools, confined to the checkout and without the token in its
-environment (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/168" title="GitHub Issue: shakenfist/actions #168">actions#168</a>), but a fork's diff would reach it
-with nobody having read it first. So the
-bot never reviews a fork pull request, whoever asks. To have a fork's
-change reviewed, a maintainer pushes the branch to the repository and
-opens the pull request from there.</p>
+<p><strong>Fork pull requests only on opt-in and a label.</strong> The diff is
+untrusted input, and the reviewer reads it on a shared, long-lived
+runner pool in a job that holds a write-capable token. Claude Code runs
+there with read-only tools, confined to the checkout and without the
+token in its environment (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/168" title="GitHub Issue: shakenfist/actions #168">actions#168</a>), but a fork's diff
+would reach it with nobody having read it first. So the
+comment-triggered lanes never review a fork pull request, whoever
+asks; that is what this criterion measures. The automatic lane can
+review a fork when the project opts in with <code>allow_external: true</code> and
+a maintainer labels the pull request (see
+<a href="/components/development/ci-review-automation/#reviewing-an-external-contribution">Reviewing an external contribution</a>).
+Failing that, a maintainer pushes the branch to the repository and
+opens the pull request from there, which is no longer a fork pull
+request.</p>
 <p><strong>The shared trigger action is a security requirement.</strong>
 <code>pr-bot-trigger</code> refuses fork pull requests; a hand-rolled copy does
 not inherit that. Its <code>pr-ref</code> output is <code>.head.ref</code> -- a branch name

@@ -16705,7 +16705,7 @@ this table whether it is merged.</p>
 <td>2. Fixtures and baselines</td>
 <td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-02-fixtures/">PLAN-multi-extent-vmdk-phase-02-fixtures.md</a></td>
 <td>Complete</td>
-<td>2e8a3022</td>
+<td>2e8a3022; shakenfist/instar-testdata 9649f3333f..cfa419d591</td>
 </tr>
 <tr>
 <td>3. Read side: lift the extent ceiling</td>
@@ -16794,13 +16794,13 @@ this table whether it is merged.</p>
 <tr>
 <td>17. Documentation</td>
 <td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-17-docs/">PLAN-multi-extent-vmdk-phase-17-docs.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>428af293</td>
 </tr>
 <tr>
 <td>18. Push audit</td>
-<td>-</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-18-push-audit/">PLAN-multi-extent-vmdk-phase-18-push-audit.md</a></td>
+<td>Complete</td>
 <td></td>
 </tr>
 </tbody>
@@ -17757,6 +17757,34 @@ Status line above.</p>
 </ul>
 <p>All three are fixed on the phase 2 branch, together with the test
   helper that was masking the first one.</p>
+<ul>
+<li>Eight issues this plan's phases filed and left open, which the push
+  audit found were cited in the Execution table's prose or in a phase
+  plan but were absent from this section, as
+  <code>PUSH-AUDIT.md</code>'s plan-file check requires:
+  <a href="https://github.com/shakenfist/instar/issues/927">#927</a>,
+  <code>info --chain</code> reporting a VMDK descriptor's allocation without its
+  extents, filed from phase 2's review;
+  <a href="https://github.com/shakenfist/instar/issues/948">#948</a>, host-side
+  VMDK extent header reads happening for every operation rather than
+  only <code>info</code>, from phase 3's review;
+  <a href="https://github.com/shakenfist/instar/issues/973">#973</a>, five copies
+  of the testdata-root resolution under <code>tests/</code>, from phase 4;
+  <a href="https://github.com/shakenfist/instar/issues/1028">#1028</a>, ten
+  hand-written stub call tables with one outside the workspace, raised
+  by the automated review of phase 6's pull request;
+  <a href="https://github.com/shakenfist/instar/issues/1110">#1110</a>, <code>measure</code>
+  refusing VMDK descriptor sources that <code>info</code>, <code>check</code>, <code>compare</code> and
+  <code>convert</code> read, from phase 12;
+  <a href="https://github.com/shakenfist/instar/issues/1115">#1115</a>, <code>info</code>
+  describing a split VMDK whose sparse extent is truncated where both
+  <code>qemu-img</code> and <code>instar check</code> refuse it, from phase 13;
+  <a href="https://github.com/shakenfist/instar/issues/1119">#1119</a>, <code>check</code>
+  not saying which extent of a split VMDK holds the errors, phase 13's
+  finding filed during phase 14; and
+  <a href="https://github.com/shakenfist/instar/issues/1134">#1134</a>, no fuzz
+  target reaching <code>plan_vmdk_sparse_extent</code>, from phase 16's review.</li>
+</ul>
 <h3 id="back-brief">Back brief<a class="headerlink" href="#back-brief" title="Permanent link">&para;</a></h3>
 <p>Before implementation begins, the implementing session restates this
 plan's mission, the resolved open questions, and the phase it is
