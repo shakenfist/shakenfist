@@ -461,9 +461,15 @@ from, rebuild requested` -- and it is written once per gap rather than
 once per pass. What the repair restores is the backing file, not the
 running guest: the instance was recorded powered off when its restore
 found the gap, and nothing starts it again, so it still needs starting
-once the entry is back. The manual recipe below is the fallback for a
-node which cannot convert, or for a gap the cleaner has stopped asking
-about (see [issue
+once the entry is back.
+
+The cleaner does not give up: it asks again on a backoff which doubles to
+an hour and then stays there, for as long as an instance on the node
+needs the blob. So the signal that the automatic repair is not going to
+close the gap is a second event, after several attempts --
+`image cache transcode of a blob instances on this node boot from could
+not be rebuilt after 5 attempts, an operator is needed` -- and that is
+what the manual recipe below is the fallback for (see [issue
 5279](https://github.com/shakenfist/shakenfist/issues/5279)).
 
 The `transcode_only` field in the log line and the instance's event lists

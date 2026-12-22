@@ -291,6 +291,40 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
         # behind, is not this call's to delete.
         mock_unlink.assert_not_called()
 
+    @mock.patch('shakenfist.images.os.unlink')
+    @mock.patch('shakenfist.images.os.replace')
+    @mock.patch('shakenfist.images.os.path.exists')
+    @mock.patch('shakenfist.blob._local_node_uuid')
+    @mock.patch('shakenfist.images.util_general.stat_log_fields')
+    @mock.patch('shakenfist.images.shutil.chown')
+    @mock.patch('shakenfist.images.add_event_multi')
+    @mock.patch('shakenfist.images.util_image.create_qcow2')
+    @mock.patch('shakenfist.images.util_image.convert_numeric_qemu_value')
+    @mock.patch('shakenfist.images.util_image.identify')
+    @mock.patch('shakenfist.images.util_general.file_permutation_exists')
+    @mock.patch('shakenfist.images.blob.Blob')
+    def test_a_conversion_which_fails_removes_its_partial(
+            self, mock_blob, mock_cache_exists, mock_identify, mock_convert,
+            mock_create, mock_event, mock_chown, mock_stat, mock_local_node,
+            mock_exists, mock_replace, mock_unlink):
+        mock_cache_exists.return_value = None
+        mock_exists.return_value = True
+        mock_blob.filepath.return_value = '/srv/sf/blobs/%s' % BLOB_UUID
+        mock_identify.return_value = {'file format': 'raw'}
+        mock_convert.return_value = 196608
+        mock_local_node.return_value = None
+        mock_create.side_effect = RuntimeError('qemu-img exited 1')
+
+        self.assertRaises(
+            RuntimeError, images.ensure_image_cache, self._blob())
+
+        # The partial is an image-sized file nothing will come back for, so
+        # the failure path removes its own rather than leaving it to the
+        # cleaner, and never renames it into the entry.
+        partial = mock_create.call_args[0][1]
+        mock_unlink.assert_called_once_with(partial)
+        mock_replace.assert_not_called()
+
     def test_the_new_task_is_in_the_schema(self):
         self.assertEqual(
             3, nbo_schema.model_tasks.ensure_image_cache.value)

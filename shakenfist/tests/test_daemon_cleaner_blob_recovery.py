@@ -138,6 +138,8 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         m._refetch_backoff = {}
         m._requested_cache_repairs = set()
         m._cache_repair_backoff = {}
+        m._cache_repair_attempts = {}
+        m._reported_unrepaired_cache = set()
         return m
 
     def _expire_backoff(self, m, blob_uuid=BLOB_UUID):
@@ -149,6 +151,11 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         """
         _, interval = m._refetch_backoff[blob_uuid]
         m._refetch_backoff[blob_uuid] = (0, interval)
+
+    def _expire_cache_backoff(self, m, blob_uuid=BLOB_UUID):
+        """The same trick for the repair backoff."""
+        _, interval = m._cache_repair_backoff[blob_uuid]
+        m._cache_repair_backoff[blob_uuid] = (0, interval)
 
     def _run(self, usage, blob):
         self.mock_instance.instance_blob_usage.return_value = usage
@@ -551,6 +558,58 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         # Nor does the skipped pass spend the backoff, which would push the
         # next attempt out as though one had been made.
         self.assertNotIn(BLOB_UUID, m._cache_repair_backoff)
+
+    def test_a_blob_which_is_not_created_is_not_repaired(self):
+        """The state check the re-fetch branch makes, on the repair branch.
+
+        instance_blob_usage() reads uuids off disk specifications, which can
+        name a blob that has since been deleted, so without this a deleted
+        blob whose file is still on disk buys a conversion of several
+        gigabytes whose output the next sweep unlinks as an orphan.
+        """
+        self.blob_present = True
+        self.cache_present = False
+        b = FakeBlob([], state='deleted')
+
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        self.assertEqual([], b.events)
+        self.assertNotIn(BLOB_UUID, m._cache_repair_backoff)
+
+    def test_a_repair_which_keeps_failing_is_escalated_once(self):
+        """A repair which cannot succeed has to stop sounding like a request.
+
+        The re-fetch branch reports at error once per gap when it cannot
+        proceed; the repair branch retried for ever having written only
+        that a rebuild was requested, which is the opposite of the signal
+        an operator needs for the case the manual recipe exists for.
+        """
+        self.blob_present = True
+        self.cache_present = False
+        b = FakeBlob([])
+
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+        self.assertEqual(
+            1, self.mock_nbo.create_and_enqueue.call_count)
+
+        for _ in range(cleaner_main.CACHE_REPAIR_ESCALATE_AFTER - 1):
+            self._expire_cache_backoff(m)
+            m._find_missing_blobs()
+
+        messages = [e[1] for e in b.events]
+        escalated = [m for m in messages if 'could not be rebuilt' in m]
+        self.assertEqual(1, len(escalated))
+        self.assertIn('an operator is needed', escalated[0])
+        self.assertEqual(
+            cleaner_main.CACHE_REPAIR_ESCALATE_AFTER,
+            self.mock_nbo.create_and_enqueue.call_count)
+
+        # Once reported, the escalation does not repeat.
+        self._expire_cache_backoff(m)
+        m._find_missing_blobs()
+        self.assertEqual(
+            1, len([e for e in b.events if 'could not be rebuilt' in e[1]]))
 
     def test_the_loss_is_evented_and_logged_once(self):
         """One discovery, one report, on both channels.

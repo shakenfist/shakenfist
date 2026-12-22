@@ -40,6 +40,13 @@ LOG, _ = logs.setup(__name__)
 REFETCH_RETRY_INITIAL = 300
 REFETCH_RETRY_MAX = 3600
 
+# How many rebuild requests a blob's transcode gets before the gap is
+# reported as unrepaired rather than requested. On the backoff the repair
+# is asked for under, this is a few hours: long enough that a slow convert
+# is not called a failure, short enough that a node which cannot convert
+# says so the same day.
+CACHE_REPAIR_ESCALATE_AFTER = 5
+
 
 def _observe_local_blobs_if_in_service():
     """Record this node's blob locations, unless the node is out of service.
@@ -174,6 +181,13 @@ class Monitor(daemon.Daemon):
         # memo, so an operator hears about the gap once.
         self._requested_cache_repairs = set()
         self._cache_repair_backoff = {}
+        # How many times a rebuild has been asked for, and whether the gap
+        # has been reported as one this node cannot close. A repair which
+        # cannot succeed -- no disk space, a blob whose backing reference
+        # does not resolve -- would otherwise retry for ever having said
+        # only that a rebuild was requested.
+        self._cache_repair_attempts = {}
+        self._reported_unrepaired_cache = set()
 
         # The blob store and the image cache, provisioned once and reported
         # once per change rather than once per pass (issue 5285).
@@ -334,13 +348,16 @@ class Monitor(daemon.Daemon):
 
             # If we haven't seen this file in use for more than two cleaner delays...
             if time.time() - st.st_mtime > config.CLEANER_DELAY * 2:
-                if ent.endswith('.partial'):
-                    # A conversion which was killed mid-flight left this
-                    # behind, and the in-use touch below would otherwise keep
-                    # an image-sized file alive for the life of the blob. A
-                    # conversion still running is not at risk: qemu-img keeps
-                    # the mtime current. The blob store sweep above reclaims
-                    # its own partial transfers the same way.
+                if (ent.endswith('.partial')
+                        and ('.qcow2.' in ent or '.iso.' in ent)):
+                    # Only the names ensure_image_cache() writes, which are
+                    # <uuid>.qcow2.<pid>-<uuid4>.partial. util_image.snapshot()
+                    # also leaves a working file in this directory, as
+                    # <uuid>.partial, and moving it to the blob store does
+                    # not refresh its mtime, so matching on the suffix alone
+                    # would reclaim a live snapshot's file. A conversion
+                    # still running is not at risk either way: qemu-img
+                    # keeps the mtime current.
                     LOG.with_fields({'blob': ent}).warning(
                         'Deleting stale partial image cache entry')
                     os.unlink(entpath)
@@ -488,6 +505,11 @@ class Monitor(daemon.Daemon):
             blob_uuid: backoff
             for blob_uuid, backoff in self._cache_repair_backoff.items()
             if blob_uuid in needed}
+        self._reported_unrepaired_cache &= needed
+        self._cache_repair_attempts = {
+            blob_uuid: attempts
+            for blob_uuid, attempts in self._cache_repair_attempts.items()
+            if blob_uuid in needed}
 
     def _forget_blob(self, blob_uuid):
         """This blob is here or on its way, so start its memos over.
@@ -529,6 +551,8 @@ class Monitor(daemon.Daemon):
                 os.path.join(cache_dir, str(blob_uuid)), ['iso', 'qcow2']):
             self._requested_cache_repairs.discard(blob_uuid)
             self._cache_repair_backoff.pop(blob_uuid, None)
+            self._cache_repair_attempts.pop(blob_uuid, None)
+            self._reported_unrepaired_cache.discard(blob_uuid)
             return
 
         # The same guard the re-fetch branch uses: two of the branches of
@@ -537,6 +561,17 @@ class Monitor(daemon.Daemon):
         # ask for a second repair while the first is still running and two
         # of them can write the same path at once.
         if _blob_op_pending_on_node(blob_uuid, node_uuid):
+            return
+
+        # The same state check the re-fetch branch makes, for the same
+        # reason: a blob which is deleted or errored is one ensure_local()
+        # refuses, and instance_blob_usage() reads uuids off disk
+        # specifications which can name a blob that has since been deleted,
+        # so without this a deleted blob whose file is still on disk buys a
+        # conversion of several gigabytes whose output the next sweep
+        # unlinks as an orphan.
+        b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
+        if not b or b.state.value != Blob.STATE_CREATED:
             return
 
         now = time.time()
@@ -552,25 +587,43 @@ class Monitor(daemon.Daemon):
 
         log_ctx = LOG.with_fields({'blob': blob_uuid, 'instances': users})
         log_ctx.warning(
-            'Re-fetching the image cache transcode of a blob instances on '
+            'Rebuilding the image cache transcode of a blob instances on '
             'this node need')
 
         # The event does not repeat, for the same reason the loss report
         # does not: it is durable, and one fact repeated for as long as the
         # gap lasts is the eventlog flooding the memo exists to prevent.
+        # The memo is set only once the event is actually written, so a read
+        # which failed does not silence the gap for ever.
         if blob_uuid not in self._requested_cache_repairs:
+            b.add_event(
+                EVENT_TYPE_AUDIT,
+                'image cache transcode missing for a blob instances on '
+                'this node boot from, rebuild requested')
             self._requested_cache_repairs.add(blob_uuid)
-            b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
-            if b:
-                b.add_event(
-                    EVENT_TYPE_AUDIT,
-                    'image cache transcode missing for a blob instances on '
-                    'this node boot from, rebuild requested')
 
         nbo_schema.create_and_enqueue(
             node_uuid, blob_uuid,
             [nbo_schema.model_tasks.ensure_image_cache],
             bco_schema.PRIORITY.background_high_io)
+
+        # A repair which keeps failing is the case the operator guide's
+        # manual recipe is for, so it is reported once as unrepaired rather
+        # than retried silently for ever.
+        attempts = self._cache_repair_attempts.get(blob_uuid, 0) + 1
+        self._cache_repair_attempts[blob_uuid] = attempts
+        if (attempts >= CACHE_REPAIR_ESCALATE_AFTER
+                and blob_uuid not in self._reported_unrepaired_cache):
+            self._reported_unrepaired_cache.add(blob_uuid)
+            log_ctx.error(
+                'Could not rebuild the image cache transcode of a blob '
+                'instances on this node need after %d attempts'
+                % attempts)
+            b.add_event(
+                EVENT_TYPE_AUDIT,
+                'image cache transcode of a blob instances on this node boot '
+                'from could not be rebuilt after %d attempts, an operator is '
+                'needed' % attempts)
 
     def _recover_one_needed_blob(self, n, node_uuid, blob_uuid, users):
         """Fetch back one blob this node's instances need, or report it lost."""

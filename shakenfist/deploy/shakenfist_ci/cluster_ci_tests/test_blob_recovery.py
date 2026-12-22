@@ -56,10 +56,12 @@ BLOB_STORE = '/srv/shakenfist/blobs'
 
 IMAGE_CACHE = '/srv/shakenfist/image_cache'
 
-# A repair has to wait for a cleaner pass (300 seconds), then the backoff
-# the request is made under (300 to begin with), then a qemu-img convert of
-# the blob. Generous against that rather than tight against a measurement,
-# for the same reason RECOVERY_WAIT is.
+# A repair waits for a cleaner pass (300 seconds) and then a qemu-img
+# convert of the blob; the backoff only delays a second attempt, since the
+# first is enqueued in the pass which finds the gap. This covers one pass,
+# the convert, and room for one backed-off retry. Generous against that
+# rather than tight against a measurement, for the same reason
+# RECOVERY_WAIT is.
 TRANSCODE_WAIT = 900
 
 # What the cleaner writes on the blob when it asks for a transcode back.
