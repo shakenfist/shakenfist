@@ -17573,12 +17573,41 @@ issues.</p>
 <code>shakenfist/actions/.github/workflows/pr-auto-review.yml@main</code> reusable
 workflow, which reviews the PR with the <code>review-pr-with-claude</code> action.
 All the gating other than "CI passed" lives in that shared workflow: the
-runner, the 60 minute timeout, the pull-request-event and
-same-repository restrictions, its own concurrency group, and the
+runner, the 60 minute timeout, the pull-request-event restriction, the
+rule for a fork's branch (below), its own concurrency group, and the
 bot-commit check which keeps a bot push from triggering a review which
 triggers another bot push. What this repository supplies is the <code>needs:</code>
-list naming the test jobs and the token <code>permissions</code>, which a
-cross-repository reusable workflow cannot grant itself.</p>
+list naming the test jobs, the token <code>permissions</code>, which a
+cross-repository reusable workflow cannot grant itself, and
+<code>allow_external</code>.</p>
+<h4 id="reviewing-a-contribution-from-outside-the-project">Reviewing a contribution from outside the project<a class="headerlink" href="#reviewing-a-contribution-from-outside-the-project" title="Permanent link">&para;</a></h4>
+<p>This repository passes <code>allow_external: true</code>, so a pull request from a
+fork is reviewed once it carries the <strong><code>external-review-ok</code></strong> label.
+Only somebody with write access can apply that label, and applying it is
+the whole of the decision: it records that a maintainer has read the
+change. The shared workflow reads it from the API rather than from the
+event payload, because an external contributor's push creates a run that
+waits for approval, and the maintainer reads, labels and approves it
+afterwards -- so the payload's labels predate the label.</p>
+<p>Two things follow for anyone working such a pull request.</p>
+<p>The reviewer's <code>if:</code> reads its dependencies by result rather than
+relying on <code>needs:</code> alone. <code>smoke_collection</code> is fork-guarded, and a job
+whose dependency skipped is skipped itself, so without that the review
+would never start on a fork however it was labelled.</p>
+<p>A fork's pull request is reviewed <strong>per head</strong>, where one of ours is
+reviewed once. A further round is normally asked for by commenting
+<code>@shakenfist-bot please re-review</code>, which needs write access, so a
+contributor pushing fixes would otherwise have nothing look at them. The
+shared workflow passes <code>review-scope: head</code> for a fork for that reason.
+Every push from a fork needs a maintainer's approval before any workflow
+runs, so that approval click is what bounds the loop. There is no way to
+ask for a fresh review of a fork's <em>current</em> head: <code>pr-re-review.yml</code>
+refuses fork pull requests, and the automatic lane will not review a
+head twice, so the recovery from a review that ended unusably is the
+next push.</p>
+<p>Reviews on these pull requests are answered by the contributor, not by
+us. The reviewer is told so, and writes its items for somebody new to
+the codebase who cannot run the fleet's bot commands.</p>
 <p>The <code>@shakenfist-bot please re-review</code> command in <code>pr-re-review.yml</code>
 still uses the <code>shakenfist/actions/review-pr-with-claude@main</code> action
 directly, because it deliberately passes <code>force</code> to review a PR the bot
@@ -17998,6 +18027,15 @@ configuration is read. <code>tools/fork-exposure.py</code> regenerates the full
 inventory. The fork-approval setting is the control, so if it is ever
 relaxed this lane moves to an ephemeral <code>vm</code> runner rather than staying
 where it is.</p>
+<p><code>automated_reviewer</code> is the one job that reaches the <code>claude-code</code>
+pool on a fork's pull request, and it needs the <code>external-review-ok</code>
+label as well as the approval (see "Reviewing a contribution from
+outside the project"). It reads the branch and runs none of it: Claude
+Code gets <code>Read</code>, <code>Grep</code> and <code>Glob</code> confined to the checkout, no shell,
+no token, no settings file, and git hooks are disabled. The project
+conventions it is given come from the base branch rather than from the
+checkout, because on somebody else's branch <code>AGENTS.md</code> is theirs to
+write.</p>
 <p><code>mermaid-lint.yml</code> executes <code>tools/mermaid-lint.sh</code> from the pull
 request head under the same rule, but on an ephemeral <code>vm</code> runner, and
 the container it starts gets <code>--network none</code>. It also refuses a fork's
