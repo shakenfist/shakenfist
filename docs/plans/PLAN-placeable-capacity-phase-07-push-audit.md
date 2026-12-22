@@ -691,11 +691,12 @@ check.
   instead, so the grep stays a canary rather than being relaxed to
   accommodate the sentence that proves the point.
 - The plan's Definition of done says `7l` sets `docs/plans/index.md` to
-  `Complete` and `8 of 8`. The count moves to `8 of 8`; the status does
-  not move to `Complete`, because `D8` holds the phase open until the
-  blocking findings are disposed of and they are disposed of in the
-  follow-up. That pull request moves the status and records this phase's
-  merge commit.
+  `Complete` and `8 of 8`. Here the count moves to `7 of 8`, the only
+  value `tools/check-plan-status.py` accepts while phase 7 reads
+  `In progress`, and the status stays put, because `D8` holds the phase
+  open until the blocking findings are disposed of. The follow-up pull
+  request moves the count to `8 of 8` and the status to `Complete`, and
+  records this phase's merge commit.
 
 ## Future work
 
