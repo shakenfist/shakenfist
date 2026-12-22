@@ -242,9 +242,12 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
 
         # The conversion writes to a .partial name and is renamed into place,
         # so an interrupted convert never leaves a truncated entry behind.
-        mock_create.assert_called_once_with(
-            '/srv/sf/blobs/%s' % BLOB_UUID, path + '.partial')
-        mock_replace.assert_called_once_with(path + '.partial', path)
+        partial = mock_create.call_args[0][1]
+        self.assertEqual('/srv/sf/blobs/%s' % BLOB_UUID,
+                         mock_create.call_args[0][0])
+        self.assertTrue(partial.startswith(path + '.'))
+        self.assertTrue(partial.endswith('.partial'))
+        mock_replace.assert_called_once_with(partial, path)
         # The transcode is cached as a blob later, so the instance is not
         # waiting for that.
         mock_enqueue.assert_called_once()
@@ -261,7 +264,7 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
     @mock.patch('shakenfist.images.util_image.identify')
     @mock.patch('shakenfist.images.util_general.file_permutation_exists')
     @mock.patch('shakenfist.images.blob.Blob')
-    def test_a_stale_partial_is_removed_before_the_conversion(
+    def test_each_conversion_gets_its_own_partial_name(
             self, mock_blob, mock_cache_exists, mock_identify, mock_convert,
             mock_create, mock_event, mock_chown, mock_stat, mock_local_node,
             mock_exists, mock_replace, mock_unlink):
@@ -273,14 +276,20 @@ class EnsureImageCacheTestCase(base.ShakenFistTestCase):
         mock_local_node.return_value = None
 
         path = images.ensure_image_cache(self._blob())
+        images.ensure_image_cache(self._blob())
 
-        # create_qcow2() returns early when its target exists, so a .partial
-        # left by an earlier interrupted convert has to go before this one
-        # starts or the stale file is what gets renamed into place.
-        mock_unlink.assert_called_once_with(path + '.partial')
-        mock_create.assert_called_once_with(
-            '/srv/sf/blobs/%s' % BLOB_UUID, path + '.partial')
-        mock_replace.assert_called_once_with(path + '.partial', path)
+        partials = [call[0][1] for call in mock_create.call_args_list]
+        self.assertEqual(2, len(partials))
+        self.assertNotEqual(partials[0], partials[1])
+        for partial in partials:
+            self.assertTrue(partial.startswith(path + '.'))
+            self.assertTrue(partial.endswith('.partial'))
+
+        # Two callers can be converting the same blob at once -- the
+        # artifact lock does not serialise a repair against an instance
+        # create -- so a partial another caller is writing, or one it left
+        # behind, is not this call's to delete.
+        mock_unlink.assert_not_called()
 
     def test_the_new_task_is_in_the_schema(self):
         self.assertEqual(

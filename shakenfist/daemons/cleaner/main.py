@@ -334,6 +334,18 @@ class Monitor(daemon.Daemon):
 
             # If we haven't seen this file in use for more than two cleaner delays...
             if time.time() - st.st_mtime > config.CLEANER_DELAY * 2:
+                if ent.endswith('.partial'):
+                    # A conversion which was killed mid-flight left this
+                    # behind, and the in-use touch below would otherwise keep
+                    # an image-sized file alive for the life of the blob. A
+                    # conversion still running is not at risk: qemu-img keeps
+                    # the mtime current. The blob store sweep above reclaims
+                    # its own partial transfers the same way.
+                    LOG.with_fields({'blob': ent}).warning(
+                        'Deleting stale partial image cache entry')
+                    os.unlink(entpath)
+                    continue
+
                 b = Blob.from_db(blob_uuid)
                 if not b:
                     LOG.with_fields({

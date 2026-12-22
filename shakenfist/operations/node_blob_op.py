@@ -6,6 +6,8 @@ from shakenfist.blob import Blob
 from shakenfist.config import config
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import GiB
+from shakenfist import images
+from shakenfist import instance as instance_module
 from shakenfist import mariadb
 from shakenfist.schema.operations import node_blob_op as schema
 from shakenfist.exceptions import BlobAlreadyBeingTransferred
@@ -216,9 +218,6 @@ class NodeBlobOp(BaseClusterOperation):
         its own rather than inline in the cleaner's pass: this runs in the
         queues worker, sequenced after ensure_local in the same operation.
         """
-        from shakenfist import images
-        from shakenfist import instance as instance_module
-
         # placement_filter() matches the node a disk is placed on against
         # inst.placement['node'], which is the node uuid -- every other
         # caller passes config.NODE_UUID or str(node.uuid). A name here

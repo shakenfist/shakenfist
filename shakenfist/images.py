@@ -493,17 +493,28 @@ def ensure_image_cache(b, instance_object=None, objects=None):
             # given a name which is not the entry: an interrupted convert
             # leaves a .partial behind, not a truncated qcow2 which
             # file_permutation_exists() would read as a finished entry for
-            # ever. Any .partial from an earlier interrupted run is removed
-            # first, because create_qcow2() returns early when its target
-            # exists and would otherwise rename that stale file into place.
-            partial_path = f'{cache_path}.partial'
-            if os.path.exists(partial_path):
-                os.unlink(partial_path)
+            # ever. The name is unique to this call because two callers can
+            # be in here for the same blob at once -- the artifact lock
+            # serialises instance creates against each other, and the
+            # cleaner's operation guard serialises repairs, but not a repair
+            # against a create -- and neither may unlink or rename the
+            # other's work. A partial left by a call which died is reclaimed
+            # by the cleaner's stale partial branch.
+            partial_path = '%s.%s-%s.partial' % (
+                cache_path, os.getpid(), uuid.uuid4().hex)
             with util_general.RecordedOperation('transcode image', instance_object):
                 add_event_multi(
                     EVENT_TYPE_STATUS, objects_with_blob, 'transcoding blob')
-                util_image.create_qcow2(blob_path, partial_path)
-                os.replace(partial_path, cache_path)
+                try:
+                    util_image.create_qcow2(blob_path, partial_path)
+                    os.replace(partial_path, cache_path)
+                except Exception:
+                    # An image-sized file nothing will ever convert; the
+                    # cleaner would reclaim it eventually, but this is the
+                    # cheap moment.
+                    if os.path.exists(partial_path):
+                        os.unlink(partial_path)
+                    raise
 
             # We will cache this transcode, but we do it later as part of a
             # task so the instance isn't waiting for it.
@@ -762,8 +773,7 @@ class ImageFetchHelper:
         created = ensure_image_cache(
             b, instance_object=self.instance, objects=self.objects)
 
-        if (created and self.artifact.state.value ==
-                Artifact.STATE_INITIAL):
+        if created and self.artifact.state.value == Artifact.STATE_INITIAL:
             self.artifact.state = Artifact.STATE_CREATED
 
     def _blob_get(self, url):
