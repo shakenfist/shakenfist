@@ -15829,7 +15829,7 @@ commands available on a PR.</p>
 </tr>
 <tr>
 <td><code>mermaid-lint.yml</code></td>
-<td>Render every tracked mermaid diagram and fail on one that does not parse (runs <code>tools/mermaid-lint.sh</code> in the pinned mermaid-cli container, on a <code>debian-13-docker</code> runner because it needs a docker daemon). Advisory: see Branch Protection</td>
+<td>Render every tracked mermaid diagram and fail on one that does not parse (via the shared <code>shakenfist/actions/mermaid-lint</code> composite action in the pinned mermaid-cli container, on a <code>debian-13-docker</code> runner because it needs a docker daemon; <code>tools/mermaid-lint.sh</code> is the by-hand wrapper). Advisory: see Branch Protection</td>
 <td>PR or push to <code>develop</code> touching markdown, the script, its exclude file or the workflow itself</td>
 </tr>
 <tr>
@@ -18018,6 +18018,18 @@ result, falling back to the image name when the cache disk is absent.</p>
 <code>all_external_contributors</code>, not just first-time ones. That is what
 makes the static runner pool safe to use for jobs that execute
 repository content.</p>
+<p>That posture is <code>approval</code> rather than per-job guards, and
+<code>.github/fork-posture.json</code> declares it for the fleet's consistency
+audit, pointing <code>documented</code> back at this heading. Rename the heading
+and the audit fails rather than passing quietly, which is what the
+pointer is for: the declaration and the sentence a contributor reads
+are one fact in two places.</p>
+<p>The per-job inventory lives in <code>.github/fork-exposure.json</code>. It carries
+an entry, with a level and a reason, for every self-hosted job a fork's
+pull request can reach, plus the guarded and the unreachable ones that
+<code>EXPOSURE</code> omits or marks, so the entry survives a guard being loosened,
+and <code>tools/fork-exposure.py</code> fails when it and <code>EXPOSURE</code> disagree. A
+new such job therefore needs an entry in both.</p>
 <p>It matters most for <code>agent-context.yml</code>. That lane runs on
 <code>[self-hosted, static]</code> -- a long-lived, shared host with the fleet
 proxy and devpi reachable -- and it builds its hook environment from
@@ -18043,12 +18055,14 @@ no token, no settings file, and git hooks are disabled. The project
 conventions it is given come from the base branch rather than from the
 checkout, because on somebody else's branch <code>AGENTS.md</code> is theirs to
 write.</p>
-<p><code>mermaid-lint.yml</code> executes <code>tools/mermaid-lint.sh</code> from the pull
-request head under the same rule, but on an ephemeral <code>vm</code> runner, and
-the container it starts gets <code>--network none</code>. It also refuses a fork's
-pull request outright, as defence in depth: the script itself runs on
-the runner, outside that container. The guard lives in the workflow a
-pull request can edit, so the approval setting stays the control.</p>
+<p><code>mermaid-lint.yml</code> checks out the branch and lints its markdown with the
+shared <code>shakenfist/actions/mermaid-lint</code> composite action, so it reads the
+branch as data rather than executing <code>tools/mermaid-lint.sh</code> from the head.
+It runs on an ephemeral <code>vm</code> runner, and the container it starts gets
+<code>--network none</code>. It also refuses a fork's pull request outright, as defence
+in depth: the action's wrapper runs on the runner, outside that container.
+The guard lives in the workflow a pull request can edit, so the approval
+setting stays the control.</p>
 <h2 id="branch-protection">Branch Protection<a class="headerlink" href="#branch-protection" title="Permanent link">&para;</a></h2>
 <p>The develop branch uses:
 - Required status checks: <code>Can see status</code>, <code>Can enqueue</code>
