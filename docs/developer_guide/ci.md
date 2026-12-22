@@ -13,7 +13,7 @@ Every workflow in `.github/workflows/`:
 | `functional-tests.yml` | Main CI: lint, unit tests, functional tests, credential scanning, and the automated reviewer, delinter and exception fixer jobs. The functional jobs deploy nested test clusters via the `shakenfist.shakenfist` Ansible collection (`shakenfist/deploy/collection/`), driven by the reusable `smoke-cluster` workflow in the `shakenfist/actions` repository | PR, merge_group |
 | `docs-tests.yml` | Build and test documentation | PR touching `docs/**` or `mkdocs.yml` |
 | `agent-context.yml` | Lint the agent context -- `AGENTS.md` and `.claude/` -- for malformed frontmatter, smuggled instructions, embedded credentials and dangerous hook configuration, by running the `skillsaw` pre-commit hook. Advisory: see Branch Protection | PR or push to `develop` touching the agent context, `.pre-commit-config.yaml` or the workflow itself |
-| `mermaid-lint.yml` | Render every tracked mermaid diagram and fail on one that does not parse (runs `tools/mermaid-lint.sh` in the pinned mermaid-cli container, on a `debian-13-docker` runner because it needs a docker daemon). Advisory: see Branch Protection | PR or push to `develop` touching markdown, the script, its exclude file or the workflow itself |
+| `mermaid-lint.yml` | Render every tracked mermaid diagram and fail on one that does not parse (via the shared `shakenfist/actions/mermaid-lint` composite action in the pinned mermaid-cli container, on a `debian-13-docker` runner because it needs a docker daemon; `tools/mermaid-lint.sh` is the by-hand wrapper). Advisory: see Branch Protection | PR or push to `develop` touching markdown, the script, its exclude file or the workflow itself |
 | `code-formatting.yml` | Whole-tree formatting sweep | Daily schedule, manual, self-test PR |
 | `codeql-analysis.yml` | CodeQL static analysis | Push, PR, weekly schedule |
 | `pin-indirect-dependencies.yml` | Reconcile pinned indirect dependencies, adding new ones and removing obsolete ones (runs `tools/pin-indirect-dependencies.sh`) | Daily schedule, PR self-test |
@@ -2228,7 +2228,8 @@ are one fact in two places.
 
 The per-job inventory lives in `.github/fork-exposure.json`. It carries
 an entry, with a level and a reason, for every self-hosted job a fork's
-pull request reaches, including the guarded ones that `EXPOSURE` omits,
+pull request can reach, plus the guarded and the unreachable ones that
+`EXPOSURE` omits or marks, so the entry survives a guard being loosened,
 and `tools/fork-exposure.py` fails when it and `EXPOSURE` disagree. A
 new such job therefore needs an entry in both.
 

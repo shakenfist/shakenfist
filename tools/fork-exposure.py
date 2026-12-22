@@ -197,7 +197,11 @@ ORDER = [RUNS_PR_CODE, READS_PR_CODE, ELSEWHERE, NO_CHECKOUT, UNREACHABLE]
 # asks for an entry per self-hosted job a fork reaches -- including the
 # guarded ones, which EXPOSURE below deliberately omits. Two inventories
 # of one subject drift unless something holds them together, so
-# check_json_inventory() is that something.
+# check_json_inventory() is that something. It holds the levels together
+# and not the reason prose, which stays two independent sentences whose
+# truth is a reviewer's job. The two sides also decide 'self-hosted' by
+# opposite rules (an allowlist here, the complement of the GitHub-hosted
+# labels in the audit); check_label_drift() keeps them close.
 JSON_INVENTORY = os.path.join('.github', 'fork-exposure.json')
 JSON_LEVELS = {
     'RUNS_PR_CODE': RUNS_PR_CODE,
@@ -709,18 +713,17 @@ def check_control_path_coupling(root):
 def check_json_inventory(root, described, guarded):
     """Findings for .github/fork-exposure.json disagreeing with this script.
 
-    The JSON file is what the fleet's consistency audit reads, and this
-    table is what a Wave 0 run reads. The audit's own criterion says in
-    as many words that nothing holds the two together and that a person
-    adding a job writes both. This is the thing that holds them
-    together, so the person who forgets is told at commit time rather
-    than in next week's audit issue.
+    The JSON file is what the fleet's consistency audit reads, and
+    EXPOSURE is what a Wave 0 run reads. Both describe the same jobs,
+    and this check is what stops them drifting, so the person who
+    forgets one is told at commit time rather than in next week's audit
+    issue.
 
-    It is a coupling check and not a second parse of the file's shape:
-    the audit owns the shape rules, and restating them here would be the
-    duplication the whole arrangement is arguing against. What is
-    asserted is the part only this script knows -- which jobs a pull
-    request reaches, and what EXPOSURE says each of them does.
+    Its job is the coupling: which jobs a pull request reaches, and
+    what EXPOSURE says each of them does. The level has to be read to be
+    compared, a malformed entry cannot be compared at all, and a missing
+    reason is cheap to catch here, so those shape failures are reported
+    too. The key-form and pull_request_target rules stay with the audit.
 
     `guarded` is included because a guard is the one reason a job is
     absent from EXPOSURE while the audit still asks for an entry, and
