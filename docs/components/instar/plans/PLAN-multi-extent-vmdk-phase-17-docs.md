@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 17: documentation
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 
