@@ -246,6 +246,12 @@ copy lives in shakenfist/development at
     The runbook is `PUSH-AUDIT.md` at the repository root, and
     it reads its `$RANGE` from the `Merged` column, so a plan
     without one cannot be audited once its phases have merged.
+    The audit runs once per recorded merge and pools the findings,
+    rather than over an accumulated diff, and a cross-repository
+    range is audited from this repository when the other
+    repository's pull request records no audit to cite. The block
+    above still says otherwise until shakenfist/development#611
+    resyncs it.
 
     The column goes in the master plan's Execution table, last:
 

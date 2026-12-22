@@ -38,15 +38,20 @@ phase's range is `<sha>^1..<sha>`; where a phase names several
 merges, each is its own range and the commands are run once
 per range. A phase whose cell names another repository is
 audited there, as part of the pull request that lands it, and
-this audit cites that one rather than re-running it. A phase
-whose cell records paths rather than a range is scoped to
-those paths.
+this audit cites that one rather than re-running it -- provided
+that audit exists. If that repository's pull request records none,
+audit the range from here. A phase whose cell records paths
+rather than a range is scoped to those paths.
 
 Run the whole audit once per range and pool the findings; a
 plan with four merges gets four passes, not one pass over a
 union that git cannot express. If a plan's `Merged` column is
 missing or a cell is blank, stop and say so -- that is an
-unauditable plan, and reporting a clean run against an empty
+unauditable plan. The one legitimate blank (or `—`) is the
+push-audit phase's own row, which stays empty until the
+follow-up pull request records it: the findings pull request
+where there are findings, otherwise the commit which closes
+the phase. Reporting a clean run against an empty
 diff is the failure this range rule exists to prevent.
 
 ## Wave 1: Mechanical checks

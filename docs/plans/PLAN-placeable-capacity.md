@@ -438,7 +438,11 @@ spelling above is the one to write.
 The `Merged` column is last, and records what put each phase on
 `develop` for the push-audit phase to read. A phase that has not
 landed reads `—`. Phases that land in client-python record
-`client-python <sha> (#pr)` and are audited there.
+`client-python <sha> (#pr)`, and the push-audit phase audits that range
+unless client-python's own pull request records an audit to cite. The
+push-audit row's `Merged` cell is filled, and its status moved to
+`Complete`, by the findings pull request, since an audit cannot record
+its own merge.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
@@ -448,8 +452,8 @@ landed reads `—`. Phases that land in client-python record
 | 3. Shape holds: schema and the node guard (`A`) | [PLAN-placeable-capacity-phase-03-holds-schema.md](PLAN-placeable-capacity-phase-03-holds-schema.md) | Complete | `1e323b61fc` (#5026) |
 | 4. Shape holds: consumption, release and displacement | [PLAN-placeable-capacity-phase-04-holds-lifecycle.md](PLAN-placeable-capacity-phase-04-holds-lifecycle.md) | Complete | `c9615ab0ad` (#5154) |
 | 5. The refusal contract | [PLAN-placeable-capacity-phase-05-refusal-contract.md](PLAN-placeable-capacity-phase-05-refusal-contract.md) | Complete | `86ff4df1c7` (#5175) |
-| 6. Client, modules and documentation | [PLAN-placeable-capacity-phase-06-client-docs.md](PLAN-placeable-capacity-phase-06-client-docs.md) | In progress | — |
-| 7. Push audit | Phase 7 section below | Not started | — |
+| 6. Client, modules and documentation | [PLAN-placeable-capacity-phase-06-client-docs.md](PLAN-placeable-capacity-phase-06-client-docs.md) | Complete | `4d2f2c7d0c` (#5252); client-python `5eab5df` (#483) |
+| 7. Push audit | [PLAN-placeable-capacity-phase-07-push-audit.md](PLAN-placeable-capacity-phase-07-push-audit.md) | In progress | — |
 
 The order follows placeable-claims phase 0's `D1` and `D9`: `C`
 first, `A` second, on one core, and the live-memory measurement
@@ -561,7 +565,8 @@ before either admission change.
   CLI verb that phase 2 deferred, the operator and user guides,
   and the stale claim-verbs documentation (`Q7`). It spans two
   repositories, so it lands as two pull requests, client first.
-- **Phase 7** runs `PUSH-AUDIT.md` over the whole plan's diff.
+- **Phase 7** runs `PUSH-AUDIT.md` once per phase's recorded merge
+  range, pooling the findings.
 
 Phases 3, 4 and 5 change what the ledger and the admission guards
 do, and are high effort. Phase 1 is a behaviour-preserving refactor
@@ -788,11 +793,23 @@ copies are why it rotted five times.
 
 ### Phase 7: push audit
 
-Run `PUSH-AUDIT.md` over the accumulated diff of every phase against
-`develop`, reading each phase's `Merged` cell for its range. Phases
-that landed in client-python are audited in their own pull requests
-and cited here. Findings land as their own pull request; the plan is
-not complete until they are resolved or declined in writing.
+Run `PUSH-AUDIT.md` once per range, reading each phase's `Merged` cell
+for its range: `<sha>^1..<sha>` for a phase recorded as one merge, and
+one range per merge where a cell names several. The findings are
+pooled. A union of every phase's changes is **not** the range, and
+`PUSH-AUDIT.md:32-50` rules it out — by the time this phase runs,
+`develop...HEAD` is empty, so a union-shaped range reports a clean run
+against nothing. Git cannot express such a range anyway, which is why
+the rule is per merge rather than per plan.
+
+The two client-python ranges are audited here rather than cited.
+client-python has no `PUSH-AUDIT.md` and neither #448 nor #483 records
+an audit, so there is nothing to cite; writing that repository a push
+audit of its own is out of scope, as it was for the
+scheduler-reservations audit that faced the same gap.
+
+Findings land as their own pull request; the plan is not complete until
+they are resolved or declined in writing.
 
 ## Relationship to other plans
 
@@ -953,6 +970,49 @@ stale (see the Prompt).
   No known caller needs it; the eight-instance `kerbside-patches`
   topology is the candidate if one does, and phase 2's shadow
   scoring is the instrument that would show it.
+- **Shape holds have no functional coverage (#5387).** Every value
+  crossing to client-python is pinned by fixtures on both sides, with
+  nothing reading a real message from the peer. The audit checked all 28
+  and found no mismatch; the finding is that nothing would notice one.
+  The lane exists and already runs the claim verbs for real.
+- **What else the push audit found, graded advisory.** Phase 7's record
+  carries the evidence and the `file:line` for each; they are listed
+  here because `D8` allows the master plan's Future work in place of an
+  issue each, and because several are one sweep rather than one fix.
+  The blocking five are not here: they are #5389 to #5393 and a follow-up pull request.
+  - A second `Scheduler` singleton in `external_api/placement.py` with
+    its own five-second metrics cache, so a query neither uses nor warms
+    the create path's and re-runs a per-node scan. One `get_scheduler()`
+    is the fix, and there is a third caller for it.
+  - The placement dry run's docstring claims it publishes no events of
+    its own; the unconditional metrics refresh can write node audit
+    events. The substantive promise — nothing against a tenant's
+    instance — holds, so this is prose to correct.
+  - A sweep of bare plan-decision citations (`(D14)`, `D9`, `D6`) added
+    to code by two of the ranges, which `plan-references-in-code`
+    forbids, and a second sweep of comments narrating their own review
+    rounds, which `comment-proportion` sends to the commit message.
+  - Two comments describing disclosures phase 5 closed, in
+    `shakenfist/scheduler.py`, where the code is right and the prose
+    is not.
+  - `ARCHITECTURE.md` says nothing of shape holds, the holds table, the
+    five hold RPCs or the dry run. What is owed is a pointer, not a
+    section: the detail belongs where it already is.
+  - Smaller code findings: the affinity tier narrowing drops candidates
+    with no stage label; `_integer` is duplicated between the placement
+    and claim handlers; the dry run sums `disk_spec` non-strictly where
+    the create path is strict, and guards a negative size in one branch
+    and not the other; `external_api/placement.py` is new and untyped;
+    and `_refusal_with_fields` argues against a second copy in the
+    docstring of a commit that writes a fourth.
+  - Client and collection findings: `_apply_hold_plan` reports a change
+    when every release found nothing to release; `left_node` prints as a
+    UUID beside a sibling that maps it to a name; three client
+    documentation pages disagree with what the server now sends; and the
+    hold refusal vocabulary the server mints has no reader anywhere, so
+    renaming a token breaks no test.
+  - Zero-sized holds are bookable without bound, charging nothing.
+    Admin-only, so self-inflicted.
 
 ### Bugs fixed during this work
 
