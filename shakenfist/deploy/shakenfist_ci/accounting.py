@@ -19,7 +19,7 @@ cluster: it samples each hypervisor's domains over the mesh with
 the parsing live here rather than in that test for the reason
 ``sizing.py`` gives for itself: this module imports nothing from the
 rest of the suite and nothing from ``shakenfist_client``, so
-``shakenfist/tests/test_ci_node_accounting.py`` can load it by path and
+``shakenfist/tests/tools/test_ci_node_accounting.py`` can load it by path and
 exercise it on every pull request. Cluster CI only runs in the merge
 queue, where a bug in a comparison which fails jobs on clusters that are
 fine would be expensive to find.

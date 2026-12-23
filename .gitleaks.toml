@@ -40,7 +40,7 @@ description = "Shaken Fist cluster-minted namespace key secret"
 # The shape only. A scanner cannot verify the trailing base62 CRC32,
 # so this deliberately matches examples and test fixtures too; the
 # checksum-aware check lives in the unit suite, in
-# shakenfist/tests/test_no_committed_credentials.py, which is what
+# shakenfist/tests/tools/test_no_committed_credentials.py, which is what
 # distinguishes a real credential from a documented one.
 #
 # Not a bare "sfk_": several log lines and documents legitimately

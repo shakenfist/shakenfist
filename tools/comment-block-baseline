@@ -139,7 +139,6 @@
 21 21 shakenfist/tests/test_agent_operation_state_lists.py
 19 19 shakenfist/tests/test_arg_is_ref_namespace_scoping.py
 22 22 shakenfist/tests/test_blob_reaper_pending_operations.py
-17 17 shakenfist/tests/test_ci_agentop_waiters.py
 19 19 shakenfist/tests/test_daemon_cluster_blob_replication.py
 16 16 shakenfist/tests/test_daemon_cluster_schedule_anchoring.py
 18 18 shakenfist/tests/test_federation.py
@@ -154,9 +153,10 @@
 19 19 shakenfist/tests/test_network_from_db_by_ref.py
 25 25 shakenfist/tests/test_observational_current_state.py
 17 17 shakenfist/tests/test_privexec_drain.py
-16 16 shakenfist/tests/test_queue_tooling_round_trip.py
 17 17 shakenfist/tests/test_runs_after_pending_operations.py
 26 26 shakenfist/tests/test_target_operation_readers.py
+17 17 shakenfist/tests/tools/test_ci_agentop_waiters.py
+16 16 shakenfist/tests/tools/test_queue_tooling_round_trip.py
 26 26 shakenfist/util/access_tokens.py
 16 16 shakenfist/util/caller_identity.py
 28 28 shakenfist/util/credentials.py

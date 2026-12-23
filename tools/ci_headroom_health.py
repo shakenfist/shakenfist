@@ -146,7 +146,7 @@ MAX_GATE_WITHHELD = 0
 
 # The lanes the band gate is armed on, as the record labels name them:
 # '<topology> <stestr config>'. These are MEASURED_SHAPES in
-# shakenfist/tests/test_headroom_gate_workflow_seams.py, which is where
+# shakenfist/tests/tools/test_headroom_gate_workflow_seams.py, which is where
 # arming a shape happens, and a test pins this set to that one.
 #
 # The band gate's sample floor and its withheld verdict are only claims

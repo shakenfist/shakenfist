@@ -1,7 +1,7 @@
 """Header sanitisation for HTTP servers the CI suite stands up.
 
 This module must import nothing beyond the standard library: the unit
-test suite loads it from source (shakenfist/tests/test_safe_headers.py),
+test suite loads it from source (shakenfist/tests/tools/test_safe_headers.py),
 and the server package's dependencies are not installed where the
 functional suite runs.
 """

@@ -364,7 +364,7 @@ class TestNodes(base.BaseNamespacedTestCase):
         believed once two consecutive polls agree on it
         (sizing.classify_reading()). That carve-out is
         checked in both directions by
-        shakenfist/tests/test_ci_structural_minimum.py, which reads the
+        shakenfist/tests/tools/test_ci_structural_minimum.py, which reads the
         workflows and asserts every topology running cluster-ci.conf is
         one of the two this applies to or the one it skips.
 
@@ -373,7 +373,7 @@ class TestNodes(base.BaseNamespacedTestCase):
         skip there is by design.
 
         The bounds and the ledger arithmetic live in
-        shakenfist_ci/sizing.py, so shakenfist/tests/
+        shakenfist_ci/sizing.py, so shakenfist/tests/tools/
         test_ci_structural_minimum.py exercises their boundaries on
         every pull request -- cluster CI only runs in the merge queue,
         where a bug in this arithmetic would be expensive to find.

@@ -70,7 +70,7 @@ def deploy_kerbside_scopes(tasks_path=None):
 # This is the live half of the scope contract. shakenfist/tests/
 # test_kerbside_scopes.py derives what the scrape credential must hold from
 # the endpoint classes behind these paths, and
-# shakenfist/tests/test_ci_kerbside_scrape.py holds this list against that
+# shakenfist/tests/tools/test_ci_kerbside_scrape.py holds this list against that
 # one, so the scrape this suite performs and the scrape that test models
 # cannot name different endpoints.
 KERBSIDE_SCRAPE_REQUESTS = (

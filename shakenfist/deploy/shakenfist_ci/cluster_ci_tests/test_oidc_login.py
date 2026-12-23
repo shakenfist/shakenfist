@@ -62,7 +62,7 @@ cluster suite is run against deliberately -- is carved out first with
 assertion carves it out, since its one node is a hypervisor and no
 provider is stood up on it.
 
-``shakenfist/tests/test_ci_oidc_login_guard.py`` holds the other half
+``shakenfist/tests/tools/test_ci_oidc_login_guard.py`` holds the other half
 of that reasoning: it reads the workflows and fails if the topology
 carrying the provider is ever moved into the merge queue, where its
 primary would be the one without the memory, or if a topology appears
@@ -102,9 +102,9 @@ DESCRIPTOR_PATH = os.environ.get(
 
 # Exactly what this file reads out of the descriptor, which is the whole
 # interface between a shell script on the runner and this suite on a
-# cluster node. shakenfist/tests/test_ci_idp_keycloak_seams.py holds the
+# cluster node. shakenfist/tests/tools/test_ci_idp_keycloak_seams.py holds the
 # same set against what the script writes, and
-# shakenfist/tests/test_ci_oidc_login_guard.py holds the two copies
+# shakenfist/tests/tools/test_ci_oidc_login_guard.py holds the two copies
 # together, so a key added to one and not the other fails rather than
 # producing a KeyError in a weekly job.
 DESCRIPTOR_KEYS = {
@@ -305,7 +305,7 @@ class ProviderFixture:
         The decision itself is sizing.provider_is_expected(), a pure
         function of the node roster and this host's addresses, so that
         every roster shape the fleet can present is exercised by
-        shakenfist/tests/test_ci_oidc_login_guard.py on every pull
+        shakenfist/tests/tools/test_ci_oidc_login_guard.py on every pull
         request. It decides whether a missing provider is a failure or a
         skip, and it is only ever reached on a lane which runs neither on
         pull_request nor in the merge queue -- the one kind of logic
@@ -383,7 +383,7 @@ class ProviderFixture:
         the path. An undeclared body key is refused outright rather than
         ignored ("name: not declared by this endpoint", 400), so one
         body for both endpoints failed every repoint -- see
-        ``shakenfist/tests/test_ci_request_bodies.py``, which is what
+        ``shakenfist/tests/tools/test_ci_request_bodies.py``, which is what
         now holds that closed for the whole suite.
 
         No jwks_uri, which is what makes the discovery fetch mandatory:

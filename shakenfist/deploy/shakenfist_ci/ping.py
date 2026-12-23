@@ -26,7 +26,7 @@ partial loss on a pass.
 
 This module imports nothing from the rest of the suite and nothing from
 ``shakenfist_client``, for the reason ``accounting.py`` and ``sizing.py``
-each give for themselves: ``shakenfist/tests/test_ci_ping_delivery.py``
+each give for themselves: ``shakenfist/tests/tools/test_ci_ping_delivery.py``
 loads it by path and exercises it on every pull request, while cluster
 CI only runs in the merge queue. A predicate which decides whether a
 networking job passes is worth checking somewhere cheaper than there.

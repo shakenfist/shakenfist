@@ -24,7 +24,7 @@ person is the only way the flow itself is covered, and the price is
 knowing three forms.
 
 Kept free of imports from the rest of the suite, and of ``requests`` and
-``shakenfist_client``, so that ``shakenfist/tests/test_ci_idp_pages.py``
+``shakenfist_client``, so that ``shakenfist/tests/tools/test_ci_idp_pages.py``
 can load it by path and exercise it against captured pages -- the same
 arrangement, for the same reason, as ``sizing.py`` and ``retries.py``.
 The cluster suite only runs against a deployed cluster and in a weekly

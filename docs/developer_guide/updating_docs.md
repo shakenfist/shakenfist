@@ -41,7 +41,7 @@ at the top of the page — and the root files are not part of the mkdocs site
 at all, so nothing else looks at their links.
 
 It runs as a pre-commit hook and, because no workflow runs pre-commit, as
-`shakenfist/tests/test_doc_anchors.py` in CI.
+`shakenfist/tests/tools/test_doc_anchors.py` in CI.
 
 `docs/plans/` and `docs/components/` are excluded as link *sources*: plans are
 point-in-time records which are not maintained after they land, and components
@@ -93,7 +93,7 @@ plan's own table from the indented one in the `plan-file-conventions` shared
 block.
 
 Like the link checker, it runs as a pre-commit hook and as
-`shakenfist/tests/test_plan_status.py` in CI. The unit test job skips
+`shakenfist/tests/tools/test_plan_status.py` in CI. The unit test job skips
 docs-only changes, so `functional-tests.yml` carries a `plans` paths filter
 alongside `code` — without it the guard would skip on precisely the changes
 it polices.

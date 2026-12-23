@@ -76,7 +76,7 @@ class TestUndeclaredParameterRefused(base.BaseNamespacedTestCase):
             # undeclared-body: the refusal of an undeclared key is the
             # property under test, so this is the one body in the suite
             # which must not name only declared parameters. See
-            # shakenfist/tests/test_ci_request_bodies.py.
+            # shakenfist/tests/tools/test_ci_request_bodies.py.
             self.test_client._request_url(
                 'GET', '/instances',
                 data={'all': False, 'no_such_parameter': 'zzz'})

@@ -13,7 +13,7 @@ than a mechanism.
 This module is that mechanism. It is loaded by path rather than
 imported, because both tools have a hyphen in the name and so cannot be
 imported themselves -- which is also how
-``shakenfist/tests/test_operation_timeline.py`` loads them, and in that
+``shakenfist/tests/tools/test_operation_timeline.py`` loads them, and in that
 case ``tools/`` is not on ``sys.path`` at all.
 
 It deliberately imports nothing from ``shakenfist``. Both tools run

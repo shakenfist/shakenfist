@@ -14,7 +14,7 @@ no space.
 
 This is a copy of those rules rather than an import of node.py, because the
 functional suite does not depend on the server package. It imports nothing
-from the rest of the suite either, so that shakenfist/tests/test_spice_subject.py
+from the rest of the suite either, so that shakenfist/tests/tools/test_spice_subject.py
 can load it by path and hold it to node.py over generated certificates. The
 role's script is held to the same renderings in Kerbside.
 """

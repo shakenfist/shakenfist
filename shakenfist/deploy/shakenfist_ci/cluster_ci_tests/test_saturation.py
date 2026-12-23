@@ -45,7 +45,7 @@ cluster happens to be, so these tests:
 
 The arithmetic which turns a ``/admin/resources`` reading into an
 impossible size lives in ``shakenfist_ci/sizing.py`` rather than here, so
-that ``shakenfist/tests/test_ci_saturation.py`` can load it by path and
+that ``shakenfist/tests/tools/test_ci_saturation.py`` can load it by path and
 pin its boundaries without a cluster -- the same reason ``retries.py``
 keeps itself free of suite imports. Everything below is the part which
 genuinely needs a deployed cluster to exercise.

@@ -157,7 +157,7 @@ node. It refuses, printing nothing, rather than print a short or guessed
 list, and its output is buffered so a caller cannot act on the first few
 nodes of a list that then failed; `ci-restart-cluster-nodes.sh` checks its
 exit status before reading a line.
-`shakenfist/tests/test_ci_cluster_nodes_seams.py` holds the node set out
+`shakenfist/tests/tools/test_ci_cluster_nodes_seams.py` holds the node set out
 of both callers, and runs the helper and the restart script against a
 constructed environment for each refusal path.
 
@@ -213,7 +213,7 @@ new default branch, and a `scheduled-tests.yml` which exists only on
 `develop` would stop running at all.
 
 To move a lane, move its name from one caller's `lanes` list to the
-other's. `shakenfist/tests/test_functional_lanes_workflow_seams.py` fails
+other's. `shakenfist/tests/tools/test_functional_lanes_workflow_seams.py` fails
 if a caller names a lane `functional-lanes.yml` does not define (a lane
 which does not exist skips, and a called workflow whose jobs all skip
 succeeds, so the merge gate would pass having tested nothing), or if a
@@ -263,7 +263,7 @@ one with the memory for it: 12288 MiB in the `slim-tier` topology, against
 4096 MiB in `slim-primary`, which is what both merge-gating lanes put the
 suite on. A login regression therefore arrives as a `ci-failure` issue from
 the weekly run, up to a week after the change which caused it, and not as a
-blocked merge. `shakenfist/tests/test_ci_oidc_login_guard.py` fails a pull
+blocked merge. `shakenfist/tests/tools/test_ci_oidc_login_guard.py` fails a pull
 request which moves that lane into the merge queue or adds a topology the
 suite's rule for "is a provider expected here?" has no answer for.
 
@@ -303,7 +303,7 @@ Where the pieces live:
 | The tests | `shakenfist/deploy/shakenfist_ci/cluster_ci_tests/test_oidc_login.py` |
 | The person's half of a device login, parsed from the provider's HTML | `shakenfist/deploy/shakenfist_ci/idp_pages.py`, unit tested against the captured pages in `shakenfist/tests/files/idp/keycloak-device-*.html` |
 | The verdict on whether a provider is expected on this deployment | `sizing.provider_is_expected()` in `shakenfist/deploy/shakenfist_ci/sizing.py` |
-| The guard on where the provider may run, and on that verdict | `shakenfist/tests/test_ci_oidc_login_guard.py` |
+| The guard on where the provider may run, and on that verdict | `shakenfist/tests/tools/test_ci_oidc_login_guard.py` |
 | Regenerating the captures | `tools/idp-lab/capture-fixtures.sh` |
 
 The provider's certificate is signed by the authority `tools/ci-jwks-ca.sh`
@@ -366,7 +366,7 @@ the trade. The `merge_group` arm is not narrowed at all and stays on
 `code_changed`, because `can_merge` excuses a skipped dependency only when
 `check_paths` found no code, so a narrower merge arm would fail every
 code-changing merge group that did not touch the schema.
-`shakenfist/tests/test_schema_enum_widening_seams.py` holds the filter to
+`shakenfist/tests/tools/test_schema_enum_widening_seams.py` holds the filter to
 the files the job runs and to every in-repo module the live modules import
 (bar a short named list of deliberate exclusions: the generic test harness,
 constants and exceptions), holds `can_enqueue` to consuming the job, and
@@ -432,7 +432,7 @@ because each new job pays for another MariaDB install.
 
 The budget is written once. The step passes its own `timeout-minutes` to the
 script rather than the script restating it, and
-`shakenfist/tests/test_schema_enum_widening_seams.py` holds the three
+`shakenfist/tests/tools/test_schema_enum_widening_seams.py` holds the three
 numbers together: the budget the step enforces against the budget the script
 reports, the job's timeout against the sum of its steps', and the script's
 warning threshold against the 1.6x the budget was derived to leave.
@@ -913,7 +913,7 @@ reading fails.
 
 The parsing and the arithmetic live in `shakenfist_ci/accounting.py`,
 which imports nothing from the rest of the suite, for the reason
-`sizing.py` does: `shakenfist/tests/test_ci_node_accounting.py` loads it
+`sizing.py` does: `shakenfist/tests/tools/test_ci_node_accounting.py` loads it
 by path and exercises it on every pull request, where the test which
 calls it runs only in the merge queue.
 
@@ -947,7 +947,7 @@ separately from total loss, because that is ping never running.
 
 `ping.py` imports nothing from the rest of the suite and nothing from
 `shakenfist_client`, for the reason `accounting.py` and `sizing.py` do:
-`shakenfist/tests/test_ci_ping_delivery.py` loads it by path and
+`shakenfist/tests/tools/test_ci_ping_delivery.py` loads it by path and
 exercises it on every pull request, where the test which calls it runs
 only in the merge queue.
 
@@ -1151,7 +1151,7 @@ A raw call -- `self.test_client.create_instance(...)`, a local client,
 another test's client, anything that does not go through
 `self.create_instance()` -- skips the wait silently, and needs a
 `# raw-create: <reason>` comment in the block of comment lines immediately
-above it, with a non-empty reason. A unit test in `shakenfist/tests/`
+above it, with a non-empty reason. A unit test in `shakenfist/tests/tools/`
 (`test_ci_raw_creates.py`) walks the suite's source with `ast` looking for
 exactly this, rather than importing the suite, which depends on
 `shakenfist_client` -- not a test dependency of this repository. An empty
@@ -1189,7 +1189,7 @@ a functional test which sends one never reaches its own assertions. The
 test looks correct, fails in setup, and what it was written to prove stays
 unproven.
 
-`shakenfist/tests/test_ci_request_bodies.py` compares the suite's request
+`shakenfist/tests/tools/test_ci_request_bodies.py` compares the suite's request
 bodies against the declarations on every pull request. It parses the suite
 with `ast` rather than importing it, reduces each request's URL to literal
 text with a wildcard for everything it cannot read, matches that against
@@ -1312,7 +1312,7 @@ refused, because a key minted with no scopes at all is a wildcard cluster
 administrator and would pass the four requests without proving anything.
 
 Profiles are checked offline, without a cluster, by
-`shakenfist/tests/test_ci_deploy_profiles.py`. It renders every profile and
+`shakenfist/tests/tools/test_ci_deploy_profiles.py`. It renders every profile and
 checks the result against the roles' own validation rules.
 
 ## CI cloud sizing and headroom
@@ -1640,7 +1640,7 @@ Two rules are ours rather than upstream's:
   out of `.gitleaks.toml` and assert it matches what
   `credentials.generate()` actually produces, so the format and the
   scanner cannot drift apart silently.
-* `shakenfist/tests/test_no_committed_credentials.py` walks the working
+* `shakenfist/tests/tools/test_no_committed_credentials.py` walks the working
   tree for the same format but *verifies the checksum*, which
   distinguishes a real credential from a documented example. It runs in
   the unit suite and needs no allowlist at all.
@@ -2096,7 +2096,7 @@ ran, so a fix cannot mark its own code generated. It also fails closed:
 an inline `git diff | awk` without pipefail would measure a failing git
 as zero lines, and for the same reason it refuses a path pattern which
 matches the empty string, since that matches every path and would count
-any fix as zero. `shakenfist/tests/test_measure_change_size.py` pins those
+any fix as zero. `shakenfist/tests/tools/test_measure_change_size.py` pins those
 rules, and `test_issue_fix_workflow_seams.py` checks that every stub
 under `shakenfist/protos/` is still covered. Mark only files a
 generator writes: the attribute is an exemption from the budget as well
@@ -2124,7 +2124,7 @@ than fatal, because the run cannot be retried to recover them.
 
 The parsing lives in `tools/extract-model-block.sh` rather than inline
 in the workflow, and is covered by
-`shakenfist/tests/test_extract_model_block.py`. It takes only the first
+`shakenfist/tests/tools/test_extract_model_block.py`. It takes only the first
 complete block, requires both markers (an unterminated block would
 otherwise run to the end of the captured output and swallow the block
 after it), treats a marker as a terminator only when it is the entire
@@ -2145,7 +2145,7 @@ which fires automatically and cannot be undone should not rest on the
 model having complied. Fenced code is passed through untouched --
 GitHub does not linkify inside a fence, and a description quoting a
 decorator or an email address is a normal description.
-`shakenfist/tests/test_neutralise_pr_body.py` covers both halves.
+`shakenfist/tests/tools/test_neutralise_pr_body.py` covers both halves.
 
 Neutralising the model's prose does not leave the draft unable to close
 its issue. The workflow appends its own `Fixes #${ISSUE_NUMBER}` as the
@@ -2172,7 +2172,7 @@ will blame on the model. `--prompt-file` feeds the prompt on stdin, which
 has no such limit. The option takes a path rather than reading the
 wrapper's own stdin because the wrapper may run claude more than once as
 it falls back through the model list, and one stream is drained by the
-first attempt. `shakenfist/tests/test_claude_model_fallback.py` covers
+first attempt. `shakenfist/tests/tools/test_claude_model_fallback.py` covers
 both properties.
 
 ## CI Caching

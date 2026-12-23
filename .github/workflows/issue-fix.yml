@@ -62,7 +62,7 @@
 #   parsing has more edge cases than it looks (a model which emits a
 #   block twice, a block with no closing marker, a block the model
 #   wrapped in a fence anyway) and each is covered by
-#   shakenfist/tests/test_extract_model_block.py. Extend the tests, not
+#   shakenfist/tests/tools/test_extract_model_block.py. Extend the tests, not
 #   this step, when a new shape of output turns up.
 # - The model is asked to run tox -ecover and the workflow then runs it
 #   again in "Verify fix". The duplication is deliberate: the model's
@@ -874,7 +874,7 @@ jobs:
       # and published in the PR body for that. The count is made by
       # tools/measure-change-size.sh, read from the base commit like
       # the extraction scripts above and pinned by
-      # shakenfist/tests/test_measure_change_size.py; its header
+      # shakenfist/tests/tools/test_measure_change_size.py; its header
       # explains why each of its rules exists. It fails closed: a
       # measurement which cannot be made stops this step rather than
       # reading as zero lines.

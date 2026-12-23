@@ -17,7 +17,7 @@
 # and any test which needs a real server belongs behind the same
 # setup. The script and its workflow job keep their ENUM widening
 # names because the job, the can_enqueue and can_merge gates and
-# shakenfist/tests/test_schema_enum_widening_seams.py name each other;
+# shakenfist/tests/tools/test_schema_enum_widening_seams.py name each other;
 # the job is required through those gates' needs, not as a protected
 # context of its own. Rename them together if that stops being worth it.
 #
@@ -39,7 +39,7 @@
 #
 # --report-only prints the cost report for figures given on the command
 # line and exits, without touching MariaDB. It exists so
-# shakenfist/tests/test_schema_enum_widening_seams.py can exercise the
+# shakenfist/tests/tools/test_schema_enum_widening_seams.py can exercise the
 # report itself -- the sed over stestr's totals line, the arithmetic, the
 # warning -- which is otherwise only reachable by standing up a real
 # database server.
@@ -57,7 +57,7 @@ set -euo pipefail
 # on a busy VM no longer fits the budget -- the state #5210 reported.
 # The warning text renders this rather than restating it, so changing
 # the threshold cannot leave the message quoting the old factor;
-# shakenfist/tests/test_schema_enum_widening_seams.py holds it against
+# shakenfist/tests/tools/test_schema_enum_widening_seams.py holds it against
 # the factor the budget itself was derived for.
 HEADROOM_THRESHOLD_TENTHS=16
 

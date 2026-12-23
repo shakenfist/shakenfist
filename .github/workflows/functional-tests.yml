@@ -153,7 +153,7 @@ jobs:
       # the hard delete live test asserts), the object modules a live test
       # drives directly (network/interface.py's NetworkInterface is what the
       # device index live test exercises), and the three tools files the
-      # job runs. shakenfist/tests/test_schema_enum_widening_seams.py holds
+      # job runs. shakenfist/tests/tools/test_schema_enum_widening_seams.py holds
       # the list to that set -- including every in-repo module a live module
       # imports, bar a short named list of deliberate exclusions -- so a new
       # live module or shared helper cannot land outside the filter.
@@ -870,7 +870,7 @@ jobs:
       # headroom no longer covers an ordinary 1.6x. The budget is passed
       # to it rather than restated, and the job's own timeout above has to
       # clear the sum; both are held by
-      # shakenfist/tests/test_schema_enum_widening_seams.py.
+      # shakenfist/tests/tools/test_schema_enum_widening_seams.py.
       #
       # Splitting the live modules across jobs is the other honest option
       # and is deliberately not taken: each new job pays another MariaDB
