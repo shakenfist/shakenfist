@@ -3624,6 +3624,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#why-log-context-is-a-judgment-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why log context is a judgment check
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#shared-blocks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3752,6 +3763,34 @@
     
   
     Audit: Python version and type hints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
   
 
     
@@ -4695,6 +4734,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4759,34 +4826,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4947,34 +4986,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -5067,34 +5078,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -15907,6 +15890,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#why-log-context-is-a-judgment-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why log context is a judgment check
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#shared-blocks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15985,9 +15979,10 @@
   before pushing rather than a template that gets copied, and
   <code>-TEMPLATE</code> is reserved for true templates like <code>PLAN-TEMPLATE.md</code>;</li>
 <li>embed the current <strong><code>readme-discipline</code></strong>, <strong><code>llm-doc-discipline</code></strong>,
-  <strong><code>diagram-discipline</code></strong> and <strong><code>plan-phase-references</code></strong> shared
-  blocks in its documentation-review section (see the
-  <code>readme-structure</code>, <code>llm-doc-structure</code>, <code>diagram-format</code> and
+  <strong><code>diagram-discipline</code></strong>, <strong><code>reading-guide-discipline</code></strong> and
+  <strong><code>plan-phase-references</code></strong> shared blocks in its
+  documentation-review section (see the <code>readme-structure</code>,
+  <code>llm-doc-structure</code>, <code>diagram-format</code>, <code>reading-guide</code> and
   <code>plan-phase-references</code> audits for the policies they enforce);</li>
 <li>embed the current <strong><code>comment-proportion</code></strong> shared block in its
   code-quality review section;</li>
@@ -16006,6 +16001,10 @@
   stand in for; a plan link survives only for work not yet built
   (see the <a href="/components/development/audits/plan-source-references/">plan-source-references</a> audit,
   which checks that such links resolve);</li>
+<li>embed the current <strong><code>log-context</code></strong> shared block in the same section
+  -- a warning or error about a request, connection or object says
+  which one it was and who asked, as structured fields bound once
+  where the request arrives;</li>
 <li>embed the current <strong><code>path-traversal-review</code></strong>,
   <strong><code>python-version-discipline</code></strong> and <strong><code>functional-test-coverage</code></strong>
   shared blocks, which carry the three criteria delegated to the
@@ -16054,6 +16053,12 @@ sweep as a report-only grep. The proportionality call belongs to the
 code-quality judgment agent, which is why <code>comment-proportion</code> is
 shared wording for a sub-agent brief rather than a check in
 <code>audit-check.py</code>.</p>
+<h3 id="why-log-context-is-a-judgment-check">Why log context is a judgment check<a class="headerlink" href="#why-log-context-is-a-judgment-check" title="Permanent link">&para;</a></h3>
+<p>A grep can find a log call with no structured fields, but not whether
+it had any context to give: a refused connection which does not name
+the client is a defect, and a startup error about a configuration file
+is not, and the two calls look alike. <code>log-context</code> therefore puts the
+question to the code-quality agent, which can see what was in scope.</p>
 <h3 id="shared-blocks">Shared blocks<a class="headerlink" href="#shared-blocks" title="Permanent link">&para;</a></h3>
 <p>Shared blocks are canonical wording embedded verbatim across
 repositories between <code>&lt;!-- shared-block: &lt;name&gt; v&lt;N&gt; --&gt;</code> and
@@ -16075,6 +16080,31 @@ independently in each repository -- several still told the
 documentation reviewer that "<code>README.md</code> reflects any new features",
 which is the exact feedback loop that bloats READMEs.</p>
 <h3 id="recently-enforced">Recently enforced<a class="headerlink" href="#recently-enforced" title="Permanent link">&para;</a></h3>
+<p><strong><code>log-context</code> became a required block on 2026-12-23.</strong> It was
+prompted by kerbside's gRPC servicer, which was handed the client's
+address and connection reference with every authorization request and
+logged its denials without them, so the log said that somebody had been
+refused and not who. Every repository with a <code>PUSH-AUDIT.md</code> is
+non-compliant from the next run, and the fix is a verbatim copy of
+<code>templates/shared-blocks/log-context.md</code>. The block applies to the
+change under review; it does not ask for a sweep of existing log calls.</p>
+<p><strong><code>reading-guide-discipline</code> became a required block on 2026-12-23</strong>,
+with the <a href="/components/development/audits/reading-guide/">reading-guide</a> criterion that it carries
+the judgment half of. That criterion can see whether
+<code>docs/reading-guide.md</code> exists and whether <code>README.md</code> links it; it
+cannot see whether the guide still describes the code, and a guide
+describing files a branch moved is worse than none. So the block
+puts the guide in front of the documentation reviewer on every push,
+and carries one rule that is not about documentation at all: if the
+guide has to explain something that makes no sense, the finding is in
+the code, and the refactor is raised as a finding of its own rather
+than written around. A reading guide is the cheapest structural
+review a project gets, and that is the point at which the review
+happens. The fix for a non-compliant repository is a verbatim copy of
+<code>templates/shared-blocks/reading-guide-discipline.md</code>, and a
+repository too small for the <code>reading-guide</code> criterion still carries
+the block: the push audit is where it would find out that it has
+grown past it.</p>
 <p><strong><code>comment-proportion</code> moved to v2</strong> under
 <a href="/components/development/plans/PLAN-comment-discipline/">PLAN-comment-discipline.md</a>.
 v2 keeps v1's test that a comment earns its length by saying what
@@ -16143,10 +16173,25 @@ generated compliance page from that date rather than from any change
 of their own. The fix is a verbatim copy of
 <code>templates/shared-blocks/source-file-size.md</code> from
 <code>shakenfist/development</code>, markers included;
-<code>templates/shared-blocks/README.md</code> describes the copy
-discipline, and the reasoning for enforcing it with a backlog
-open rather than after the sweep is D1 and D2 of
-<a href="/components/development/plans/PLAN-review-unit-size/">PLAN-review-unit-size.md</a>.</p>
+<code>templates/shared-blocks/README.md</code> describes the copy discipline, and
+says under <em>Requiring a block in a document</em> why a block here is
+enforced with a backlog open rather than after a sweep.</p>
+<p><strong>Where 800 and 1,500 came from.</strong> Both were read off the fleet's own
+distribution in September 2026 rather than taken from a style guide:
+across the five repositories cloned locally then -- <code>actions</code>,
+<code>development</code>, <code>divergulent</code>, <code>kerbside</code> and <code>ryll</code> -- 58 source files
+were longer than 800 lines, 18 longer than 1,500 and 9 longer than
+2,000, the largest being ryll's <code>src/app.rs</code> at 6,131. 800 is low
+enough to reach the real cases and high enough that a reviewer is not
+raising it weekly; 1,500 is where a file is unusual enough to owe a
+reason. The cost those figures stand for was measured here over the
+six months to 2026-09: the 56 Python files under <code>scripts/</code> carried
+268,288 line-reads of re-review obligation at length times landings,
+and the eight files over 1,000 lines carried 63% of it, from 14% of
+the files. A survey of this kind has to exclude vendored and generated
+trees, and that is not a detail -- the first pass of that one
+surfaced a 114,409-line <code>encoding_rs/data.rs</code> out of a <code>.cargo-cache/</code>,
+which is nobody's review unit.</p>
 <h2 id="template">Template<a class="headerlink" href="#template" title="Permanent link">&para;</a></h2>
 <p>Template: <code>templates/shared-blocks/</code>
 See: <code>templates/shared-blocks/README.md</code></p>

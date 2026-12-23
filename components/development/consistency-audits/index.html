@@ -3809,6 +3809,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4732,6 +4760,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4796,34 +4852,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4984,34 +5012,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -5104,34 +5104,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -16929,7 +16901,30 @@ without this sentence failing); and the
 helper rather than a <code>Check</code> subclass -- a regex, a parsing function,
 a spec-page comparison -- correctly does not use it; it stays a plain
 <code>unittest.TestCase</code>, since there is no check to run and nothing
-<code>CheckTestCase</code> would add.</p>
+<code>CheckTestCase</code> would add. A class that is on <code>CheckTestCase</code> may
+still build a directory of its own for the methods in it that test a
+pure helper, as <code>OrphanSkillMarkdownTest</code> and
+<code>FuzzNightlyReportingTest</code> both do: that is this rule applied per
+method, not scaffolding that escaped it.</p>
+<p><code>testscenarios</code> was weighed as the deduplication mechanism and
+rejected. Nothing in the fleet uses it, it depends on <code>testtools</code>,
+which <a href="/components/development/plans/PLAN-stestr-testtools/">PLAN-stestr-testtools.md</a> is
+blocked on pinning around, and these scripts are standard library
+only. The stdlib <code>subTest</code> already does the parameterisation and is
+what the suites use.</p>
+<p>Moving a class onto <code>CheckTestCase</code> removes duplicated scaffolding,
+not bulk, and no reduction in these files' length should be expected
+of it. Measured over the migration of September 2026 (figures are
+from then, not today's), which moved 30 classes across and cut the
+suite's <code>TemporaryDirectory()</code> sites from 112 to 21, while
+<code>test_plans.py</code> fell 35 lines and <code>test_packaging.py</code> 129. The count
+of per-class <code>_check</code> helpers went <em>up</em> over it, 20 to 24, on purpose:
+each migrated class keeps one thin helper holding what a compliant
+fixture looks like for its criterion, and what the migration deleted
+is the tempdir, the <code>makedirs</code> and the write loop underneath that. A
+long suite is shortened by splitting it along the seam its criteria
+already give it, which is also the only thing that reduces what a
+whole-file review has to re-read.</p>
 <p>A test that mutates a <strong>real</strong> shipped workflow or template, rather
 than a fixture, derives the reference it substitutes instead of
 writing it out: <code>current_ref(text, action)</code> for the reference, or

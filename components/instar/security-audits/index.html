@@ -3638,6 +3638,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4561,6 +4589,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4625,34 +4681,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4813,34 +4841,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4933,34 +4933,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -17267,7 +17239,7 @@ unrelated code, while the function it was in is still findable.</p>
 <td>vmdk: descriptor parsing</td>
 <td><code>as u32</code></td>
 <td>Bounded</td>
-<td>Descriptor limited to 20KB</td>
+<td>Descriptor limited to <code>MAX_DESCRIPTOR_BYTES</code> (64 KiB); a longer one is refused</td>
 </tr>
 <tr>
 <td>vhd: CHS geometry</td>
@@ -17460,15 +17432,17 @@ have already been rejected by the scratch memory bounds check.</p>
    host memory, files, or network. Two groups of exceptions run on
    the host. The first is for VMDK descriptors, which are text files
    with no binary header for the guest to find: the descriptor text
-   itself (at most 8 KiB, <code>MAX_DESCRIPTOR_BYTES</code>), parsed to resolve
-   and validate the extent paths before anything is attached; and
-   the first 79 bytes of each sparse extent, parsed for the grain
-   size <code>info</code> reports as a cluster size and for the metadata length
-   the extent's file must be at least as long as. Both are bounded by
-   construction -- fixed-size buffers, magic checked before
-   decoding, safe-Rust parsers over slices, and results that are
-   reported or compared with a file's length to refuse a damaged
-   image, never used to compute a host-side offset or length. See
+   itself (at most 64 KiB, <code>MAX_DESCRIPTOR_BYTES</code>, a longer one
+   refused rather than read as a prefix), parsed to resolve and
+   validate the extent paths before anything is attached; and the
+   first 79 bytes of each sparse extent, parsed for the grain size
+   <code>info</code> reports as a cluster size and for the metadata length the
+   extent's file must be at least as long as. Both are bounded by
+   construction -- a read that stops at the bound whatever the file
+   holds, magic checked before decoding, safe-Rust parsers over
+   slices, and results that are reported or compared with a file's
+   length to refuse a damaged image, never used to compute a
+   host-side offset or length. See
    <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>. The
    second is the pre-launch probes of <code>rebase</code>, <code>resize</code>, <code>amend</code>
    and <code>bitmap</code>, which parse the image's header (and for a VHDX its

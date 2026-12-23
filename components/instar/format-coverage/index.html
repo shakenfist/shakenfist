@@ -3638,6 +3638,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4561,6 +4589,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4625,34 +4681,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4813,34 +4841,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4933,34 +4933,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -17440,12 +17412,12 @@ above.</p>
 <tr>
 <td>vmdk (twoGbMaxExtentFlat)</td>
 <td>Supported</td>
-<td>Multi-extent flat descriptors with multiple flat extent files. The descriptor and all its extents are attached as one virtio-block device, with the extent boundaries carried in the chain config's extent table; reads are dispatched to the extent covering the offset. A descriptor may name at most 64 extents (<code>MAX_CHAIN_EXTENTS</code>); that bound is instar's own, qemu-img has none, and a larger descriptor is refused with a message naming it. <code>check</code> validates the descriptor and finds no grain metadata to walk, so it reports a sound descriptor clean at exit 0 as <code>qemu-img check</code> does, and refuses an absent extent file at exit 1. <code>measure</code> predicts this subformat as an output target (<code>-O vmdk -o subformat=twoGbMaxExtentFlat</code>) but refuses a descriptor as a source (#1110), and <code>map</code> refuses it as a source too. See <a href="/components/instar/chain-config/">chain-config.md</a>.</td>
+<td>Multi-extent flat descriptors with multiple flat extent files. The descriptor and all its extents are attached as one virtio-block device, with the extent boundaries carried in the chain config's extent table; reads are dispatched to the extent covering the offset. A descriptor may name at most 64 extents (<code>MAX_CHAIN_EXTENTS</code>); that bound is instar's own, qemu-img has none, and a larger descriptor is refused with a message naming it. A descriptor file may be at most 64 KiB (<code>MAX_DESCRIPTOR_BYTES</code>); that bound is instar's own too, and qemu-img converts one up to 1 MiB. <code>check</code> validates the descriptor and finds no grain metadata to walk, so it reports a sound descriptor clean at exit 0 as <code>qemu-img check</code> does, and refuses an absent extent file at exit 1. <code>measure</code> predicts this subformat as an output target (<code>-O vmdk -o subformat=twoGbMaxExtentFlat</code>) but refuses a descriptor as a source (#1110), and <code>map</code> refuses it as a source too. See <a href="/components/instar/chain-config/">chain-config.md</a>.</td>
 </tr>
 <tr>
 <td>vmdk (twoGbMaxExtentSparse)</td>
 <td>Supported for <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code>, and for <code>measure</code> as an output target; <code>map</code> and <code>measure</code> refuse it as a source</td>
-<td>Multi-extent descriptors whose extents are themselves sparse VMDKs, attached the same way as <code>twoGbMaxExtentFlat</code> (one device, extents named by the chain config's extent table, at most 64 per descriptor). <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read the five registered fixtures (<code>vmdk-split-sparse-2049m</code>, <code>-5g</code>, <code>-5g-boundary</code>, <code>-33g</code> and the real-world 26-extent <code>osboxes-vmdk-split-sparse</code>); <code>info</code> agrees with qemu-img 10.2.0, including the virtual size (the sum of the extents' header capacities, which a well-formed descriptor also declares), the image's cluster size and each extent child's length. <code>convert -O raw</code> writes the size the descriptor declares -- exactly 2049 MiB for the 2049 MiB image, whose last extent holds 2048 sectors -- and <code>qemu-img compare</code> from the pinned build reads the descriptor itself and finds the output identical, for the four custom fixtures and the 26-extent one; <code>instar compare</code> of a descriptor against qemu's own conversion agrees too. The 131072 bytes of <code>0xAB</code> that <code>-5g-boundary</code> straddles its first extent's edge with read back whole, with zeros either side, so a read crosses an extent rather than stopping at the edge or repeating it (<code>tests/test_convert_split_sparse.py</code>). Compressed sparse extents and extents whose header capacity differs from the span the descriptor declares are refused, as are the other three shapes listed under <a href="/components/instar/convert/#vmdk-extents-instar-refuses-and-qemu-img-reads">VMDK extents instar refuses and qemu-img reads</a>. <code>map</code> and <code>measure</code> refuse every VMDK descriptor, flat or sparse, as a source, naming the descriptor rather than a subformat, even though <code>measure</code> predicts this subformat as an output target (#1110). <code>check</code> validates every sparse extent, not only the first: an extent whose magic is broken, whose header cannot be read, that is shorter than the metadata its own header declares (compared as whole sectors) or that is absent is refused before the guest runs, at exit 1, as <code>qemu-img</code> refuses it on open; damage the grain walk finds in any extent exits 2, where <code>qemu-img check</code> never exits 2 on a VMDK and answers 1 for the one grain-level fault it detects. The allocation and fragmentation figures in the JSON report (the human report prints neither for a VMDK, see <a href="/components/instar/check/#the-report">check.md</a>) describe the first extent only, and an error report does not say which extent holds the errors. <code>info</code> still describes a descriptor whose sparse extent is damaged where <code>qemu-img info</code> refuses it (<a href="https://github.com/shakenfist/instar/issues/1115">#1115</a>). See <a href="/components/instar/check/#vmdk-validation">check.md</a> and <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>.</td>
+<td>Multi-extent descriptors whose extents are themselves sparse VMDKs, attached the same way as <code>twoGbMaxExtentFlat</code> (one device, extents named by the chain config's extent table, at most 64 per descriptor). <code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> read the five registered fixtures (<code>vmdk-split-sparse-2049m</code>, <code>-5g</code>, <code>-5g-boundary</code>, <code>-33g</code> and the real-world 26-extent <code>osboxes-vmdk-split-sparse</code>); <code>info</code> agrees with qemu-img 10.2.0, including the virtual size (the sum of the extents' header capacities, which a well-formed descriptor also declares), the image's cluster size and each extent child's length. <code>convert -O raw</code> writes the size the descriptor declares -- exactly 2049 MiB for the 2049 MiB image, whose last extent holds 2048 sectors -- and <code>qemu-img compare</code> from the pinned build reads the descriptor itself and finds the output identical, for the four custom fixtures and the 26-extent one; <code>instar compare</code> of a descriptor against qemu's own conversion agrees too. The 131072 bytes of <code>0xAB</code> that <code>-5g-boundary</code> straddles its first extent's edge with read back whole, with zeros either side, so a read crosses an extent rather than stopping at the edge or repeating it (<code>tests/test_convert_split_sparse.py</code>). Compressed sparse extents and extents whose header capacity differs from the span the descriptor declares are refused, as are the other five shapes listed under <a href="/components/instar/convert/#vmdk-extents-instar-refuses-and-qemu-img-reads">VMDK extents instar refuses and qemu-img reads</a>. <code>map</code> and <code>measure</code> refuse every VMDK descriptor, flat or sparse, as a source, naming the descriptor rather than a subformat, even though <code>measure</code> predicts this subformat as an output target (#1110). <code>check</code> validates every sparse extent, not only the first: an extent whose magic is broken, whose header cannot be read, that is shorter than the metadata its own header declares (compared as whole sectors) or that is absent is refused before the guest runs, at exit 1, as <code>qemu-img</code> refuses it on open; damage the grain walk finds in any extent exits 2, where <code>qemu-img check</code> never exits 2 on a VMDK and answers 1 for the one grain-level fault it detects. The allocation and fragmentation figures in the JSON report (the human report prints neither for a VMDK, see <a href="/components/instar/check/#the-report">check.md</a>) describe the first extent only, and an error report does not say which extent holds the errors. <code>info</code> still describes a descriptor whose sparse extent is damaged where <code>qemu-img info</code> refuses it (<a href="https://github.com/shakenfist/instar/issues/1115">#1115</a>). See <a href="/components/instar/check/#vmdk-validation">check.md</a> and <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>.</td>
 </tr>
 <tr>
 <td>vhd (fixed)</td>

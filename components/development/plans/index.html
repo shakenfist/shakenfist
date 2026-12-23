@@ -3640,6 +3640,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4575,6 +4603,34 @@
   
   
     <li class="md-nav__item">
+      <a href="PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4639,34 +4695,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4827,34 +4855,6 @@
   
   
     <li class="md-nav__item">
-      <a href="PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4947,34 +4947,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -15818,8 +15790,8 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-08-02</td>
-<td><a href="/components/development/plans/PLAN-review-coverage/">Review coverage steady state</a></td>
-<td>Take review tracking from a manual loop to a steady state: CI pruning on the default branch, and coverage alerting from the daily audit. Both halves have been running in five repositories since August; the verification phase and the push audit have both run, and the audit's six findings have all landed -- three in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/158" title="GitHub Issue: shakenfist/development #158">development#158</a> and three in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/389" title="GitHub Issue: shakenfist/ryll #389">ryll#389</a></td>
+<td><a href="https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md">Review coverage steady state</a> (retired)</td>
+<td>Take review tracking from a manual loop to a steady state: CI pruning on the default branch, and coverage alerting from the daily audit. Both halves have been running in every adopting repository since August; the verification phase and the push audit have both run, and the audit's six findings have all landed -- three in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/158" title="GitHub Issue: shakenfist/development #158">development#158</a> and three in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/389" title="GitHub Issue: shakenfist/ryll #389">ryll#389</a></td>
 <td>Complete</td>
 </tr>
 <tr>
@@ -15836,7 +15808,7 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-08-24</td>
-<td><a href="/components/development/plans/PLAN-push-audit-phase/">Push audit phase</a></td>
+<td><a href="https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md">Push audit phase</a> (retired)</td>
 <td>Give the pre-push audit a trigger: a mandatory final phase in every master plan, and a consistency check that nothing drops the reference. The review point confirmed the phase stays mandatory; the fleet backfill swept six repositories and recorded each plan's landing commits in those and this one, and found that the survey's repository list was narrower than the fleet. The push audit ran over the union of the phases' merge commits and direct landings rather than a span; it found two blocking defects in the plan checks -- a symlink escape and a quadratic link regex, both fixed -- and a defect in the runbook it was reading, which assumed the work under audit had not yet merged</td>
 <td>Complete</td>
 </tr>
@@ -15872,7 +15844,7 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-09-20</td>
-<td><a href="/components/development/plans/PLAN-review-unit-size/">Review unit size</a></td>
+<td><a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md">Review unit size</a> (retired)</td>
 <td>Cut what a whole-file review session has to re-read: a source-file-size shared block framed as re-review cost, enforcement of it and of plan-phase-landing across the fleet, then finishing the CheckTestCase migration that PLAN-audit-scripts-restructure left half done</td>
 <td>Complete</td>
 </tr>
@@ -15909,7 +15881,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-10-10</td>
 <td><a href="/components/development/plans/PLAN-size-ratchet/">Source size ratchet</a></td>
-<td>Stop already-oversize source files growing silently: a baseline ratchet template every repository runs in pre-commit, <code>source-file-size</code> v2 telling push auditors to read touched files rather than diffs, and a required clippy <code>too_many_lines</code> for Rust, piloted on ryll. Revisits the advisory-only decision in PLAN-review-unit-size.md. All five phases complete; the ratchet applies to 23 repositories and fails 20, the function-length lint to 6 and fails 5. Phase 5, the push audit, ran on 2026-11-29 and raised eight findings, none critical or high. The findings pull request fixed five of them -- a test pinning the shipped CI stanza against the lane pattern that judges it, three unreadable-copy shapes the suite never covered, the <code>-I</code> isolation residual, the audit that does check ratchet adoption, and a failure line the template README did not quote -- and deferred findings 5 and 6, two check-then-use races in the script, to #436, because the criterion compares the script byte for byte and development, instar and ryll all carry the same blob, so that fix and the re-sync of both adopters have to be one change. Finding 1 needed no action and the <code>PUSH-AUDIT.md</code> pathspec bug the audit assigned to the findings pull request had already been fixed by #488. ryll's adopted CI job, the audit's one concrete token-exposure finding and something no scheduled run can ever surface, is filed as <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/876" title="GitHub Issue: shakenfist/ryll #876">ryll#876</a> for <code>template-resync</code>. <a href="/components/development/plans/PLAN-size-audit/">PLAN-size-audit.md</a>, written 2026-12-08, now replaces the ratchet itself with a weekly audit, because the baselines this plan added became a merge hot spot</td>
+<td>Stop already-oversize source files growing silently: a baseline ratchet template every repository runs in pre-commit, <code>source-file-size</code> v2 telling push auditors to read touched files rather than diffs, and a required clippy <code>too_many_lines</code> for Rust, piloted on ryll. Revisits the advisory-only decision in <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md">PLAN-review-unit-size.md</a> (retired). All five phases complete; the ratchet applies to 23 repositories and fails 20, the function-length lint to 6 and fails 5. Phase 5, the push audit, ran on 2026-11-29 and raised eight findings, none critical or high. The findings pull request fixed five of them -- a test pinning the shipped CI stanza against the lane pattern that judges it, three unreadable-copy shapes the suite never covered, the <code>-I</code> isolation residual, the audit that does check ratchet adoption, and a failure line the template README did not quote -- and deferred findings 5 and 6, two check-then-use races in the script, to #436, because the criterion compares the script byte for byte and development, instar and ryll all carry the same blob, so that fix and the re-sync of both adopters have to be one change. Finding 1 needed no action and the <code>PUSH-AUDIT.md</code> pathspec bug the audit assigned to the findings pull request had already been fixed by #488. ryll's adopted CI job, the audit's one concrete token-exposure finding and something no scheduled run can ever surface, is filed as <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/876" title="GitHub Issue: shakenfist/ryll #876">ryll#876</a> for <code>template-resync</code>. <a href="/components/development/plans/PLAN-size-audit/">PLAN-size-audit.md</a>, written 2026-12-08, now replaces the ratchet itself with a weekly audit, because the baselines this plan added became a merge hot spot</td>
 <td>Complete</td>
 </tr>
 <tr>
@@ -15982,6 +15954,12 @@ maintained document, so it may state things a later phase overturned.</p>
 <td>2026-12-17</td>
 <td><a href="/components/development/plans/PLAN-merge-process/">Merge process for external contributions</a></td>
 <td>Make the external-contribution merge process a fleet standard, with a <code>merge-process</code> criterion keyed on fork provenance rather than on an author list that drifts: the fork-safety rubric and twelve shared blocks extracted from the three <code>MERGE-TEMPLATE.md</code> copies, then the criterion that makes those blocks required, then a fleet sweep. Planning settled two things against the original design: the criterion asserts no <code>##</code> heading skeleton, because none exists that all three copies satisfy, and the sequencing rule is not extracted as a shared block, which would newly fail <code>plan-template</code> across most of the fleet (phase 3's Decision 3)</td>
+<td>In progress</td>
+</tr>
+<tr>
+<td>2026-12-23</td>
+<td><a href="/components/development/plans/PLAN-metric-naming/">Metric naming</a></td>
+<td>Give the fleet's thirty Prometheus metrics one vocabulary -- a contract that settles the three concepts andris and kerbside each measure under a different name, and a <code>metric-naming</code> criterion that holds new names to it. Planning corrected two premises carried over from andris's <code>PLAN-telemetry</code>: ryll has no metrics at all and kerbside's Python control plane has none either, so every metric in the fleet is Rust in two files, and the prefix regex that plan called for would have matched fifteen false positives in kerbside's Python and nothing real. The criterion anchors on the metrics module and the <code>prometheus</code> constructors instead, which needs a Rust comment masker this repository does not yet have</td>
 <td>In progress</td>
 </tr>
 </tbody>

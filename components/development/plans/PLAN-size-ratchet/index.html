@@ -16,7 +16,7 @@
         <link rel="prev" href="../PLAN-plan-retirement/">
       
       
-        <link rel="next" href="../PLAN-push-audit-phase/">
+        <link rel="next" href="../PLAN-typescript-onboarding/">
       
       
         
@@ -3640,6 +3640,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4565,6 +4593,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4956,34 +5012,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-typescript-onboarding/" class="md-nav__link">
         
   
@@ -5124,34 +5152,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -5244,34 +5244,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -16471,7 +16443,7 @@ fleet default, and a plan large enough to want phase files should
 use them rather than argue with the block.</p>
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
 <p><code>source-file-size</code> has been enforced in every <code>PUSH-AUDIT.md</code> since
-2026-09-20 (<code>PLAN-review-unit-size.md</code>, phases 1 and 2). It tells a
+2026-09-20 (<a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md"><code>PLAN-review-unit-size.md</code></a>, phases 1 and 2). It tells a
 reviewer that a source file over roughly 800 lines is a candidate
 to split and one over roughly 1,500 wants a stated reason to stay
 whole, and it is deliberately advisory: "Neither is a gate, there
@@ -16732,7 +16704,7 @@ Code-level conventions with no template are checked in configuration
 threshold to grow, or for a new file to cross it, without a
 reviewer seeing a deliberate decision to allow it -- and do the same
 for functions, where each language's linter can.</p>
-<p><strong>This revisits a decision.</strong> <code>PLAN-review-unit-size.md</code> made file
+<p><strong>This revisits a decision.</strong> <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md"><code>PLAN-review-unit-size.md</code></a> made file
 size "a candidate a reviewer may raise, never a gate", and that was
 argued rather than assumed. Its reasons, and why a ratchet does not
 fall foul of them:</p>
@@ -16811,7 +16783,7 @@ looks like three weeks in, in the repository that wrote it.</p>
 <li><strong>Enforcement and the sweep.</strong> Bumping <code>source-file-size</code> to v2
    and adding a template-adoption criterion makes most of the
    fleet non-compliant the next morning (see phase 4 for the
-   counts). <code>PLAN-review-unit-size.md</code> D2 chose to let the daily
+   counts). <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md"><code>PLAN-review-unit-size.md</code></a> D2 chose to let the daily
    audit drive the fixes rather than sweep the fleet. <strong>Default:
    the same, except ryll, which is the pilot and lands before
    enforcement.</strong></li>
@@ -17977,13 +17949,13 @@ and fails 5 (<code>andris</code>, <code>instar</code>, <code>teneral</code>,
 <code>source-size-ratchet</code> applies to all 23 in-scope repositories --
 every one has tracked source -- and fails 20, because three pass:
 <code>development</code>, <code>ryll</code> and <code>instar</code>. As in
-<code>PLAN-review-unit-size.md</code> D2, the daily audit drives the fixes;
+<a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md"><code>PLAN-review-unit-size.md</code></a> D2, the daily audit drives the fixes;
 this plan opens no pull requests in those repositories, and
 <code>docs/audits/compliance.md</code> showing both criteria mostly red for a
 while is the intended state of a newly enforced rule.</p>
 <p>Verify with <code>audit-check.py</code> against local clones of ryll, instar
 and kerbside and <code>audit-manage-issues.py --dry-run</code>, per the
-procedure in <code>PLAN-review-unit-size.md</code> phase 2. Never regenerate
+procedure in <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md"><code>PLAN-review-unit-size.md</code></a> phase 2. Never regenerate
 <code>docs/audits/compliance.md</code> in place.</p>
 <h4 id="what-the-survey-found_1">What the survey found<a class="headerlink" href="#what-the-survey-found_1" title="Permanent link">&para;</a></h4>
 <p>Surveyed on 2026-11-28, against <code>main</code> at <code>c605ae1</code> and ryll at
@@ -18170,7 +18142,7 @@ registered this phase, so a later step does not need to redo them.</p>
 <p><strong><code>audit-manage-issues.py</code> runs <code>--dry-run</code> only.</strong> Turning two
    criteria on fails most of the fleet at once, and the daily audit
    is what files the issues, on its own schedule, the morning
-   after this merges. <code>PLAN-review-unit-size.md</code> D2 is the
+   after this merges. <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md"><code>PLAN-review-unit-size.md</code></a> D2 is the
    precedent.</p>
 </li>
 </ol>
@@ -18656,7 +18628,7 @@ rather than only here.</p>
    grepping every copy in the tree: <code>PLAN-TEMPLATE.md</code> and five
    plan files carry v4, while <code>PLAN-bot-bypass-identity.md</code>,
    <code>PLAN-plan-references-in-code.md</code>, <code>PLAN-renovate-cadence.md</code>,
-   <code>PLAN-review-import.md</code>, <code>PLAN-review-unit-size.md</code>,
+   <code>PLAN-review-import.md</code>, <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md"><code>PLAN-review-unit-size.md</code></a>,
    <code>PLAN-workflow-ref-trust.md</code> and this plan carry v3.</li>
 </ol>
 <p>This phase re-syncs its own copy; the rest is #477, filed while
@@ -18683,14 +18655,14 @@ rather than only here.</p>
    (<code>scripts/audit/text/shared_blocks.py:76</code>), so a marker quoted
    inside a fenced code block is read as an embedded copy. This
    repository has exactly one such case and the audit's own record
-   walked into it -- <code>PLAN-review-unit-size.md:644</code>, a deliberately
+   walked into it -- <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L644"><code>PLAN-review-unit-size.md:644</code></a>, a deliberately
    fenced v1 draft that finding 1 first mistook for live drift. So
    the criterion needs a rule for quoted and drafted copies too:
    skip fenced blocks, or require a marker-adjacent note.</p>
 <p>A second stale class turned up in the same sweep and belongs in
    the same issue: <code>plan-file-conventions</code> is v2 canonically and
    three plans carry v1 -- <code>PLAN-review-import.md:43</code>,
-   <code>PLAN-review-unit-size.md:58</code> and
+   <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L58"><code>PLAN-review-unit-size.md:58</code></a> and
    <code>PLAN-workflow-ref-trust.md:43</code> -- all embedded, so the sweep is
    larger than the six <code>plan-push-audit-phase</code> copies alone. That is
    the design question and the scope, and it is why the gap is filed
@@ -18975,7 +18947,7 @@ grep was trusted.</p>
 it.</p>
 <ol>
 <li><strong>An unannotated v1 draft of <code>source-file-size</code>, quoted in a
-   complete plan.</strong> <code>docs/plans/PLAN-review-unit-size.md:644</code> carries
+   complete plan.</strong> <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L644"><code>docs/plans/PLAN-review-unit-size.md:644</code></a> carries
    a v1 copy whose text reads "Both are advisory. Neither is a gate,
    there is no hard cap" -- the sentence v2 replaced and the ratchet
    contradicts. Range 1 bumped the canonical copy and
@@ -18987,7 +18959,7 @@ it.</p>
    annotated, two lines above the marker: "Copy this out to the
    canonical file; it carries its own markers, which is why it is
    fenced here rather than embedded"
-   (<code>PLAN-review-unit-size.md:639</code>). A human reader is already told
+   (<a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L639"><code>PLAN-review-unit-size.md:639</code></a>). A human reader is already told
    exactly what that copy is. What is missing is something a
    <em>criterion</em> could key on, which is #477's work and is recorded
    there, so this item is correct-in-the-tree and wholly covered by
@@ -19460,7 +19432,7 @@ baseline.</p>
 <p>One finding, and it is one this plan made: <code>dbcf540</code> bumped
 <code>source-file-size</code> to v2 and updated this repository's
 <code>PUSH-AUDIT.md</code> copy, and did not touch the v1 copy in
-<code>docs/plans/PLAN-review-unit-size.md:644</code>. <strong>Finding 1 carries the
+<a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L644"><code>docs/plans/PLAN-review-unit-size.md:644</code></a>. <strong>Finding 1 carries the
 verdict</strong>, and it is not the one this section first recorded: the
 copy is a fenced draft in a complete plan, not live drift, and the
 fix is to annotate the fence rather than bump the draft. The reason
@@ -20748,7 +20720,7 @@ intend to do aligns with that plan.</p>
   the compliance page, so shrinkage is visible as well as growth.</li>
 <li><strong>Related.</strong> shakenfist/ryll <code>docs/plans/PLAN-app-split.md</code>
   (the split that prompted this, and whose phase 6 is the clippy
-  half of the pilot). <code>PLAN-review-unit-size.md</code>, whose advisory
+  half of the pilot). <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md"><code>PLAN-review-unit-size.md</code></a>, whose advisory
   decision this plan revisits.</li>
 </ul>
 

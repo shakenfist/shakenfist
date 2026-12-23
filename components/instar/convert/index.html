@@ -3638,6 +3638,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4561,6 +4589,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4625,34 +4681,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4813,34 +4841,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4933,34 +4933,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -16707,12 +16679,12 @@ both write 412 bytes unpadded. A test comparing descriptors must compare the
 text up to its first NUL, never the file's length.</p>
 <h3 id="vmdk-extents-instar-refuses-and-qemu-img-reads">VMDK extents instar refuses and qemu-img reads<a class="headerlink" href="#vmdk-extents-instar-refuses-and-qemu-img-reads" title="Permanent link">&para;</a></h3>
 <p><strong>Divergence.</strong> The commands that do read a descriptor --
-<code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> -- refuse five shapes of
-extent that <code>qemu-img</code> opens. Each is a refusal on a well-formed
+<code>info</code>, <code>check</code>, <code>compare</code> and <code>convert</code> -- refuse seven shapes of
+image that <code>qemu-img</code> opens. Each is a refusal on a well-formed
 image rather than a parse failure, so the whole image is refused,
-not the extent. Three are caught on the host as the descriptor
-resolves, and name the descriptor, the extent's index and the
-bound:</p>
+not the extent. Five are caught on the host as the descriptor
+resolves, and name the descriptor and the bound, plus the extent's
+index where an extent is at fault:</p>
 <ul>
 <li><strong>A kind other than <code>FLAT</code> or <code>SPARSE</code>.</strong> <code>ZERO</code>, <code>VMFS</code> and
   <code>VMFSSPARSE</code> are refused with "extent <em>N</em> has kind <em>K</em>; only
@@ -16732,6 +16704,22 @@ bound:</p>
   and qemu-img has none. It is not the sixteen-device-slot ceiling
   of #934, which no longer applies to extents at all: a
   descriptor's extents share its one device.</li>
+<li><strong>A descriptor longer than 65536 bytes.</strong> The host reads at most
+  <code>MAX_DESCRIPTOR_BYTES</code> of a descriptor and refuses a longer one
+  with "VMDK descriptor '<em>path</em>' is longer than 65536 bytes". The
+  bound is instar's own: qemu-img converts a descriptor anywhere in
+  the window up to its own 1 MiB limit, so a descriptor between
+  64 KiB and 1 MiB is refused here and converted there. The refusal
+  replaces silent truncation, which dropped any extent line past
+  the old 8 KiB cap (#1158).</li>
+<li><strong>A descriptor that is not a regular file.</strong> A path whose
+  descriptor text sits on a block or character device is refused
+  with "VMDK descriptor '<em>path</em>' is not a regular file", where
+  qemu-img reads the device. Only a regular file has the length
+  the bound above is measured against. This does not rescue a FIFO
+  named as the input: the input is opened twice before a
+  descriptor is looked for, so a FIFO blocks in <code>open</code> with no
+  timeout (#1173).</li>
 </ul>
 <p>The other two are caught in the guest as the extent's own header
 is read, so the operation fails rather than printing a message

@@ -3638,6 +3638,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4561,6 +4589,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4625,34 +4681,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4813,34 +4841,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4933,34 +4933,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -16082,9 +16054,9 @@ Docker, ensuring consistent tooling regardless of local Rust installation.</p>
   The <code>ci-tooling</code> job runs the same check, but a refactor should not
   have to learn this from CI; see <a href="/components/instar/testing/differencing/">the differencing mutation harness</a>.
 - <code>output-integrity-mutation-patterns</code>,
-  <code>address-policy-mutation-patterns</code> and
-  <code>image-lock-mutation-patterns</code>, which run the same
-  <code>--check-patterns</code> over the three per-change mutation harnesses under
+  <code>address-policy-mutation-patterns</code>, <code>image-lock-mutation-patterns</code>
+  and <code>descriptor-bound-mutation-patterns</code>, which run the same
+  <code>--check-patterns</code> over the four per-change mutation harnesses under
   <code>tools/mutate/</code>, for exactly the same reason, on any <code>.rs</code> change and
   on the harness itself. Each is a separate hook because each is a
   separate set of cases, kept for one change rather than for the

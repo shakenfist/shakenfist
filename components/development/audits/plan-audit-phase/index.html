@@ -3733,6 +3733,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../readme-absolute-links/" class="md-nav__link">
         
   
@@ -4656,6 +4684,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4720,34 +4776,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4908,34 +4936,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -5028,34 +5028,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -15906,6 +15878,17 @@ is the <code>plan-push-audit-phase</code> shared block, and this criterion is wh
 holds it in place: the phase reached the fleet's plans as a hand-driven
 sweep, and until this check existed nothing stopped the next plan from
 omitting it.</p>
+<p>The phase was made mandatory provisionally and confirmed on evidence,
+because a phase written into three dozen plans that finds nothing is a
+recurring cost that reads as diligence. Of the first five executed
+runs, all five found something: two blocking defects in code that had
+already merged and been marked complete, and three defects in the
+audit machinery itself -- one of which had left the fleet's only
+build-failing style check passing vacuously across 46% of a workspace.
+Making the phase conditional on the size of a plan was declined on
+that same evidence rather than on principle: the largest findings came
+out of small, tooling-shaped plans, which is precisely what any size
+threshold would exempt.</p>
 <p>For every master plan <code>docs/plans/index.md</code> links whose entry records a
 status, and whose status is not terminal -- that is, anything other
 than <code>Complete</code>, <code>Abandoned</code> or <code>Superseded</code>:</p>
@@ -16059,9 +16042,7 @@ opposite of what a reader has to be told.</p>
   there by this check: judging it would demand a push audit phase for a
   plan nobody has said is still open, and if that plan is finished the
   shared block's carve-out says explicitly not to reopen it. The check
-  cannot tell which, so it declines rather than guessing, and the
-  decision is recorded as decision 2 of
-  <code>docs/plans/PLAN-push-audit-phase.md</code>.</p>
+  cannot tell which, so it declines rather than guessing.</p>
 <p>This covers more than an empty cell in a status table. A plan linked
   from prose, or from a bullet list in an index that is not a table
   yet, records no status either, and the verdict says so in those terms
@@ -16078,6 +16059,16 @@ opposite of what a reader has to be told.</p>
   [One](/components/development/audits/PLAN-one/) | Do one |</code> under a four-column header -- which
   drops that one plan from judgement while every other row keeps
   working. Those two shapes are an opt-out that nothing detects.</p>
+<p>A narrower rule would close the absent-cell half of that: bucket a
+  plan as statusless only where the table it is linked from carries no
+  status column at all, which still covers a bullet-list index and a
+  second table that tracks no status, while leaving an omitted cell in
+  a status table a failure. It is not taken because
+  <code>plan_index_entries</code> yields <code>(filename, target, status)</code> and would
+  have to carry which table each link came from -- a change to the
+  shape every caller reads, for a hole nobody has yet fallen into. It
+  is recorded here so the option is available rather than
+  rediscovered.</p>
 <p>A cell that is present but empty is not one of them. <code>plan-index</code>
   reads it, and the empty string is not in the shared vocabulary, so
   <code>| 2026-01-01 | [One](/components/development/audits/PLAN-one/) | Do one | |</code> fails there as a

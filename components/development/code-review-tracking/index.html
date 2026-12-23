@@ -3781,6 +3781,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4704,6 +4732,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4768,34 +4824,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4956,34 +4984,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -5076,34 +5076,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -16892,6 +16864,21 @@ before it did (observed 2026-09-11 04:57:20 UTC, before ryll carried
 the merged workflow, <code>Prune stale review marks.</code>, which committed
 nothing). The commit's author is still shakenfist-bot, set by the
 script, whichever identity pushes it.</p>
+<p>It commits to the branch rather than raising a pull request, which
+is the one place this automation writes without review. Prune is
+fail-safe by construction. <code>prune</code> can only remove marks, and
+<code>import</code>, which the same workflow runs and commits alongside it, only
+records a mark whose signed introducing commit it has verified in this
+repository (<code>REVIEWS.md</code> shows any <code>--no-verify</code> escape). The
+attestation lives in the signed stamp commits, not in the automation's
+commit. A pull request would leave <code>REVIEWS.md</code> wrong
+for as long as it waited to merge, which is the whole of what the
+automation exists to correct. An open pull request touching
+<code>.vscode/*.weaudit*</code> also conflicts with any review session
+committed in the meantime, so the automation would be contending
+with the humans it serves. The same reasoning is why the consistency
+audit's own "Regenerate audit compliance tables." commits land
+directly.</p>
 <p>The job runs on an ephemeral vm runner, a fresh machine per job. Its
 design assumes a shared, long-lived runner that also runs pull
 request code, as the static runners are, and keeps that isolation on

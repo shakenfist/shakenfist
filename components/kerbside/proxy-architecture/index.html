@@ -3638,6 +3638,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4561,6 +4589,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4625,34 +4681,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4813,34 +4841,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4933,34 +4933,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -17094,6 +17066,14 @@ of every session and a lane full of WARNs that mean nothing hides the one
 that does not. <code>relay ended with error</code>, at WARN with an <code>error=</code> field, is
 therefore a relay fault: a write that failed, a frame the policy refused, or
 a stream that broke in some other way.</p>
+<p>The daemon's side of the same connection is logged as JSON, and
+<code>connection_ref</code> joins the two. Every line <code>AuthorizeConnection</code> and
+<code>RegisterChannel</code> log about a request carries <code>node</code>, <code>connection_ref</code>,
+<code>client_ip</code>, <code>client_port</code>, <code>connection_id</code>, <code>channel_type</code> and
+<code>channel_id</code>, so a denial says who was denied. Once the client's token has
+resolved, <code>source</code>, <code>uuid</code> and <code>session_id</code> are there too; a denial without
+them is one where the token itself was invalid or expired. The token is
+never logged.</p>
 <h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Permanent link">&para;</a></h2>
 <h3 id="token-validation">Token Validation<a class="headerlink" href="#token-validation" title="Permanent link">&para;</a></h3>
 <p>Tickets are validated by the control plane, not the proxy: <code>AuthorizeConnection</code>
@@ -17195,6 +17175,9 @@ engine cheap.</p>
 termination) are recorded as audit events through the control-plane RPCs
 (<code>RecordAuditEvent</code>, and the channel register/deregister calls), so the audit
 trail is owned by the Python side and consistent across proxy nodes.</p>
+<p>Each event is also logged as an <code>Audit:</code> line carrying whichever of
+<code>source</code>, <code>uuid</code>, <code>session_id</code>, <code>channel_type</code>, <code>node</code> and <code>connection_ref</code>
+the event has, under the same names as the daemon's other log lines.</p>
 <h3 id="process-and-blast-radius">Process and Blast-Radius<a class="headerlink" href="#process-and-blast-radius" title="Permanent link">&para;</a></h3>
 <p>The proxy runs as a single unprivileged process consulting a filesystem-guarded
 UDS (directory <code>0700</code>, socket <code>0600</code>); it holds no database credentials and no

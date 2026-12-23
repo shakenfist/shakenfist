@@ -3638,6 +3638,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4561,6 +4589,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4625,34 +4681,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4813,34 +4841,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4933,34 +4933,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -17409,10 +17381,13 @@ Three things about it only matter while developing:</p>
   release time (anchored on the <code># KERBSIDE_PROXY_PIN</code> marker), and
   also writes a static version into the crate's pyproject — which is
   how <code>tools/build-proxy-wheel.sh</code> knows not to dev-stamp a
-  release-stamped tree. A unit test pins the floor's dev-inclusive
-  property. <code>find_proxy_bin()</code> still prefers <code>KERBSIDE_PROXY_BIN</code> and
-  the cargo build tree for local work, and the daemon compares the
-  binary's gRPC contract hash against its own at launch either way.
+  release-stamped tree. All three scripts derive the version and read
+  and write that marker through <code>tools/lib/proxy-version.sh</code>, so they
+  cannot disagree about whether a tree is stamped. A unit test pins the
+  floor's dev-inclusive property. <code>find_proxy_bin()</code> still prefers
+  <code>KERBSIDE_PROXY_BIN</code> and the cargo build tree for local work, and the
+  daemon compares the binary's gRPC contract hash against its own at
+  launch either way.
   A change to <code>kerbside/rpc/kerbside.proto</code> therefore means the daemon
   and the proxy binary are upgraded together: a binary built from a
   different proto is refused at launch.</li>

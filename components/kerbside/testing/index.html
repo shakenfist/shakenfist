@@ -3638,6 +3638,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4561,6 +4589,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4625,34 +4681,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4813,34 +4841,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4933,34 +4933,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -17549,6 +17521,15 @@ relay-latency loadtest. See
 The same proxy path can be exercised locally without MariaDB or the
 daemon via the standalone mock harness — see
 <a href="/components/kerbside/direct-qemu-harness/">direct-qemu-harness.md</a>.</p>
+<p>What every lane driver does the same way lives in <code>tools/lib/e2e.py</code>:
+reading the lane's <code>kerbside.env</code>, minting the API JWT, tailing a log
+for a diagnostic dump, launching ryll and waiting for its control
+socket, and running <code>smoke-client.py</code> against it. What makes a lane
+that lane stays in its own driver — the verdict logic, the log oracles,
+the PVE access-log parsing and the artifact redaction, which the
+shared helpers take as a transform rather than knowing about. The
+drivers are not importable packages, so they reach the module through
+a path shim, as they reach the ryll client.</p>
 <h2 id="ryll">Ryll<a class="headerlink" href="#ryll" title="Permanent link">&para;</a></h2>
 <p>Ryll is the upstream Rust SPICE client at
 <a href="https://github.com/shakenfist/ryll">shakenfist/ryll</a>. The latency
@@ -17746,7 +17727,14 @@ check boots.</p>
 <p>Ryll is built from its default branch on every run, so the lane's
 clients check only the control socket's major protocol version: a
 check on the exact minor version failed every run the day ryll's
-protocol moved from 1.0 to 1.1. The <a href="#sextant-scenario-test-direct-qemu-lane">Sextant scenario
+protocol moved from 1.0 to 1.1. There is one client to change when the
+protocol moves: <code>tempest-plugin/kerbside_tempest_plugin/ryll_client.py</code>,
+which the scripts under <code>tools/</code> and <code>loadtests/</code> reach through
+<code>tools/lib/ryll_client.py</code>. The rigs that drive the socket from more
+than one thread -- the latency orchestrator and the shaped-link keydraw
+probe -- keep their own locking and share the framing rather than the
+client object, which holds one unsynchronised receive buffer.
+The <a href="#sextant-scenario-test-direct-qemu-lane">Sextant scenario
 test</a> provisions nothing
 itself: the lane boots the guest and starts Kerbside and ryll, and the
 test only reads the control socket and serial log paths it is given,
@@ -18230,7 +18218,9 @@ client, installed from a pinned release) in headless mode against an
 OpenStack-provisioned instance. No CI lane builds this image, so a bump
 of the ryll, openstacksdk or python-openstackclient pin is validated by
 building it and running a latency test by hand. A
-Python orchestrator at <code>loadtests/latency/orchestrator.py</code> connects to
+Python orchestrator at <code>loadtests/latency/orchestrator.py</code> -- run from
+the checkout the image carries at <code>/srv/kerbside</code>, because it imports
+the shared ryll client relative to itself -- connects to
 Ryll via its control socket, sends spacebar keypresses every two
 seconds, and writes keypress-to-screen latency samples (each keypress
 timed against the first <code>surface_drawn</code> event after it) to a CSV, one

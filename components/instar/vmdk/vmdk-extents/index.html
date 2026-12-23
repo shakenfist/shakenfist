@@ -3638,6 +3638,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
@@ -4561,6 +4589,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4625,34 +4681,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4813,34 +4841,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -4933,34 +4933,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -16907,6 +16879,28 @@ descriptor file is the only descriptor text a split image contains.</p>
   at most 64 extents: that is the table's size, instar's own bound,
   and qemu-img has none. See <a href="/components/instar/chain-config/">chain-config.md</a>.</li>
 </ul>
+<p>A descriptor's text is also bounded, at 65536 bytes, and one longer
+  than that is <strong>refused with exit 1 rather than read as far as the
+  bound</strong>. qemu-img bounds its descriptor read too, at 1 MiB - 1
+  (<code>vmdk_read_desc()</code>), but instar's bound is 16 times smaller, so
+  instar either reads the descriptor qemu reads or refuses it: for a
+  descriptor between the two bounds instar exits 1 where <code>qemu-img
+  convert</code> converts, and past 1 MiB qemu reads a prefix of its own.
+  Refusing is what makes that divergence loud, because an extent line
+  beyond the bound would otherwise not be seen at all, and the image
+  would be accepted and described as the extents before the cut --
+  <code>convert</code> writing that much and exiting 0 while <code>qemu-img convert</code>
+  wrote the whole disk. The bound is set so the 64-extent limit
+  bites first: a split descriptor whose 64 extent names are single
+  filenames at <code>NAME_MAX</code> is about 20 KB. Extent names may carry
+  directory components, resolved against the descriptor's directory,
+  so 64 names under a long relative prefix can still reach the cap
+  and be refused where qemu-img converts -- it needs about 1 KB of
+  path per extent, and the refusal is the safe direction either way.
+  The five guards -- the comparison, its direction, the cap's own
+  value, the refusal of a path that is not a regular file, and the byte
+  read past the bound to tell "longer" from "exactly on it" -- are
+  mutated by <code>tools/mutate/descriptor-bound.sh</code>.</p>
 <p>The host also reads the first 79 bytes of each <em>sparse</em> extent,
   for the grain size <code>info</code> reports as the image's and the extent's
   cluster size -- a descriptor is text and declares none of its own

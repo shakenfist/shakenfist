@@ -3722,6 +3722,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../readme-absolute-links/" class="md-nav__link">
         
   
@@ -4645,6 +4673,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../plans/PLAN-metric-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metric naming: a contract, and a criterion that enforces it
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -4709,34 +4765,6 @@
     
   
     Plan: a ratchet on source size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../plans/PLAN-push-audit-phase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: give the pre-push audit a trigger
   
 
     
@@ -4897,34 +4925,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../plans/PLAN-review-unit-size/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: the size of a review unit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
@@ -5017,34 +5017,6 @@
     
   
     Require the shellcheck-py versioning rule
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../plans/PLAN-review-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Review coverage steady state
   
 
     
@@ -15912,6 +15884,42 @@ that repository. The tool failed, not the repository, so there is no
 verdict: the open issue, if there is one, is left as it is. See "What
 each status means" in
 <a href="/components/development/consistency-audits/">docs/consistency-audits.md</a>.</p>
+<p><strong>Why five, and why a count rather than a percentage.</strong> The
+threshold answers "how much review work has piled up before a
+session is warranted", which is naturally an absolute number: a
+percentage at ryll's size when this was set, 145 in-scope files,
+implied a buffer of about fourteen files before anyone was told,
+which is most of a session's work. A count also survives a
+repository growing and an adopter of a different size, where a
+percentage has to be retuned for both.</p>
+<p>Hysteresis -- opening at five and closing lower -- is deliberately
+absent, and the evidence that looks like an argument for it is the
+argument against. In September 2026 ryll and kerbside each sat
+twenty times over the threshold with an issue permanently open,
+which reads as an alert that has stopped carrying signal. It was
+not: both backlogs grew because the <em>scope</em> grew, driven by
+<code>review-scope-completeness</code> and by hand, and 120 files genuinely is
+work piled up. Opening at five and closing at two would not have
+closed either issue. The case hysteresis was written for is the
+opposite one -- an issue that lives a day or two because a single
+feature pull request touched five in-scope files, as <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/242" title="GitHub Issue: shakenfist/ryll #242">ryll#242</a>, #275
+and #282 each did -- and that is the evidence that would justify
+adding it.</p>
+<p><strong>An audited repository can end its own obligation, and that is not
+treated as a defect.</strong> One <code>exclude</code> entry covering the source tree
+takes the in-scope count to zero, so the backlog is zero and this
+criterion passes; <code>review-scope-completeness</code> passes too, because
+<code>scope_orphans()</code> skips excluded files by design and says so in its
+docstring -- an <code>exclude</code> is a decision somebody made and can defend
+in a comment beside it, where the <code>include</code> route, which is not a
+decision, is caught. Deleting <code>.vscode/review-scope.toml</code> does the
+same thing more quietly, through <code>not_applicable</code>. The mitigating
+control is human review of the pull request that narrows the scope,
+which is circular, since human review is what this criterion
+measures. That circularity is recorded rather than dismissed:
+closing it means noticing a sharp drop in a repository's in-scope
+count between runs, and the audit keeps no state from one run to
+the next.</p>
 <p>Expect routine churn near the threshold: a single feature PR can
 touch five in-scope files, so the issue this audit files acts as a
 standing work-queue nudge -- it lists the files needing review,
