@@ -1,6 +1,8 @@
 # Copyright 2026 Michael Still and contributors
 
-"""Tests for the seams of pr-review-publish.yml, the stub that posts a fork's review.
+"""Tests for the seams of pr-review-publish.yml.
+
+This is the stub which posts a fork's review.
 
 `workflow_run` matches the CI workflow by *name* and takes no expression, so
 renaming that workflow stops the publisher firing with nothing going red. The
@@ -38,6 +40,23 @@ class ReviewPublishWorkflowSeamsTestCase(base.ShakenFistTestCase):
         self.assertIn(ci_name, self.triggers['workflow_run']['workflows'])
         self.assertEqual(['completed'], self.triggers['workflow_run']['types'])
 
+    def test_there_is_no_branch_filter(self):
+        # A fork's branch is named by its contributor, so a filter (as
+        # merge-failure-triage.yml has) would silently drop fork reviews.
+        self.assertNotIn('branches', self.triggers['workflow_run'])
+
+    def test_the_stub_is_one_call_and_runs_no_step_of_its_own(self):
+        self.assertEqual(['publish'], list(self.workflow['jobs']))
+        self.assertIn('uses', self.job)
+        self.assertNotIn('steps', self.job)
+
+    def test_run_id_is_passed_as_a_string(self):
+        self.assertIn("format('{0}'", self.job['with']['run_id'])
+
+    def test_the_run_is_serialised_here_too(self):
+        self.assertFalse(self.job['concurrency']['cancel-in-progress'])
+        self.assertIn('run_id', self.job['concurrency']['group'])
+
     def test_dispatch_declares_the_run_id_it_passes_on(self):
         run_id = self.triggers['workflow_dispatch']['inputs']['run_id']
         self.assertTrue(run_id['required'])
@@ -47,7 +66,8 @@ class ReviewPublishWorkflowSeamsTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             {'actions': 'read', 'contents': 'read',
              'pull-requests': 'write', 'issues': 'write'},
-            self.workflow['permissions'])
+            self.job['permissions'])
+        self.assertNotIn('permissions', self.workflow)
 
     def test_only_a_pull_request_run_or_a_dispatch_publishes(self):
         condition = ' '.join(str(self.job['if']).split())

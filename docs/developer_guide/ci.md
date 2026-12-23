@@ -1745,7 +1745,9 @@ optional `tools/source-size-exclude` for generated or vendored trees.
 
 `functional-tests.yml` carries three jobs which act on the pull request
 themselves rather than only reporting on it. A fourth piece of automation,
-merge failure triage, is a separate workflow for the reasons given below.
+merge failure triage, is a separate workflow for the reasons given below, as
+is a fifth, publishing a fork's staged review (see
+[Publishing a fork's review](#publishing-a-forks-review)).
 
 ### Automated Delinter
 

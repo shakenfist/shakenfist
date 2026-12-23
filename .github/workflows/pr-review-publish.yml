@@ -30,17 +30,6 @@ on:
         required: true
         type: string
 
-# A called workflow cannot hold more scope than its caller, so these are
-# the scopes shakenfist/actions' pr-review-publish.yml asks for. Granting
-# less here fails the call with an error that points at that file.
-# pull-requests: write posts the review; issues: write is for the
-# explanation comment and the issues a review files for its actionable items.
-permissions:
-  actions: read
-  contents: read
-  pull-requests: write
-  issues: write
-
 jobs:
   publish:
     name: 'Publish review'
@@ -54,9 +43,25 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.workflow_run.event == 'pull_request'
+    # A called workflow cannot hold more scope than its caller, so these are
+    # the scopes shakenfist/actions' pr-review-publish.yml asks for. Granting
+    # less here fails the call with an error that points at that file.
+    # pull-requests: write posts the review; issues: write is for the
+    # explanation comment and the issues a review files for its actionable
+    # items. They sit on the job, not the workflow, so a job added later
+    # starts with no scope.
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: pr-review-publish-${{ github.event.workflow_run.id || inputs.run_id }}
+      cancel-in-progress: false
     uses: shakenfist/actions/.github/workflows/pr-review-publish.yml@main
     with:
-      run_id: ${{ github.event.workflow_run.id || inputs.run_id }}
+      # The callee declares a string; workflow_run.id is a number.
+      run_id: ${{ format('{0}', github.event.workflow_run.id || inputs.run_id) }}
       # For a pull_request run this is the pull request head, which is also
       # what the bundle records (not the merge commit the staging run checked
       # out). Empty on a dispatch, which has no workflow_run payload: the
