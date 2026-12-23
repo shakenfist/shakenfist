@@ -16399,7 +16399,66 @@ instead:</p>
 <code>with_fields</code> conventions) is documented as a stable contract in
 the <code>shakenfist_utilities</code> library, in
 <a href="https://github.com/shakenfist/library-utilities/blob/develop/docs/log-record-fields.md"><code>docs/log-record-fields.md</code></a>.
-That document also covers how a field value that JSON cannot encode
+Object identifiers are named <code>&lt;type&gt;_uuid</code> (for example <code>instance_uuid</code>,
+<code>network_uuid</code>, <code>blob_uuid</code>, <code>node_uuid</code>, <code>interface_uuid</code>, <code>artifact_uuid</code>,
+<code>issuer_uuid</code>, <code>operation_uuid</code>, <code>claim_uuid</code>, <code>key_uuid</code>), and the value is
+always the uuid itself. Field names contain no spaces. Some older records
+still use bare keys (<code>blob</code>, <code>instance</code>, <code>node</code>, ...); the library document
+above is the reference for the full set.</p>
+<p>Records which name the object's type in an <code>object_type</code> field carry its
+identifier in <code>uuid</code> (state transitions) or <code>object_uuid</code> (the zombie
+reconciler) rather than in a typed key.</p>
+<p>The names an operator is most likely to query on:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>node_name</code></td>
+<td>A node identified only by its name (an FQDN)</td>
+</tr>
+<tr>
+<td><code>queue</code>, <code>job</code></td>
+<td>A work queue and a job</td>
+</tr>
+<tr>
+<td><code>issuer</code>, <code>issuer_url</code></td>
+<td>A trusted issuer looked up by name, or by URL</td>
+</tr>
+<tr>
+<td><code>key_name</code></td>
+<td>The name of a namespace key</td>
+</tr>
+<tr>
+<td><code>config_key</code></td>
+<td>The name of a cluster configuration key</td>
+</tr>
+<tr>
+<td><code>agentoperation_uuid</code></td>
+<td>An agent operation (<code>operation_uuid</code> is a cluster operation)</td>
+</tr>
+<tr>
+<td><code>original_state</code>, <code>new_state</code></td>
+<td>The two ends of a state transition</td>
+</tr>
+</tbody>
+</table>
+<p>Other fields (<code>rule_uuid</code>, <code>hold_uuid</code>, <code>upload_uuid</code>, <code>row_id</code>,
+<code>lock_key</code>, <code>cache_entry</code> and the like) are diagnostic detail local to this
+repository. They are not part of the stable contract and may change.</p>
+<p>Event payloads are a separate channel from log fields and keep their own key names: the log field is
+<code>queue</code>, but <code>add_event(..., extra={'queue_name': ...})</code> in the reaper and the unclaimed-job reporter still
+records <code>queue_name</code>. See "Events and logs are different channels" in
+<a href="../../developer_guide/gotchas/">the gotchas</a>.</p>
+<p>Identifiers which used to be interpolated into the message text are fields
+(for example the queue, blob or network a MariaDB failure concerned), so a
+saved LogQL query which matched on message text should match on the field,
+for example <code>| json | blob_uuid="&lt;uuid&gt;"</code>.</p>
+<p>That document also covers how a field value that JSON cannot encode
 natively (raw bytes, an enum member, a model object such as a
 <code>State</code>) is rendered. Before shakenfist-utilities 0.8.9 such a value
 lost the whole record to a <code>--- Logging error ---</code> traceback on
