@@ -16016,7 +16016,7 @@ workflow notices either failure — the link still renders and drops the reader
 at the top of the page — and the root files are not part of the mkdocs site
 at all, so nothing else looks at their links.</p>
 <p>It runs as a pre-commit hook and, because no workflow runs pre-commit, as
-<code>shakenfist/tests/test_doc_anchors.py</code> in CI.</p>
+<code>shakenfist/tests/tools/test_doc_anchors.py</code> in CI.</p>
 <p><code>docs/plans/</code> and <code>docs/components/</code> are excluded as link <em>sources</em>: plans are
 point-in-time records which are not maintained after they land, and components
 are synchronised in from the sibling repositories. Both remain valid targets.</p>
@@ -16064,7 +16064,7 @@ skipped, and a table row must begin in column zero, which is what separates a
 plan's own table from the indented one in the <code>plan-file-conventions</code> shared
 block.</p>
 <p>Like the link checker, it runs as a pre-commit hook and as
-<code>shakenfist/tests/test_plan_status.py</code> in CI. The unit test job skips
+<code>shakenfist/tests/tools/test_plan_status.py</code> in CI. The unit test job skips
 docs-only changes, so <code>functional-tests.yml</code> carries a <code>plans</code> paths filter
 alongside <code>code</code> — without it the guard would skip on precisely the changes
 it polices.</p>

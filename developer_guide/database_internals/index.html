@@ -17296,7 +17296,7 @@ dependency. Both are documented, with their caveats, under
 <a href="../../operator_guide/networking/overview/">networking observability</a>,
 where they sit next to the other queue tooling. Their parsers are
 checked against the emitter by
-<code>shakenfist/tests/test_queue_tooling_round_trip.py</code>, which has a real
+<code>shakenfist/tests/tools/test_queue_tooling_round_trip.py</code>, which has a real
 <code>NetOp</code> emit each event through the real event echo and the real JSON
 formatter, so renaming a field in <code>execution_duration_extra()</code> or
 <code>defer()</code> fails the suite rather than quietly emptying a report.</p>

@@ -16087,7 +16087,7 @@ drop, so it is declared here as well (issue 5038).</p>
 the generated copy; the reconciler leaves out anything already declared
 above the marker, so the two never fight over one name — two pins for
 one package break resolution as soon as Renovate bumps one of them
-(issues 3398, 3399 and 3462). <code>shakenfist/tests/test_dependency_declarations.py</code>
+(issues 3398, 3399 and 3462). <code>shakenfist/tests/tools/test_dependency_declarations.py</code>
 asserts both halves of that, and the fleet-wide criterion is
 <a href="../../components/development/audits/undeclared-direct-dependency/">the undeclared direct dependency audit</a>.</p>
 <p>A dependency which is installed but genuinely never imported — a
@@ -16193,6 +16193,8 @@ and <a href="../../operator_guide/events/"><code>events.md</code></a>.</p>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>tox<span class="w"> </span>-emypy<span class="w">                       </span><span class="c1"># Type checking</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>tox<span class="w"> </span>-ecover<span class="w">                      </span><span class="c1"># Coverage report</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>stestr<span class="w"> </span>run<span class="w"> </span><span class="o">{</span>test_name<span class="o">}</span><span class="w">           </span><span class="c1"># Run specific test</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>stestr<span class="w"> </span>run<span class="w"> </span>shakenfist.tests.tools<span class="w">   </span><span class="c1"># Tooling tests alone</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>stestr<span class="w"> </span>run<span class="w"> </span>--exclude-regex<span class="w"> </span><span class="s1">'shakenfist\.tests\.tools'</span><span class="w">   </span><span class="c1"># Product tests alone</span>
 </code></pre></div>
 <p>Unit tests use <code>stestr</code> with <code>testtools</code>; the base class is
 <code>ShakenFistTestCase</code> in <code>shakenfist/tests/base.py</code>. MariaDB and other
@@ -16200,6 +16202,14 @@ external dependencies are replaced with <code>mock.patch</code>
 (<code>shakenfist/tests/mock_mariadb.py</code> provides the common database fakes).
 Tests live in <code>shakenfist/tests/</code> as <code>test_&lt;subject&gt;.py</code>, with
 subdirectories for <code>external_api</code>, <code>operations</code> and <code>schema</code>.</p>
+<p>Tests of our own machinery live apart from those, in
+<code>shakenfist/tests/tools/</code>: the scripts in <code>tools/</code>, the CI workflows, the
+functional suite's helpers in <code>shakenfist/deploy/shakenfist_ci/</code>, the unit
+test harness, and checks of the documentation or repository structure
+alone. Anything an operator runs is tested outside that directory,
+including the ansible collection and the shipped examples. So is any test
+which holds product code and its documentation together. No test outside
+<code>shakenfist/tests/tools/</code> imports from inside it.</p>
 <p>The ansible collection's modules are loaded from source by
 <code>shakenfist/tests/ansible_module_loader.py</code>, which also owns the two
 exceptions a stubbed <code>exit_json()</code> and <code>fail_json()</code> raise:
