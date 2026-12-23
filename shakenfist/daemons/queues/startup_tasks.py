@@ -596,7 +596,12 @@ def _recover_interrupted_operation(row):
         # It went terminal between our read and the write.
         log.warning(f'Cannot recover interrupted operation: {e}')
         return
-    log.with_fields({'state': op.state.value, **details}).warning(
+    log.with_fields({
+        'state': op.state.value,
+        'queue': details['queue_name'],
+        'attempts': details['attempts'],
+        'claimed_at': details['claimed_at']
+    }).warning(
         'Recovered an operation interrupted by sf-queues stopping')
 
 

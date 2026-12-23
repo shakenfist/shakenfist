@@ -385,7 +385,7 @@ class NamespaceKey(dbo):
             readable, state = False, None
         log = LOG.with_fields({
             'namespace': self.namespace,
-            'key': self.name,
+            'key_name': self.name,
             'key_uuid': str(self.uuid)
         })
         if not readable:

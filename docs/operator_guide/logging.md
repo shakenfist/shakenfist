@@ -134,23 +134,34 @@ the `shakenfist_utilities` library, in
 Object identifiers are named `<type>_uuid` (for example `instance_uuid`,
 `network_uuid`, `blob_uuid`, `node_uuid`, `interface_uuid`, `artifact_uuid`,
 `issuer_uuid`, `operation_uuid`, `claim_uuid`, `key_uuid`), and the value is
-always the uuid itself. New field names contain no spaces. Conversion
-from the older bare keys (`blob`, `instance`, `node`, ...) is in progress,
-so some records still use them; the library document above is the
-reference for the full set. A node identified only by its name is logged
-as `node_name`. Work queues are logged as `queue` and jobs as `job`.
-Trusted issuers looked up by name use `issuer`, and by URL `issuer_url`.
-Names introduced by this repository and not (yet) part of the library
-contract are repository-local: `agentoperation_uuid` (agent operations,
-as distinct from `operation_uuid` for cluster operations), `rule_uuid`,
-`hold_uuid`, `upload_uuid`, `dnsmasq_uuid`, `cid`, `lock_key`, `key_name`,
-`row_id`, `source_uuid`, `target_uuid`, `transfers_daemon` and
-`cache_entry`.
-Identifiers that used to be interpolated into the message text (for
-example the queue, blob or network a MariaDB failure concerned) are now
-fields, so a saved LogQL query that matched on message text should match
-on the field instead, for example `| json | blob_uuid="<uuid>"`. The
-state-transition records use `original_state` and `new_state`.
+always the uuid itself. Field names contain no spaces. Some older records
+still use bare keys (`blob`, `instance`, `node`, ...); the library document
+above is the reference for the full set.
+
+Records which name the object's type in an `object_type` field carry its
+identifier in `uuid` (state transitions) or `object_uuid` (the zombie
+reconciler) rather than in a typed key.
+
+The names an operator is most likely to query on:
+
+| Field | Meaning |
+|---|---|
+| `node_name` | A node identified only by its name (an FQDN) |
+| `queue`, `job` | A work queue and a job |
+| `issuer`, `issuer_url` | A trusted issuer looked up by name, or by URL |
+| `key_name` | The name of a namespace key |
+| `config_key` | The name of a cluster configuration key |
+| `agentoperation_uuid` | An agent operation (`operation_uuid` is a cluster operation) |
+| `original_state`, `new_state` | The two ends of a state transition |
+
+Other fields (`rule_uuid`, `hold_uuid`, `upload_uuid`, `row_id`,
+`lock_key`, `cache_entry` and the like) are diagnostic detail local to this
+repository. They are not part of the stable contract and may change.
+
+Identifiers which used to be interpolated into the message text are fields
+(for example the queue, blob or network a MariaDB failure concerned), so a
+saved LogQL query which matched on message text should match on the field,
+for example `| json | blob_uuid="<uuid>"`.
 
 That document also covers how a field value that JSON cannot encode
 natively (raw bytes, an enum member, a model object such as a

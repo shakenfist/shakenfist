@@ -12803,7 +12803,7 @@ def _direct_get_node_by_fqdn(
                 version=result.version
             )
     except OperationalError as e:
-        LOG.with_fields({'fqdn': fqdn}).warning(
+        LOG.with_fields({'node_name': fqdn}).warning(
             f'MariaDB get by fqdn failed for node: {e}')
         return None
 
@@ -14594,7 +14594,7 @@ def _migrate_keys_from_namespace_attributes(
             for key_name, payload in nonced_keys.items():
                 if (not isinstance(payload, dict)
                         or 'key' not in payload or 'nonce' not in payload):
-                    log.with_fields({'key': key_name}).warning('Namespace key is malformed, skipped')
+                    log.with_fields({'key_name': key_name}).warning('Namespace key is malformed, skipped')
                     errors += 1
                     continue
 
@@ -14646,7 +14646,7 @@ def _migrate_keys_from_namespace_attributes(
                     existing.add((row.name, key_name))
                     migrated += 1
                 except Exception as e:
-                    log.with_fields({'key': key_name}).warning(f'Failed to migrate namespace key: {e}')
+                    log.with_fields({'key_name': key_name}).warning(f'Failed to migrate namespace key: {e}')
                     errors += 1
         conn.commit()
 
@@ -15008,7 +15008,7 @@ def _direct_get_namespace_key_by_name(
         # "no such key". Raising here also means the database daemon's
         # GetNamespaceKeyByName servicer returns INTERNAL to its
         # clients instead of found=False (issue 3522).
-        LOG.with_fields({'namespace': namespace, 'key': name}).warning(
+        LOG.with_fields({'namespace': namespace, 'key_name': name}).warning(
             f'MariaDB get failed for namespace_key: {e}')
         raise exceptions.DatabaseUnavailable(
             f'namespace key {namespace}:{name} could not be read: {e}') from e
@@ -26450,7 +26450,7 @@ def _direct_get_cluster_config_value(
             raise exceptions.DatabaseUnavailable(
                 f'MariaDB get_cluster_config_value failed for '
                 f'{key_name}: {e}') from e
-        LOG.with_fields({'key_name': key_name}).warning(
+        LOG.with_fields({'config_key': key_name}).warning(
             f'MariaDB get_cluster_config_value failed: {e}')
         return None
 
@@ -26480,7 +26480,7 @@ def _direct_set_cluster_config(
             conn.execute(stmt)
             conn.commit()
     except OperationalError as e:
-        LOG.with_fields({'key_name': key_name}).warning(
+        LOG.with_fields({'config_key': key_name}).warning(
             f'MariaDB set_cluster_config failed: {e}')
 
 
@@ -26498,7 +26498,7 @@ def _direct_delete_cluster_config(
             conn.commit()
             return result.rowcount == 1
     except OperationalError as e:
-        LOG.with_fields({'key_name': key_name}).warning(
+        LOG.with_fields({'config_key': key_name}).warning(
             f'MariaDB delete_cluster_config failed: {e}')
         return False
 
@@ -26802,7 +26802,7 @@ def _grpc_get_cluster_config_value(
             raise exceptions.DatabaseUnavailable(
                 f'sf-database could not read cluster config for '
                 f'{key_name}')
-        LOG.with_fields({'key_name': key_name}).warning(
+        LOG.with_fields({'config_key': key_name}).warning(
             'gRPC get_cluster_config_value read failed')
         return None
 
