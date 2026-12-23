@@ -12,9 +12,12 @@ to use the figures to choose `--max-clients`.
   first. Three clients on one desktop took about 5% of a core.
 * The cost of a client tracks **how much the desktop changes**, not the
   number of clients and not which encoder is in use. A desktop that
-  repaints a large area 25 times a second costs ten times what a
-  desktop at one or two frames a second does.
-* Each client adds roughly 7 to 10 MB of resident memory.
+  repaints 640x480 25 times a second costs 5.6 to 7.6 times the total CPU
+  of one repainting 128x96 twice a second (5.6 times at one client,
+  7.6 at three), and each client it adds costs eight to eleven times as
+  much: 13 to 17 points of a core against 1.6.
+* Each client adds roughly 4 to 10 MB of resident memory on a quiet or
+  modest desktop, and 12 to 14 MB at 640x480 at 25 frames a second.
 * A real desktop is mostly a draws-only desktop. Over 400 metrics
   intervals on one real desktop no video stream was created even once.
   Video streams matter for watching video, not for typing and reading.
@@ -176,8 +179,8 @@ and the same 20 s warm-up. Values are for 1, 2 and 3 clients.
 | 320x240 at 25 fps | 4,059 | 7.6 / 14.0 / 19.4 | 21 / 30 / 39 | 808 | 4.04% |
 | 640x480 at 25 fps | 15,828 | 15.1 / 27.7 / 44.8 | 29 / 41 / 55 | 1214 | 6.07% |
 
-The marginal cost of a client is about 2 points at the headline, about
-2.5 points at 256x192, about 6 at 320x240 and between 12 and 17 at
+The marginal cost of a client is about 1.6 points at the headline,
+about 2.5 points at 256x192, about 6 at 320x240 and 13 to 17 at
 640x480. It rises with the bandwidth the picture generates, and a
 client at each size costs roughly the same as the one before it. The
 ceiling rises the same way, because capture and encode are both
@@ -504,6 +507,8 @@ above were:
 
     make client-cost CLIENT_COST_ARGS="--video 128x96 --fps 2"
     make client-cost CLIENT_COST_ARGS="--video 160x120 --fps 3 --duration 40"
+    make client-cost CLIENT_COST_ARGS="--video 256x192 --fps 5 --duration 40"
+    make client-cost CLIENT_COST_ARGS="--video 320x240 --fps 25 --duration 40"
     make client-cost CLIENT_COST_ARGS="--video 640x480 --fps 25 --duration 40"
     make client-cost CLIENT_COST_ARGS="--workload stream --video 640x480 --fps 25 --duration 40"
 
@@ -551,7 +556,7 @@ The rig never touches a display it did not start: `DISPLAY`,
 
 * **Start from how much changes on your desktop, not how many
   clients.** On a desktop of typing, reading and browsing, plan on 1
-  to 2 points of a core a client, and RSS of about 10 MB a client.
+  to 2 points of a core a client, and RSS of about 4 to 10 MB a client.
   On one that regularly repaints much of the screen, plan on the curve
   above: several points a client at modest rates, tens at 25 frames a
   second over a large area.

@@ -10,7 +10,7 @@ That example is documentation, not an installed file: `etc/` is not part of
 the wheel, so a `pip install` does not bring it. This is deliberate, unlike
 the migrations, which ship because the installed code executes them; an example
 is read by a person, here or in the repository, and shipping a copy would make
-two to keep in agreement. A unit test (`kerbside/tests/unit/test_conf_example.py`)
+two to keep in agreement. A unit test (`kerbside/tests/unit/kerbside/test_conf_example.py`)
 fails if a setting on `Config` is missing from it, if it names a setting that
 does not exist, or if a commented-out default differs from the real one. Its
 `.conf.example` name does not match the `kerbside.ini` it is installed as;

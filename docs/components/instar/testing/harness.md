@@ -77,6 +77,19 @@ fuzzer's, and `INSTAR_REQUIRE_STRACE` for the latency injection in
 `CAP_SYS_ADMIN`, so a privileged harness skips that test unless the variable
 is set.
 
+Every call `confine-probe` attempts is one syscall. The `execve`, `ptrace`,
+`kill` and `sendmsg` wrappers are one call each and are used as they are;
+`fork` is the exception, made as a raw `clone` through `libc::syscall`. A
+wrapper that answers from a cache makes the filter look as though it allowed
+a call nobody made, and one that makes a second call first gets the
+process killed for that call instead, which reads exactly like the denial
+being tested. glibc's `fork` blocks signals around the clone with
+`rt_sigprocmask`: the file-source policy carries no such call and the remote
+one does, so the probe uses the raw clone to let one binary answer for both. Three of
+the calls are also given arguments the kernel refuses, so that an
+unconfined control can show the call reaching the kernel without replacing
+the process, needing a victim, or needing a socket.
+
 `INSTAR_REQUIRE_LANDLOCK` and `INSTAR_REQUIRE_SECCOMP` strike it for the
 fetcher's sandbox. A fetcher is only told to apply a layer the running kernel
 provides, so on a kernel with no Landlock, or none that can kill a process for
@@ -92,8 +105,9 @@ fetcher's unit and end-to-end tests and in `TestInfoFileUrl`. In
 job, which runs the unit tests through `make test-rust`, and by the
 `integration-core` job, which runs `TestInfoFileUrl` through
 `make test-container-core`; both targets pass them through from the caller's
-environment, and `tools/ci/check-test-partition.py` lists the pairing in
-`ENV_REQUIRED_BY`, so whichever job claims that class has to set them. A
+environment, as does `make test-rust-one`, which is where one of these tests
+is usually run by hand. `tools/ci/check-test-partition.py` lists the pairing
+in `ENV_REQUIRED_BY`, so whichever job claims that class has to set them. A
 runner whose kernel or container profile cannot provide a layer turns those
 jobs red rather than quietly testing less.
 
