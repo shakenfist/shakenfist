@@ -3886,7 +3886,7 @@ def _migrate_instance_locations_from_node_attributes(
 
         node_state = _direct_get_state(ObjectType.NODE, str(row.uuid))
         if node_state and node_state.value in ('deleted', 'error'):
-            log.with_fields({'state': node_state.value}).info('Skipping instance locations for node in this state')
+            log.with_fields({'state': node_state.value}).info('Skipping instance locations for a node in this state')
             continue
 
         for instance_uuid in instances:
@@ -16651,7 +16651,7 @@ def _direct_get_mapping_rules_in_namespace(
         # nobody", which is a valid looking answer and therefore the
         # worst possible thing to invent during an outage.
         LOG.with_fields({'namespace': namespace}).warning(
-            f'MariaDB list failed for mapping_rules in: {e}')
+            f'MariaDB list of mapping_rules failed: {e}')
         raise exceptions.DatabaseUnavailable(
             f'mapping rules in {namespace} could not be listed: {e}') from e
 
@@ -30422,7 +30422,7 @@ def _consumed_hold_rows(
         instance_key = UUID(instance_uuid)
     except ValueError:
         LOG.with_fields({'instance_uuid': instance_uuid}).warning(
-            'Not looking for holds consumed by instance: its uuid is not a '
+            'Not looking for holds consumed by an instance whose uuid is not a '
             'uuid')
         return []
 

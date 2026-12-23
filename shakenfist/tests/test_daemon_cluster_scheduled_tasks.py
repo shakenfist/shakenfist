@@ -4217,8 +4217,8 @@ class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
             st.reconcile_scheduler_capacity()
 
         warned = [call[0][0] for call in with_fields.call_args_list
-                  if 'node' in call[0][0] and 'dimensions' not in call[0][0]]
-        self.assertEqual([NODE_UUID_1], [f['node'] for f in warned])
+                  if 'node_uuid' in call[0][0] and 'dimensions' not in call[0][0]]
+        self.assertEqual([NODE_UUID_1], [f['node_uuid'] for f in warned])
         self.assertIsNotNone(
             _sample('scheduler_capacity_reconcile_last_success_timestamp'))
 

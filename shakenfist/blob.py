@@ -871,7 +871,7 @@ class Blob(dbowo):
             # so its absence is this loop's answer and not a lookup failure
             # to audit on every fetch.
             n = Node.from_db(node_name, suppress_failure_audit=True)
-            log = LOG.with_fields({'node': node_name})
+            log = LOG.with_fields({'node_uuid': node_name})
             if not n:
                 log.debug(
                     'Node no longer exists, ignoring blob location')

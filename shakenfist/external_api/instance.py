@@ -665,7 +665,7 @@ def _netdesc_allocate_address(inst, netdesc, order, hot_plug=False):
                 inst.enqueue_delete_due_error(
                     'failed to create network interface: %s' % e)
             except exceptions.DatabaseException as cleanup_error:
-                LOG.with_fields({'instance': inst.uuid}).error(
+                LOG.with_fields({'instance_uuid': inst.uuid}).error(
                     'Could not clean up instance after failed network '
                     f'interface create: {cleanup_error}')
         return None, api_base.retryable_error(
@@ -1796,7 +1796,7 @@ class InstancesEndpoint(api_base.Resource):
                 'scheduling failed', stage=dropped_at or None)
             return _hold_refusal(HOLD_NODE_NOT_A_CANDIDATE, hold=hold)
 
-        log = LOG.with_fields({'instance': inst.uuid})
+        log = LOG.with_fields({'instance_uuid': inst.uuid})
         # Record placement, by claiming the capacity to do so. The
         # scheduler's filters run against a metrics snapshot up to a
         # minute stale, so its ordered candidate list is a preference,

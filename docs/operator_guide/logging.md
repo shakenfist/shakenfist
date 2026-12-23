@@ -131,6 +131,14 @@ The full set of JSON field names (the base fields plus the
 `with_fields` conventions) is documented as a stable contract in
 the `shakenfist_utilities` library, in
 [`docs/log-record-fields.md`](https://github.com/shakenfist/library-utilities/blob/develop/docs/log-record-fields.md).
+Object identifiers are named `<type>_uuid` in every record: `instance_uuid`,
+`network_uuid`, `blob_uuid`, `node_uuid`, `interface_uuid`, `artifact_uuid`,
+`issuer_uuid`. Trusted issuers looked up by name use `issuer`, and by URL
+`issuer_url`. Identifiers that used to be interpolated into the message
+text (for example the queue, blob or network a MariaDB failure concerned) are
+now fields, so a saved LogQL query that matched on message text should match
+on the field instead, for example `| json | blob_uuid="<uuid>"`.
+
 That document also covers how a field value that JSON cannot encode
 natively (raw bytes, an enum member, a model object such as a
 `State`) is rendered. Before shakenfist-utilities 0.8.9 such a value

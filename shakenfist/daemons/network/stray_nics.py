@@ -38,8 +38,8 @@ class Job(util_concurrency.Job):
                     for ni in n.networkinterfaces:
                         inst = instance.Instance.from_db(ni.instance_uuid)
                         log = LOG.with_fields({
-                            'interface': ni,
-                            'instance': ni.instance_uuid
+                            'interface_uuid': ni.uuid,
+                            'instance_uuid': ni.instance_uuid
                         })
                         if not inst:
                             ni.delete()

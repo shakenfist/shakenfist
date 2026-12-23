@@ -290,7 +290,7 @@ class Monitor(daemon.Daemon):
 
                 # If we've had this file for more than two cleaner delays...
                 if time.time() - st.st_mtime > config.CLEANER_DELAY * 2:
-                    log = LOG.with_fields({'blob': blob_uuid})
+                    log = LOG.with_fields({'blob_uuid': blob_uuid})
                     if entpath.endswith('.partial'):
                         # ... and its a stale partial transfer
                         log.warning(
@@ -331,7 +331,7 @@ class Monitor(daemon.Daemon):
             if not util_general.valid_uuid4(blob_uuid):
                 continue
 
-            log = LOG.with_fields({'blob': ent})
+            log = LOG.with_fields({'blob_uuid': ent})
             # Broken symlinks will report an error here that we have to catch
             try:
                 st = os.stat(entpath)
@@ -372,7 +372,7 @@ class Monitor(daemon.Daemon):
 
                 this_node = len(instance.instance_usage_for_blob_uuid(
                     b.uuid, node=config.NODE_UUID))
-                log = LOG.with_fields({'blob': blob_uuid})
+                log = LOG.with_fields({'blob_uuid': blob_uuid})
                 log.with_fields({'this_node': this_node}).info('Blob users on this node')
                 if this_node == 0:
                     log.warning('Deleting unused image cache entry')
@@ -468,7 +468,7 @@ class Monitor(daemon.Daemon):
                 # particular does not become a "no copy remains" report:
                 # that is the one conclusion here which must never be
                 # drawn from a read that did not happen.
-                LOG.with_fields({'blob': blob_uuid, 'error': str(e)}).warning(
+                LOG.with_fields({'blob_uuid': blob_uuid, 'error': str(e)}).warning(
                     'Could not decide whether a blob needs fetching back, '
                     'deferring it to the next pass')
             except Exception as e:
@@ -579,7 +579,7 @@ class Monitor(daemon.Daemon):
             interval = REFETCH_RETRY_INITIAL
         self._cache_repair_backoff[blob_uuid] = (now + interval, interval)
 
-        log_ctx = LOG.with_fields({'blob': blob_uuid, 'instances': users})
+        log_ctx = LOG.with_fields({'blob_uuid': blob_uuid, 'instances': users})
         log_ctx.warning(
             'Rebuilding the image cache transcode of a blob instances on '
             'this node need')
@@ -638,7 +638,7 @@ class Monitor(daemon.Daemon):
             self._forget_blob(blob_uuid)
             return
 
-        log_ctx = LOG.with_fields({'blob': blob_uuid, 'instances': users})
+        log_ctx = LOG.with_fields({'blob_uuid': blob_uuid, 'instances': users})
         b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
 
         # A blob which has not finished being registered is arriving, not

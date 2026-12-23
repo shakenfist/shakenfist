@@ -210,7 +210,7 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 request.queue_name)
             if lengths is None:
                 LOG.with_fields({'queue_name': request.queue_name}).warning(
-                    'GetQueueLength transient MariaDB error for queue')
+                    'GetQueueLength hit a transient MariaDB error')
                 context.set_code(grpc.StatusCode.UNAVAILABLE)
                 context.set_details('work queue length read failed')
                 return database_pb2.QueueLengthReply(
@@ -2059,8 +2059,7 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             return database_pb2.GetReferencesReply(references=result)
         except exceptions.DatabaseUnavailable as e:
             LOG.with_fields({'older_than': request.older_than}).warning(
-                'GetStaleReferences transient MariaDB error for older_than: '
-                f'{e}')
+                f'GetStaleReferences hit a transient MariaDB error: {e}')
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details('stale reference read failed')
             return database_pb2.GetReferencesReply(references=[])
@@ -3808,7 +3807,7 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             success = mariadb._direct_create_network_interface(data)
             return database_pb2.StatusReply(success=success, error='')
         except exceptions.DatabaseUnavailable as e:
-            LOG.with_fields({'uuid': request.network_interface.uuid}).warning(
+            LOG.with_fields({'interface_uuid': request.network_interface.uuid}).warning(
                 f'CreateNetworkInterface transient MariaDB error: {e}')
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details(_rpc_error('CreateNetworkInterface'))

@@ -2522,7 +2522,7 @@ def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
         node_uuid = node['node_uuid']
         dimensions = node['dimensions']
         over = frozenset(dimensions)
-        log = LOG.with_fields({'node': node_uuid})
+        log = LOG.with_fields({'node_uuid': node_uuid})
         log.with_fields({'dimensions': dimensions}).warning('Node capacity counters exceed its limits')
 
         if _OVERBOOKED_EVENTED.get(node_uuid) == over:

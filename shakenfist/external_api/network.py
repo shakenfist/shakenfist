@@ -65,7 +65,7 @@ def _delete_network(network_from_db, wait_interfaces=None):
     """
     # Load network from DB to ensure obtaining correct lock.
     n = network.Network.from_db(network_from_db.uuid)
-    log = LOG.with_fields({'network_uuid': n.uuid})
+    log = LOG.with_fields({'network_uuid': network_from_db.uuid})
     if not n:
         log.warning(
             'delete_network: network does not exist')

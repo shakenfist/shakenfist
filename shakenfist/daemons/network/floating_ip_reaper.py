@@ -178,7 +178,7 @@ def repair_unplumbed_floating_addresses(floats_by_network):
         if network_uuid == str(FLOATING_NETWORK_UUID):
             continue
 
-        log = LOG.with_fields({'network': network_uuid})
+        log = LOG.with_fields({'network_uuid': network_uuid})
         try:
             present = util_network.get_namespace_addresses(network_uuid)
         except ProcessExecutionError as e:

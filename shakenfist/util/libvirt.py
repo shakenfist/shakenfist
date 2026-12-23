@@ -155,7 +155,7 @@ class LibvirtConnection():
         try:
             return self.conn.lookupByName(f'sf:{u}')
         except self.libvirt.libvirtError as e:
-            LOG.with_fields({'instance': u}).debug(
+            LOG.with_fields({'instance_uuid': u}).debug(
                 f'SF libvirt domain not found: {e}')
             return None
 

@@ -2665,7 +2665,7 @@ class Instance(dbowo):
                 # Bind to verify the port is available locally.
                 s.bind(('0.0.0.0', port))
             except OSError:
-                LOG.with_fields({'instance': self.uuid, 'port': port}).info(
+                LOG.with_fields({'instance_uuid': self.uuid, 'port': port}).info(
                     'Collided with in use port, selecting another')
                 consumed.add(port)
                 s.close()
@@ -3770,7 +3770,7 @@ class Instance(dbowo):
             # We can land here if there is a serious database error.
             self.enter_error_state(self.STATE_ERROR, error_msg)
 
-        log = LOG.with_fields({'instance': self.uuid})
+        log = LOG.with_fields({'instance_uuid': self.uuid})
         try:
             self._record_refusal_stage(stage)
         except Exception as e:

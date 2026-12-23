@@ -516,7 +516,7 @@ class Monitor(daemon.Daemon):
 
             consecutive_count_failures = 0
 
-            log = LOG.with_fields({'blob': b})
+            log = LOG.with_fields({'blob_uuid': b})
             if reference_count < 1:
                 # Use fetched_at as fallback for last_used. This handles new
                 # blobs that haven't been registered yet - they get a 300s

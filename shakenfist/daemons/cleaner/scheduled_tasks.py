@@ -171,7 +171,7 @@ def _instance_lock(inst, pet):
     # sf-nodelock restarts, so pet before taking it.
     pet()
     with contextlib.ExitStack() as stack:
-        log = LOG.with_fields({'instance': inst.uuid})
+        log = LOG.with_fields({'instance_uuid': inst.uuid})
         try:
             stack.enter_context(inst.get_lock(
                 op='Cleaner power state update', global_scope=False,
