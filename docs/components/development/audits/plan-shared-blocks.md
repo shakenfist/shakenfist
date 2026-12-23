@@ -87,9 +87,11 @@ and `plan-phase-landing` exists to keep prose out of pull requests.
   changed, or shows what a marker looks like -- all three are a plan
   talking *about* a block rather than carrying one, and the only fix a
   version check could offer is to overwrite the quotation.
-  `PLAN-review-unit-size.md` fences its draft of `source-file-size`
-  v1 and says in its own prose why: "it carries its own markers, which
-  is why it is fenced here rather than embedded".
+  The case this was written for fenced a draft of `source-file-size`
+  v1 and said in its own prose why: "it carries its own markers, which
+  is why it is fenced here rather than embedded". That plan has since
+  been retired, and the [plans index](/components/development/plans/index/) links its
+  text.
 * **A document in `docs/plans/` without the `PLAN-` prefix.** The
   index is read through `plan_index_entries`, which records only a
   link whose basename starts with `PLAN-`, so an investigation headed

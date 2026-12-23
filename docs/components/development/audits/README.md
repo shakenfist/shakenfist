@@ -268,6 +268,7 @@ attached rather than quietly disappearing from the table.
 | [plan-phase-references.md](/components/development/audits/plan-phase-references/) | Docs describe current behaviour, not plan phase history |
 | [diagram-format.md](/components/development/audits/diagram-format/) | Diagrams of structure and flow are mermaid, not drawn in ASCII |
 | [docs-line-references.md](/components/development/audits/docs-line-references/) | Documentation names code by symbol, not by line number |
+| [reading-guide.md](/components/development/audits/reading-guide/) | A codebase carries a reading guide, and the README says so |
 | [mermaid-lint-ci.md](/components/development/audits/mermaid-lint-ci/) | Repositories with mermaid diagrams render them in CI, so a broken one fails the build |
 | [plan-source-references.md](/components/development/audits/plan-source-references/) | Plan references in source and configuration still resolve |
 | [plan-history-in-source.md](/components/development/audits/plan-history-in-source/) | Source and configuration give the reason for the code, not the plan phase, decision or step that produced it |

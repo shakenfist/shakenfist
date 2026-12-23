@@ -971,6 +971,22 @@ the merged workflow, `Prune stale review marks.`, which committed
 nothing). The commit's author is still shakenfist-bot, set by the
 script, whichever identity pushes it.
 
+It commits to the branch rather than raising a pull request, which
+is the one place this automation writes without review. Prune is
+fail-safe by construction. `prune` can only remove marks, and
+`import`, which the same workflow runs and commits alongside it, only
+records a mark whose signed introducing commit it has verified in this
+repository (`REVIEWS.md` shows any `--no-verify` escape). The
+attestation lives in the signed stamp commits, not in the automation's
+commit. A pull request would leave `REVIEWS.md` wrong
+for as long as it waited to merge, which is the whole of what the
+automation exists to correct. An open pull request touching
+`.vscode/*.weaudit*` also conflicts with any review session
+committed in the meantime, so the automation would be contending
+with the humans it serves. The same reasoning is why the consistency
+audit's own "Regenerate audit compliance tables." commits land
+directly.
+
 The job runs on an ephemeral vm runner, a fresh machine per job. Its
 design assumes a shared, long-lived runner that also runs pull
 request code, as the static runners are, and keeps that isolation on

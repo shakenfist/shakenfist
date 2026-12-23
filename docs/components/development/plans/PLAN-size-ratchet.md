@@ -103,7 +103,7 @@ use them rather than argue with the block.
 ## Situation
 
 `source-file-size` has been enforced in every `PUSH-AUDIT.md` since
-2026-09-20 (`PLAN-review-unit-size.md`, phases 1 and 2). It tells a
+2026-09-20 ([`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md), phases 1 and 2). It tells a
 reviewer that a source file over roughly 800 lines is a candidate
 to split and one over roughly 1,500 wants a stated reason to stay
 whole, and it is deliberately advisory: "Neither is a gate, there
@@ -222,7 +222,7 @@ threshold to grow, or for a new file to cross it, without a
 reviewer seeing a deliberate decision to allow it -- and do the same
 for functions, where each language's linter can.
 
-**This revisits a decision.** `PLAN-review-unit-size.md` made file
+**This revisits a decision.** [`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md) made file
 size "a candidate a reviewer may raise, never a gate", and that was
 argued rather than assumed. Its reasons, and why a ratchet does not
 fall foul of them:
@@ -302,7 +302,7 @@ Deliberately out of scope:
 5. **Enforcement and the sweep.** Bumping `source-file-size` to v2
    and adding a template-adoption criterion makes most of the
    fleet non-compliant the next morning (see phase 4 for the
-   counts). `PLAN-review-unit-size.md` D2 chose to let the daily
+   counts). [`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md) D2 chose to let the daily
    audit drive the fixes rather than sweep the fleet. **Default:
    the same, except ryll, which is the pilot and lands before
    enforcement.**
@@ -1370,14 +1370,14 @@ and fails 5 (`andris`, `instar`, `teneral`,
 `source-size-ratchet` applies to all 23 in-scope repositories --
 every one has tracked source -- and fails 20, because three pass:
 `development`, `ryll` and `instar`. As in
-`PLAN-review-unit-size.md` D2, the daily audit drives the fixes;
+[`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md) D2, the daily audit drives the fixes;
 this plan opens no pull requests in those repositories, and
 `docs/audits/compliance.md` showing both criteria mostly red for a
 while is the intended state of a newly enforced rule.
 
 Verify with `audit-check.py` against local clones of ryll, instar
 and kerbside and `audit-manage-issues.py --dry-run`, per the
-procedure in `PLAN-review-unit-size.md` phase 2. Never regenerate
+procedure in [`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md) phase 2. Never regenerate
 `docs/audits/compliance.md` in place.
 
 #### What the survey found
@@ -1563,7 +1563,7 @@ registered this phase, so a later step does not need to redo them.
 7. **`audit-manage-issues.py` runs `--dry-run` only.** Turning two
    criteria on fails most of the fleet at once, and the daily audit
    is what files the issues, on its own schedule, the morning
-   after this merges. `PLAN-review-unit-size.md` D2 is the
+   after this merges. [`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md) D2 is the
    precedent.
 
 #### Step plan
@@ -1994,7 +1994,7 @@ rather than only here.
    grepping every copy in the tree: `PLAN-TEMPLATE.md` and five
    plan files carry v4, while `PLAN-bot-bypass-identity.md`,
    `PLAN-plan-references-in-code.md`, `PLAN-renovate-cadence.md`,
-   `PLAN-review-import.md`, `PLAN-review-unit-size.md`,
+   `PLAN-review-import.md`, [`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md),
    `PLAN-workflow-ref-trust.md` and this plan carry v3.
 
    This phase re-syncs its own copy; the rest is #477, filed while
@@ -2023,7 +2023,7 @@ rather than only here.
    (`scripts/audit/text/shared_blocks.py:76`), so a marker quoted
    inside a fenced code block is read as an embedded copy. This
    repository has exactly one such case and the audit's own record
-   walked into it -- `PLAN-review-unit-size.md:644`, a deliberately
+   walked into it -- [`PLAN-review-unit-size.md:644`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L644), a deliberately
    fenced v1 draft that finding 1 first mistook for live drift. So
    the criterion needs a rule for quoted and drafted copies too:
    skip fenced blocks, or require a marker-adjacent note.
@@ -2031,7 +2031,7 @@ rather than only here.
    A second stale class turned up in the same sweep and belongs in
    the same issue: `plan-file-conventions` is v2 canonically and
    three plans carry v1 -- `PLAN-review-import.md:43`,
-   `PLAN-review-unit-size.md:58` and
+   [`PLAN-review-unit-size.md:58`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L58) and
    `PLAN-workflow-ref-trust.md:43` -- all embedded, so the sweep is
    larger than the six `plan-push-audit-phase` copies alone. That is
    the design question and the scope, and it is why the gap is filed
@@ -2252,7 +2252,7 @@ Against this plan's own work. Each names the range that introduced
 it.
 
 1. **An unannotated v1 draft of `source-file-size`, quoted in a
-   complete plan.** `docs/plans/PLAN-review-unit-size.md:644` carries
+   complete plan.** [`docs/plans/PLAN-review-unit-size.md:644`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L644) carries
    a v1 copy whose text reads "Both are advisory. Neither is a gate,
    there is no hard cap" -- the sentence v2 replaced and the ratchet
    contradicts. Range 1 bumped the canonical copy and
@@ -2264,7 +2264,7 @@ it.
    annotated, two lines above the marker: "Copy this out to the
    canonical file; it carries its own markers, which is why it is
    fenced here rather than embedded"
-   (`PLAN-review-unit-size.md:639`). A human reader is already told
+   ([`PLAN-review-unit-size.md:639`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L639)). A human reader is already told
    exactly what that copy is. What is missing is something a
    *criterion* could key on, which is #477's work and is recorded
    there, so this item is correct-in-the-tree and wholly covered by
@@ -2646,7 +2646,7 @@ baseline.
 One finding, and it is one this plan made: `dbcf540` bumped
 `source-file-size` to v2 and updated this repository's
 `PUSH-AUDIT.md` copy, and did not touch the v1 copy in
-`docs/plans/PLAN-review-unit-size.md:644`. **Finding 1 carries the
+[`docs/plans/PLAN-review-unit-size.md:644`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md#L644). **Finding 1 carries the
 verdict**, and it is not the one this section first recorded: the
 copy is a fenced draft in a complete plan, not live drift, and the
 fix is to annotate the fence rather than bump the draft. The reason
@@ -3878,6 +3878,6 @@ Plan-specific close-out notes:
   the compliance page, so shrinkage is visible as well as growth.
 * **Related.** shakenfist/ryll `docs/plans/PLAN-app-split.md`
   (the split that prompted this, and whose phase 6 is the clippy
-  half of the pilot). `PLAN-review-unit-size.md`, whose advisory
+  half of the pilot). [`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md), whose advisory
   decision this plan revisits.
 

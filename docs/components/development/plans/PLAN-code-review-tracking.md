@@ -126,7 +126,7 @@ natively.
 2026-07-18), and `.pre-commit-hooks.yaml` went with them. Review state
 changing in the middle of unrelated git operations confused more than
 it helped. `stamp` and `prune` are now run by hand through a
-per-repository wrapper. Since `PLAN-review-coverage.md`, `prune` and
+per-repository wrapper. Since [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md), `prune` and
 `import` also run from each adopter's `prune-reviews` workflow on its
 own default branch. The stamped-SHA sidecar, the O(1) staleness
 comparison and the reasons for both still stand. This section is
@@ -339,7 +339,7 @@ answered each, which is what Phase 4 step 5 asked for:
 | 0. Trial weAudit | Complete | nothing in this repository; the trial ran in ryll |
 | 1. Conventions for signed review state | Complete | `d180c39` |
 | 2. Stamp and prune hooks | Complete | `0957d15`, `9f8d47f`, `4eae793`, `ee6d4ea`; ryll `7775679e` (#144), `ef94c321` (#146) |
-| 3. Optional CI backstop | Superseded | nothing; replaced by `PLAN-review-coverage.md` |
+| 3. Optional CI backstop | Superseded | nothing; replaced by [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md) |
 | 4. Documentation and rollout as a consistency audit | Complete | accreted over many landings; reconstructed in Phase 5 |
 | 5. Push audit | Complete | `c39b06e` (#314) |
 
@@ -347,7 +347,7 @@ This table was added on 2026-10-24, when Phases 0--4 were closed
 out together. Until then the plan carried no status table and every
 phase section still read as if work were outstanding. The `Merged`
 cells for Phases 1 and 2 come from the reconstruction that
-`PLAN-push-audit-phase` added to Phase 5. Phase 4's landings were
+[`PLAN-push-audit-phase`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md) added to Phase 5. Phase 4's landings were
 never recorded, and Phase 5 reconstructs them.
 
 ### Phase 0: Trial weAudit
@@ -473,11 +473,11 @@ the hooks up.
    would have checked were removed nine days after they landed, in
    `cde84bb` (#9, 2026-07-18), and the script has been run by hand
    ever since. The same loop running from CI was confirmed in
-   production by `PLAN-review-coverage.md` phase 5.
+   production by [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md) phase 5.
 
 ### Phase 3: Optional CI backstop (deferred)
 
-*Superseded on 2026-08-02 by `PLAN-review-coverage.md`*, which built
+*Superseded on 2026-08-02 by [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md)*, which built
 both halves of this phase in a different shape. Each adopting
 repository prunes its own default branch from CI, rather than one
 scheduled workflow comparing stamps across the fleet. Never-reviewed
@@ -525,7 +525,7 @@ landings. Taking the steps in turn:
 2. Done in a different shape. There is no
    `audits/code-review-tracking.md`. The criteria are
    `docs/audits/review-coverage.md` (backlog against HEAD, from
-   `PLAN-review-coverage.md`), `docs/audits/review-scope-completeness.md`
+   [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md)), `docs/audits/review-scope-completeness.md`
    (nothing leaves scope silently, #72), and the
    `review-marks-pre-commit` check in
    `docs/audits/workflow-standards.md` (#14, #15). The template
@@ -595,7 +595,7 @@ note at the top of "Staleness via stamped blob SHAs and git hooks",
 another under "Open questions", the answers to the three open
 questions, and a step-by-step "What actually landed" under Phase 4.
 `cde84bb` deliberately left this file as "a historical record" when
-it removed the hooks, and `PLAN-review-coverage.md` phase 5 made the
+it removed the hooks, and [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md) phase 5 made the
 same call. The notes respect both decisions, so a later step need not
 redo them.
 
@@ -630,7 +630,7 @@ These are the diffstats the audit must reproduce:
 | 14 | `f624d26^1..f624d26` | #236, 2026-10-09 | `next` picks from a subtree, in scope order | 3 | +204 -7 |
 
 The total is 63 file-diffs, +2,799 -345. Ranges 1 and 2 repeat the
-reconstruction that `PLAN-push-audit-phase` wrote here in August,
+reconstruction that [`PLAN-push-audit-phase`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md) wrote here in August,
 which this section's earlier text recorded as four direct commits.
 They are written as one `first^..last` range because the four commits
 are consecutive on `main`. Range 5 is a local merge with two parents,
@@ -644,14 +644,14 @@ the plan's work: 15 files and +771 -42 unscoped.
 **Landings that touched these paths and are deliberately not in the
 table**, with whose record covers each:
 
-* `PLAN-review-coverage.md`: #11 (`b677b61`), #139, #146. Its
+* [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md): #11 (`b677b61`), #139, #146. Its
   phase 6 audited them.
 * `PLAN-review-import.md`: #177, #186, #203, #249, #251, #254, and
   the re-syncs in actions, hunkydory, kerbside and ryll. Its phase 5
   audited them.
 * [`PLAN-audit-scripts-restructure.md`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md): #79, which moved every check
   out of `audit-check.py`.
-* `PLAN-review-unit-size.md`: #160.
+* [`PLAN-review-unit-size.md`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md): #160.
 * `PLAN-consistency-audits-v2.md`: #47 (`e3d1333`) as a whole,
   including `ba3876a`. That commit taught `stamp` to refuse a stale
   stamp, and it is the one review-tracking change inside a PR that
@@ -675,7 +675,7 @@ current path before reporting it (D5.3):
   `scripts/tests/test_review.py`.
 * `scripts/test_review_tracking.py` is now
   `scripts/tests/test_review_tracking.py` (`b9e8b6c`). This corrects
-  `PLAN-review-coverage.md`'s phase 6 survey, which was true when
+  [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md)'s phase 6 survey, which was true when
   written.
 * `audits/workflow-standards.md` is now
   `docs/audits/workflow-standards.md`.
@@ -738,7 +738,7 @@ ranges literally, not as `$AUDIT_RANGE`.
 
 **D5.2. Work another plan owns is cited, not re-audited.** This is
 the same rule `plan-push-audit-phase` gives for cross-repository
-landings, applied to cross-plan ones. `PLAN-review-coverage.md` and
+landings, applied to cross-plan ones. [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md) and
 `PLAN-review-import.md` are both `Complete`, and their audits
 covered the steady-state machinery and the template. Reading those
 ranges again would double the cost and turn up findings that already
@@ -748,7 +748,7 @@ excluded range reports it as outside this plan, so the management
 session can check it against that plan's Outcome before deciding.
 
 **D5.3. Findings are reported against today's tree, and the ranges
-are read for intent.** This is `PLAN-review-coverage.md` D6.3,
+are read for intent.** This is [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md) D6.3,
 adopted unchanged, and the reasoning is stronger here. A finding is
 only actionable where a fix would land, and for most of these ranges
 that is a different path. The survey also shows a person has read
@@ -990,7 +990,7 @@ the follow-up stays visible outside this plan.
   does not bound memory. The audit's own guarded
   `Repo.read()` (`scripts/audit/repo.py`, `READ_MAX_BYTES`) refuses
   the same link, so this sidesteps a guard the package already
-  has. No content disclosure was achieved. `PLAN-review-coverage.md`'s
+  has. No content disclosure was achieved. [`PLAN-review-coverage.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-review-coverage.md)'s
   audit recorded the timeout case only, so this is new. Fix: route
   every read through one guarded opener: realpath within the
   toplevel, regular files only, `O_NOFOLLOW`, and a size cap

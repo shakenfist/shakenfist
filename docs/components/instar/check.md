@@ -174,8 +174,8 @@ and twoGbMaxExtentSparse subformats, and flat-in-backing-chain
 via parentFileNameHint), check validates:
 
 - Full header parsing (version, capacity, grain size, flags, compression)
-- Descriptor bounds and multi-extent layout (at most 64 extents per
-  descriptor; a larger one is refused)
+- Descriptor bounds and multi-extent layout (at most 64 extents and
+  65536 bytes per descriptor; a larger one is refused)
 - Grain directory offset within file bounds
 - Full grain directory and grain table walk
 - Grain data offsets within file bounds

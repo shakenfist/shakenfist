@@ -929,7 +929,32 @@ without this sentence failing); and the
 helper rather than a `Check` subclass -- a regex, a parsing function,
 a spec-page comparison -- correctly does not use it; it stays a plain
 `unittest.TestCase`, since there is no check to run and nothing
-`CheckTestCase` would add.
+`CheckTestCase` would add. A class that is on `CheckTestCase` may
+still build a directory of its own for the methods in it that test a
+pure helper, as `OrphanSkillMarkdownTest` and
+`FuzzNightlyReportingTest` both do: that is this rule applied per
+method, not scaffolding that escaped it.
+
+`testscenarios` was weighed as the deduplication mechanism and
+rejected. Nothing in the fleet uses it, it depends on `testtools`,
+which [PLAN-stestr-testtools.md](/components/development/plans/PLAN-stestr-testtools/) is
+blocked on pinning around, and these scripts are standard library
+only. The stdlib `subTest` already does the parameterisation and is
+what the suites use.
+
+Moving a class onto `CheckTestCase` removes duplicated scaffolding,
+not bulk, and no reduction in these files' length should be expected
+of it. Measured over the migration of September 2026 (figures are
+from then, not today's), which moved 30 classes across and cut the
+suite's `TemporaryDirectory()` sites from 112 to 21, while
+`test_plans.py` fell 35 lines and `test_packaging.py` 129. The count
+of per-class `_check` helpers went *up* over it, 20 to 24, on purpose:
+each migrated class keeps one thin helper holding what a compliant
+fixture looks like for its criterion, and what the migration deleted
+is the tempdir, the `makedirs` and the write loop underneath that. A
+long suite is shortened by splitting it along the seam its criteria
+already give it, which is also the only thing that reduces what a
+whole-file review has to re-read.
 
 A test that mutates a **real** shipped workflow or template, rather
 than a fixture, derives the reference it substitutes instead of

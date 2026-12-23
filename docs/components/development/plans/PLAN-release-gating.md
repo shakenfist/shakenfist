@@ -2382,7 +2382,7 @@ Started on 2026-10-28 (AEDT).
   That proves each range was opened, not that it was read: 5b's
   totals matched before it was sent back. Reading its report against
   its brief caught it, and no rule would have: a lesson for
-  `PLAN-push-audit-phase.md`.
+  [`PLAN-push-audit-phase.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md).
 * **Host load.** With up to sixteen agents running at once (twelve
   from the start, and 5b to 5e while the 5g agents were still
   building), the host's load average reached 78, and andris's

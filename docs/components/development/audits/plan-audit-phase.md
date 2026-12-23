@@ -9,6 +9,18 @@ holds it in place: the phase reached the fleet's plans as a hand-driven
 sweep, and until this check existed nothing stopped the next plan from
 omitting it.
 
+The phase was made mandatory provisionally and confirmed on evidence,
+because a phase written into three dozen plans that finds nothing is a
+recurring cost that reads as diligence. Of the first five executed
+runs, all five found something: two blocking defects in code that had
+already merged and been marked complete, and three defects in the
+audit machinery itself -- one of which had left the fleet's only
+build-failing style check passing vacuously across 46% of a workspace.
+Making the phase conditional on the size of a plan was declined on
+that same evidence rather than on principle: the largest findings came
+out of small, tooling-shaped plans, which is precisely what any size
+threshold would exempt.
+
 For every master plan `docs/plans/index.md` links whose entry records a
 status, and whose status is not terminal -- that is, anything other
 than `Complete`, `Abandoned` or `Superseded`:
@@ -175,9 +187,7 @@ opposite of what a reader has to be told.
   there by this check: judging it would demand a push audit phase for a
   plan nobody has said is still open, and if that plan is finished the
   shared block's carve-out says explicitly not to reopen it. The check
-  cannot tell which, so it declines rather than guessing, and the
-  decision is recorded as decision 2 of
-  `docs/plans/PLAN-push-audit-phase.md`.
+  cannot tell which, so it declines rather than guessing.
 
   This covers more than an empty cell in a status table. A plan linked
   from prose, or from a bullet list in an index that is not a table
@@ -196,6 +206,17 @@ opposite of what a reader has to be told.
   [One](/components/development/audits/PLAN-one/) | Do one |` under a four-column header -- which
   drops that one plan from judgement while every other row keeps
   working. Those two shapes are an opt-out that nothing detects.
+
+  A narrower rule would close the absent-cell half of that: bucket a
+  plan as statusless only where the table it is linked from carries no
+  status column at all, which still covers a bullet-list index and a
+  second table that tracks no status, while leaving an omitted cell in
+  a status table a failure. It is not taken because
+  `plan_index_entries` yields `(filename, target, status)` and would
+  have to carry which table each link came from -- a change to the
+  shape every caller reads, for a hole nobody has yet fallen into. It
+  is recorded here so the option is available rather than
+  rediscovered.
 
   A cell that is present but empty is not one of them. `plan-index`
   reads it, and the empty string is not in the shared vocabulary, so

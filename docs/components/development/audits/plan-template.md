@@ -88,7 +88,8 @@ version of each of:
   carrier even though the audit found plenty. v1 granted the free
   pass only where the audit found nothing, so a plan in the inverted
   ordering had to argue the carve-out in prose outside the conditions
-  the block stated, which `PLAN-review-coverage.md`'s push audit did.
+  the block stated, which one plan's push audit duly did
+  ([shakenfist/development#163](https://github.com/shakenfist/development/issues/163)).
 
 Every embedded block must be verbatim and at the current version.
 
@@ -170,10 +171,9 @@ generated compliance page from that date rather than from any change
 of their own. The fix is a verbatim copy of
 `templates/shared-blocks/plan-phase-landing.md` from
 `shakenfist/development`, markers included;
-`templates/shared-blocks/README.md` describes the copy
-discipline, and the reasoning for enforcing it with a backlog
-open rather than after the sweep is D1 and D2 of
-[PLAN-review-unit-size.md](/components/development/plans/PLAN-review-unit-size/).
+`templates/shared-blocks/README.md` describes the copy discipline, and
+says under *Requiring a block in a document* why a block here is
+enforced with a backlog open rather than after a sweep.
 
 ## Template
 
