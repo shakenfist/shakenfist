@@ -16850,6 +16850,10 @@ string the image claims, not a file instar has validated.</p>
 <p>If a read fails while <code>instar info</code> parses an image, the command fails and
 names the read, even when the parse still produced a result. <code>qemu-img info</code>
 may print what it could read from a damaged but parsable file.</p>
+<p>A failure discovered after the description was written leaves that
+description on stdout, complete, and still exits non-zero (under
+<code>--output json</code> too). Scripted callers must test the exit status, not the
+presence of output.</p>
 <h3 id="a-windows-convention-parent-has-no-actual-path">A Windows-convention parent has no "actual path"<a class="headerlink" href="#a-windows-convention-parent-has-no-actual-path" title="Permanent link">&para;</a></h3>
 <p><code>info</code> shows where a relative backing reference resolves, joined onto
 the image's directory, as qemu-img does. A parent recorded as a Windows

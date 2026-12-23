@@ -15980,26 +15980,47 @@ reaches every target that runs the suite rather than the host-side ones
 alone. Raise it on a machine with room:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>make<span class="w"> </span>test-integration<span class="w"> </span><span class="nv">STESTR_CONCURRENCY</span><span class="o">=</span><span class="m">8</span>
 </code></pre></div>
+<p>The Rust unit tests are capped a different way. <code>make test-rust</code> and
+<code>make test-rust-one</code> run their container with <code>--memory</code>,
+<code>--memory-swap</code> and <code>--pids-limit</code>, from <code>CONTAINER_MEMORY</code> and
+<code>CONTAINER_PIDS</code> in the <code>Makefile</code>, defaulting to three quarters of the
+machine's RAM and 4,096 processes. Being containerised is not the same
+as being bounded: a container with no <code>--memory</code> has no cgroup limit
+for the kernel to enforce, so when a unit test in the <code>instar</code> crate
+ran away to 25.9 GB of anonymous memory the OOM killer went looking
+across the whole host and chose its own victim. <code>--memory-swap</code> equals
+<code>--memory</code> deliberately -- left out, docker allows swap up to twice the
+limit, and the container grinds the machine instead of dying.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>make<span class="w"> </span>test-rust<span class="w"> </span><span class="nv">CONTAINER_MEMORY</span><span class="o">=</span>8g
+</code></pre></div>
+<p>Where <code>/proc/meminfo</code> cannot be read the cap falls back to <code>8g</code>; there
+is no way to run the containers uncapped.
+<code>tools/ci/check-container-limits.sh</code> asserts that what <code>make</code> renders
+still carries the flags, since dropping them has no symptom until the
+next runaway. The containerised Python suites are not capped: they run
+<code>qemu-img</code> and <code>instar</code> over multi-GB images, where what a legitimate
+run needs has not been measured, and a cap below that would fail a run
+that should pass.</p>
 <p>The temporaries still go to <code>TMPDIR</code>, which is usually <code>/tmp</code>; on a
 host whose root filesystem is short of space or shared with anything
 else that matters, point it elsewhere.</p>
 <h3 id="direct-stestr-usage">Direct stestr Usage<a class="headerlink" href="#direct-stestr-usage" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nb">cd</span><span class="w"> </span>tests
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nb">source</span><span class="w"> </span>.venv/bin/activate
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Run all tests. Note the concurrency: by hand there is no Makefile to</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># supply it, and the default is one worker per core, which is what made</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="c1"># a sixteen-core host unusable.</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>stestr<span class="w"> </span>run<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">4</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="c1"># Run specific test module</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>stestr<span class="w"> </span>run<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">4</span><span class="w"> </span>test_info_safe
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="c1"># Run with verbose output</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>stestr<span class="w"> </span>run<span class="w"> </span>--serial<span class="w"> </span>--<span class="w"> </span>--verbose
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="c1"># List available tests</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>stestr<span class="w"> </span>list
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">cd</span><span class="w"> </span>tests
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Run all tests. Note the concurrency: by hand there is no Makefile to</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="c1"># supply it, and the default is one worker per core, which is what made</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="c1"># a sixteen-core host unusable.</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>stestr<span class="w"> </span>run<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">4</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="c1"># Run specific test module</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>stestr<span class="w"> </span>run<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">4</span><span class="w"> </span>test_info_safe
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="c1"># Run with verbose output</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>stestr<span class="w"> </span>run<span class="w"> </span>--serial<span class="w"> </span>--<span class="w"> </span>--verbose
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="c1"># List available tests</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>stestr<span class="w"> </span>list
 </code></pre></div>
 <h3 id="running-against-an-installed-package-distro-matrix">Running against an installed package (distro matrix)<a class="headerlink" href="#running-against-an-installed-package-distro-matrix" title="Permanent link">&para;</a></h3>
 <p>The make targets above run the suite against the in-tree build
@@ -16007,29 +16028,29 @@ else that matters, point it elsewhere.</p>
 against the <strong>installed <code>.deb</code>/<code>.rpm</code></strong>, inside a target-distro
 container, using that distro's own <code>qemu-img</code> as the differential
 oracle. <code>tools/test-package-functional.sh</code> is the per-distro runner:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Full suite, against the .deb installed on Debian 12 (qemu-img 7.2.x)</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>tools/test-package-functional.sh<span class="w"> </span>src/target/debian/instar_*.deb<span class="w"> </span>debian:12
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Fast subset, against the .rpm installed on Rocky 9 (proves the dnf path)</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>tools/test-package-functional.sh<span class="w"> </span>--smoke<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span>src/target/generate-rpm/instar-*.rpm<span class="w"> </span>rockylinux:9
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="c1"># Dial concurrency down when several matrix containers share one KVM host</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>tools/test-package-functional.sh<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">    </span>src/target/debian/instar_*.deb<span class="w"> </span>ubuntu:22.04
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="c1"># Replay one failure on one distro without paying for the whole suite</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>tools/test-package-functional.sh<span class="w"> </span>--select<span class="w"> </span><span class="s1">'test_convert\.'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">    </span>src/target/debian/instar_*.deb<span class="w"> </span>debian:13
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Full suite, against the .deb installed on Debian 12 (qemu-img 7.2.x)</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>tools/test-package-functional.sh<span class="w"> </span>src/target/debian/instar_*.deb<span class="w"> </span>debian:12
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># Fast subset, against the .rpm installed on Rocky 9 (proves the dnf path)</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>tools/test-package-functional.sh<span class="w"> </span>--smoke<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span>src/target/generate-rpm/instar-*.rpm<span class="w"> </span>rockylinux:9
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="c1"># Dial concurrency down when several matrix containers share one KVM host</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>tools/test-package-functional.sh<span class="w"> </span>--concurrency<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">    </span>src/target/debian/instar_*.deb<span class="w"> </span>ubuntu:22.04
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="c1"># Replay one failure on one distro without paying for the whole suite</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>tools/test-package-functional.sh<span class="w"> </span>--select<span class="w"> </span><span class="s1">'test_convert\.'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">    </span>src/target/debian/instar_*.deb<span class="w"> </span>debian:13
 </code></pre></div>
 <p>To reproduce a <strong>CI matrix entry</strong> exactly as the merge queue runs it —
 same package resolution, same summary line — use the wrapper CI calls
 rather than the runner directly:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>make<span class="w"> </span>package
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">PACKAGE_DIR</span><span class="o">=</span>src/target/debian<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nv">TESTDATA_PATH</span><span class="o">=</span>../instar-testdata<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nv">MATRIX_SELECT</span><span class="o">=</span><span class="s1">'test_map\.'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span>tools/ci/run-matrix-entry.sh<span class="w"> </span><span class="s1">'Debian 12'</span><span class="w"> </span>debian:12<span class="w"> </span>deb
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>package
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">PACKAGE_DIR</span><span class="o">=</span>src/target/debian<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nv">TESTDATA_PATH</span><span class="o">=</span>../instar-testdata<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nv">MATRIX_SELECT</span><span class="o">=</span><span class="s1">'test_map\.'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">    </span>tools/ci/run-matrix-entry.sh<span class="w"> </span><span class="s1">'Debian 12'</span><span class="w"> </span>debian:12<span class="w"> </span>deb
 </code></pre></div>
 <p><code>MATRIX_SELECT</code> exists for exactly this and is never set in CI: it
 makes the run partial, and a partial run must not be able to report as
@@ -16042,10 +16063,10 @@ half that gates a merge), <code>nightly</code> (the six heavy VHD conversion
 tests that do not), or <code>all</code> (the whole suite, both halves together,
 which is what every matrix entry ran before the split). To reproduce
 the nightly's selection on one distro instead:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">PACKAGE_DIR</span><span class="o">=</span>src/target/debian<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">TESTDATA_PATH</span><span class="o">=</span>../instar-testdata<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nv">MATRIX_SET</span><span class="o">=</span>nightly<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span>tools/ci/run-matrix-entry.sh<span class="w"> </span><span class="s1">'Debian 12'</span><span class="w"> </span>debian:12<span class="w"> </span>deb
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">PACKAGE_DIR</span><span class="o">=</span>src/target/debian<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nv">TESTDATA_PATH</span><span class="o">=</span>../instar-testdata<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="nv">MATRIX_SET</span><span class="o">=</span>nightly<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span>tools/ci/run-matrix-entry.sh<span class="w"> </span><span class="s1">'Debian 12'</span><span class="w"> </span>debian:12<span class="w"> </span>deb
 </code></pre></div>
 <p>The nightly itself runs in its own workflow,
 <code>.github/workflows/nightly-matrix.yml</code>, once a night across all seven
@@ -16508,19 +16529,19 @@ sends a reader looking for a <code>qemu-img</code> difference that is not there:
   it collects a comment each night until a refresh lands again.</li>
 </ul>
 <p><strong>Driving all of it by hand.</strong> None of this needs CI:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># Re-derive the committed timing file from a local full run.</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nb">cd</span><span class="w"> </span>tests<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>../tests/.venv/bin/stestr<span class="w"> </span>run<span class="w"> </span>--exclude-regex<span class="w"> </span>test_info_malicious
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="nb">cd</span><span class="w"> </span>..
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>tests/.venv/bin/python3<span class="w"> </span>tools/ci/generate-stestr-timing.py<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span>tests/.stestr<span class="w"> </span>tests/stestr-timing.txt
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="c1"># Ask what the nightly would do with a measurement, touching neither</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="c1"># git nor the GitHub API.</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>tools/ci/publish-stestr-timing.sh<span class="w"> </span>/path/to/measured-timing.txt<span class="w"> </span>--dry-run
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="c1"># Ask what the reporter would file for a downloaded leg log.</span>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>tools/ci/report-nightly-matrix-failure.sh<span class="w"> </span><span class="s2">"Rocky 9"</span><span class="w"> </span>rockylinux:9<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="w">    </span>matrix.log<span class="w"> </span>--dry-run
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Re-derive the committed timing file from a local full run.</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">cd</span><span class="w"> </span>tests<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>../tests/.venv/bin/stestr<span class="w"> </span>run<span class="w"> </span>--exclude-regex<span class="w"> </span>test_info_malicious
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nb">cd</span><span class="w"> </span>..
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>tests/.venv/bin/python3<span class="w"> </span>tools/ci/generate-stestr-timing.py<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span>tests/.stestr<span class="w"> </span>tests/stestr-timing.txt
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="c1"># Ask what the nightly would do with a measurement, touching neither</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="c1"># git nor the GitHub API.</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>tools/ci/publish-stestr-timing.sh<span class="w"> </span>/path/to/measured-timing.txt<span class="w"> </span>--dry-run
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="c1"># Ask what the reporter would file for a downloaded leg log.</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>tools/ci/report-nightly-matrix-failure.sh<span class="w"> </span><span class="s2">"Rocky 9"</span><span class="w"> </span>rockylinux:9<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="w">    </span>matrix.log<span class="w"> </span>--dry-run
 </code></pre></div>
 <p>A manual <code>workflow_dispatch</code> of <code>nightly-matrix.yml</code> takes a
 <code>force_timing_pr</code> input, which opens the refresh pull request even when
@@ -16614,7 +16635,7 @@ by zero jobs. The only hand-maintained input is the allowlist of
 intentional exclusions in <code>tools/ci/check-test-partition.py</code>
 (currently just the malicious suite); each entry carries a documented
 reason. Run it locally with:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>tools/ci/check-test-partition.sh
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>tools/ci/check-test-partition.sh
 </code></pre></div>
 <p>The same guard checks a <strong>second partition</strong>: the merge-queue distro
 matrix and the nightly matrix, which between them must run everything
@@ -16642,7 +16663,7 @@ selector is <code>$</code>-anchored instead, which means a future parameterised
 variant of one of the six moved tests would stay on the merge gate
 rather than move to the nightly — the safe direction.</p>
 <p>Its own logic is unit-tested (stdlib only, no venv) via:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>unittest<span class="w"> </span>discover<span class="w"> </span>-s<span class="w"> </span>tools/ci<span class="w"> </span>-p<span class="w"> </span><span class="s1">'test_*.py'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>unittest<span class="w"> </span>discover<span class="w"> </span>-s<span class="w"> </span>tools/ci<span class="w"> </span>-p<span class="w"> </span><span class="s1">'test_*.py'</span>
 </code></pre></div>
 <p>When you add a new integration job or change a test-container
 selector, the guard validates the new partition automatically; if it

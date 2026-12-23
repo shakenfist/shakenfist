@@ -16702,6 +16702,11 @@ substituted:</p>
 <td>ends the listing at the child, exits 0</td>
 <td>refuses, as it does at any chain position</td>
 </tr>
+<tr>
+<td>anything, when instar cannot start a guest at all</td>
+<td>fails, naming the sandbox failure</td>
+<td>fails the same way</td>
+</tr>
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>$ instar info --chain child.vhd
@@ -16726,6 +16731,16 @@ softening is confined to a differencing link, like the resolution
 fail-soft above it: a qcow2 chain whose own backing file is missing
 still exits non-zero for every caller, because that is not a
 differencing hop and those formats compose.</p>
+<p>The last row is not the image's business at all. <code>execute_info_operation</code>
+raises one error type for two unrelated things: the guest ran and could
+not describe the image, and instar could not run a guest -- <code>/dev/kvm</code>
+gone, a guest binary missing, a register ioctl the kernel refused, a
+vCPU that would not enter. The error says which it is, and only the
+first is a dead end the walk may swallow; swallowing the second would
+report instar's own breakage as the chain's shape
+(issue #982). It reaches that arm rarely, because the same environment
+usually fails the top-of-chain call first, which propagates; the window
+is a failure that starts between the child's info run and the parent's.</p>
 <p><code>instar info</code> reports and refuses nothing (see <a href="/components/instar/info/">info.md</a>), so
 <code>info --chain</code> exiting non-zero because a parent happened to be absent
 would be a worse regression than the one-image listing it replaces.

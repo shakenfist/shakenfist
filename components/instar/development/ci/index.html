@@ -6759,6 +6759,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#an-artifact-from-a-workspace-that-outlives-the-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An artifact from a workspace that outlives the job
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#self-hosted-runners-and-docker" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6792,10 +6803,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#distro-mirrors-and-dnf" class="md-nav__link">
+  <a href="#distro-mirrors-apt-and-dnf" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Distro mirrors and dnf
+        Distro mirrors, apt and dnf
       
     </span>
   </a>
@@ -16023,6 +16034,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#an-artifact-from-a-workspace-that-outlives-the-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An artifact from a workspace that outlives the job
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#self-hosted-runners-and-docker" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16056,10 +16078,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#distro-mirrors-and-dnf" class="md-nav__link">
+  <a href="#distro-mirrors-apt-and-dnf" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Distro mirrors and dnf
+        Distro mirrors, apt and dnf
       
     </span>
   </a>
@@ -16192,6 +16214,15 @@ rewritten (an array for a deliberate word split) or the guard is
 amended in review. The lint covers the <code>run:</code> block itself, not shell
 nested in a quoted <code>bash -c "..."</code> argument, which no tool in this
 repository reads.</p>
+<p>A third property is not asserted, and cannot be: which rules exist at
+all depends on the shellcheck that happens to be installed. Debian
+packages 0.10, which this page recommends; 0.12 added SC2337, and under
+it three <code>run:</code> blocks that had always passed started reporting. So a
+machine with an older shellcheck does not see every finding, and the
+workflows are kept clean under both rather than under whichever one the
+author has. When a newer shellcheck reports a block, fix the block: an
+<code>.github/actionlint.yaml</code> entry would hide it from the machines that do
+have the rule as well.</p>
 <p>So: install shellcheck (<code>apt-get install shellcheck</code> on Debian) before
 editing a workflow, or the lint on your edit is the one that passes
 whatever you write. <code>tools/ci/test-check-workflow-shell.sh</code>, in
@@ -16245,6 +16276,39 @@ what the derivation replaced; only the automations use this path, so
 human-authored commits are unaffected. A run whose stream cannot be
 parsed falls back to an unqualified
 <code>Co-Authored-By: Claude &lt;noreply@anthropic.com&gt;</code> rather than guessing.</p>
+<h3 id="an-artifact-from-a-workspace-that-outlives-the-job">An artifact from a workspace that outlives the job<a class="headerlink" href="#an-artifact-from-a-workspace-that-outlives-the-job" title="Permanent link">&para;</a></h3>
+<p>A self-hosted runner keeps its workspace between jobs. <code>test-drift-fix.yml</code>
+checks out with <code>path: instar</code> and writes its outputs beside that
+checkout, at the workspace root, so actions/checkout's own clean does
+not reach them: every file the run's <code>Upload artifacts</code> step collects
+is still there when the next job starts on that runner.</p>
+<p>That upload runs with <code>if: always()</code>, and most of the steps that write
+those files do not -- they gate on
+<code>steps.claude_fix.outputs.claude_available</code>, which is set only when the
+Claude step actually ran. A run that found nothing to fix therefore
+uploads the <em>previous</em> run's logs under its own artifact name. Nothing
+reads them as this run's output, so the only reader misled is a person
+opening the artifact, which is the worst kind of wrong log: a real one,
+of a different run.</p>
+<p><code>claude-logs/</code> is worse again. The transcripts are copied <em>into</em> it,
+not written over it, so a run on a runner that has done this before
+uploads its predecessors' transcripts beside its own whether or not its
+own Claude step ran.</p>
+<p>The workflow's first step removes each path the artifact collects, and
+<code>tools/ci/check-artifact-cleanup.py</code> asserts that the two lists still
+agree, in pre-commit and in the <code>ci-tooling</code> job. Two lists that have
+to match is a rule nothing enforces on its own: the cleanup originally
+covered <code>claude-stream.jsonl</code> and <code>claude-stderr.txt</code>, and when the
+gzip step arrived the artifact began naming <code>claude-stream.jsonl.gz</code>,
+which the cleanup did not remove. So the contaminated path returned
+through a change that looked purely additive, which is what the guard
+is there to catch.</p>
+<p>Two runners carry the <code>claude-code</code> label, and each is its own VM with
+its own workspace. A runner also takes one job at a time. So two of
+these workflows cannot share a workspace concurrently, and a shared
+concurrency group would not help: the contamination arrives in
+sequence, from the last job this runner ran, not from a sibling
+running beside it.</p>
 <h3 id="self-hosted-runners-and-docker">Self-hosted runners and Docker<a class="headerlink" href="#self-hosted-runners-and-docker" title="Permanent link">&para;</a></h3>
 <p>Almost every job in this repository runs on the self-hosted runner pool
 (<code>[self-hosted, debian-13, ...]</code>), and those runners do <strong>not</strong> ship
@@ -16389,9 +16453,11 @@ any command that failed on a held lock, inside one five-minute deadline
 -- far longer than the competing job takes, and short enough that a
 genuinely wedged apt still fails the step. <code>tools/ci/test-apt-get.sh</code>
 checks the retry logic against a fake <code>apt-get</code>.</p>
-<p><code>apt-get</code> run inside a fresh container needs none of this, since nothing
-else in the container is running apt, and calls it directly.</p>
-<h3 id="distro-mirrors-and-dnf">Distro mirrors and dnf<a class="headerlink" href="#distro-mirrors-and-dnf" title="Permanent link">&para;</a></h3>
+<p><code>apt-get</code> run inside a fresh container needs none of <em>this</em>: nothing
+else in the container is running apt, so no lock is contended. It needs
+the other half of the same wrapper, because the mirrors it resolves
+against are the same mirrors -- see the next section.</p>
+<h3 id="distro-mirrors-apt-and-dnf">Distro mirrors, apt and dnf<a class="headerlink" href="#distro-mirrors-apt-and-dnf" title="Permanent link">&para;</a></h3>
 <p>The container legs have the mirror-image problem, and it is not about
 locks. Installing a package resolves its dependencies against the
 distro's repositories -- a local <code>.rpm</code> included, since its <code>Requires</code>
@@ -16444,6 +16510,27 @@ the wrapper's stdout captures dnf's diagnostics with it -- group an
 a redirection on a list binds to its last command alone. And where a
 fallback arm exists at all, give it a short <code>DNF_RETRY_TIMEOUT</code> so that
 the waiting is paid once per install rather than once per arm.</p>
+<p>apt fails the same way and for the same reason -- a mirror part way
+through publishing answers <code>Hash Sum mismatch</code> while its indices
+disagree with what <code>InRelease</code> signs, or 404s a payload that index still
+names -- so <code>tools/ci/apt-get.sh</code> retries those wordings too, on the
+same five-minute deadline it uses for locks. Every <code>apt-get</code> in
+<code>tools/</code> and the workflows goes through the wrapper, including the deb
+arms of the container legs (<code>tools/test-package-functional.sh</code>,
+<code>tools/test-package-install.sh</code>, <code>tools/probe-qemu-versions.sh</code> and the
+deb branch of <code>tools/validate-published-release.sh</code>). <code>tools/ci/test-apt-get.sh</code>
+fails on any that does not, unless its line ends in
+<code># direct apt-get: &lt;reason&gt;</code>, exactly as <code>tools/ci/test-dnf.sh</code> does for
+dnf (#955).</p>
+<p>What the wrapper does between attempts depends on the subcommand, which
+is why it has to come first. An <code>update</code> is retried as it stands, with
+the partial downloads discarded so a half-fetched index cannot be
+reused; anything else is retried after an <code>update</code>, because a payload
+the mirror has rotated away stays missing for as long as the local
+index names it. That recovery update is best-effort: a retry against a
+stale index is no worse than no retry at all. Inside a container, set
+<code>APT_GET=apt-get</code> -- the wrapper defaults to <code>sudo apt-get</code>, and no
+distro image carries sudo.</p>
 <p>It has four callers:</p>
 <ul>
 <li><code>tools/test-package-install.sh</code> and <code>tools/probe-qemu-versions.sh</code> run

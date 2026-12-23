@@ -16944,6 +16944,25 @@ warning, since without it the run would hang again. The vCPU-exit fallback
 (<code>process_queue_for_device</code>) propagates the same error to the run loop,
 so the two queue-service paths now agree; before, which one was active
 decided whether the run hung or failed.</p>
+<p><strong>An I/O thread that stops serving a queue fails the run too.</strong> The
+argument above is about one unreadable request, but the guest's wait
+became unbounded in the same change, so anything that ends the polling
+without ending the run is a hang rather than a bogus timeout. Four of
+<code>io_loop</code>'s five exits used to print to stderr and return -- no devices
+configured, <code>epoll</code> that could not be set up, an <code>epoll_wait</code> that
+failed, and a device whose lock a panic had poisoned, which dropped the
+request in silence. A panic inside <code>process_queue</code> was the fifth way:
+the host build is not <code>panic=abort</code>, nothing calls <code>is_finished()</code>, and
+the only use of the <code>JoinHandle</code> is <code>let _ = handle.join()</code>, so the
+thread was simply gone. Each exit now records through <code>FatalIoError</code>,
+and the thread is wrapped in a catch that records a panic, or a return
+while <code>running</code> is still set, for any exit that does not record its own
+(issue #1163).</p>
+<p>An exit from outside the loop has no <code>epoll_wait</code> timeout left to hang
+the repeat kick on, so it keeps kicking itself until the run loop reads
+the failure or <code>stop</code> clears <code>running</code> -- one kick would be all such a
+failure ever got, and a guest already waiting on a request would wait
+for ever.</p>
 <p><code>tools/ci/check-run-guest.py</code> asserts in CI that every vCPU is entered
 through <code>run_guest</code>, for the same reason as the CPUID guard above: no
 pull-request job starts a guest, so a loop that went back to

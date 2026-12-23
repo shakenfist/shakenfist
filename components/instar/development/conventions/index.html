@@ -16126,6 +16126,19 @@ Docker, ensuring consistent tooling regardless of local Rust installation.</p>
   failing guard cannot report the other forty as skipped. It runs on a
   change to <code>functional-tests.yml</code> or to the check; see "CI tooling
   guards" below.
+- <code>artifact-cleanup</code>, which runs
+  <code>tools/ci/check-artifact-cleanup.py</code>: every path
+  <code>test-drift-fix.yml</code> uploads must also be removed by the step that
+  clears the previous run's, because that workflow's runner keeps its
+  workspace between jobs and the upload is unconditional. It runs on a
+  change to <code>test-drift-fix.yml</code> or to the check.
+- <code>container-limits</code>, which runs
+  <code>tools/ci/check-container-limits.sh</code>: <code>make test-rust</code> and
+  <code>make test-rust-one</code> must still render <code>--memory</code>, an equal
+  <code>--memory-swap</code> and <code>--pids-limit</code> onto their <code>docker run</code>, because a
+  container without them has no cgroup limit for the kernel to enforce
+  and a runaway test takes the host instead. It runs on a change to the
+  <code>Makefile</code> or to the check.
 - <code>source-size-ratchet</code>, which fails when a source file over 1,500
   lines has grown past its entry in <code>tools/source-size-baseline</code>, or
   has crossed 1,500 without one, or a comment block over fifteen lines
@@ -16436,11 +16449,14 @@ suite). See <a href="/components/instar/testing/running/">running the tests</a>.
 <ul>
 <li><code>tools/ci/check-doc-order.py</code> - Holds each <code>docs/</code> directory's <code>order.yml</code> to the pages beside it (the <code>doc-order</code> hook); its tests, <code>tools/ci/test_check_doc_order.py</code>, run in <code>ci-tooling</code> via <code>python3 -m unittest discover -s tools/ci</code></li>
 <li><code>tools/ci/check-test-modules.py</code> - Holds the "Test modules" list in <code>docs/testing/harness.md</code> to the <code>tests/test_*.py</code> files on disk (the <code>test-module-list</code> hook); its tests, <code>tools/ci/test_check_test_modules.py</code>, run in <code>ci-tooling</code> via <code>python3 -m unittest discover -s tools/ci</code></li>
+<li><code>tools/ci/check-artifact-cleanup.py</code> - Holds the drift-fix workflow's artifact-cleanup list to its upload list, and the cleanup to being the first step with <code>if: always()</code> (the <code>artifact-cleanup</code> hook); its tests, <code>tools/ci/test_check_artifact_cleanup.py</code>, run in <code>ci-tooling</code> via <code>python3 -m unittest discover -s tools/ci</code></li>
+<li><code>tools/ci/check-container-limits.sh</code> - Asserts <code>make -n</code> renders <code>--memory</code>, an equal <code>--memory-swap</code> and <code>--pids-limit</code> on the containerised Rust test targets (see <a href="/components/instar/testing/running/">running the tests</a>); <code>ci-tooling</code> runs it</li>
+<li><code>tools/ci/test-check-container-limits.sh</code> - Tests that guard against throwaway Makefiles that lose each flag; the <code>ci-tooling</code> CI job runs it</li>
 <li><code>scripts/differential-fuzz.py</code> - Differential fuzzing script (instar vs qemu-img + libyal)</li>
 <li><code>scripts/extract-fuzz-corpus.py</code> - Seeds + restores the coverage-fuzz corpus from instar-testdata</li>
-<li><code>tools/ci/apt-get.sh</code> - Runs <code>sudo apt-get</code>, waiting for apt's locks rather than failing on them; every host-side <code>apt-get</code> in CI goes through it (see <a href="/components/instar/development/ci/#apt-and-its-locks">apt and its locks</a>)</li>
+<li><code>tools/ci/apt-get.sh</code> - Runs <code>apt-get</code>, waiting for apt's locks and retrying a distro mirror that is mid-push rather than failing on either; every <code>apt-get</code> in CI goes through it, host-side and in the container legs (see <a href="/components/instar/development/ci/#apt-and-its-locks">apt and its locks</a> and <a href="/components/instar/development/ci/#distro-mirrors-apt-and-dnf">Distro mirrors, apt and dnf</a>)</li>
 <li><code>tools/ci/test-apt-get.sh</code> - Tests for that wrapper against a fake <code>apt-get</code>; the <code>ci-tooling</code> CI job runs it</li>
-<li><code>tools/ci/dnf.sh</code> - Runs <code>dnf</code>, retrying a repository-metadata failure rather than failing the job on it; every dnf that resolves against a distro repository goes through it (see <a href="/components/instar/development/ci/#distro-mirrors-and-dnf">Distro mirrors and dnf</a>)</li>
+<li><code>tools/ci/dnf.sh</code> - Runs <code>dnf</code>, retrying a repository-metadata failure rather than failing the job on it; every dnf that resolves against a distro repository goes through it (see <a href="/components/instar/development/ci/#distro-mirrors-apt-and-dnf">Distro mirrors, apt and dnf</a>)</li>
 <li><code>tools/ci/test-dnf.sh</code> - Tests for that wrapper against a fake <code>dnf</code>, and that nothing in <code>tools/</code> or the workflows calls dnf around it; the <code>ci-tooling</code> CI job runs it</li>
 <li><code>tools/ci/install-docker.sh</code> - Installs the Docker client and daemon on a self-hosted runner, plus any extra packages passed as arguments (see <a href="/components/instar/development/ci/#self-hosted-runners-and-docker">Self-hosted runners and Docker</a>)</li>
 <li><code>tools/ci/install-gh-cli.sh</code> - Installs the GitHub CLI on a self-hosted runner if absent (see <a href="/components/instar/development/ci/#self-hosted-runners-and-the-github-cli">Self-hosted runners and the GitHub CLI</a>)</li>
