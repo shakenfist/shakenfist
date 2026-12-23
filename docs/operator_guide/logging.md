@@ -158,6 +158,11 @@ Other fields (`rule_uuid`, `hold_uuid`, `upload_uuid`, `row_id`,
 `lock_key`, `cache_entry` and the like) are diagnostic detail local to this
 repository. They are not part of the stable contract and may change.
 
+Event payloads are a separate channel from log fields and keep their own key names: the log field is
+`queue`, but `add_event(..., extra={'queue_name': ...})` in the reaper and the unclaimed-job reporter still
+records `queue_name`. See "Events and logs are different channels" in
+[the gotchas](../developer_guide/gotchas.md).
+
 Identifiers which used to be interpolated into the message text are fields
 (for example the queue, blob or network a MariaDB failure concerned), so a
 saved LogQL query which matched on message text should match on the field,
