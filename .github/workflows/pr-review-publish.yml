@@ -1,0 +1,59 @@
+# Posts the review a pull request's CI run staged as a "pr-review-bundle"
+# artifact. The staging run's token is read-only on a fork; this runs from
+# the default branch, where it can write. The trigger lives here because
+# workflow_run fires only from a file on the repository's own default branch.
+#
+# One edit: `workflows:` must name this repository's CI workflow exactly as
+# its `name:` is written; it takes no expression or variable.
+# No `branches:` filter: a fork's branch is named by the contributor, so one
+# would drop the pull requests this exists for.
+# The bundle is untrusted (a fork controls the run that wrote it): this stub
+# runs no step of its own and the callee validates it; see the template README.
+# Template source: shakenfist/development/templates/ci-review-automation/
+
+name: Publish the automated review
+
+on:
+  workflow_run:
+    # The `name:` of this repository's CI workflow, which hosts the
+    # reviewer, written literally: workflow_run takes no expression or
+    # variable here. Rename that workflow and this must follow, or the
+    # publisher silently stops firing. 'Functional lanes' is a different
+    # workflow and is not the one that stages a review.
+    workflows: ['Functional tests']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'The id of the CI run whose staged review is posted'
+        required: true
+        type: string
+
+# A called workflow cannot hold more scope than its caller, so these are
+# the scopes shakenfist/actions' pr-review-publish.yml asks for. Granting
+# less here fails the call with an error that points at that file.
+# issues: write is what `gh pr comment` posts the explanation through.
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  publish:
+    name: 'Publish review'
+    # A workflow_run fires for every event the CI workflow runs on; only a
+    # pull request's run can have staged a review. A dispatch has no
+    # triggering event and always proceeds. Every conclusion is accepted on
+    # purpose: a review staged before a later job failed should still post,
+    # and a run that staged no bundle is a green no-op in the callee.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.event == 'pull_request'
+    uses: shakenfist/actions/.github/workflows/pr-review-publish.yml@main
+    with:
+      run_id: ${{ github.event.workflow_run.id || inputs.run_id }}
+      # Empty on a dispatch, which has no workflow_run payload. The callee
+      # then skips the head comparison and relies on the bundle's commit
+      # being in the pull request's commit list.
+      event_head_sha: ${{ github.event.workflow_run.head_sha }}
