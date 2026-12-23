@@ -49,6 +49,31 @@ alone. Raise it on a machine with room:
 make test-integration STESTR_CONCURRENCY=8
 ```
 
+The Rust unit tests are capped a different way. `make test-rust` and
+`make test-rust-one` run their container with `--memory`,
+`--memory-swap` and `--pids-limit`, from `CONTAINER_MEMORY` and
+`CONTAINER_PIDS` in the `Makefile`, defaulting to three quarters of the
+machine's RAM and 4,096 processes. Being containerised is not the same
+as being bounded: a container with no `--memory` has no cgroup limit
+for the kernel to enforce, so when a unit test in the `instar` crate
+ran away to 25.9 GB of anonymous memory the OOM killer went looking
+across the whole host and chose its own victim. `--memory-swap` equals
+`--memory` deliberately -- left out, docker allows swap up to twice the
+limit, and the container grinds the machine instead of dying.
+
+```bash
+make test-rust CONTAINER_MEMORY=8g
+```
+
+Where `/proc/meminfo` cannot be read the cap falls back to `8g`; there
+is no way to run the containers uncapped.
+`tools/ci/check-container-limits.sh` asserts that what `make` renders
+still carries the flags, since dropping them has no symptom until the
+next runaway. The containerised Python suites are not capped: they run
+`qemu-img` and `instar` over multi-GB images, where what a legitimate
+run needs has not been measured, and a cap below that would fail a run
+that should pass.
+
 The temporaries still go to `TMPDIR`, which is usually `/tmp`; on a
 host whose root filesystem is short of space or shared with anything
 else that matters, point it elsewhere.

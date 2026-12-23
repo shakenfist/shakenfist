@@ -413,6 +413,7 @@ substituted:
 | an unidentifiable file | ends the listing at the child, exits 0 | refuses, naming both images |
 | a qcow2 whose own backing file is missing | ends the listing at the child, exits 0 | refuses, naming both images |
 | a detected-but-unsupported format such as qed | ends the listing at the child, exits 0 | refuses, as it does at any chain position |
+| anything, when instar cannot start a guest at all | fails, naming the sandbox failure | fails the same way |
 
 ```
 $ instar info --chain child.vhd
@@ -438,6 +439,17 @@ softening is confined to a differencing link, like the resolution
 fail-soft above it: a qcow2 chain whose own backing file is missing
 still exits non-zero for every caller, because that is not a
 differencing hop and those formats compose.
+
+The last row is not the image's business at all. `execute_info_operation`
+raises one error type for two unrelated things: the guest ran and could
+not describe the image, and instar could not run a guest -- `/dev/kvm`
+gone, a guest binary missing, a register ioctl the kernel refused, a
+vCPU that would not enter. The error says which it is, and only the
+first is a dead end the walk may swallow; swallowing the second would
+report instar's own breakage as the chain's shape
+(issue #982). It reaches that arm rarely, because the same environment
+usually fails the top-of-chain call first, which propagates; the window
+is a failure that starts between the child's info run and the parent's.
 
 `instar info` reports and refuses nothing (see [info.md](/components/instar/info/)), so
 `info --chain` exiting non-zero because a parent happened to be absent

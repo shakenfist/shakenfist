@@ -544,7 +544,10 @@ improvements:
   Safe in practice (written once before concurrent access).
 - No runtime binary size validation (build-time check exists).
 - No stack guard page in guest memory (guest-only concern).
-- I/O thread silently drops `process_queue` errors via `if let`.
+- Every exit of the I/O thread's `io_loop` -- a `process_queue` error,
+  the poisoned-lock arm, a failed `epoll_wait` and a panic that unwinds
+  past them -- is recorded through `FatalIoError` and fails the run
+  (issue #1163).
 - Mutex `unwrap()` could cascade if another thread panics.
 
 ## Adversarial image corpus
