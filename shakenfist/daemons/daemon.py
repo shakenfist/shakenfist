@@ -884,9 +884,8 @@ class WorkerPoolDaemon(Daemon):
             for queue_name in get_all_background_node_queues(
                     config.NODE_UUID):
                 if 'high_io' in queue_name and disk_busy > 800:
-                    LOG.debug(
-                        f'Skipping {queue_name} queue as local disk '
-                        f'is busy')
+                    LOG.with_fields({'queue_name': queue_name}).debug(
+                        'Skipping queue as local disk is busy')
                     continue
                 queue_names.append(queue_name)
 

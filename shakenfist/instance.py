@@ -2665,8 +2665,8 @@ class Instance(dbowo):
                 # Bind to verify the port is available locally.
                 s.bind(('0.0.0.0', port))
             except OSError:
-                LOG.with_fields({'instance': self.uuid}).info(
-                    f'Collided with in use port {port}, selecting another')
+                LOG.with_fields({'instance': self.uuid, 'port': port}).info(
+                    'Collided with in use port, selecting another')
                 consumed.add(port)
                 s.close()
                 continue
@@ -3770,13 +3770,14 @@ class Instance(dbowo):
             # We can land here if there is a serious database error.
             self.enter_error_state(self.STATE_ERROR, error_msg)
 
+        log = LOG.with_fields({'instance': self.uuid})
         try:
             self._record_refusal_stage(stage)
         except Exception as e:
             # The stage which produced the error is an annotation; failing
             # to record it must not prevent the instance being cleaned up
             # (issue 4112).
-            LOG.with_fields({'instance': self.uuid}).error(
+            log.error(
                 f'Failed to record refusal stage before delete: {e}')
 
         try:
@@ -3794,7 +3795,7 @@ class Instance(dbowo):
             # escape: the API paths which call it are reporting a
             # scheduling failure, not an outage, and an operation's
             # handler must finish marking the operation.
-            LOG.with_fields({'instance': self.uuid}).error(
+            log.error(
                 f'Could not enqueue delete of errored instance: {e}')
             self.add_event(
                 EVENT_TYPE_AUDIT,

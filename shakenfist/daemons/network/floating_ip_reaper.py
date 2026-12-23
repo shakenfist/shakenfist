@@ -178,6 +178,7 @@ def repair_unplumbed_floating_addresses(floats_by_network):
         if network_uuid == str(FLOATING_NETWORK_UUID):
             continue
 
+        log = LOG.with_fields({'network': network_uuid})
         try:
             present = util_network.get_namespace_addresses(network_uuid)
         except ProcessExecutionError as e:
@@ -185,8 +186,7 @@ def repair_unplumbed_floating_addresses(floats_by_network):
             # A missing namespace is a larger drift than a missing
             # address and rebuilding the network is what fixes it,
             # which re-installs these addresses on the way past.
-            LOG.with_fields({
-                'network': network_uuid,
+            log.with_fields({
                 'exit_code': e.exit_code,
                 'stderr': e.stderr
             }).info('Could not read namespace for floating address audit')
@@ -212,11 +212,7 @@ def repair_unplumbed_floating_addresses(floats_by_network):
 
         for fa, inner in missing:
             _repair_attempted[fa] = now
-            LOG.with_fields({
-                'network': network_uuid,
-                'address': fa,
-                'inner': inner
-            }).warning('Floating address is not plumbed, repairing')
+            log.with_fields({'address': fa, 'inner': inner}).warning('Floating address is not plumbed, repairing')
             n.add_event(
                 EVENT_TYPE_AUDIT,
                 'floating address missing from namespace, reinstalling',
@@ -322,22 +318,19 @@ def reap_floating_ips():
             continue
         if reservation.reservation_type != ReservationType.ROUTED:
             continue
+        log = LOG.with_fields({
+            'address': addr,
+            'user_uuid': reservation.user_uuid
+        })
         if reservation.user_type != ObjectType.NETWORK:
-            LOG.with_fields({
-                'address': addr,
-                'user_type': reservation.user_type,
-                'user_uuid': reservation.user_uuid
-            }).error(
+            log.with_fields({'user_type': reservation.user_type}).error(
                 'Objects of type %s should not be routing floating IPs!'
                 % reservation.user_type)
             continue
 
         n = network.Network.from_db(str(reservation.user_uuid))
         if not n:
-            LOG.with_fields({
-                'address': addr,
-                'user_uuid': reservation.user_uuid
-            }).error('Routed IP reserved by missing network')
+            log.error('Routed IP reserved by missing network')
             continue
 
         floating_routed.append(addr)
@@ -411,22 +404,21 @@ def reap_floating_ips():
             # for (issue 3645).
             first_seen = _leak_candidates.get(ip, now)
             candidates[ip] = first_seen
+            log = LOG.with_fields({'address': ip})
             if now - first_seen < LEAK_CONFIRMATION_SECONDS:
-                LOG.with_fields({
-                    'address': ip,
-                    'first_seen': first_seen
-                }).info('Floating IP might have leaked, awaiting confirmation')
+                log.with_fields({'first_seen': first_seen}).info('Floating IP might have leaked, awaiting confirmation')
                 continue
 
             # A leak!
-            LOG.warning(f'Floating IP {ip} has leaked.')
+            log.warning('Floating IP has leaked.')
             leaks.append(ip)
 
     _leak_candidates.clear()
     _leak_candidates.update(candidates)
 
     for ip in leaks:
-        LOG.warning('Leaked floating IP %s has been released.' % ip)
+        LOG.with_fields({'address': ip}).warning(
+            'Leaked floating IP has been released.')
         floating_network.ipam.release(ip)
 
     return True

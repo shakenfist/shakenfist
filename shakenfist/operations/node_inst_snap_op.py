@@ -128,7 +128,9 @@ class NodeInstSnapOp(BaseClusterOperation):
 
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
-            self.log.warning(f'Instance {self.instance_uuid} missing')
+            self.log.with_fields({
+                'instance_uuid': self.instance_uuid
+            }).warning('Instance missing')
             raise NoSuchInstance(self)
 
         try:
@@ -171,10 +173,14 @@ class NodeInstSnapOp(BaseClusterOperation):
         for s in self.snapshots:
             a = Artifact.from_db(s['artifact_uuid'])
             if not a:
-                self.log.warning(f'Artifact {s["artifact_uuid"]} missing')
+                self.log.with_fields({
+                    'artifact_uuid': s['artifact_uuid']
+                }).warning('Artifact missing')
                 raise NoSuchArtifact(self)
             if a.state.value == Artifact.STATE_DELETED:
-                self.log.warning(f'Artifact {s["artifact_uuid"]} is deleted')
+                self.log.with_fields({
+                    'artifact_uuid': s['artifact_uuid']
+                }).warning('Artifact is deleted')
                 raise NoSuchArtifact(self)
             self.accumulated_artifacts.append(a)
 

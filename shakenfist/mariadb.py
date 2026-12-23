@@ -2586,9 +2586,11 @@ def _extract_node_metrics_columns(
         try:
             extracted[column_name] = coercion(value)
         except (TypeError, ValueError):
-            LOG.warning(
-                f'Failed to coerce node_metrics field {metrics_key} value {value!r} '
-                f'for node {node_uuid}; storing NULL')
+            LOG.with_fields({
+                'node_uuid': node_uuid,
+                'metrics_key': metrics_key,
+                'value': repr(value)
+            }).warning('Failed to coerce node_metrics field; storing NULL')
             extracted[column_name] = None
     return extracted
 
@@ -3875,19 +3877,16 @@ def _migrate_instance_locations_from_node_attributes(
 
     for row in rows:
         instances = row.instances or []
+        log = LOG.with_fields({'node_uuid': row.uuid})
         if not isinstance(instances, list):
-            LOG.warning(
-                f'Skipping corrupt (non-list) instances value on node '
-                f'{row.uuid}')
+            log.warning('Skipping corrupt (non-list) instances value on node')
             continue
         if not instances:
             continue
 
         node_state = _direct_get_state(ObjectType.NODE, str(row.uuid))
         if node_state and node_state.value in ('deleted', 'error'):
-            LOG.info(
-                f'Skipping instance locations for node {row.uuid} in '
-                f'state {node_state.value}')
+            log.with_fields({'state': node_state.value}).info('Skipping instance locations for node in this state')
             continue
 
         for instance_uuid in instances:
@@ -3900,9 +3899,7 @@ def _migrate_instance_locations_from_node_attributes(
                 else:
                     errors += 1
             except Exception as e:
-                LOG.warning(
-                    f'Failed to migrate instance location '
-                    f'{row.uuid}/{instance_uuid}: {e}')
+                log.with_fields({'instance_uuid': instance_uuid}).warning(f'Failed to migrate instance location: {e}')
                 errors += 1
 
     return migrated, errors
@@ -5162,7 +5159,10 @@ def _direct_get_state_checked(
                 message=result.message
             )
     except OperationalError as e:
-        LOG.warning(f'MariaDB read failed for {object_type}/{object_uuid}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid
+        }).warning(f'MariaDB read failed: {e}')
         return False, None
 
 
@@ -5235,20 +5235,22 @@ def _direct_set_state(object_type: ObjectType, object_uuid: str, state: State) -
                 conn.commit()
                 return True
         except (DataError, OperationalError) as e:
+            log = LOG.with_fields({
+                'object_type': object_type,
+                'object_uuid': object_uuid
+            })
             if (isinstance(e, OperationalError)
                     and _is_retryable_operational_error(e)
                     and attempt + 1 < STATE_WRITE_ATTEMPTS):
-                LOG.warning(
-                    f'MariaDB write hit retryable error for '
-                    f'{object_type}/{object_uuid} (attempt {attempt + 1} '
-                    f'of {STATE_WRITE_ATTEMPTS}): {e}')
+                log.warning(
+                    'MariaDB write hit retryable error (attempt '
+                    f'{attempt + 1} of {STATE_WRITE_ATTEMPTS}): {e}')
                 time.sleep(STATE_WRITE_RETRY_DELAY * (attempt + 1))
                 continue
             # DataError (e.g. 1406 "Data too long") must degrade to a False
             # return like any other failed write, not escape the servicer
             # (issue 4112).
-            LOG.warning(
-                f'MariaDB write failed for {object_type}/{object_uuid}: {e}')
+            log.warning(f'MariaDB write failed: {e}')
             return False
     return False
 
@@ -5273,8 +5275,10 @@ def _direct_delete_state(object_type: ObjectType, object_uuid: str) -> bool:
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for {object_type}/{object_uuid}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid
+        }).warning(f'MariaDB delete failed: {e}')
         return False
 
 
@@ -5311,8 +5315,10 @@ def _direct_get_objects_by_state(object_type: ObjectType,
             result = conn.execute(stmt).fetchall()
             return [row.object_uuid for row in result]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB query failed for {object_type} in {state_values}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'states': state_values
+        }).warning(f'MariaDB query failed for objects by state: {e}')
         return None
 
 
@@ -5365,9 +5371,11 @@ def _direct_get_objects_by_state_page(object_type: ObjectType,
                 uuids=uuids[:page_size],
                 more_available=len(uuids) > page_size)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB paged query failed for {object_type} in '
-            f'{state_values} after {after_uuid!r}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'states': state_values,
+            'after_uuid': after_uuid
+        }).warning(f'MariaDB paged query failed for objects by state: {e}')
         return None
 
 
@@ -5404,9 +5412,10 @@ def _direct_count_objects_by_state(object_type: ObjectType,
                                    table.c.state_value.in_(state_values))))
             return int(conn.execute(stmt).scalar_one())
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB count query failed for {object_type} in '
-            f'{state_values}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'states': state_values
+        }).warning(f'MariaDB count query failed for objects by state: {e}')
         return None
 
 
@@ -5459,8 +5468,10 @@ def _grpc_get_state_checked(
         # to decide one object at a time. A caller which must not raise
         # converts it at its own call site, as
         # NamespaceKey._repair_missing_state() does.
-        LOG.error(
-            f'gRPC GetObjectState failed for {object_type}/{object_uuid}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid
+        }).error(f'gRPC GetObjectState failed: {e}')
         return False, None
 
 
@@ -5492,7 +5503,8 @@ def _grpc_delete_state(object_type: ObjectType, object_uuid: str) -> bool:
 
 
 def _log_failed_read(
-        rpc: str, error: BaseException, target: str = '') -> None:
+        rpc: str, error: BaseException,
+        fields: dict[str, Any] | None = None) -> None:
     """Log a list-shaped read which did not happen, naming why when we can.
 
     The wrappers which use this all collapse a failed call to a
@@ -5514,12 +5526,12 @@ def _log_failed_read(
     what stops the diagnosis starting in the wrong place.
     """
     code = getattr(error, 'code', lambda: None)()
-    context = f' for {target}' if target else ''
     if code == grpc.StatusCode.INVALID_ARGUMENT:
-        LOG.error(f'gRPC {rpc} was rejected as malformed{context}, which is '
-                  f'a caller bug rather than a database failure: {error}')
+        LOG.with_fields(fields or {}).error(
+            f'gRPC {rpc} was rejected as malformed, which is a caller bug '
+            f'rather than a database failure: {error}')
     else:
-        LOG.error(f'gRPC {rpc} failed{context}: {error}')
+        LOG.with_fields(fields or {}).error(f'gRPC {rpc} failed: {error}')
 
 
 def _grpc_get_objects_by_state(object_type: ObjectType,
@@ -5541,7 +5553,7 @@ def _grpc_get_objects_by_state(object_type: ObjectType,
         reply = _grpc_call(stub.GetObjectsByState, request)
         return list(reply.object_uuids)
     except exceptions.DatabaseCallFailed as e:
-        _log_failed_read('GetObjectsByState', e, target=str(object_type))
+        _log_failed_read('GetObjectsByState', e, {'object_type': object_type})
         return None
 
 
@@ -5581,7 +5593,7 @@ def _grpc_get_objects_by_state_page(object_type: ObjectType,
         return ObjectsByStatePage(
             uuids=uuids, more_available=bool(reply.more_available))
     except exceptions.DatabaseCallFailed as e:
-        _log_failed_read('GetObjectsByState', e, target=str(object_type))
+        _log_failed_read('GetObjectsByState', e, {'object_type': object_type})
         return None
 
 
@@ -5604,7 +5616,7 @@ def _grpc_count_objects_by_state(object_type: ObjectType,
         reply = _grpc_call(stub.CountObjectsByState, request)
         return int(reply.count)
     except exceptions.DatabaseCallFailed as e:
-        _log_failed_read('CountObjectsByState', e, target=str(object_type))
+        _log_failed_read('CountObjectsByState', e, {'object_type': object_type})
         return None
 
 
@@ -5984,7 +5996,7 @@ def get_all_states_for_type(object_type: ObjectType) -> list[tuple[str, State]]:
                 for row in result
             ]
     except OperationalError as e:
-        LOG.warning(f'MariaDB query failed for type {object_type}: {e}')
+        LOG.with_fields({'object_type': object_type}).warning(f'MariaDB query failed: {e}')
         return []
 
 
@@ -6021,7 +6033,10 @@ def _direct_get_object_metadata(
                 metadata=metadata,
             )
     except OperationalError as e:
-        LOG.warning(f'MariaDB read failed for object_metadata {object_type}/{object_uuid}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid
+        }).warning(f'MariaDB read failed for object_metadata: {e}')
         return None
 
 
@@ -6053,9 +6068,10 @@ def _direct_set_metadata(
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB write failed for object_metadata '
-            f'{object_type}/{object_uuid}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid
+        }).warning(f'MariaDB write failed for object_metadata: {e}')
         return False
 
 
@@ -6079,9 +6095,10 @@ def _direct_delete_object_metadata(
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for object_metadata '
-            f'{object_type}/{object_uuid}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid
+        }).warning(f'MariaDB delete failed for object_metadata: {e}')
         return False
 
 
@@ -6243,9 +6260,8 @@ def _direct_get_cluster_operation_targets(
                 for r in conn.execute(stmt).fetchall()
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB read failed for cluster_operation_targets '
-            f'{operation_uuid}: {e}')
+        LOG.with_fields({'operation_uuid': operation_uuid}).warning(
+            f'MariaDB read failed for cluster_operation_targets: {e}')
         return []
 
 
@@ -6322,9 +6338,10 @@ def _direct_get_cluster_operation_targets_for_object(
             raise exceptions.DatabaseUnavailable(
                 f'MariaDB read failed for cluster_operation_targets '
                 f'{target_object_type}/{target_uuid}: {e}') from e
-        LOG.warning(
-            f'MariaDB read failed for cluster_operation_targets '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).warning(f'MariaDB read failed for cluster_operation_targets: {e}')
         return []
 
 
@@ -6374,9 +6391,10 @@ def _direct_get_latest_cluster_operation_target(
             raise exceptions.DatabaseUnavailable(
                 f'MariaDB read failed for cluster_operation_targets '
                 f'{target_object_type}/{target_uuid}: {e}') from e
-        LOG.warning(
-            f'MariaDB read failed for cluster_operation_targets '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).warning(f'MariaDB read failed for cluster_operation_targets: {e}')
         return None
 
 
@@ -6431,9 +6449,11 @@ def _direct_has_pending_cluster_operation_target(
             raise exceptions.DatabaseUnavailable(
                 f'MariaDB read failed for has_pending_cluster_operation '
                 f'{target_object_type}/{target_uuid}: {e}') from e
-        LOG.warning(
-            f'MariaDB read failed for has_pending_cluster_operation '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).warning(
+            f'MariaDB read failed for has_pending_cluster_operation: {e}')
         # Fail closed: if we cannot prove no op is in flight, treat that
         # as "in flight" so callers defer rather than racing.
         return True
@@ -6501,9 +6521,11 @@ def _direct_get_recent_terminal_op_states_for_target(
                 for r in results
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB read failed for get_recent_terminal_op_states '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).warning(
+            f'MariaDB read failed for get_recent_terminal_op_states: {e}')
         return []
 
 
@@ -6523,9 +6545,8 @@ def _direct_delete_cluster_operation_target(
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for cluster_operation_targets '
-            f'{operation_uuid}: {e}')
+        LOG.with_fields({'operation_uuid': operation_uuid}).warning(
+            f'MariaDB delete failed for cluster_operation_targets: {e}')
         return False
 
 
@@ -6549,9 +6570,10 @@ def _direct_delete_cluster_operation_targets_for_object(
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for cluster_operation_targets '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).warning(f'MariaDB delete failed for cluster_operation_targets: {e}')
         return False
 
 
@@ -6668,9 +6690,10 @@ def _grpc_get_cluster_operation_targets_for_object(
             raise exceptions.DatabaseUnavailable(
                 f'gRPC GetClusterOperationTargetsForObject failed for '
                 f'{target_object_type}/{target_uuid}: {e}') from e
-        LOG.error(
-            f'gRPC GetClusterOperationTargetsForObject failed for '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).error(f'gRPC GetClusterOperationTargetsForObject failed: {e}')
         return []
 
 
@@ -6697,9 +6720,10 @@ def _grpc_get_latest_cluster_operation_target(
             raise exceptions.DatabaseUnavailable(
                 f'gRPC GetLatestClusterOperationTarget failed for '
                 f'{target_object_type}/{target_uuid}: {e}') from e
-        LOG.error(
-            f'gRPC GetLatestClusterOperationTarget failed for '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).error(f'gRPC GetLatestClusterOperationTarget failed: {e}')
         return None
 
 
@@ -6735,9 +6759,10 @@ def _grpc_has_pending_cluster_operation_target(
         # the pass instead of skipping the one object. The direct path
         # answers True on OperationalError for the same reason, so the
         # two transports now agree.
-        LOG.error(
-            f'gRPC HasPendingClusterOperationTarget failed for '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).error(f'gRPC HasPendingClusterOperationTarget failed: {e}')
         return True
 
 
@@ -7222,8 +7247,8 @@ def _direct_prune_events_by_type(
                 total += rowcount
         return total
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB prune_events_by_type failed for {event_type}: {e}')
+        LOG.with_fields({'event_type': event_type}).warning(
+            f'MariaDB prune_events_by_type failed: {e}')
         return total
 
 
@@ -7657,9 +7682,10 @@ def _direct_get_object_events(
                 'limit': limit,
             }).fetchall()
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get_object_events failed for '
-            f'{object_type}/{object_uuid}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid
+        }).warning(f'MariaDB get_object_events failed: {e}')
         return []
 
     results: list[EventReadRow] = []
@@ -7681,9 +7707,8 @@ def _direct_get_object_events(
             try:
                 extra = json.loads(extra_raw)
             except (ValueError, TypeError):
-                LOG.warning(
-                    f'Failed to decode extra JSON for event '
-                    f'{row.event_uuid}; dropping payload.')
+                LOG.with_fields({'event_uuid': row.event_uuid}).warning(
+                    'Failed to decode extra JSON for event; dropping payload.')
                 extra = None
 
         results.append(EventReadRow(
@@ -7733,9 +7758,10 @@ def _direct_delete_object_events(
             })
             conn.commit()
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete_object_events failed for '
-            f'{object_type}/{object_uuid}: {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid
+        }).warning(f'MariaDB delete_object_events failed: {e}')
         return
 
 
@@ -7914,9 +7940,11 @@ def _grpc_get_object_events(
         # Name the object: an oversized-reply failure (#3638) can only
         # be traced to its cause if the log identifies which object's
         # event history blew the message cap.
-        LOG.error(
-            f'gRPC GetObjectEvents failed for {object_type}/{object_uuid} '
-            f'(limit {limit}): {e}')
+        LOG.with_fields({
+            'object_type': object_type,
+            'object_uuid': object_uuid,
+            'limit': limit
+        }).error(f'gRPC GetObjectEvents failed: {e}')
         return []
 
     results: list[EventReadRow] = []
@@ -7926,9 +7954,8 @@ def _grpc_get_object_events(
             try:
                 extra = json.loads(entry.extra_json)
             except (ValueError, TypeError):
-                LOG.warning(
-                    f'Failed to decode extra JSON for event '
-                    f'{entry.event_uuid}; dropping payload.')
+                LOG.with_fields({'event_uuid': entry.event_uuid}).warning(
+                    'Failed to decode extra JSON for event; dropping payload.')
                 extra = None
         else:
             extra = None
@@ -7959,6 +7986,10 @@ def _grpc_delete_object_events(
     change the failure handling above, so it observes its own wall time
     on database_client_rpc_seconds when called inside an rpc_timing_scope().
     """
+    log = LOG.with_fields({
+        'object_type': object_type,
+        'object_uuid': object_uuid
+    })
     timing_scope = _RPC_TIMING_SCOPE.get()
     started = time.monotonic() if timing_scope is not None else 0.0
     try:
@@ -7971,13 +8002,9 @@ def _grpc_delete_object_events(
         )
         reply = stub.DeleteObjectEvents(request, timeout=30.0)
         if not reply.success:
-            LOG.warning(
-                f'gRPC DeleteObjectEvents failed for '
-                f'{object_type}/{object_uuid}: {reply.error}')
+            log.warning(f'gRPC DeleteObjectEvents failed: {reply.error}')
     except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC DeleteObjectEvents failed for '
-            f'{object_type}/{object_uuid}: {e}')
+        log.warning(f'gRPC DeleteObjectEvents failed: {e}')
     finally:
         _observe_scoped_rpc(timing_scope, 'DeleteObjectEvents', started)
 
@@ -8069,6 +8096,10 @@ def _direct_reserve_address(reservation: IPAMReservation,
         asked for (a retried call whose first delivery committed); False if
         the address was already reserved by something else.
     """
+    log = LOG.with_fields({
+        'ipam_uuid': reservation.ipam_uuid,
+        'address': reservation.address
+    })
     engine = _get_engine()
     table = _get_ipam_reservations_table()
 
@@ -8125,8 +8156,7 @@ def _direct_reserve_address(reservation: IPAMReservation,
         elif not evict_halo and existing.reserved_at >= halo_cutoff:
             return False
     except OperationalError as e:
-        LOG.warning(f'MariaDB reserve failed for {reservation.ipam_uuid}/'
-                    f'{reservation.address}: {e}')
+        log.warning(f'MariaDB reserve failed: {e}')
         return False
 
     try:
@@ -8157,8 +8187,7 @@ def _direct_reserve_address(reservation: IPAMReservation,
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB halo evicting reserve failed for '
-                    f'{reservation.ipam_uuid}/{reservation.address}: {e}')
+        log.warning(f'MariaDB halo evicting reserve failed: {e}')
         return False
 
 
@@ -8205,8 +8234,10 @@ def _read_reservation_row(
                 table.c.ipam_uuid == reservation.ipam_uuid,
                 table.c.address == str(reservation.address)))).fetchone()
     except OperationalError as e:
-        LOG.warning(f'MariaDB read failed for refused reservation '
-                    f'{reservation.ipam_uuid}/{reservation.address}: {e}')
+        LOG.with_fields({
+            'ipam_uuid': reservation.ipam_uuid,
+            'address': reservation.address
+        }).warning(f'MariaDB read failed for refused reservation: {e}')
         return False, None
 
     return True, row
@@ -8284,7 +8315,8 @@ def _direct_release_address(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB release failed for {ipam_uuid}/{address}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid, 'address': address}).warning(
+            f'MariaDB release failed: {e}')
         return False
 
 
@@ -8326,7 +8358,8 @@ def _direct_get_reservation(ipam_uuid: UUID,
                 comment=result.comment
             )
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for {ipam_uuid}/{address}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid, 'address': address}).warning(
+            f'MariaDB get failed: {e}')
         return None
 
 
@@ -8361,7 +8394,7 @@ def _direct_get_reservations_for_ipam(
                 for row in result
             ]
     except OperationalError as e:
-        LOG.warning(f'MariaDB query failed for IPAM {ipam_uuid}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid}).warning(f'MariaDB query failed for IPAM: {e}')
         return []
 
 
@@ -8390,7 +8423,8 @@ def _direct_delete_reservation(ipam_uuid: UUID, address: str) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for {ipam_uuid}/{address}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid, 'address': address}).warning(
+            f'MariaDB delete failed: {e}')
         return False
 
 
@@ -8413,7 +8447,7 @@ def _direct_delete_reservations_for_ipam(ipam_uuid: UUID) -> int:
             conn.commit()
             return result.rowcount
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for IPAM {ipam_uuid}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid}).warning(f'MariaDB delete failed for IPAM: {e}')
         return 0
 
 
@@ -8443,7 +8477,8 @@ def _direct_release_haloed_addresses(ipam_uuid: UUID, older_than: float) -> int:
             conn.commit()
             return result.rowcount
     except OperationalError as e:
-        LOG.warning(f'MariaDB halo release failed for IPAM {ipam_uuid}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid}).warning(
+            f'MariaDB halo release failed for IPAM: {e}')
         return 0
 
 
@@ -8468,7 +8503,8 @@ def _direct_get_addresses_in_use(ipam_uuid: UUID) -> set[str]:
             # INET4 returns addresses as strings
             return {str(row.address) for row in result}
     except OperationalError as e:
-        LOG.warning(f'MariaDB query failed for IPAM {ipam_uuid}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid}).warning(
+            f'MariaDB query failed for IPAM: {e}')
         return set()
 
 
@@ -8640,7 +8676,8 @@ def _direct_create_upload(upload_uuid: UUID, node: str, created_at: float,
         # Upload already exists
         return False
     except OperationalError as e:
-        LOG.warning(f'MariaDB create failed for upload {upload_uuid}: {e}')
+        LOG.with_fields({'upload_uuid': upload_uuid}).warning(
+            f'MariaDB create failed for upload: {e}')
         return False
 
 
@@ -8671,7 +8708,8 @@ def _direct_get_upload(upload_uuid: UUID) -> Optional[UploadData]:
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for upload {upload_uuid}: {e}')
+        LOG.with_fields({'upload_uuid': upload_uuid}).warning(
+            f'MariaDB get failed for upload: {e}')
         return None
 
 
@@ -8737,7 +8775,8 @@ def _direct_delete_upload(upload_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for upload {upload_uuid}: {e}')
+        LOG.with_fields({'upload_uuid': upload_uuid}).warning(
+            f'MariaDB delete failed for upload: {e}')
         return False
 
 
@@ -8768,7 +8807,8 @@ def _direct_update_upload(data: UploadData) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB update failed for upload {data.uuid}: {e}')
+        LOG.with_fields({'upload_uuid': data.uuid}).warning(
+            f'MariaDB update failed for upload: {e}')
         return False
 
 
@@ -8808,7 +8848,8 @@ def _direct_create_blob(blob_uuid: UUID, modified: float, fetched_at: float,
         # Blob already exists
         return False
     except OperationalError as e:
-        LOG.warning(f'MariaDB create failed for blob {blob_uuid}: {e}')
+        LOG.with_fields({'blob_uuid': blob_uuid}).warning(
+            f'MariaDB create failed for blob: {e}')
         return False
 
 
@@ -8839,7 +8880,8 @@ def _direct_get_blob(blob_uuid: UUID) -> Optional[BlobData]:
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for blob {blob_uuid}: {e}')
+        LOG.with_fields({'blob_uuid': blob_uuid}).warning(
+            f'MariaDB get failed for blob: {e}')
         return None
 
 
@@ -8881,7 +8923,8 @@ def _direct_delete_blob(blob_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for blob {blob_uuid}: {e}')
+        LOG.with_fields({'blob_uuid': blob_uuid}).warning(
+            f'MariaDB delete failed for blob: {e}')
         return False
 
 
@@ -8912,7 +8955,8 @@ def _direct_update_blob(data: BlobData) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB update failed for blob {data.uuid}: {e}')
+        LOG.with_fields({'blob_uuid': data.uuid}).warning(
+            f'MariaDB update failed for blob: {e}')
         return False
 
 
@@ -9361,7 +9405,8 @@ def _direct_create_dnsmasq(data: DnsMasqData) -> bool:
         # DnsMasq already exists
         return False
     except OperationalError as e:
-        LOG.warning(f'MariaDB create failed for dnsmasq {data.uuid}: {e}')
+        LOG.with_fields({'dnsmasq_uuid': data.uuid}).warning(
+            f'MariaDB create failed for dnsmasq: {e}')
         return False
 
 
@@ -9398,7 +9443,8 @@ def _direct_get_dnsmasq(dnsmasq_uuid: UUID) -> Optional[DnsMasqData]:
                 provide_dns=result.provide_dns
             )
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for dnsmasq {dnsmasq_uuid}: {e}')
+        LOG.with_fields({'dnsmasq_uuid': dnsmasq_uuid}).warning(
+            f'MariaDB get failed for dnsmasq: {e}')
         return None
 
 
@@ -9469,7 +9515,8 @@ def _direct_delete_dnsmasq(dnsmasq_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for dnsmasq {dnsmasq_uuid}: {e}')
+        LOG.with_fields({'dnsmasq_uuid': dnsmasq_uuid}).warning(
+            f'MariaDB delete failed for dnsmasq: {e}')
         return False
 
 
@@ -9503,7 +9550,8 @@ def _direct_update_dnsmasq(data: DnsMasqData) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB update failed for dnsmasq {data.uuid}: {e}')
+        LOG.with_fields({'dnsmasq_uuid': data.uuid}).warning(
+            f'MariaDB update failed for dnsmasq: {e}')
         return False
 
 
@@ -10416,7 +10464,7 @@ def _grpc_get_references_from(
             ))
         return refs
     except exceptions.DatabaseCallFailed as e:
-        _log_failed_read('GetReferencesFrom', e, target=str(source_uuid))
+        _log_failed_read('GetReferencesFrom', e, {'source_uuid': source_uuid})
         return None
 
 
@@ -11757,7 +11805,8 @@ def _direct_create_blob_attributes(data: BlobAttributesData) -> bool:
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(f'MariaDB create failed for blob_attributes {data.uuid}: {e}')
+        LOG.with_fields({'blob_uuid': data.uuid}).warning(
+            f'MariaDB create failed for blob_attributes: {e}')
         return False
 
 
@@ -11791,7 +11840,8 @@ def _direct_get_blob_attributes(
                 expires_at=result.expires_at
             )
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for blob_attributes {blob_uuid}: {e}')
+        LOG.with_fields({'blob_uuid': blob_uuid}).warning(
+            f'MariaDB get failed for blob_attributes: {e}')
         return None
 
 
@@ -11848,7 +11898,8 @@ def _direct_update_blob_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB update failed for blob_attributes {data.uuid}: {e}')
+        LOG.with_fields({'blob_uuid': data.uuid}).warning(
+            f'MariaDB update failed for blob_attributes: {e}')
         return False
 
 
@@ -11876,7 +11927,8 @@ def _direct_update_blob_last_used(blob_uuid: UUID, last_used: float) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB update last_used failed for {blob_uuid}: {e}')
+        LOG.with_fields({'blob_uuid': blob_uuid}).warning(
+            f'MariaDB update last_used failed: {e}')
         return False
 
 
@@ -11899,7 +11951,8 @@ def _direct_delete_blob_attributes(blob_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for blob_attributes {blob_uuid}: {e}')
+        LOG.with_fields({'blob_uuid': blob_uuid}).warning(
+            f'MariaDB delete failed for blob_attributes: {e}')
         return False
 
 
@@ -12614,9 +12667,10 @@ def _migrate_daemon_states_from_node_attributes(
                     conn.execute(stmt)
                     migrated += 1
                 except Exception as e:
-                    LOG.warning(
-                        f'Failed to migrate daemon_state '
-                        f'{row.uuid}/{daemon_name}: {e}')
+                    LOG.with_fields({
+                        'node_uuid': row.uuid,
+                        'daemon': daemon_name
+                    }).warning(f'Failed to migrate daemon_state: {e}')
                     errors += 1
         conn.commit()
 
@@ -12691,10 +12745,8 @@ def _direct_create_node(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB create failed for node '
-            f'{node_uuid}: {e}'
-        )
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB create failed for node: {e}')
         return False
 
 
@@ -12722,10 +12774,8 @@ def _direct_get_node(
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB get failed for node '
-            f'{node_uuid}: {e}'
-        )
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB get failed for node: {e}')
         return None
 
 
@@ -12753,10 +12803,8 @@ def _direct_get_node_by_fqdn(
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB get by fqdn failed for node '
-            f'{fqdn}: {e}'
-        )
+        LOG.with_fields({'fqdn': fqdn}).warning(
+            f'MariaDB get by fqdn failed for node: {e}')
         return None
 
 
@@ -12791,10 +12839,8 @@ def _direct_delete_node(node_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB delete failed for node '
-            f'{node_uuid}: {e}'
-        )
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB delete failed for node: {e}')
         return False
 
 
@@ -12816,10 +12862,8 @@ def _direct_update_node(data: NodeData) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB update failed for node '
-            f'{data.uuid}: {e}'
-        )
+        LOG.with_fields({'node_uuid': data.uuid}).warning(
+            f'MariaDB update failed for node: {e}')
         return False
 
 
@@ -12860,10 +12904,8 @@ def _direct_create_node_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB create failed for '
-            f'node_attributes {data.uuid}: {e}'
-        )
+        LOG.with_fields({'node_uuid': data.uuid}).warning(
+            f'MariaDB create failed for node_attributes: {e}')
         return False
 
 
@@ -12912,10 +12954,8 @@ def _direct_get_node_attributes(
                 ),
             )
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB get failed for '
-            f'node_attributes {node_uuid}: {e}'
-        )
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB get failed for node_attributes: {e}')
         return None
 
 
@@ -12981,10 +13021,8 @@ def _direct_update_node_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB update failed for '
-            f'node_attributes {data.uuid}: {e}'
-        )
+        LOG.with_fields({'node_uuid': data.uuid}).warning(
+            f'MariaDB update failed for node_attributes: {e}')
         return False
 
 
@@ -13004,10 +13042,8 @@ def _direct_delete_node_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB delete failed for '
-            f'node_attributes {node_uuid}: {e}'
-        )
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB delete failed for node_attributes: {e}')
         return False
 
 
@@ -13058,9 +13094,8 @@ def _direct_set_node_daemon_state(
             conn.commit()
             return True
     except (DataError, OperationalError) as e:
-        LOG.warning(
-            f'MariaDB write failed for node_daemon_states '
-            f'{node_uuid}/{daemon}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid, 'daemon': daemon}).warning(
+            f'MariaDB write failed for node_daemon_states: {e}')
         return False
 
 
@@ -13098,9 +13133,8 @@ def _direct_get_node_daemon_state(
                 message=result.message,
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB read failed for node_daemon_states '
-            f'{node_uuid}/{daemon}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid, 'daemon': daemon}).warning(
+            f'MariaDB read failed for node_daemon_states: {e}')
         return None
 
 
@@ -13129,8 +13163,8 @@ def _direct_get_all_node_daemon_states(
                 for row in results
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB read failed for node_daemon_states {node_uuid}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB read failed for node_daemon_states: {e}')
         return None
 
 
@@ -13153,9 +13187,8 @@ def _direct_delete_node_daemon_state(
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for node_daemon_states '
-            f'{node_uuid}/{daemon}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid, 'daemon': daemon}).warning(
+            f'MariaDB delete failed for node_daemon_states: {e}')
         return False
 
 
@@ -13676,8 +13709,8 @@ def _grpc_get_all_node_daemon_states(
     except exceptions.DatabaseCallFailed as e:
         # None is "the read failed", distinct from the empty list which
         # means this node has registered no daemons (issue 3373).
-        LOG.error(
-            f'gRPC GetAllNodeDaemonStates failed for {node_uuid}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid}).error(
+            f'gRPC GetAllNodeDaemonStates failed: {e}')
         return None
 
 
@@ -13973,7 +14006,8 @@ def _direct_create_namespace(name: str, version: int) -> bool:
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(f'MariaDB create failed for namespace {name}: {e}')
+        LOG.with_fields({'namespace': name}).warning(
+            f'MariaDB create failed for namespace: {e}')
         return False
 
 
@@ -13992,7 +14026,8 @@ def _direct_get_namespace(name: str) -> Optional[NamespaceData]:
 
             return NamespaceData(name=result.name, version=result.version)
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for namespace {name}: {e}')
+        LOG.with_fields({'namespace': name}).warning(
+            f'MariaDB get failed for namespace: {e}')
         return None
 
 
@@ -14025,7 +14060,8 @@ def _direct_delete_namespace(name: str) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for namespace {name}: {e}')
+        LOG.with_fields({'namespace': name}).warning(
+            f'MariaDB delete failed for namespace: {e}')
         return False
 
 
@@ -14047,7 +14083,8 @@ def _direct_create_namespace_attributes(data: NamespaceAttributesData) -> bool:
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(f'MariaDB create failed for namespace_attributes {data.name}: {e}')
+        LOG.with_fields({'namespace': data.name}).warning(
+            f'MariaDB create failed for namespace_attributes: {e}')
         return False
 
 
@@ -14073,7 +14110,8 @@ def _direct_get_namespace_attributes(name: str) -> Optional[NamespaceAttributesD
         # as "no attributes row". Raising here also means the database
         # daemon's GetNamespaceAttributes servicer returns INTERNAL to
         # its clients instead of found=False (issue 3522).
-        LOG.warning(f'MariaDB get failed for namespace_attributes {name}: {e}')
+        LOG.with_fields({'namespace': name}).warning(
+            f'MariaDB get failed for namespace_attributes: {e}')
         raise exceptions.DatabaseUnavailable(
             f'namespace attributes for {name} could not be read: {e}') from e
 
@@ -14126,7 +14164,8 @@ def _direct_update_namespace_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB update failed for namespace_attributes {data.name}: {e}')
+        LOG.with_fields({'namespace': data.name}).warning(
+            f'MariaDB update failed for namespace_attributes: {e}')
         return False
 
 
@@ -14142,7 +14181,8 @@ def _direct_delete_namespace_attributes(name: str) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for namespace_attributes {name}: {e}')
+        LOG.with_fields({'namespace': name}).warning(
+            f'MariaDB delete failed for namespace_attributes: {e}')
         return False
 
 
@@ -14527,19 +14567,18 @@ def _migrate_keys_from_namespace_attributes(
             # being mistaken for malformed content and the namespace's
             # keys from being dropped on the floor.
             keys = row.keys_json or {}
+            log = LOG.with_fields({'namespace': row.name})
             if isinstance(keys, (str, bytes)):
                 try:
                     keys = json.loads(keys)
                 except ValueError:
-                    LOG.warning(
-                        f'Namespace {row.name} has an undecodable keys '
-                        f'column, skipped')
+                    log.warning(
+                        'Namespace has an undecodable keys column, skipped')
                     errors += 1
                     continue
             if not isinstance(keys, dict):
-                LOG.warning(
-                    f'Namespace {row.name} has a malformed keys column, '
-                    f'skipped')
+                log.warning(
+                    'Namespace has a malformed keys column, skipped')
                 errors += 1
                 continue
             if not keys:
@@ -14547,18 +14586,15 @@ def _migrate_keys_from_namespace_attributes(
 
             nonced_keys = keys.get('nonced_keys')
             if not isinstance(nonced_keys, dict):
-                LOG.warning(
-                    f'Namespace {row.name} has malformed nonced_keys, '
-                    f'skipped')
+                log.warning(
+                    'Namespace has malformed nonced_keys, skipped')
                 errors += 1
                 continue
 
             for key_name, payload in nonced_keys.items():
                 if (not isinstance(payload, dict)
                         or 'key' not in payload or 'nonce' not in payload):
-                    LOG.warning(
-                        f'Namespace key {row.name}:{key_name} is malformed, '
-                        f'skipped')
+                    log.with_fields({'key': key_name}).warning('Namespace key is malformed, skipped')
                     errors += 1
                     continue
 
@@ -14610,9 +14646,7 @@ def _migrate_keys_from_namespace_attributes(
                     existing.add((row.name, key_name))
                     migrated += 1
                 except Exception as e:
-                    LOG.warning(
-                        f'Failed to migrate namespace key '
-                        f'{row.name}:{key_name}: {e}')
+                    log.with_fields({'key': key_name}).warning(f'Failed to migrate namespace key: {e}')
                     errors += 1
         conn.commit()
 
@@ -14869,8 +14903,8 @@ def _direct_create_namespace_key(data: NamespaceKeyData) -> bool:
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for namespace_key {data.uuid}: {e}')
+        LOG.with_fields({'key_uuid': data.uuid}).warning(
+            f'MariaDB create failed for namespace_key: {e}')
         return False
 
 
@@ -14902,8 +14936,8 @@ def _direct_get_namespace_key(
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for namespace_key {key_uuid}: {e}')
+        LOG.with_fields({'key_uuid': key_uuid}).warning(
+            f'MariaDB get failed for namespace_key: {e}')
         return None
 
 
@@ -14974,9 +15008,8 @@ def _direct_get_namespace_key_by_name(
         # "no such key". Raising here also means the database daemon's
         # GetNamespaceKeyByName servicer returns INTERNAL to its
         # clients instead of found=False (issue 3522).
-        LOG.warning(
-            f'MariaDB get failed for namespace_key '
-            f'(namespace={namespace!r}, name={name!r}): {e}')
+        LOG.with_fields({'namespace': namespace, 'key': name}).warning(
+            f'MariaDB get failed for namespace_key: {e}')
         raise exceptions.DatabaseUnavailable(
             f'namespace key {namespace}:{name} could not be read: {e}') from e
 
@@ -15000,8 +15033,8 @@ def _direct_delete_namespace_key(key_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for namespace_key {key_uuid}: {e}')
+        LOG.with_fields({'key_uuid': key_uuid}).warning(
+            f'MariaDB delete failed for namespace_key: {e}')
         return False
 
 
@@ -15082,10 +15115,10 @@ def _direct_find_namespace_keys(
         # the database daemon's FindNamespaceKeys servicer returns
         # INTERNAL to its clients instead of an empty listing
         # (issue 3522).
-        LOG.warning(
-            f'MariaDB find failed for namespace_keys '
-            f'(namespace={namespace!r}, '
-            f'include_expired={include_expired!r}): {e}')
+        LOG.with_fields({
+            'namespace': namespace,
+            'include_expired': include_expired
+        }).warning(f'MariaDB find failed for namespace_keys: {e}')
         raise exceptions.DatabaseUnavailable(
             f'namespace keys for {namespace} could not be listed: {e}') from e
 
@@ -15166,9 +15199,8 @@ def _direct_create_namespace_key_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for '
-            f'namespace_key_attributes {data.uuid}: {e}')
+        LOG.with_fields({'key_uuid': data.uuid}).warning(
+            f'MariaDB create failed for namespace_key_attributes: {e}')
         return False
 
 
@@ -15195,9 +15227,8 @@ def _direct_get_namespace_key_attributes(
                 provenance=_decode_optional_json_dict(result.provenance)
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for '
-            f'namespace_key_attributes {key_uuid}: {e}')
+        LOG.with_fields({'key_uuid': key_uuid}).warning(
+            f'MariaDB get failed for namespace_key_attributes: {e}')
         # None means "no such row" to callers, so a database failure
         # must raise instead of reading as an absent key (issue 3836).
         raise exceptions.DatabaseUnavailable(
@@ -15229,9 +15260,8 @@ def _direct_update_namespace_key_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB update failed for '
-            f'namespace_key_attributes {data.uuid}: {e}')
+        LOG.with_fields({'key_uuid': data.uuid}).warning(
+            f'MariaDB update failed for namespace_key_attributes: {e}')
         return False
 
 
@@ -15247,9 +15277,8 @@ def _direct_delete_namespace_key_attributes(key_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for '
-            f'namespace_key_attributes {key_uuid}: {e}')
+        LOG.with_fields({'key_uuid': key_uuid}).warning(
+            f'MariaDB delete failed for namespace_key_attributes: {e}')
         return False
 
 
@@ -15819,8 +15848,8 @@ def _direct_create_trusted_issuer(data: TrustedIssuerData) -> bool:
         # name is a caller error rather than a failure.
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for trusted_issuer {data.name}: {e}')
+        LOG.with_fields({'name': data.name}).warning(
+            f'MariaDB create failed for trusted_issuer: {e}')
         return False
 
 
@@ -15839,8 +15868,8 @@ def _direct_get_trusted_issuer(
             return TrustedIssuerData(
                 uuid=row.uuid, name=row.name, version=row.version)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for trusted_issuer {issuer_uuid}: {e}')
+        LOG.with_fields({'issuer_uuid': issuer_uuid}).warning(
+            f'MariaDB get failed for trusted_issuer: {e}')
         # None means "no such issuer" to callers, and both the CRUD API
         # and the exchange treat that as authoritative -- a 404, or a
         # refusal to believe an identity token. A database failure must
@@ -15870,8 +15899,8 @@ def _direct_get_trusted_issuer_by_name(
             return TrustedIssuerData(
                 uuid=row.uuid, name=row.name, version=row.version)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for trusted_issuer named {name}: {e}')
+        LOG.with_fields({'issuer': name}).warning(
+            f'MariaDB get by name failed for trusted_issuer: {e}')
         raise exceptions.DatabaseUnavailable(
             f'trusted issuer {name} could not be read: {e}') from e
 
@@ -15910,8 +15939,8 @@ def _direct_delete_trusted_issuer(issuer_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for trusted_issuer {issuer_uuid}: {e}')
+        LOG.with_fields({'issuer_uuid': issuer_uuid}).warning(
+            f'MariaDB delete failed for trusted_issuer: {e}')
         return False
 
 
@@ -15932,9 +15961,8 @@ def _direct_create_trusted_issuer_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB create failed for trusted_issuer_attributes '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'issuer_uuid': data.uuid}).warning(
+            f'MariaDB create failed for trusted_issuer_attributes: {e}')
         return False
 
 
@@ -15963,9 +15991,8 @@ def _direct_get_trusted_issuer_attributes(
                 oidc_scopes=row.oidc_scopes,
                 discovered_at=row.discovered_at)
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB get failed for trusted_issuer_attributes '
-            f'{issuer_uuid}: {e}')
+        LOG.with_fields({'issuer_uuid': issuer_uuid}).warning(
+            f'MariaDB get failed for trusted_issuer_attributes: {e}')
         # None means "no such row" to callers, so a database failure
         # must raise instead of reading as an absent issuer (issue
         # 3836).
@@ -16047,9 +16074,8 @@ def _direct_update_trusted_issuer_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB update failed for trusted_issuer_attributes '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'issuer_uuid': data.uuid}).warning(
+            f'MariaDB update failed for trusted_issuer_attributes: {e}')
         return False
 
 
@@ -16065,9 +16091,8 @@ def _direct_delete_trusted_issuer_attributes(issuer_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB delete failed for trusted_issuer_attributes '
-            f'{issuer_uuid}: {e}')
+        LOG.with_fields({'issuer_uuid': issuer_uuid}).warning(
+            f'MariaDB delete failed for trusted_issuer_attributes: {e}')
         return False
 
 
@@ -16551,9 +16576,10 @@ def _direct_create_mapping_rule(data: MappingRuleData) -> bool:
         # rule name within a namespace is a caller error, not a failure.
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for mapping_rule '
-            f'{data.namespace}/{data.name}: {e}')
+        LOG.with_fields({
+            'namespace': data.namespace,
+            'name': data.name
+        }).warning(f'MariaDB create failed for mapping_rule: {e}')
         return False
 
 
@@ -16570,7 +16596,8 @@ def _direct_get_mapping_rule(rule_uuid: UUID) -> Optional[MappingRuleData]:
                 return None
             return _mapping_rule_row_to_data(row)
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for mapping_rule {rule_uuid}: {e}')
+        LOG.with_fields({'rule_uuid': rule_uuid}).warning(
+            f'MariaDB get failed for mapping_rule: {e}')
         # None means "no such rule", which the exchange treats as
         # authoritative -- a refusal to mint. As above, a failed read
         # raises instead (issue 5017).
@@ -16599,8 +16626,8 @@ def _direct_get_mapping_rule_by_name(
                 return None
             return _mapping_rule_row_to_data(row)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for mapping_rule {namespace}/{name}: {e}')
+        LOG.with_fields({'namespace': namespace, 'name': name}).warning(
+            f'MariaDB get failed for mapping_rule: {e}')
         raise exceptions.DatabaseUnavailable(
             f'mapping rule {namespace}/{name} could not be read: {e}') from e
 
@@ -16623,8 +16650,8 @@ def _direct_get_mapping_rules_in_namespace(
         # An empty list would read as "this namespace federates with
         # nobody", which is a valid looking answer and therefore the
         # worst possible thing to invent during an outage.
-        LOG.warning(
-            f'MariaDB list failed for mapping_rules in {namespace}: {e}')
+        LOG.with_fields({'namespace': namespace}).warning(
+            f'MariaDB list failed for mapping_rules in: {e}')
         raise exceptions.DatabaseUnavailable(
             f'mapping rules in {namespace} could not be listed: {e}') from e
 
@@ -16703,8 +16730,8 @@ def _direct_find_mapping_rules(
         # a refusal the caller cannot tell from a decision. Issue 3522
         # established this for the analogous namespace key listing on
         # the same authentication path.
-        LOG.warning(
-            f'MariaDB find failed for mapping_rules (issuer={issuer!r}): {e}')
+        LOG.with_fields({'issuer': issuer}).warning(
+            f'MariaDB find failed for mapping_rules: {e}')
         raise exceptions.DatabaseUnavailable(
             f'mapping rules for issuer {issuer} could not be listed: '
             f'{e}') from e
@@ -16729,8 +16756,8 @@ def _direct_find_mapping_rules(
             # at all: a rule nobody can read grants nothing, so the
             # omission can only withhold a credential, never hand one
             # out.
-            LOG.warning(
-                f'Skipping unreadable mapping rule {row.uuid}: {e}')
+            LOG.with_fields({'rule_uuid': row.uuid}).warning(
+                f'Skipping unreadable mapping rule: {e}')
             continue
 
         results.append((
@@ -16757,7 +16784,8 @@ def _direct_delete_mapping_rule(rule_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for mapping_rule {rule_uuid}: {e}')
+        LOG.with_fields({'rule_uuid': rule_uuid}).warning(
+            f'MariaDB delete failed for mapping_rule: {e}')
         return False
 
 
@@ -16782,9 +16810,8 @@ def _direct_create_mapping_rule_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB create failed for mapping_rule_attributes '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'rule_uuid': data.uuid}).warning(
+            f'MariaDB create failed for mapping_rule_attributes: {e}')
         return False
 
 
@@ -16815,8 +16842,8 @@ def _direct_get_mapping_rule_attributes(
                 key_ttl=row.key_ttl,
                 key_name_prefix=row.key_name_prefix)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for mapping_rule_attributes {rule_uuid}: {e}')
+        LOG.with_fields({'rule_uuid': rule_uuid}).warning(
+            f'MariaDB get failed for mapping_rule_attributes: {e}')
         # None means "no such row" to callers, so a database failure
         # must raise instead of reading as an absent rule (issue 3836).
         raise exceptions.DatabaseUnavailable(
@@ -16880,9 +16907,8 @@ def _direct_update_mapping_rule_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB update failed for mapping_rule_attributes '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'rule_uuid': data.uuid}).warning(
+            f'MariaDB update failed for mapping_rule_attributes: {e}')
         return False
 
 
@@ -16898,9 +16924,8 @@ def _direct_delete_mapping_rule_attributes(rule_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            'MariaDB delete failed for mapping_rule_attributes '
-            f'{rule_uuid}: {e}')
+        LOG.with_fields({'rule_uuid': rule_uuid}).warning(
+            f'MariaDB delete failed for mapping_rule_attributes: {e}')
         return False
 
 
@@ -17305,8 +17330,8 @@ def _direct_create_artifact(artifact_uuid: UUID, artifact_type: str,
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for artifact {artifact_uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': artifact_uuid}).warning(
+            f'MariaDB create failed for artifact: {e}')
         return False
 
 
@@ -17332,8 +17357,8 @@ def _direct_get_artifact(artifact_uuid: UUID) -> Optional[ArtifactData]:
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for artifact {artifact_uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': artifact_uuid}).warning(
+            f'MariaDB get failed for artifact: {e}')
         return None
 
 
@@ -17391,11 +17416,11 @@ def _direct_find_artifacts(
                 for row in result
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB find failed for artifacts '
-            f'(states={criteria.states!r}, '
-            f'namespace={criteria.namespace!r}, '
-            f'name={criteria.name!r}): {e}')
+        LOG.with_fields({
+            'states': criteria.states,
+            'namespace': criteria.namespace,
+            'name': criteria.name
+        }).warning(f'MariaDB find failed for artifacts: {e}')
         return []
 
 
@@ -17428,8 +17453,8 @@ def _direct_update_artifact(data: ArtifactData) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB update failed for artifact {data.uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': data.uuid}).warning(
+            f'MariaDB update failed for artifact: {e}')
         return False
 
 
@@ -17445,8 +17470,8 @@ def _direct_delete_artifact(artifact_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for artifact {artifact_uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': artifact_uuid}).warning(
+            f'MariaDB delete failed for artifact: {e}')
         return False
 
 
@@ -17475,9 +17500,8 @@ def _direct_create_artifact_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for artifact_attributes '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': data.uuid}).warning(
+            f'MariaDB create failed for artifact_attributes: {e}')
         return False
 
 
@@ -17503,9 +17527,8 @@ def _direct_get_artifact_attributes(
                 fetch_progress=result.fetch_progress
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for artifact_attributes '
-            f'{artifact_uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': artifact_uuid}).warning(
+            f'MariaDB get failed for artifact_attributes: {e}')
         return None
 
 
@@ -17556,9 +17579,8 @@ def _direct_update_artifact_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB update failed for artifact_attributes '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': data.uuid}).warning(
+            f'MariaDB update failed for artifact_attributes: {e}')
         return False
 
 
@@ -17574,9 +17596,8 @@ def _direct_delete_artifact_attributes(artifact_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for artifact_attributes '
-            f'{artifact_uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': artifact_uuid}).warning(
+            f'MariaDB delete failed for artifact_attributes: {e}')
         return False
 
 
@@ -17603,9 +17624,10 @@ def _direct_create_artifact_index(artifact_uuid: UUID, index_number: int,
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for artifact_index '
-            f'{artifact_uuid}/{index_number}: {e}')
+        LOG.with_fields({
+            'artifact_uuid': artifact_uuid,
+            'index_number': index_number
+        }).warning(f'MariaDB create failed for artifact_index: {e}')
         return False
 
 
@@ -17635,9 +17657,10 @@ def _direct_get_artifact_index(
                 blob_uuid=result.blob_uuid
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for artifact_index '
-            f'{artifact_uuid}/{index_number}: {e}')
+        LOG.with_fields({
+            'artifact_uuid': artifact_uuid,
+            'index_number': index_number
+        }).warning(f'MariaDB get failed for artifact_index: {e}')
         return None
 
 
@@ -17663,9 +17686,8 @@ def _direct_get_all_artifact_indexes(
                 for row in result
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB query failed for artifact_indexes '
-            f'{artifact_uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': artifact_uuid}).warning(
+            f'MariaDB query failed for artifact_indexes: {e}')
         return []
 
 
@@ -17687,9 +17709,10 @@ def _direct_delete_artifact_index(artifact_uuid: UUID,
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for artifact_index '
-            f'{artifact_uuid}/{index_number}: {e}')
+        LOG.with_fields({
+            'artifact_uuid': artifact_uuid,
+            'index_number': index_number
+        }).warning(f'MariaDB delete failed for artifact_index: {e}')
         return False
 
 
@@ -17707,9 +17730,8 @@ def _direct_delete_all_artifact_indexes(artifact_uuid: UUID) -> int:
             conn.commit()
             return result.rowcount
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete all failed for artifact_indexes '
-            f'{artifact_uuid}: {e}')
+        LOG.with_fields({'artifact_uuid': artifact_uuid}).warning(
+            f'MariaDB delete all failed for artifact_indexes: {e}')
         return 0
 
 
@@ -18623,9 +18645,14 @@ def _migrate_duplicate_interface_orders(
             conn.execute(sa.update(table)
                          .where(table.c.uuid == ni_uuid)
                          .values(order=next_order))
-            LOG.warning(
-                f'Interface {ni_uuid} shared order {order} on instance '
-                f'{instance_uuid} and has been moved to {next_order}')
+            LOG.with_fields({
+                'interface_uuid': ni_uuid,
+                'instance_uuid': instance_uuid,
+                'order': order,
+                'new_order': next_order
+            }).warning(
+                'Interface shared its order with another on its instance and '
+                'has been moved to a new one')
             next_order += 1
             moved += 1
         conn.commit()
@@ -18725,9 +18752,8 @@ def _direct_create_network_interface(data: NetworkInterfaceData) -> bool:
         # hands it to a second guest.
         return _network_interface_already_inserted(engine, table, data)
     except SQLAlchemyError as e:
-        LOG.warning(
-            f'MariaDB create failed for network_interface '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'interface_uuid': data.uuid}).warning(
+            f'MariaDB create failed for network_interface: {e}')
         raise exceptions.DatabaseUnavailable(
             f'network interface {data.uuid} could not be created: {e}'
         ) from e
@@ -18756,9 +18782,8 @@ def _network_interface_already_inserted(
             row = conn.execute(
                 sa.select(table).where(table.c.uuid == data.uuid)).fetchone()
     except SQLAlchemyError as e:
-        LOG.warning(
-            f'MariaDB read failed for refused network_interface '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'interface_uuid': data.uuid}).warning(
+            f'MariaDB read failed for refused network_interface: {e}')
         raise exceptions.DatabaseUnavailable(
             f'network interface {data.uuid} could not be created: {e}'
         ) from e
@@ -18809,8 +18834,8 @@ def _direct_get_network_interface(
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for network_interface {ni_uuid}: {e}')
+        LOG.with_fields({'interface_uuid': ni_uuid}).warning(
+            f'MariaDB get failed for network_interface: {e}')
         return None
 
 
@@ -18847,9 +18872,8 @@ def _direct_get_network_interfaces_by_instance(
                 for row in result
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB query failed for network_interfaces by '
-            f'instance {instance_uuid}: {e}')
+        LOG.with_fields({'instance_uuid': instance_uuid}).warning(
+            f'MariaDB query failed for network_interfaces by instance: {e}')
         return []
 
 
@@ -18886,9 +18910,8 @@ def _direct_get_network_interfaces_by_network(
                 for row in result
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB query failed for network_interfaces by '
-            f'network {network_uuid}: {e}')
+        LOG.with_fields({'network_uuid': network_uuid}).warning(
+            f'MariaDB query failed for network_interfaces by network: {e}')
         return []
 
 
@@ -18967,13 +18990,13 @@ def _direct_find_network_interfaces(
                 for row in result
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB find failed for network_interfaces '
-            f'(states={criteria.states!r}, '
-            f'namespace={criteria.namespace!r}, '
-            f'name={criteria.name!r}, '
-            f'network_uuid={criteria.network_uuid!r}, '
-            f'instance_uuid={criteria.instance_uuid!r}): {e}')
+        LOG.with_fields({
+            'states': criteria.states,
+            'namespace': criteria.namespace,
+            'name': criteria.name,
+            'network_uuid': criteria.network_uuid,
+            'instance_uuid': criteria.instance_uuid
+        }).warning(f'MariaDB find failed for network_interfaces: {e}')
         return []
 
 
@@ -18996,9 +19019,8 @@ def _direct_delete_network_interface(ni_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for network_interface '
-            f'{ni_uuid}: {e}')
+        LOG.with_fields({'interface_uuid': ni_uuid}).warning(
+            f'MariaDB delete failed for network_interface: {e}')
         return False
 
 
@@ -19034,9 +19056,8 @@ def _direct_update_network_interface(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB update failed for network_interface '
-            f'{data.uuid}: {e}')
+        LOG.with_fields({'interface_uuid': data.uuid}).warning(
+            f'MariaDB update failed for network_interface: {e}')
         return False
 
 
@@ -19061,9 +19082,8 @@ def _direct_create_network_interface_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for '
-            f'network_interface_attributes {data.uuid}: {e}')
+        LOG.with_fields({'interface_uuid': data.uuid}).warning(
+            f'MariaDB create failed for network_interface_attributes: {e}')
         return False
 
 
@@ -19086,9 +19106,8 @@ def _direct_get_network_interface_attributes(
                 floating_address=result.floating_address,
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for '
-            f'network_interface_attributes {ni_uuid}: {e}')
+        LOG.with_fields({'interface_uuid': ni_uuid}).warning(
+            f'MariaDB get failed for network_interface_attributes: {e}')
         return None
 
 
@@ -19107,9 +19126,8 @@ def _direct_update_network_interface_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB update failed for '
-            f'network_interface_attributes {data.uuid}: {e}')
+        LOG.with_fields({'interface_uuid': data.uuid}).warning(
+            f'MariaDB update failed for network_interface_attributes: {e}')
         return False
 
 
@@ -19126,9 +19144,8 @@ def _direct_delete_network_interface_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for '
-            f'network_interface_attributes {ni_uuid}: {e}')
+        LOG.with_fields({'interface_uuid': ni_uuid}).warning(
+            f'MariaDB delete failed for network_interface_attributes: {e}')
         return False
 
 
@@ -19676,7 +19693,8 @@ def _direct_create_ipam(data: IPAMData) -> bool:
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(f'MariaDB create failed for ipam {data.uuid}: {e}')
+        LOG.with_fields({'ipam_uuid': data.uuid}).warning(
+            f'MariaDB create failed for ipam: {e}')
         return False
 
 
@@ -19708,7 +19726,8 @@ def _direct_get_ipam(ipam_uuid: UUID) -> Optional[IPAMData]:
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for ipam {ipam_uuid}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid}).warning(
+            f'MariaDB get failed for ipam: {e}')
         return None
 
 
@@ -19731,7 +19750,8 @@ def _direct_delete_ipam(ipam_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for ipam {ipam_uuid}: {e}')
+        LOG.with_fields({'ipam_uuid': ipam_uuid}).warning(
+            f'MariaDB delete failed for ipam: {e}')
         return False
 
 
@@ -19763,7 +19783,8 @@ def _direct_update_ipam(data: IPAMData) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB update failed for ipam {data.uuid}: {e}')
+        LOG.with_fields({'ipam_uuid': data.uuid}).warning(
+            f'MariaDB update failed for ipam: {e}')
         return False
 
 
@@ -20104,8 +20125,8 @@ def _direct_create_network(data: NetworkData) -> bool:
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for network {data.uuid}: {e}')
+        LOG.with_fields({'network_uuid': data.uuid}).warning(
+            f'MariaDB create failed for network: {e}')
         return False
 
 
@@ -20145,8 +20166,8 @@ def _direct_get_network(
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for network {net_uuid}: {e}')
+        LOG.with_fields({'network_uuid': net_uuid}).warning(
+            f'MariaDB get failed for network: {e}')
         return None
 
 
@@ -20341,11 +20362,11 @@ def _direct_find_networks(
                 for row in result
             ]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB find failed for networks '
-            f'(states={criteria.states!r}, '
-            f'namespace={criteria.namespace!r}, '
-            f'name={criteria.name!r}): {e}')
+        LOG.with_fields({
+            'states': criteria.states,
+            'namespace': criteria.namespace,
+            'name': criteria.name
+        }).warning(f'MariaDB find failed for networks: {e}')
         return []
 
 
@@ -20369,8 +20390,8 @@ def _direct_delete_network(net_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for network {net_uuid}: {e}')
+        LOG.with_fields({'network_uuid': net_uuid}).warning(
+            f'MariaDB delete failed for network: {e}')
         return False
 
 
@@ -20392,9 +20413,8 @@ def _direct_create_network_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for '
-            f'network_attributes {data.uuid}: {e}')
+        LOG.with_fields({'network_uuid': data.uuid}).warning(
+            f'MariaDB create failed for network_attributes: {e}')
         return False
 
 
@@ -20423,9 +20443,8 @@ def _direct_get_network_attributes(
                 hosteddns=dns if dns else {},
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for '
-            f'network_attributes {net_uuid}: {e}')
+        LOG.with_fields({'network_uuid': net_uuid}).warning(
+            f'MariaDB get failed for network_attributes: {e}')
         return None
 
 
@@ -20495,9 +20514,8 @@ def _direct_update_network_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB update failed for '
-            f'network_attributes {data.uuid}: {e}')
+        LOG.with_fields({'network_uuid': data.uuid}).warning(
+            f'MariaDB update failed for network_attributes: {e}')
         return False
 
 
@@ -20515,9 +20533,8 @@ def _direct_delete_network_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for '
-            f'network_attributes {net_uuid}: {e}')
+        LOG.with_fields({'network_uuid': net_uuid}).warning(
+            f'MariaDB delete failed for network_attributes: {e}')
         return False
 
 
@@ -21230,9 +21247,8 @@ def _direct_create_agent_operation(data: AgentOperationData) -> bool:
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for '
-            f'agent_operation {data.uuid}: {e}')
+        LOG.with_fields({'agentoperation_uuid': data.uuid}).warning(
+            f'MariaDB create failed for agent_operation: {e}')
         return False
 
 
@@ -21288,9 +21304,8 @@ def _direct_get_agent_operation(
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for '
-            f'agent_operation {aop_uuid}: {e}')
+        LOG.with_fields({'agentoperation_uuid': aop_uuid}).warning(
+            f'MariaDB get failed for agent_operation: {e}')
         return None
 
 
@@ -21314,9 +21329,8 @@ def _direct_delete_agent_operation(aop_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for '
-            f'agent_operation {aop_uuid}: {e}')
+        LOG.with_fields({'agentoperation_uuid': aop_uuid}).warning(
+            f'MariaDB delete failed for agent_operation: {e}')
         return False
 
 
@@ -21347,9 +21361,8 @@ def _direct_create_agent_operation_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for '
-            f'agent_operation_attributes {data.uuid}: {e}')
+        LOG.with_fields({'agentoperation_uuid': data.uuid}).warning(
+            f'MariaDB create failed for agent_operation_attributes: {e}')
         return False
 
 
@@ -21402,9 +21415,8 @@ def _direct_get_agent_operation_attributes_checked(
                 dependency_wait_started=result.dependency_wait_started,
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for '
-            f'agent_operation_attributes {aop_uuid}: {e}')
+        LOG.with_fields({'agentoperation_uuid': aop_uuid}).warning(
+            f'MariaDB get failed for agent_operation_attributes: {e}')
         return False, None
 
 
@@ -21459,9 +21471,8 @@ def _direct_update_agent_operation_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB update failed for '
-            f'agent_operation_attributes {data.uuid}: {e}')
+        LOG.with_fields({'agentoperation_uuid': data.uuid}).warning(
+            f'MariaDB update failed for agent_operation_attributes: {e}')
         return False
 
 
@@ -21479,9 +21490,8 @@ def _direct_delete_agent_operation_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for '
-            f'agent_operation_attributes {aop_uuid}: {e}')
+        LOG.with_fields({'agentoperation_uuid': aop_uuid}).warning(
+            f'MariaDB delete failed for agent_operation_attributes: {e}')
         return False
 
 
@@ -21622,9 +21632,8 @@ def _grpc_get_agent_operation_attributes_checked(
         # raises -- and lets the DatabaseUnavailable an exhausted retry
         # budget raises propagate -- exactly as
         # _grpc_get_state_checked() does, for the reason it records.
-        LOG.error(
-            f'gRPC GetAgentOperationAttributes failed for '
-            f'{aop_uuid}: {e}')
+        LOG.with_fields({'agentoperation_uuid': aop_uuid}).error(
+            f'gRPC GetAgentOperationAttributes failed: {e}')
         return False, None
 
 
@@ -22033,9 +22042,8 @@ def _direct_create_instance(data: InstanceData) -> bool:
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for '
-            f'instance {data.uuid}: {e}')
+        LOG.with_fields({'instance_uuid': data.uuid}).warning(
+            f'MariaDB create failed for instance: {e}')
         return False
 
 
@@ -22105,9 +22113,8 @@ def _direct_get_instance(
                 version=result.version
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for '
-            f'instance {inst_uuid}: {e}')
+        LOG.with_fields({'instance_uuid': inst_uuid}).warning(
+            f'MariaDB get failed for instance: {e}')
         if strict:
             raise exceptions.DatabaseUnavailable(
                 f'instance {inst_uuid} could not be read: {e}') from e
@@ -22243,11 +22250,11 @@ def _direct_find_instances(
                 ))
             return results
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB find failed for instances '
-            f'(states={criteria.states!r}, '
-            f'namespace={criteria.namespace!r}, '
-            f'name={criteria.name!r}): {e}')
+        LOG.with_fields({
+            'states': criteria.states,
+            'namespace': criteria.namespace,
+            'name': criteria.name
+        }).warning(f'MariaDB find failed for instances: {e}')
         return []
 
 
@@ -22290,9 +22297,8 @@ def _direct_delete_instance(inst_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for '
-            f'instance {inst_uuid}: {e}')
+        LOG.with_fields({'instance_uuid': inst_uuid}).warning(
+            f'MariaDB delete failed for instance: {e}')
         return False
 
 
@@ -22327,9 +22333,8 @@ def _direct_create_instance_attributes(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB create failed for '
-            f'instance_attributes {data.uuid}: {e}')
+        LOG.with_fields({'instance_uuid': data.uuid}).warning(
+            f'MariaDB create failed for instance_attributes: {e}')
         return False
 
 
@@ -22384,9 +22389,8 @@ def _direct_get_instance_attributes(
                 vsock_cids=vsock_cids,
             )
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get failed for '
-            f'instance_attributes {inst_uuid}: {e}')
+        LOG.with_fields({'instance_uuid': inst_uuid}).warning(
+            f'MariaDB get failed for instance_attributes: {e}')
         return None
 
 
@@ -22445,9 +22449,8 @@ def _direct_update_instance_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB update failed for '
-            f'instance_attributes {data.uuid}: {e}')
+        LOG.with_fields({'instance_uuid': data.uuid}).warning(
+            f'MariaDB update failed for instance_attributes: {e}')
         return False
 
 
@@ -22465,9 +22468,8 @@ def _direct_delete_instance_attributes(
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for '
-            f'instance_attributes {inst_uuid}: {e}')
+        LOG.with_fields({'instance_uuid': inst_uuid}).warning(
+            f'MariaDB delete failed for instance_attributes: {e}')
         return False
 
 
@@ -22509,9 +22511,8 @@ def _direct_get_consumed_ports_for_node(
                     if value:
                         consumed.append(int(value))
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB query failed for consumed ports '
-            f'on node {node_uuid}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB query failed for consumed ports on node: {e}')
     return consumed
 
 
@@ -22550,9 +22551,9 @@ def _direct_is_vsock_cid_in_use(cid: int) -> bool:
             result = conn.execute(stmt, {'cid_json': str(cid)}).first()
             return result is not None
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB query failed for vsock CID '
-            f'{cid}: {e} (returning in_use=True as fail-safe)')
+        LOG.with_fields({'cid': cid}).warning(
+            f'MariaDB query failed for vsock CID: {e} (returning in_use=True '
+            'as fail-safe)')
         return True
 
 
@@ -22890,9 +22891,9 @@ def _grpc_is_vsock_cid_in_use(cid: int) -> bool:
         # bounded, because closing it here while the caller looped
         # without a bound of its own turned an outage into a full-speed
         # spin under a cluster-wide lock (issue 5208).
-        LOG.error(
-            f'gRPC IsVsockCidInUse failed for CID {cid}: {e} '
-            f'(returning in_use=True as fail-safe)')
+        LOG.with_fields({'cid': cid}).error(
+            f'gRPC IsVsockCidInUse failed: {e} (returning in_use=True as '
+            'fail-safe)')
         return True
 
 
@@ -23149,7 +23150,8 @@ def _direct_upsert_node_metrics(
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(f'MariaDB upsert failed for node_metrics {node_uuid}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB upsert failed for node_metrics: {e}')
         return False
 
 
@@ -23177,7 +23179,8 @@ def _direct_get_node_metrics(node_uuid: UUID) -> Optional[dict[str, Any]]:
                 'metrics': result.metrics_json or {}
             }
     except OperationalError as e:
-        LOG.warning(f'MariaDB get failed for node_metrics {node_uuid}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB get failed for node_metrics: {e}')
         return None
 
 
@@ -23217,7 +23220,8 @@ def _direct_delete_node_metrics(node_uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB delete failed for node_metrics {node_uuid}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB delete failed for node_metrics: {e}')
         return False
 
 
@@ -23402,6 +23406,7 @@ def _direct_create_cluster_operation(
     engine = _get_engine()
     table = _get_cluster_operations_table()
 
+    log = LOG.with_fields({'operation_uuid': uuid})
     try:
         with engine.connect() as conn:
             stmt = sa.insert(table).values(
@@ -23418,12 +23423,12 @@ def _direct_create_cluster_operation(
             conn.commit()
             return True
     except IntegrityError:
-        LOG.warning(
-            f'MariaDB insert refused duplicate cluster_operation {uuid}')
+        log.warning(
+            'MariaDB insert refused duplicate cluster_operation')
         return False
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB insert failed for cluster_operation {uuid}: {e}')
+        log.warning(
+            f'MariaDB insert failed for cluster_operation: {e}')
         return False
 
 
@@ -23453,8 +23458,8 @@ def _direct_get_cluster_operation(
         # cluster operations (issue 3716). Raising also means the
         # database daemon's GetClusterOperation servicer returns
         # INTERNAL to its clients instead of found=False.
-        LOG.warning(
-            f'MariaDB get failed for cluster_operation {uuid}: {e}')
+        LOG.with_fields({'operation_uuid': uuid}).warning(
+            f'MariaDB get failed for cluster_operation: {e}')
         raise exceptions.DatabaseUnavailable(
             f'cluster operation {uuid} could not be read: {e}') from e
 
@@ -23473,9 +23478,8 @@ def _direct_get_cluster_operations_by_node(
             result = conn.execute(stmt).fetchall()
             return [_cluster_operation_row_to_dict(row) for row in result]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB query failed for cluster_operations '
-            f'by node {node_uuid}: {e}')
+        LOG.with_fields({'node_uuid': node_uuid}).warning(
+            f'MariaDB query failed for cluster_operations by node: {e}')
         return []
 
 
@@ -23555,9 +23559,12 @@ def _direct_list_cluster_operations_for_target(
                 ops.append(op)
             return ops
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB query failed for list_cluster_operations_for_target '
-            f'{target_object_type}/{target_uuid}: {e}')
+        LOG.with_fields({
+            'target_object_type': target_object_type,
+            'target_uuid': target_uuid
+        }).warning(
+            'MariaDB query failed for list_cluster_operations_for_target: '
+            f'{e}')
         return []
 
 
@@ -23573,8 +23580,8 @@ def _direct_delete_cluster_operation(uuid: UUID) -> bool:
             conn.commit()
             return result.rowcount > 0
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for cluster_operation {uuid}: {e}')
+        LOG.with_fields({'operation_uuid': uuid}).warning(
+            f'MariaDB delete failed for cluster_operation: {e}')
         return False
 
 
@@ -23726,6 +23733,7 @@ def _direct_create_and_enqueue_cluster_operation(
 
             conn.commit()
 
+    log = LOG.with_fields({'operation_uuid': op_uuid})
     try:
         _retry_on_deadlock(
             _do_create_and_enqueue,
@@ -23747,19 +23755,18 @@ def _direct_create_and_enqueue_cluster_operation(
             existing = None
         if (existing is not None and
                 existing.get('operation_type') == operation_type):
-            LOG.warning(
-                f'MariaDB atomic create+enqueue found cluster_operation '
-                f'{op_uuid} already committed by an earlier attempt, '
-                f'treating as enqueued')
+            log.warning(
+                'MariaDB atomic create+enqueue found cluster_operation '
+                'already committed by an earlier attempt, treating as '
+                'enqueued')
             return True, ''
-        LOG.warning(
-            f'MariaDB atomic create+enqueue refused duplicate '
-            f'cluster_operation {op_uuid}: {e}')
+        log.warning(
+            'MariaDB atomic create+enqueue refused duplicate '
+            f'cluster_operation: {e}')
         return False, f'duplicate cluster_operation uuid {op_uuid}'
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB atomic create+enqueue failed for '
-            f'cluster_operation {op_uuid}: {e}')
+        log.warning(
+            f'MariaDB atomic create+enqueue failed for cluster_operation: {e}')
         return False, _RESULT_ERROR_DATABASE
 
 
@@ -23797,9 +23804,8 @@ def _direct_set_cluster_operation_error(
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB write failed for cluster_operation_error '
-            f'{op_uuid}: {e}')
+        LOG.with_fields({'operation_uuid': op_uuid}).warning(
+            f'MariaDB write failed for cluster_operation_error: {e}')
         return False
 
 
@@ -23817,9 +23823,8 @@ def _direct_get_cluster_operation_error(
                 return None
             return ErrorReport.model_validate(result.error_report)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB read failed for cluster_operation_error '
-            f'{op_uuid}: {e}')
+        LOG.with_fields({'operation_uuid': op_uuid}).warning(
+            f'MariaDB read failed for cluster_operation_error: {e}')
         return None
 
 
@@ -23839,9 +23844,8 @@ def _direct_delete_cluster_operation_error(op_uuid: UUID) -> bool:
             conn.commit()
             return True
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete failed for cluster_operation_error '
-            f'{op_uuid}: {e}')
+        LOG.with_fields({'operation_uuid': op_uuid}).warning(
+            f'MariaDB delete failed for cluster_operation_error: {e}')
         return False
 
 
@@ -23883,8 +23887,8 @@ def _direct_record_federated_exchange(
     except IntegrityError:
         return False
     except OperationalError as e:
-        LOG.error(f'MariaDB write failed for federation_replay '
-                  f'{token_id}/{rule_uuid}: {e}')
+        LOG.with_fields({'token_id': token_id, 'rule_uuid': rule_uuid}).error(
+            f'MariaDB write failed for federation_replay: {e}')
         raise exceptions.DatabaseUnavailable(
             f'federated exchange replay check failed: {e}') from e
 
@@ -23921,8 +23925,8 @@ def _direct_count_federated_attempt(source: str, window_start: int) -> int:
             # than zero, which would read as "no attempts yet".
             return int(result.attempts) if result else 1
     except (IntegrityError, OperationalError) as e:
-        LOG.error(f'MariaDB write failed for federation_rate_limits '
-                  f'{source}: {e}')
+        LOG.with_fields({'source': source}).error(
+            f'MariaDB write failed for federation_rate_limits: {e}')
         raise exceptions.DatabaseUnavailable(
             f'federated exchange rate limit check failed: {e}') from e
 
@@ -24105,9 +24109,8 @@ def _grpc_create_and_enqueue_cluster_operation(
     except exceptions.DatabaseCallFailed as e:
         # This wrapper answers (did not succeed, why), which is exactly
         # what a failed call is, so it keeps answering it (issue 3373).
-        LOG.warning(
-            f'gRPC CreateAndEnqueueClusterOperation failed for '
-            f'{op_uuid}: {e}')
+        LOG.with_fields({'operation_uuid': op_uuid}).warning(
+            f'gRPC CreateAndEnqueueClusterOperation failed: {e}')
         return False, _RESULT_ERROR_UNAVAILABLE
 
 
@@ -24297,9 +24300,10 @@ def _grpc_work_queue_resolve(
         queue_name=queue_name, job_name=job_name)
     reply = _grpc_call(stub.Resolve, request)
     if not reply.success:
-        LOG.error(
-            f'gRPC Resolve failed for {queue_name}/{job_name}: '
-            f'{reply.error}')
+        LOG.with_fields({
+            'queue_name': queue_name,
+            'job_name': job_name
+        }).error(f'gRPC Resolve failed: {reply.error}')
 
 
 def _grpc_work_queue_length(
@@ -24329,9 +24333,8 @@ def _grpc_work_queue_restart(queue_name: str) -> None:
     request = database_pb2.RestartQueueRequest(queue_name=queue_name)
     reply = _grpc_call(stub.RestartQueue, request)
     if not reply.success:
-        LOG.error(
-            f'gRPC RestartQueue failed for {queue_name}: '
-            f'{reply.error}')
+        LOG.with_fields({'queue_name': queue_name}).error(
+            f'gRPC RestartQueue failed: {reply.error}')
 
 
 def _grpc_work_queue_restart_claims_by(
@@ -24344,23 +24347,22 @@ def _grpc_work_queue_restart_claims_by(
     this exists to avoid (issue 4652). The claims are left to the reaper
     instead, as they were before. Returns whether the claims were cleared.
     """
+    log = LOG.with_fields({'queue_name': queue_name})
     try:
         stub = _get_database_stub()
         request = database_pb2.RestartQueueClaimsByRequest(
             queue_name=queue_name, claimed_by=claimed_by)
         reply = _grpc_call(stub.RestartQueueClaimsBy, request)
         if not reply.success:
-            LOG.error(
-                f'gRPC RestartQueueClaimsBy failed for {queue_name}: '
-                f'{reply.error}')
+            log.error(
+                f'gRPC RestartQueueClaimsBy failed: {reply.error}')
         return bool(reply.success)
     except exceptions.DatabaseCallFailed as e:
         if e.code() != grpc.StatusCode.UNIMPLEMENTED:
             raise
-        LOG.warning(
-            f'gRPC RestartQueueClaimsBy is not implemented by this '
-            f'database service, leaving the claims {claimed_by} holds '
-            f'on {queue_name} to the reaper')
+        log.with_fields({'claimed_by': claimed_by}).warning(
+            'gRPC RestartQueueClaimsBy is not implemented by this database '
+            'service, leaving the claims to the reaper')
         return False
 
 
@@ -24570,12 +24572,13 @@ def _grpc_find_existing_coalescible_op(
     except exceptions.DatabaseCallFailed as e:
         if e.code() != grpc.StatusCode.UNIMPLEMENTED:
             raise
-        LOG.warning(
-            f'gRPC FindExistingCoalescibleOpV2 is not implemented by '
-            f'this database service, enqueue-side coalescing is '
-            f'unavailable for '
-            f'{operation_type}/{_coalescible_key_description(keys)}/'
-            f'{task_name}')
+        LOG.with_fields({
+            'operation_type': operation_type,
+            'keys': _coalescible_key_description(keys),
+            'task': task_name
+        }).warning(
+            'gRPC FindExistingCoalescibleOpV2 is not implemented by this '
+            'database service, enqueue-side coalescing is unavailable')
         raise exceptions.CoalescingUnavailable(
             'FindExistingCoalescibleOpV2 is not implemented by this '
             'database service') from e
@@ -24606,11 +24609,12 @@ def _grpc_claim_coalescible_siblings(
     except exceptions.DatabaseCallFailed as e:
         if e.code() != grpc.StatusCode.UNIMPLEMENTED:
             raise
-        LOG.warning(
-            f'gRPC ClaimCoalescibleSiblingsV2 is not implemented by '
-            f'this database service, the coalescing fold is '
-            f'unavailable for '
-            f'{operation_type}/{_coalescible_key_description(keys)}')
+        LOG.with_fields({
+            'operation_type': operation_type,
+            'keys': _coalescible_key_description(keys)
+        }).warning(
+            'gRPC ClaimCoalescibleSiblingsV2 is not implemented by this '
+            'database service, the coalescing fold is unavailable')
         raise exceptions.CoalescingUnavailable(
             'ClaimCoalescibleSiblingsV2 is not implemented by this '
             'database service') from e
@@ -24648,11 +24652,12 @@ def _grpc_fold_coalescible_siblings(
     except exceptions.DatabaseCallFailed as e:
         if e.code() != grpc.StatusCode.UNIMPLEMENTED:
             raise
-        LOG.warning(
-            f'gRPC FoldCoalescibleSiblings is not implemented by '
-            f'this database service, the coalescing fold is '
-            f'unavailable for '
-            f'{operation_type}/{_coalescible_key_description(keys)}')
+        LOG.with_fields({
+            'operation_type': operation_type,
+            'keys': _coalescible_key_description(keys)
+        }).warning(
+            'gRPC FoldCoalescibleSiblings is not implemented by this '
+            'database service, the coalescing fold is unavailable')
         raise exceptions.CoalescingUnavailable(
             'FoldCoalescibleSiblings is not implemented by this '
             'database service') from e
@@ -25033,8 +25038,8 @@ def _direct_work_queue_enqueue(
             conn.execute(stmt)
             conn.commit()
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB insert failed for work_queue {queue_name}: {e}')
+        LOG.with_fields({'queue_name': queue_name}).warning(
+            f'MariaDB insert failed for work_queue: {e}')
         raise exceptions.CannotEnqueueWork(
             f'work_queue insert failed for {queue_name}') from e
 
@@ -25135,12 +25140,11 @@ def _direct_work_queue_resolve(
     engine = _get_engine()
     table = _get_work_queue_table()
 
+    log = LOG.with_fields({'queue_name': queue_name, 'job_name': job_name})
     try:
         job_id = int(job_name)
     except ValueError:
-        LOG.warning(
-            f'work_queue resolve: non-numeric job_name '
-            f'{job_name!r} for queue {queue_name}')
+        log.warning('work_queue resolve given a non-numeric job_name')
         return
 
     try:
@@ -25151,9 +25155,7 @@ def _direct_work_queue_resolve(
             conn.execute(stmt)
             conn.commit()
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB resolve failed for work_queue '
-            f'{queue_name}/{job_name}: {e}')
+        log.warning(f'MariaDB resolve failed for work_queue: {e}')
 
 
 def _direct_work_queue_length(
@@ -25206,9 +25208,8 @@ def _direct_work_queue_length(
                 conn.execute(deferred_stmt).scalar() or 0)
             return processing, queued, deferred
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB length query failed for work_queue '
-            f'{queue_name}: {e}')
+        LOG.with_fields({'queue_name': queue_name}).warning(
+            f'MariaDB length query failed for work_queue: {e}')
         return None
 
 
@@ -25245,9 +25246,8 @@ def _direct_work_queue_restart(
             conn.commit()
             return int(result.rowcount or 0)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB restart failed for work_queue '
-            f'{queue_name}: {e}')
+        LOG.with_fields({'queue_name': queue_name}).warning(
+            f'MariaDB restart failed for work_queue: {e}')
         return 0
 
 
@@ -25396,9 +25396,8 @@ def _direct_work_queue_clear_claim(row_id: int) -> bool:
             conn.commit()
             return bool(result.rowcount)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB clear_claim failed for work_queue '
-            f'row {row_id}: {e}')
+        LOG.with_fields({'row_id': row_id}).warning(
+            f'MariaDB clear_claim failed for work_queue row: {e}')
         return False
 
 
@@ -25420,9 +25419,8 @@ def _direct_work_queue_delete_row(row_id: int) -> bool:
             conn.commit()
             return bool(result.rowcount)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete_row failed for work_queue '
-            f'row {row_id}: {e}')
+        LOG.with_fields({'row_id': row_id}).warning(
+            f'MariaDB delete_row failed for work_queue row: {e}')
         return False
 
 
@@ -25544,10 +25542,10 @@ def _coalescible_preflight(
             (column, _maybe_uuid(value)) for column, value in keys]
         coerced = [_maybe_uuid(u) for u in uuids]
     except (ValueError, AttributeError, TypeError) as e:
-        LOG.warning(
-            f'{caller} skipped, malformed uuid in '
-            f'{_coalescible_key_description(keys)} '
-            f'{[str(u) for u in uuids]}: {e}')
+        LOG.with_fields({
+            'keys': _coalescible_key_description(keys),
+            'uuids': [str(u) for u in uuids]
+        }).warning(f'{caller} skipped, malformed uuid: {e}')
         return None
 
     return state_object_type, coerced_keys, coerced
@@ -25802,10 +25800,11 @@ def _direct_find_existing_coalescible_op(
                 return None
             return str(row.uuid)
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB find_existing_coalescible_op failed for '
-            f'{operation_type}/{_coalescible_key_description(keys)}/'
-            f'{task_name}: {e}')
+        LOG.with_fields({
+            'operation_type': operation_type,
+            'keys': _coalescible_key_description(keys),
+            'task': task_name
+        }).warning(f'MariaDB find_existing_coalescible_op failed: {e}')
         return None
 
 
@@ -25947,9 +25946,10 @@ def _direct_claim_coalescible_siblings(
             conn.commit()
             return folded_uuids
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB claim_coalescible_siblings failed for '
-            f'{operation_type}/{_coalescible_key_description(keys)}: {e}')
+        LOG.with_fields({
+            'operation_type': operation_type,
+            'keys': _coalescible_key_description(keys)
+        }).warning(f'MariaDB claim_coalescible_siblings failed: {e}')
         return []
 
 
@@ -26228,9 +26228,8 @@ def _direct_acquire_cluster_lock(
         return _retry_on_deadlock(
             _do_acquire, f'acquire_cluster_lock({lock_key})')
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB acquire_cluster_lock failed for '
-            f'{lock_key}: {e}')
+        LOG.with_fields({'lock_key': lock_key}).warning(
+            f'MariaDB acquire_cluster_lock failed: {e}')
         return False
 
 
@@ -26269,9 +26268,8 @@ def _direct_refresh_cluster_lock(
         return _retry_on_deadlock(
             _do_refresh, f'refresh_cluster_lock({lock_key})')
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB refresh_cluster_lock failed for '
-            f'{lock_key}: {e}')
+        LOG.with_fields({'lock_key': lock_key}).warning(
+            f'MariaDB refresh_cluster_lock failed: {e}')
         # Transient: caller should retry the refresh, not give up.
         raise
 
@@ -26313,9 +26311,8 @@ def _direct_release_cluster_lock(
         return _retry_on_deadlock(
             _do_release, f'release_cluster_lock({lock_key})')
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB release_cluster_lock failed for '
-            f'{lock_key}: {e}')
+        LOG.with_fields({'lock_key': lock_key}).warning(
+            f'MariaDB release_cluster_lock failed: {e}')
         raise
 
 
@@ -26340,9 +26337,8 @@ def _direct_get_cluster_lock(
             holder: dict[str, Any] = row[0]
             return holder
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB get_cluster_lock failed for '
-            f'{lock_key}: {e}')
+        LOG.with_fields({'lock_key': lock_key}).warning(
+            f'MariaDB get_cluster_lock failed: {e}')
         return None
 
 
@@ -26374,9 +26370,8 @@ def _direct_clear_stale_cluster_locks(
             conn.commit()
             deleted = result.rowcount
             if deleted > 0:
-                LOG.info(
-                    f'Cleared {deleted} stale lock(s) for '
-                    f'node {node_uuid}')
+                LOG.with_fields({'node_uuid': node_uuid}).info(
+                    f'Cleared {deleted} stale lock(s) for node')
             return deleted
     except OperationalError as e:
         LOG.warning(
@@ -26455,9 +26450,8 @@ def _direct_get_cluster_config_value(
             raise exceptions.DatabaseUnavailable(
                 f'MariaDB get_cluster_config_value failed for '
                 f'{key_name}: {e}') from e
-        LOG.warning(
-            f'MariaDB get_cluster_config_value failed for '
-            f'{key_name}: {e}')
+        LOG.with_fields({'key_name': key_name}).warning(
+            f'MariaDB get_cluster_config_value failed: {e}')
         return None
 
 
@@ -26486,9 +26480,8 @@ def _direct_set_cluster_config(
             conn.execute(stmt)
             conn.commit()
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB set_cluster_config failed for '
-            f'{key_name}: {e}')
+        LOG.with_fields({'key_name': key_name}).warning(
+            f'MariaDB set_cluster_config failed: {e}')
 
 
 def _direct_delete_cluster_config(
@@ -26505,9 +26498,8 @@ def _direct_delete_cluster_config(
             conn.commit()
             return result.rowcount == 1
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete_cluster_config failed for '
-            f'{key_name}: {e}')
+        LOG.with_fields({'key_name': key_name}).warning(
+            f'MariaDB delete_cluster_config failed: {e}')
         return False
 
 
@@ -26810,8 +26802,8 @@ def _grpc_get_cluster_config_value(
             raise exceptions.DatabaseUnavailable(
                 f'sf-database could not read cluster config for '
                 f'{key_name}')
-        LOG.warning(
-            f'gRPC get_cluster_config_value read failed for {key_name}')
+        LOG.with_fields({'key_name': key_name}).warning(
+            'gRPC get_cluster_config_value read failed')
         return None
 
     for entry in response.entries:
@@ -27441,8 +27433,8 @@ def _direct_delete_orphaned_object_states(
             cursor = window_end
         return total
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB delete of orphaned {object_type} states failed: {e}')
+        LOG.with_fields({'object_type': object_type}).warning(
+            f'MariaDB delete of orphaned states failed: {e}')
         return None
 
 
@@ -27518,8 +27510,8 @@ def _direct_get_stateless_object_uuids(
             result = conn.execute(stmt).fetchall()
             return [str(row[0]) for row in result]
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB stateless uuid query failed for {object_type}: {e}')
+        LOG.with_fields({'object_type': object_type}).warning(
+            f'MariaDB stateless uuid query failed: {e}')
         return None
 
 
@@ -27535,7 +27527,7 @@ def _grpc_get_stateless_object_uuids(
         reply = _grpc_call(stub.GetStatelessObjectUuids, request)
         return list(reply.object_uuids)
     except exceptions.DatabaseCallFailed as e:
-        _log_failed_read('GetStatelessObjectUuids', e, target=str(object_type))
+        _log_failed_read('GetStatelessObjectUuids', e, {'object_type': object_type})
         return None
 
 
@@ -28161,9 +28153,8 @@ def _reconcile_fetch_usage(
         try:
             node_uuid = UUID(str(row.node_uuid))
         except ValueError:
-            LOG.warning(
-                f'Skipping usage row with malformed node uuid '
-                f'{row.node_uuid!r}')
+            LOG.with_fields({'node_uuid': row.node_uuid}).warning(
+                'Skipping usage row with malformed node uuid')
             continue
         usage[(node_uuid, str(row.namespace))] = (
             int(row.used_cpus), int(row.used_memory_mb),
@@ -28287,9 +28278,8 @@ def _reconcile_fetch_held(
         try:
             node_uuid = UUID(str(row.node_uuid))
         except ValueError:
-            LOG.warning(
-                f'Skipping held row with malformed node uuid '
-                f'{row.node_uuid!r}')
+            LOG.with_fields({'node_uuid': row.node_uuid}).warning(
+                'Skipping held row with malformed node uuid')
             continue
         held[node_uuid] = (
             int(row.held_cpus), int(row.held_memory_mb),
@@ -28350,9 +28340,8 @@ def _reconcile_fetch_demand(
         try:
             node_uuid = UUID(str(row.source_uuid))
         except ValueError:
-            LOG.warning(
-                f'Skipping demand row with malformed node uuid '
-                f'{row.source_uuid!r}')
+            LOG.with_fields({'node_uuid': row.source_uuid}).warning(
+                'Skipping demand row with malformed node uuid')
             continue
         contribution = _decayed_demand_contribution(
             int(row.cpus), now - float(row.created), demand_per_vcpu,
@@ -28677,9 +28666,12 @@ def _reconcile_replace_holds(
             # whatever it has become, and if what it has become is a
             # booking still on a node whose capacity row this pass then
             # deleted, the read's standing condition finds it there.
-            LOG.warning(
-                f'Shape hold {row["uuid"]} was not re-placed off node '
-                f'{left_node}: it changed during the reconcile pass')
+            LOG.with_fields({
+                'hold_uuid': row['uuid'],
+                'node_uuid': left_node
+            }).warning(
+                'Shape hold was not re-placed off node: it changed during '
+                'the reconcile pass')
             continue
 
         if destination is None:
@@ -29052,9 +29044,9 @@ def _reconcile_scheduler_capacity_pass(
                     # A new node whose metrics row lacks the needed
                     # columns: there is nothing defensible to write yet,
                     # so wait for the next resources-daemon upsert.
-                    LOG.info(
-                        f'Skipping capacity row for node {node_uuid}: '
-                        f'metrics row lacks capacity columns')
+                    LOG.with_fields({'node_uuid': node_uuid}).info(
+                        'Skipping capacity row for node: metrics row lacks '
+                        'capacity columns')
                     continue
 
                 expected_demand = demand.get(node_uuid, 0.0)
@@ -30290,9 +30282,9 @@ def _floored_node_counter_decrement(
     if conn.execute(clamp).rowcount > 0:
         detail = _capacity_clamp_detail(
             _node_clamp_counter(node_key, columns), row, columns, amounts)
-        LOG.warning(
-            f'Clamped capacity decrement of {columns[0]} and its siblings '
-            f'on node {node_key}: counters were below the released '
+        LOG.with_fields({'node_uuid': node_key}).warning(
+            f'Clamped capacity decrement of {columns[0]} and its siblings: '
+            f'counters were below the released '
             f'allocation ({amounts[0]} cpus, {amounts[1]} MB, '
             f'{amounts[2]} GB) by ({detail["shortfall_cpus"]} cpus, '
             f'{detail["shortfall_memory_mb"]} MB, '
@@ -30429,9 +30421,9 @@ def _consumed_hold_rows(
     try:
         instance_key = UUID(instance_uuid)
     except ValueError:
-        LOG.warning(
-            f'Not looking for holds consumed by {instance_uuid!r}: it is '
-            f'not a uuid')
+        LOG.with_fields({'instance_uuid': instance_uuid}).warning(
+            'Not looking for holds consumed by instance: its uuid is not a '
+            'uuid')
         return []
 
     holds = _get_namespace_claim_holds_table()
@@ -30580,9 +30572,11 @@ def _instance_location_nodes(
         try:
             nodes.append(UUID(str(row.source_uuid)))
         except ValueError:
-            LOG.warning(
-                f'Skipping instance_location row for {instance_uuid} with '
-                f'malformed node uuid {row.source_uuid!r}')
+            LOG.with_fields({
+                'instance_uuid': instance_uuid,
+                'node_uuid': row.source_uuid
+            }).warning(
+                'Skipping instance_location row with malformed node uuid')
     return nodes
 
 
@@ -30932,7 +30926,8 @@ def _admission_denial_dimensions(
         # The detail is diagnostic, not load bearing: the denial itself
         # is already decided and the caller walks to the next candidate
         # either way.
-        LOG.warning(f'Could not read denial detail for stage {stage}: {e}')
+        LOG.with_fields({'stage': stage}).warning(
+            f'Could not read denial detail for stage: {e}')
 
     return dimensions
 
@@ -31460,6 +31455,11 @@ def _direct_admit_instance_placement(
                 holds = _get_namespace_claim_holds_table()
                 for hold in probe.holds:
                     booked_node_key = UUID(hold['node_uuid'])
+                    log = LOG.with_fields({
+                        'hold_uuid': hold['uuid'],
+                        'node_uuid': hold['node_uuid'],
+                        'instance_uuid': instance_uuid
+                    })
                     if consuming:
                         # The release path's two statements, for the
                         # same reason in the same order: the clear is
@@ -31474,11 +31474,10 @@ def _direct_admit_instance_placement(
                                     instance_uuid=sa.null(),
                                     updated_at=_now_microseconds())
                                 ).rowcount == 0:
-                            LOG.info(
-                                f'Not returning booking {hold["uuid"]} to '
-                                f'unconsumed: it is no longer booked on '
-                                f'{hold["node_uuid"]} for instance '
-                                f'{instance_uuid}')
+                            log.info(
+                                'Not returning booking to unconsumed: it is '
+                                'no longer booked on this node for this '
+                                'instance')
                             continue
                         _node_hold_increment(
                             conn, booked_node_key, cpus, memory_mb, disk_gb)
@@ -31491,11 +31490,9 @@ def _direct_admit_instance_placement(
                                 node_uuid=node_key,
                                 updated_at=_now_microseconds())
                             ).rowcount == 0:
-                        LOG.warning(
-                            f'Not carrying booking {hold["uuid"]} to node '
-                            f'{node_uuid}: it is no longer booked on '
-                            f'{hold["node_uuid"]} for instance '
-                            f'{instance_uuid}')
+                        log.with_fields({'new_node_uuid': node_uuid}).warning(
+                            'Not carrying booking to new node: it is no '
+                            'longer booked on its old node for this instance')
                         continue
 
                     # What the booking still holds beyond the request
@@ -31672,9 +31669,8 @@ def _direct_admit_instance_placement(
         result['error'] = str(e)
         return result
     except (OperationalError, IntegrityError) as e:
-        LOG.warning(
-            f'MariaDB admit_instance_placement failed for '
-            f'{instance_uuid}: {e}')
+        LOG.with_fields({'instance_uuid': instance_uuid}).warning(
+            f'MariaDB admit_instance_placement failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_DATABASE
         return result
@@ -31744,6 +31740,8 @@ def _direct_release_instance_placement(
         result['success'] = False
         result['error'] = f'malformed uuid: {e}'
         return result
+
+    log = LOG.with_fields({'instance_uuid': instance_uuid})
 
     def _release() -> ReleasePlacementResult:
         outcome = _empty_release_result()
@@ -31820,11 +31818,12 @@ def _direct_release_instance_placement(
                         # and this transaction's first lock: whoever
                         # ended it has already taken its room off the
                         # node, so there is nothing here to credit.
-                        LOG.info(
-                            f'Not returning booking {hold["uuid"]} to '
-                            f'unconsumed: it is no longer booked on '
-                            f'{hold["node_uuid"]} for instance '
-                            f'{instance_uuid}')
+                        log.with_fields({
+                            'hold_uuid': hold['uuid'],
+                            'node_uuid': hold['node_uuid']
+                        }).info(
+                            'Not returning booking to unconsumed: it is no '
+                            'longer booked on this node for this instance')
                         continue
                     _node_hold_increment(
                         conn, UUID(hold['node_uuid']), cpus, memory_mb,
@@ -31869,9 +31868,8 @@ def _direct_release_instance_placement(
         return _retry_transaction(
             _release, f'release_instance_placement({instance_uuid})')
     except (OperationalError, IntegrityError) as e:
-        LOG.warning(
-            f'MariaDB release_instance_placement failed for '
-            f'{instance_uuid}: {e}')
+        log.warning(
+            f'MariaDB release_instance_placement failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_DATABASE
         return result
@@ -33028,8 +33026,8 @@ def _direct_create_namespace_claim(
         result['error'] = str(e)
         return result
     except (OperationalError, IntegrityError) as e:
-        LOG.warning(
-            f'MariaDB create_namespace_claim failed for {claim_uuid}: {e}')
+        LOG.with_fields({'claim_uuid': claim_uuid}).warning(
+            f'MariaDB create_namespace_claim failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_DATABASE
         return result
@@ -33359,6 +33357,7 @@ def _direct_update_namespace_claim(
                     dimension, requested[dimension], used, 0))
         return dimensions
 
+    log = LOG.with_fields({'claim_uuid': claim_uuid})
     for _attempt_number in range(_CLAIM_STALE_MAX_ATTEMPTS):
         try:
             return _retry_transaction(
@@ -33380,16 +33379,15 @@ def _direct_update_namespace_claim(
                 return result
             continue
         except (OperationalError, IntegrityError) as e:
-            LOG.warning(
-                f'MariaDB update_namespace_claim failed for '
-                f'{claim_uuid}: {e}')
+            log.warning(
+                f'MariaDB update_namespace_claim failed: {e}')
             result['success'] = False
             result['error'] = _RESULT_ERROR_DATABASE
             return result
 
-    LOG.warning(
-        f'update_namespace_claim({claim_uuid}): the claim row kept moving '
-        f'under {_CLAIM_STALE_MAX_ATTEMPTS} attempts, giving up')
+    log.warning(
+        'update_namespace_claim: the claim row kept moving under '
+        f'{_CLAIM_STALE_MAX_ATTEMPTS} attempts, giving up')
     result['refused_reason'] = 'conflict'
     return result
 
@@ -33803,9 +33801,9 @@ def _read_hold_consumption(
             try:
                 spec = json.loads(spec)
             except ValueError:
-                LOG.warning(
-                    f'Instance {row.uuid} has an unreadable disk_spec, so '
-                    f'the booking it consumed is credited no disk')
+                LOG.with_fields({'instance_uuid': row.uuid}).warning(
+                    'Instance has an unreadable disk_spec, so the booking it '
+                    'consumed is credited no disk')
                 spec = []
         consumed[str(row.uuid)] = {
             'cpus': int(row.cpus), 'memory_mb': int(row.memory),
@@ -33919,7 +33917,8 @@ def _hold_denial_dimensions(
     except OperationalError as e:
         # The detail is diagnostic, not load bearing: the refusal is
         # already decided and rolled back either way.
-        LOG.warning(f'Could not read hold refusal detail for {stage}: {e}')
+        LOG.with_fields({'stage': stage}).warning(
+            f'Could not read hold refusal detail: {e}')
 
     return dimensions
 
@@ -34159,8 +34158,8 @@ def _direct_book_claim_holds(
                 'Refused a shape hold booking')
         return result
     except (OperationalError, IntegrityError) as e:
-        LOG.warning(
-            f'MariaDB book_claim_holds failed for {claim_uuid}: {e}')
+        LOG.with_fields({'claim_uuid': claim_uuid}).warning(
+            f'MariaDB book_claim_holds failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_DATABASE
         return result
@@ -34266,9 +34265,8 @@ def _direct_get_consumable_claim_holds(
             # create that is unheld when it could have been held, and
             # refusing the create outright would be a worse answer to
             # the same defect.
-            LOG.warning(
-                f'get_consumable_claim_holds given a malformed node uuid: '
-                f'{node_uuid}')
+            LOG.with_fields({'node_uuid': node_uuid}).warning(
+                'get_consumable_claim_holds given a malformed node uuid')
     if not node_keys:
         return []
 
@@ -34554,6 +34552,7 @@ def _direct_release_claim_holds(
 
         return outcome
 
+    log = LOG.with_fields({'claim_uuid': claim_uuid})
     for _attempt_number in range(_CLAIM_STALE_MAX_ATTEMPTS):
         try:
             return _retry_transaction(
@@ -34561,15 +34560,15 @@ def _direct_release_claim_holds(
         except _HoldReleaseStale:
             continue
         except (OperationalError, IntegrityError) as e:
-            LOG.warning(
-                f'MariaDB release_claim_holds failed for {claim_uuid}: {e}')
+            log.warning(
+                f'MariaDB release_claim_holds failed: {e}')
             result['success'] = False
             result['error'] = _RESULT_ERROR_DATABASE
             return result
 
-    LOG.warning(
-        f'release_claim_holds({claim_uuid}): the hold rows kept moving '
-        f'under {_CLAIM_STALE_MAX_ATTEMPTS} attempts, giving up')
+    log.warning(
+        'release_claim_holds: the hold rows kept moving under '
+        f'{_CLAIM_STALE_MAX_ATTEMPTS} attempts, giving up')
     result['success'] = False
     result['error'] = 'the holds kept changing under concurrent writers'
     return result
@@ -34614,6 +34613,8 @@ def _direct_delete_namespace_claim(
     engine = _get_engine()
     claims = _get_namespace_claims_table()
     cluster = _get_cluster_capacity_table()
+
+    log = LOG.with_fields({'claim_uuid': claim_uuid})
 
     def _attempt() -> DeleteNamespaceClaimResult:
         outcome = _empty_delete_claim_result()
@@ -34673,10 +34674,10 @@ def _direct_delete_namespace_claim(
                             for d in CAPACITY_DIMENSIONS
                         })
                     if conn.execute(clamp).rowcount > 0:
-                        LOG.warning(
-                            f'Clamped claimed capacity on delete of claim '
-                            f'{claim_uuid}: the cluster singleton held less '
-                            f'than the claim it is releasing')
+                        log.warning(
+                            'Clamped claimed capacity on delete of claim: '
+                            'the cluster singleton held less than the claim '
+                            'it is releasing')
                         outcome['clamped'] = True
                     # A rowcount of zero here means there is no
                     # singleton at all, so nothing was ever charged and
@@ -34732,16 +34733,15 @@ def _direct_delete_namespace_claim(
         except _ClaimRowStale:
             continue
         except (OperationalError, IntegrityError) as e:
-            LOG.warning(
-                f'MariaDB delete_namespace_claim failed for '
-                f'{claim_uuid}: {e}')
+            log.warning(
+                f'MariaDB delete_namespace_claim failed: {e}')
             result['success'] = False
             result['error'] = _RESULT_ERROR_DATABASE
             return result
 
-    LOG.warning(
-        f'delete_namespace_claim({claim_uuid}): the claim row kept moving '
-        f'under {_CLAIM_STALE_MAX_ATTEMPTS} attempts, giving up')
+    log.warning(
+        'delete_namespace_claim: the claim row kept moving under '
+        f'{_CLAIM_STALE_MAX_ATTEMPTS} attempts, giving up')
     result['success'] = False
     result['error'] = 'the claim row kept changing under concurrent writers'
     return result

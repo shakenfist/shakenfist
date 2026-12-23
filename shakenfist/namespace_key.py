@@ -383,13 +383,14 @@ class NamespaceKey(dbo):
                 self.object_type, str(self.uuid))
         except exceptions.DatabaseUnavailable:
             readable, state = False, None
+        log = LOG.with_fields({
+            'namespace': self.namespace,
+            'key': self.name,
+            'uuid': str(self.uuid)
+        })
         if not readable:
-            LOG.with_fields({
-                'namespace': self.namespace,
-                'key': self.name,
-                'uuid': str(self.uuid)
-            }).warning('Could not tell whether a rotated key has a state '
-                       'row, so its state was left alone')
+            log.warning('Could not tell whether a rotated key has a state '
+                        'row, so its state was left alone')
             return
 
         value = state.value if state else None
@@ -403,12 +404,7 @@ class NamespaceKey(dbo):
         except (exceptions.InvalidStateException,
                 exceptions.StateWriteFailed,
                 exceptions.DatabaseUnavailable) as e:
-            LOG.with_fields({
-                'namespace': self.namespace,
-                'key': self.name,
-                'uuid': str(self.uuid),
-                'error': str(e)
-            }).warning('Failed to repair the state of a rotated key')
+            log.with_fields({'error': str(e)}).warning('Failed to repair the state of a rotated key')
             return
 
         if value is None:

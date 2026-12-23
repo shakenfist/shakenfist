@@ -65,8 +65,9 @@ def _delete_network(network_from_db, wait_interfaces=None):
     """
     # Load network from DB to ensure obtaining correct lock.
     n = network.Network.from_db(network_from_db.uuid)
+    log = LOG.with_fields({'network_uuid': n.uuid})
     if not n:
-        LOG.with_fields({'network_uuid': n.uuid}).warning(
+        log.warning(
             'delete_network: network does not exist')
         return sf_api.error(404, 'network does not exist'), None, None
 
@@ -83,9 +84,7 @@ def _delete_network(network_from_db, wait_interfaces=None):
         # deleted. error -> deleted is a permitted transition and the
         # teardown checks for each thing before removing it, so running
         # it against a partly built network is exactly what is wanted.
-        LOG.with_fields({'network_uuid': n.uuid,
-                         'state': n.state.value
-                         }).warning('delete_network: network is deleted')
+        log.with_fields({'state': n.state.value}).warning('delete_network: network is deleted')
         return sf_api.error(404, 'network is deleted'), None, None
 
     network_from_db.add_event(EVENT_TYPE_AUDIT, 'delete request from REST API')

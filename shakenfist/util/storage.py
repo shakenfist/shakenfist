@@ -181,8 +181,8 @@ class StorageDirectories:
             # recovery line only means anything against a failure line.
             if previous is not None:
                 LOG.with_fields({'path': path}).info(
-                    f'Storage path {path} is usable again')
+                    'Storage path is usable again')
             return
 
         LOG.with_fields({'path': path, 'state': description}).error(
-            f'Storage path {path} is unusable: it is {description}')
+            f'Storage path is unusable: it is {description}')

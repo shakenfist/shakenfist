@@ -86,7 +86,8 @@ class NetMacaddrIPOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.warning(f'Network {self.network_uuid} missing')
+            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
+                'Network missing')
             raise NoSuchNetwork(self)
 
         try:

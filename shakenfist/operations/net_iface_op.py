@@ -92,13 +92,15 @@ class NetIfaceOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.warning(f'Network {self.network_uuid} missing')
+            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
+                'Network missing')
             raise NoSuchNetwork(self)
 
         ni = NetworkInterface.from_db(self.interface_uuid)
         if not ni:
-            self.log.warning(
-                f'Network interface {self.interface_uuid} missing')
+            self.log.with_fields({
+                'interface_uuid': self.interface_uuid
+            }).warning('Network interface missing')
             raise NoSuchNetworkInterface(self)
 
         try:

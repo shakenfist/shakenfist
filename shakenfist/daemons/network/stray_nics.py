@@ -37,20 +37,20 @@ class Job(util_concurrency.Job):
                     t = time.time()
                     for ni in n.networkinterfaces:
                         inst = instance.Instance.from_db(ni.instance_uuid)
+                        log = LOG.with_fields({
+                            'interface': ni,
+                            'instance': ni.instance_uuid
+                        })
                         if not inst:
                             ni.delete()
-                            LOG.with_fields({
-                                'interface': ni,
-                                'instance': ni.instance_uuid}).info(
+                            log.info(
                                 'Deleted stray network interface for missing instance')
                         else:
                             s = inst.state
                             if (s.update_time + 30 < t and
                                     s.value in [dbo.STATE_DELETED, dbo.STATE_ERROR, 'unknown']):
                                 ni.delete()
-                                LOG.with_fields({
-                                    'interface': ni,
-                                    'instance': ni.instance_uuid}).info(
+                                log.info(
                                     'Deleted stray network interface')
 
                 except exceptions.LockException:

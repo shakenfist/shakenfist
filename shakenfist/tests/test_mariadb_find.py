@@ -254,7 +254,7 @@ class DirectFindArtifactsTestCase(base.ShakenFistTestCase):
             result = mariadb._direct_find_artifacts(criteria)
 
         self.assertEqual(result, [])
-        combined = ' '.join(cm.output)
+        combined = f'{cm.output} {cm.records[0].extra_fields}'
         self.assertIn('artifacts', combined)
         self.assertIn("['active']", combined)
         self.assertIn('system', combined)
@@ -395,7 +395,7 @@ class DirectFindNetworksTestCase(base.ShakenFistTestCase):
             result = mariadb._direct_find_networks(criteria)
 
         self.assertEqual(result, [])
-        combined = ' '.join(cm.output)
+        combined = f'{cm.output} {cm.records[0].extra_fields}'
         self.assertIn('networks', combined)
         self.assertIn("['active']", combined)
         self.assertIn('ns1', combined)
@@ -534,7 +534,7 @@ class DirectFindInstancesTestCase(base.ShakenFistTestCase):
             result = mariadb._direct_find_instances(criteria)
 
         self.assertEqual(result, [])
-        combined = ' '.join(cm.output)
+        combined = f'{cm.output} {cm.records[0].extra_fields}'
         self.assertIn('instances', combined)
         self.assertIn("['active']", combined)
         self.assertIn('ns1', combined)
@@ -865,7 +865,7 @@ class DirectFindNetworkInterfacesTestCase(base.ShakenFistTestCase):
             result = mariadb._direct_find_network_interfaces(criteria)
 
         self.assertEqual(result, [])
-        combined = ' '.join(cm.output)
+        combined = f'{cm.output} {cm.records[0].extra_fields}'
         self.assertIn('network_interfaces', combined)
         self.assertIn("['created']", combined)
         self.assertIn(str(NETWORK_UUID), combined)

@@ -265,8 +265,9 @@ class Job(util_concurrency.Job):
             (queue_name, jobname, op, batch_size,
              dequeued_at, deliveries) = item
             util_concurrency.set_thread_name(jobname)
-            LOG.debug(
-                f'Network worker {index} is now processing job {jobname}')
+            log = LOG.with_fields({'jobname': jobname})
+            log.with_fields({'worker': index}).debug(
+                'Network worker is now processing job')
             resolve = True
             try:
                 self._cluster_operation_execute(
@@ -286,10 +287,9 @@ class Job(util_concurrency.Job):
                 # recovers, exactly as for a worker crash, so the op is
                 # retried rather than orphaned in 'queued' where the
                 # enqueue-side dedup adopts it forever.
-                LOG.warning(
-                    f'Database write failed or service unavailable, '
-                    f'abandoning work item {jobname} for the stuck-row '
-                    f'reaper')
+                log.warning(
+                    'Database write failed or service unavailable, '
+                    'abandoning work item for the stuck-row reaper')
                 resolve = False
             except Exception as e:
                 util_exceptions.ignore_exception(
@@ -301,10 +301,9 @@ class Job(util_concurrency.Job):
                     except DatabaseUnavailable:
                         # Same recovery path as above: the row stays
                         # claimed and the stuck-row reaper re-queues it.
-                        LOG.warning(
-                            f'Database service unavailable resolving work '
-                            f'item {jobname}, leaving it for the stuck-row '
-                            f'reaper')
+                        log.warning(
+                            'Database service unavailable resolving work '
+                            'item, leaving it for the stuck-row reaper')
                 util_concurrency.set_thread_name(f'net-worker-{index}')
 
     def _stop_workers(self, stop, worker_threads):

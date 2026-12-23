@@ -750,8 +750,9 @@ class CoalescingSQLTestCase(CoalescingTables, base.ShakenFistTestCase):
                     [('network_uuid', 'not-a-uuid'),
                      ('node_uuid', NODE_A_UUID)],
                     [TASK], SURVIVOR_UUID))
-        self.assertEqual(2, mock_log.warning.call_count)
-        for call in mock_log.warning.call_args_list:
+        self.assertEqual(2, mock_log.with_fields.return_value.warning.call_count)
+        for call in (
+                mock_log.with_fields.return_value.warning.call_args_list):
             self.assertIn('malformed uuid', call.args[0])
 
     @mock.patch('shakenfist.mariadb._get_engine')
@@ -776,8 +777,9 @@ class CoalescingSQLTestCase(CoalescingTables, base.ShakenFistTestCase):
                     [('network_uuid', NETWORK_UUID),
                      ('node_uuid', 'not-a-uuid')],
                     [TASK], SURVIVOR_UUID))
-        self.assertEqual(2, mock_log.warning.call_count)
-        for call in mock_log.warning.call_args_list:
+        self.assertEqual(2, mock_log.with_fields.return_value.warning.call_count)
+        for call in (
+                mock_log.with_fields.return_value.warning.call_args_list):
             self.assertIn('malformed uuid', call.args[0])
 
     # ------------------------------------------------------------------

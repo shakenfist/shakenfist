@@ -525,9 +525,8 @@ def _direct_hard_delete_objects(object_type: ObjectType,
         return mariadb._retry_transaction(
             _delete, f'hard_delete_objects({object_type})')
     except OperationalError as e:
-        LOG.warning(
-            f'MariaDB hard delete of {len(object_uuids)} {object_type} '
-            f'objects failed: {e}')
+        LOG.with_fields({'object_type': object_type}).warning(
+            f'MariaDB hard delete of {len(object_uuids)} objects failed: {e}')
         return None
 
 
@@ -598,9 +597,9 @@ def _grpc_hard_delete_objects(object_type: ObjectType,
             raise exceptions.HardDeleteBatchUnavailable(
                 'HardDeleteObjects is not implemented by this database '
                 'service')
-        LOG.error(
-            f'gRPC HardDeleteObjects failed for {len(object_uuids)} '
-            f'{object_type} objects: {e}')
+        LOG.with_fields({'object_type': object_type}).error(
+            f'gRPC HardDeleteObjects failed for {len(object_uuids)} objects: '
+            f'{e}')
         return None
 
 

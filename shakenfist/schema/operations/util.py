@@ -128,11 +128,11 @@ def enqueue_cluster_operation(
     # operation is normal.
     op_targets: list[tuple[ObjectType, str]] = []
     target_fields = getattr(model_class, 'target_fields', {})
+    log = LOG.with_fields({'operation_uuid': metadata['uuid']})
     if not target_fields:
-        LOG.with_fields({
-            'operation_uuid': metadata['uuid'],
+        log.with_fields({
             'operation_type': object_type_str,
-            'model_class': getattr(model_class, '__name__', None),
+            'model_class': getattr(model_class, '__name__', None)
         }).error('Cluster operation declares no targets, so nothing will '
                  'report it as pending against any object')
 
@@ -158,23 +158,19 @@ def enqueue_cluster_operation(
     )
 
     if not success:
-        LOG.with_fields({
-            'operation_uuid': metadata['uuid'],
+        log.with_fields({
             'operation_type': object_type_str,
             'queue_name': queue_name,
             'targets': [
                 f'{ot.name.lower()}:{u}' for ot, u in op_targets],
             'observational': observational,
-            'error': error,
+            'error': error
         }).error('Failed to enqueue cluster operation')
         raise exceptions.ClusterOperationEnqueueFailed(
             f'{object_type_str} operation {metadata["uuid"]} was not '
             f'enqueued to {queue_name}: {error}')
 
-    LOG.with_fields({
-        'operation_uuid': metadata['uuid'],
-        'queue_name': queue_name,
-    }).info('Enqueued cluster operation')
+    log.with_fields({'queue_name': queue_name}).info('Enqueued cluster operation')
 
     # Build the audit event targets: the operation itself plus
     # every object referenced in the metadata via an _uuid key.

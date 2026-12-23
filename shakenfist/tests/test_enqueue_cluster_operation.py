@@ -224,8 +224,7 @@ class EnqueueClusterOperationTestCase(base.ShakenFistTestCase):
         self.mock_create_and_enqueue.return_value = (
             False, 'MariaDB error: deadlock')
 
-        with mock.patch(
-                'shakenfist.schema.operations.util.LOG') as mock_log:
+        with self.assertLogs(util.LOG.name, 'ERROR') as captured:
             self.assertRaises(
                 exceptions.ClusterOperationEnqueueFailed,
                 util.enqueue_cluster_operation,
@@ -233,8 +232,10 @@ class EnqueueClusterOperationTestCase(base.ShakenFistTestCase):
                 self._metadata(),
                 model_class=_NullableTargetModel)
 
-        mock_log.with_fields.assert_called_once()
-        fields = mock_log.with_fields.call_args[0][0]
+        self.assertEqual(
+            ['Failed to enqueue cluster operation'],
+            [r.getMessage() for r in captured.records])
+        fields = captured.records[0].extra_fields
         self.assertEqual(OP_UUID, fields['operation_uuid'])
         self.assertEqual('node_inst_op', fields['operation_type'])
         self.assertEqual(
@@ -244,8 +245,6 @@ class EnqueueClusterOperationTestCase(base.ShakenFistTestCase):
             [f'instance:{INSTANCE_UUID}'], fields['targets'])
         self.assertFalse(fields['observational'])
         self.assertEqual('MariaDB error: deadlock', fields['error'])
-        mock_log.with_fields.return_value.error.assert_called_once_with(
-            'Failed to enqueue cluster operation')
         self.mock_add_event_multi.assert_not_called()
 
     def test_rpc_failure_raises_with_actionable_message(self):
@@ -374,25 +373,16 @@ class EnqueueClusterOperationAutoTargetTestCase(base.ShakenFistTestCase):
         self.assertEqual([], self._targets_arg())
 
     def _declaration_log_fields(self, **kwargs):
-        with mock.patch(
-                'shakenfist.schema.operations.util.LOG') as mock_log:
+        with self.assertLogs(util.LOG.name, 'INFO') as captured:
             util.enqueue_cluster_operation(
                 _FakeObjectType('NODE_INST_OP'),
                 self._metadata(instance_uuid=INSTANCE_UUID),
                 **kwargs)
 
-        calls = [
-            c for c in mock_log.with_fields.return_value.error.call_args_list
-            if 'declares no targets' in c[0][0]]
-        if not calls:
+        fields = [r.extra_fields for r in captured.records
+                  if 'declares no targets' in r.getMessage()]
+        if not fields:
             return None
-
-        # with_fields returns the same mock for every call, so the
-        # fields are found by the key only this log line carries
-        # rather than by pairing calls up positionally.
-        fields = [
-            c[0][0] for c in mock_log.with_fields.call_args_list
-            if 'model_class' in c[0][0]]
         self.assertEqual(1, len(fields), fields)
         return fields[0]
 

@@ -1216,18 +1216,20 @@ def reap_stuck_cluster_operation_jobs():
         op_uuid = payload.get('operation_uuid')
         attempts = row['attempts']
 
+        log = LOG.with_fields({
+            'row_id': row_id,
+            'queue_name': queue_name,
+            'attempts': attempts,
+            'claimed_by': row.get('claimed_by'),
+            'claimed_at': row.get('claimed_at')
+        })
         if attempts >= max_attempts:
             if not mariadb.delete_work_queue_row(row_id):
                 continue
             REAPER_REJECTED.inc()
-            LOG.with_fields({
-                'row_id': row_id,
-                'queue_name': queue_name,
-                'attempts': attempts,
-                'claimed_by': row.get('claimed_by'),
-                'claimed_at': row.get('claimed_at'),
+            log.with_fields({
                 'operation_type': op_type,
-                'operation_uuid': op_uuid,
+                'operation_uuid': op_uuid
             }).warning(
                 'Reaper rejected stuck work item: '
                 'exceeded max_attempts')
@@ -1272,13 +1274,7 @@ def reap_stuck_cluster_operation_jobs():
 
         if mariadb.clear_work_queue_claim(row_id):
             REAPER_REQUEUED.inc()
-            LOG.with_fields({
-                'row_id': row_id,
-                'queue_name': queue_name,
-                'attempts': attempts,
-                'claimed_by': row.get('claimed_by'),
-                'claimed_at': row.get('claimed_at'),
-            }).info('Reaper re-queued stuck work item')
+            log.info('Reaper re-queued stuck work item')
 
     # Orphan pass: operations in queued or executing with no work_queue
     # row at all. The stuck-row walk above cannot see these -- there is
@@ -1299,6 +1295,10 @@ def reap_stuck_cluster_operation_jobs():
         op = cls.from_db(op_uuid)
         if op is None:
             continue
+        log = LOG.with_fields({
+            'operation_type': op_type,
+            'operation_uuid': op_uuid
+        })
         try:
             op.enter_error_state(
                 BaseClusterOperation.STATE_ERROR,
@@ -1313,18 +1313,12 @@ def reap_stuck_cluster_operation_jobs():
                     'state_update_time': orphan['update_time'],
                 })
             REAPER_ORPHANED.inc()
-            LOG.with_fields({
-                'operation_type': op_type,
-                'operation_uuid': op_uuid,
-                'orphaned_state': orphan['state_value'],
-            }).warning('Reaper errored orphaned cluster operation')
+            log.with_fields({'orphaned_state': orphan['state_value']}).warning(
+                'Reaper errored orphaned cluster operation')
         except InvalidStateException as e:
             # Already terminal -- for example a dispatcher's fold
             # marked it complete between our read and this write.
-            LOG.with_fields({
-                'operation_type': op_type,
-                'operation_uuid': op_uuid,
-            }).warning(
+            log.warning(
                 f'Reaper cannot transition orphaned op to error: {e}')
 
 
@@ -1770,12 +1764,13 @@ def publish_deleted_object_backlog():
     """
     object_types = list(DELETED_OBJECT_SWEEP_TYPES)
     for objtype in _sweep_object_types('deleted_object_backlog', object_types):
+        log = LOG.with_fields({'object_type': objtype})
         try:
             with mariadb.rpc_timing_scope('deleted_object_backlog', objtype):
                 count = mariadb.count_objects_by_state(
                     ObjectType(objtype), final_object_states(objtype))
         except DatabaseUnavailable as e:
-            LOG.with_fields({'object_type': objtype}).warning(
+            log.warning(
                 f'Stopping deleted object backlog pass, database '
                 f'unavailable: {e}')
             _record_sweep_stopped(
@@ -1783,7 +1778,7 @@ def publish_deleted_object_backlog():
             break
 
         if count is None:
-            LOG.with_fields({'object_type': objtype}).warning(
+            log.warning(
                 'Could not count deleted objects, dropping backlog gauge')
             try:
                 CLUSTER_DELETED_OBJECT_BACKLOG.remove(objtype)
@@ -2098,6 +2093,7 @@ def _drain_deleted_object_work(
             continue
 
         batch = [work.popleft() for _ in range(min(count, len(work)))]
+        log = LOG.with_fields({'object_type': objtype})
         try:
             _hard_delete_deleted_object_batch(objtype, batch, outcomes)
         except DatabaseUnavailable as e:
@@ -2107,7 +2103,7 @@ def _drain_deleted_object_work(
             # than waiting for the next walk; anything in it the database did
             # delete before the reply was lost is skipped next time.
             work.extendleft(reversed(batch))
-            LOG.with_fields({'object_type': objtype}).warning(
+            log.warning(
                 f'Stopping per-deleted-object drain, database unavailable: '
                 f'{e}')
             return DrainOutcome(processed, 'unavailable')
@@ -2130,7 +2126,7 @@ def _drain_deleted_object_work(
             # walk, so this turn goes one object at a time and only the bad
             # entry fails.
             work.extendleft(reversed(batch))
-            LOG.with_fields({'object_type': objtype}).warning(
+            log.warning(
                 f'Batch hard delete refused, hard deleting this turn one '
                 f'object at a time: {e}')
             processed += _hard_delete_deleted_objects_singly(
@@ -2239,15 +2235,16 @@ def _repair_zombies(objtype: str, cls: type[dbo], confirmed: set[str]) -> bool:
     """
     order = _resume_from(sorted(confirmed), _ZOMBIE_RESUME_AFTER.get(objtype))
     for obj_uuid in order:
+        log = LOG.with_fields({
+            'object_type': objtype,
+            'object_uuid': obj_uuid
+        })
         try:
             repaired_state = cls.zombie_repair_state(obj_uuid)
         except DatabaseUnavailable as e:
-            LOG.with_fields({
-                'object_type': objtype,
-                'object_uuid': obj_uuid,
-                'error': str(e)
-            }).warning('Orphan reconciliation could not tell whether a '
-                       'zombie is live, stopping this pass')
+            log.with_fields({'error': str(e)}).warning(
+                'Orphan reconciliation could not tell whether a '
+                'zombie is live, stopping this pass')
             nxt = (order.index(obj_uuid) + 1) % len(order)
             _ZOMBIE_RESUME_AFTER[objtype] = order[nxt]
             return False
@@ -2279,11 +2276,7 @@ def _repair_zombies(objtype: str, cls: type[dbo], confirmed: set[str]) -> bool:
                 log_message = ('Orphan reconciliation marked zombie '
                                f'object {repaired_state}')
             eventlog.add_event(EVENT_TYPE_AUDIT, objtype, obj_uuid, audit)
-            LOG.with_fields({
-                'object_type': objtype,
-                'object_uuid': obj_uuid,
-                'repaired_state': repaired_state
-            }).info(log_message)
+            log.with_fields({'repaired_state': repaired_state}).info(log_message)
         except Exception as e:
             util_exceptions.ignore_exception(
                 f'zombie repair of {objtype} {obj_uuid}', e)
@@ -2529,10 +2522,8 @@ def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
         node_uuid = node['node_uuid']
         dimensions = node['dimensions']
         over = frozenset(dimensions)
-        LOG.with_fields({
-            'node': node_uuid,
-            'dimensions': dimensions,
-        }).warning('Node capacity counters exceed its limits')
+        log = LOG.with_fields({'node': node_uuid})
+        log.with_fields({'dimensions': dimensions}).warning('Node capacity counters exceed its limits')
 
         if _OVERBOOKED_EVENTED.get(node_uuid) == over:
             # The same condition as last pass, already in the node's
@@ -2542,7 +2533,7 @@ def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
 
         node_obj = Node.from_db(node_uuid, suppress_failure_audit=True)
         if not node_obj:
-            LOG.with_fields({'node': node_uuid}).warning(
+            log.warning(
                 'Cannot record an overbooked node: the node has gone')
             continue
         node_obj.add_event(

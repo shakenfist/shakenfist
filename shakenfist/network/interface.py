@@ -262,9 +262,11 @@ class NetworkInterface(dbowo):
                 LOG.with_fields({
                     'interface_uuid': interface_uuid,
                     'instance_uuid': str(instance_uuid),
-                    'order': order
-                }).info('Network interface create collided, retrying '
-                        'with MAC %s' % netdesc['macaddress'])
+                    'order': order,
+                    'macaddress': netdesc['macaddress']
+                }).info(
+                    'Network interface create collided, retrying with this '
+                    'MAC')
 
         ni = NetworkInterface.from_db(interface_uuid)
 

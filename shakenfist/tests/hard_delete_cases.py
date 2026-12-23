@@ -418,7 +418,7 @@ class HardDeleteObjectsCases:
                             updated_before=self.cutoff)
 
                 self.assertIsNone(deleted)
-                mock_log.warning.assert_called_once()
+                mock_log.with_fields.return_value.warning.assert_called_once()
                 self._assert_all(ObjectType.BLOB, uuid, 1)
 
                 # And with the statement restored, the same call works.

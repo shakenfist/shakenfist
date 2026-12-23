@@ -284,13 +284,13 @@ class _DrainerThread(threading.Thread):
         cutoff_ns = int(
             (time.time() - config.LOKI_MAX_LINE_AGE) * 1_000_000_000)
         expired = [row for row in batch if row[1] < cutoff_ns]
+        log = LOG.with_fields({'daemon': self._daemon_name})
         if expired:
             spool.delete_ids(row_id for row_id, _, _ in expired)
             LOGSHIP_EXPIRED_LINES.inc(len(expired))
-            LOG.with_fields({
-                'daemon': self._daemon_name,
+            log.with_fields({
                 'expired_lines': len(expired),
-                'max_line_age': config.LOKI_MAX_LINE_AGE,
+                'max_line_age': config.LOKI_MAX_LINE_AGE
             }).warning('Discarded spooled log lines older than '
                        'LOKI_MAX_LINE_AGE')
             batch = [row for row in batch if row[1] >= cutoff_ns]
@@ -315,10 +315,9 @@ class _DrainerThread(threading.Thread):
             spool.delete_ids(row_id for row_id, _, _ in batch)
             LOGSHIP_REJECTED_LINES.inc(len(batch))
             self._backoff = BACKOFF_INITIAL
-            LOG.with_fields({
-                'daemon': self._daemon_name,
+            log.with_fields({
                 'rejected_lines': len(batch),
-                'detail': detail,
+                'detail': detail
             }).warning('Loki permanently rejected a log batch; '
                        'dropping it')
             return len(expired) + len(batch)

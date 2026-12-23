@@ -290,16 +290,17 @@ class Monitor(daemon.Daemon):
 
                 # If we've had this file for more than two cleaner delays...
                 if time.time() - st.st_mtime > config.CLEANER_DELAY * 2:
+                    log = LOG.with_fields({'blob': blob_uuid})
                     if entpath.endswith('.partial'):
                         # ... and its a stale partial transfer
-                        LOG.with_fields({'blob': blob_uuid}).warning(
+                        log.warning(
                             'Deleting stale partial transfer')
                         os.unlink(entpath)
 
                     else:
                         if (blob_uuid not in active_blob_uuids
                                 or blob_uuid not in all_node_blobs):
-                            LOG.with_fields({'blob': blob_uuid}).debug(
+                            log.debug(
                                 'Removing deleted blob from disk')
                             os.unlink(entpath)
                             cached = util_general.file_permutation_exists(
@@ -330,13 +331,13 @@ class Monitor(daemon.Daemon):
             if not util_general.valid_uuid4(blob_uuid):
                 continue
 
+            log = LOG.with_fields({'blob': ent})
             # Broken symlinks will report an error here that we have to catch
             try:
                 st = os.stat(entpath)
             except OSError as e:
                 if e.errno == errno.ENOENT:
-                    LOG.with_fields({
-                        'blob': ent}).warning('Deleting broken symlinked image cache entry')
+                    log.warning('Deleting broken symlinked image cache entry')
                     try:
                         os.unlink(entpath)
                     except FileNotFoundError:
@@ -358,30 +359,23 @@ class Monitor(daemon.Daemon):
                     # would reclaim a live snapshot's file. A conversion
                     # still running is not at risk either way: qemu-img
                     # keeps the mtime current.
-                    LOG.with_fields({'blob': ent}).warning(
+                    log.warning(
                         'Deleting stale partial image cache entry')
                     os.unlink(entpath)
                     continue
 
                 b = Blob.from_db(blob_uuid)
                 if not b:
-                    LOG.with_fields({
-                        'blob': ent}).warning('Deleting orphaned image cache entry')
+                    log.warning('Deleting orphaned image cache entry')
                     os.unlink(entpath)
                     continue
 
                 this_node = len(instance.instance_usage_for_blob_uuid(
                     b.uuid, node=config.NODE_UUID))
-                LOG.with_fields(
-                    {
-                        'blob': blob_uuid,
-                        'this_node': this_node
-                    }).info('Blob users on this node')
+                log = LOG.with_fields({'blob': blob_uuid})
+                log.with_fields({'this_node': this_node}).info('Blob users on this node')
                 if this_node == 0:
-                    LOG.with_fields(
-                        {
-                            'blob': blob_uuid
-                        }).warning('Deleting unused image cache entry')
+                    log.warning('Deleting unused image cache entry')
                     os.unlink(entpath)
                 else:
                     # Record that this file is in use for the benefit of

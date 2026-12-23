@@ -96,8 +96,9 @@ class NodeAgentopOp(BaseClusterOperation):
 
         aop = AgentOperation.from_db(self.agentoperation_uuid)
         if not aop:
-            self.log.warning(
-                f'Agent operation {self.agentoperation_uuid} missing')
+            self.log.with_fields({
+                'agentoperation_uuid': self.agentoperation_uuid
+            }).warning('Agent operation missing')
             raise NoSuchAgentOperation(self)
 
         try:

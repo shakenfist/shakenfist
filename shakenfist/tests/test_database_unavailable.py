@@ -1666,13 +1666,20 @@ class MalformedReadRequestTestCase(base.ShakenFistTestCase):
     def test_invalid_argument_is_named_as_a_caller_bug(self, mock_log):
         mariadb._log_failed_read(
             'GetObjectsByState',
-            FakeRpcError(grpc.StatusCode.INVALID_ARGUMENT), target='blob')
-        self.assertIn('caller bug', mock_log.error.call_args[0][0])
+            FakeRpcError(grpc.StatusCode.INVALID_ARGUMENT),
+            {'object_type': 'blob'})
+        mock_log.with_fields.assert_called_with({'object_type': 'blob'})
+        self.assertIn(
+            'caller bug',
+            mock_log.with_fields.return_value.error.call_args[0][0])
 
     @mock.patch('shakenfist.mariadb.LOG')
     def test_a_transient_failure_is_not(self, mock_log):
         mock_log.reset_mock()
         mariadb._log_failed_read(
             'GetObjectsByState',
-            FakeRpcError(grpc.StatusCode.RESOURCE_EXHAUSTED), target='blob')
-        self.assertNotIn('caller bug', mock_log.error.call_args[0][0])
+            FakeRpcError(grpc.StatusCode.RESOURCE_EXHAUSTED),
+            {'object_type': 'blob'})
+        self.assertNotIn(
+            'caller bug',
+            mock_log.with_fields.return_value.error.call_args[0][0])

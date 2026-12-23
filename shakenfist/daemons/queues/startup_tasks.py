@@ -72,13 +72,14 @@ def upgrade_blob_datastore():
                                              blob_uuid)
                 new_blob_path = Blob.filepath(blob_uuid)
 
+                log = LOG.with_fields({
+                    'blob_uuid': blob_uuid,
+                    'new_path': new_blob_path
+                })
                 if not os.path.exists(old_blob_path):
-                    LOG.warning(
-                        'Not moving blob %s from %s to %s as it is missing '
-                        'from disk' % (blob_uuid, old_blob_path, new_blob_path))
+                    log.with_fields({'old_path': old_blob_path}).warning('Not moving blob as it is missing from disk')
                 else:
-                    LOG.info('Moving blob %s from %s to %s'
-                             % (blob_uuid, old_blob_path, new_blob_path))
+                    log.with_fields({'old_path': old_blob_path}).info('Moving blob')
                     # Provisioned for the blobs which are actually moved,
                     # rather than for every blob this node has ever been
                     # recorded as holding.
@@ -87,9 +88,8 @@ def upgrade_blob_datastore():
 
                     if blob_uuid in relocations:
                         cache_entry = relocations[blob_uuid]
-                        LOG.info(
-                            'Relocating image cache entry %s to new blob '
-                            'path %s' % (cache_entry, new_blob_path))
+                        log.with_fields({'cache_entry': cache_entry}).info(
+                            'Relocating image cache entry to new blob path')
                         os.unlink(cache_entry)
                         os.symlink(new_blob_path, cache_entry)
 
@@ -552,6 +552,10 @@ def _recover_interrupted_operation(row):
         'attempts': row['attempts'],
         'claimed_at': row['claimed_at'],
     }
+    log = LOG.with_fields({
+        'operation_type': op_type,
+        'operation_uuid': op_uuid
+    })
     try:
         if row['attempts'] >= config.CLUSTER_OP_MAX_ATTEMPTS:
             if not mariadb.delete_work_queue_row(row['id']):
@@ -590,17 +594,10 @@ def _recover_interrupted_operation(row):
                 'stopped while executing it', extra=details)
     except InvalidStateException as e:
         # It went terminal between our read and the write.
-        LOG.with_fields({
-            'operation_type': op_type,
-            'operation_uuid': op_uuid,
-        }).warning(f'Cannot recover interrupted operation: {e}')
+        log.warning(f'Cannot recover interrupted operation: {e}')
         return
-    LOG.with_fields({
-        'operation_type': op_type,
-        'operation_uuid': op_uuid,
-        'state': op.state.value,
-        **details,
-    }).warning('Recovered an operation interrupted by sf-queues stopping')
+    log.with_fields({'state': op.state.value, **details}).warning(
+        'Recovered an operation interrupted by sf-queues stopping')
 
 
 def startup_tasks():
