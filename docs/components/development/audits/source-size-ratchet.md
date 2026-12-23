@@ -20,8 +20,9 @@ blocks, prints a note and passes. A repository with every other row in
 place, and no comment baseline, therefore enforces the length ratchet
 and nothing about comments -- the state fifteen of the fleet's
 repositories were found in when this row was added. A link or a
-special file at the name counts as missing, because the script refuses
-to read one.
+special file at the name is reported separately, as not a regular
+file: the script refuses to read one, so its hook fails on every
+commit until whatever occupies the name is removed.
 
 The hook and the lane are required together, and each is judged on its
 own. A repository with a lane and no hook is told only that the hook is

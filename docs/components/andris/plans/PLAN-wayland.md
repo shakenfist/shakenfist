@@ -136,23 +136,25 @@ declined outright:
 | `AudioSource` | 10 ms frames of 48 kHz stereo | Yes -- `Option`, absent under `--no-audio` |
 
 So a first Wayland backend can be much smaller than the X11 one.
-The qemu backend is 4,554 lines and supplies four of the seven.
+The qemu backend is 4,628 lines, excluding its tests, and
+supplies five of the seven -- though one of the five,
+`DisplayControl`, only ever refuses.
 
 Three things come free, all checked rather than assumed:
 
 - **Damage coalescing, resize decisions and the input queue
-  bound.** `platform/damage.rs` (1,296 lines), `platform/resize.rs`
+  bound.** `platform/damage.rs` (1,491 lines), `platform/resize.rs`
   and `platform/input.rs` sit beside the traits precisely so that
   no backend carries its own copy. A backend feeds `DamageHub` and
   is done.
 - **Audio.** `platform/pulse/` speaks the PulseAudio protocol
   through `libpulse` loaded at run time, and `pipewire-pulse`
   serves that protocol. On the dogfood host `pipewire`,
-  `pipewire-pulse` and `wireplumber` 1.4.2 are all running right
-  now, so a Wayland session's sound needs no new code at all.
+  `pipewire-pulse` 1.4.2 and `wireplumber` 0.5.8 are all running
+  right now, so a Wayland session's sound needs no new code at all.
 - **The whole server.** Nothing in `andris/src/server/` changes.
 
-### The dogfood host, surveyed 2026-12-13
+### The dogfood host, surveyed 2026-12-13, re-read 2026-12-22
 
 The Wayland question turns on what is installed and what session
 exists, so this was re-surveyed rather than carried over from the
@@ -167,12 +169,13 @@ checked below.
 | `libmutter-16-0` | 48.7-0+deb13u1 | The library GNOME Shell links |
 | `mutter` | **not installed** | The standalone binary. 48.7-0+deb13u1 is in `trixie/main`, so it is one `apt install` away |
 | `xdg-desktop-portal` | 1.20.3+ds-1 | Running |
-| `xdg-desktop-portal-gnome` | 48.0 | Installed and registered, but **not running** |
+| `xdg-desktop-portal-gnome` | 48.0-2 | Installed and registered, but **not running** |
 | `xdg-desktop-portal-gtk` | 1.15.3-1 | |
 | `xdg-desktop-portal-wlr` | not installed | And irrelevant: it implements no RemoteDesktop interface |
 | `libei1` / `libeis1` | 1.3.901-1 | |
 | `gnome-remote-desktop` | 48.1-4 | `grdctl` present; its three user units all `disabled` |
-| `pipewire` / `pipewire-pulse` / `wireplumber` | 1.4.2-1 | All `active` |
+| `pipewire` / `pipewire-pulse` | 1.4.2-1 | Both `active` |
+| `wireplumber` | 0.5.8-2 | `active`; it does not share PipeWire's version |
 | `libpulse0` | 17.0 | |
 
 No compositor but GNOME is installed: `kwin_wayland`, `sway`,
@@ -207,17 +210,30 @@ session's agent holds, so the desktop's clipboard is read only
 while a client is asking for it. The portal's
 `SelectionOwnerChanged` plus an on-demand `SelectionRead` is that
 shape rather than a polling shape, which is more than can be said
-for the X11 backend's 1,509-line implementation.
+for the X11 backend's 1,518-line implementation.
 
 **Second, persistence is spec'd and implemented, and there is a
-trap in how it is asked for.** Both binaries carry `persist_mode`
-and `restore_token`. The documented semantics are `persist_mode`
+trap in how it is asked for.** Both binaries carry
+`persist_mode`; `restore_token` is in the frontend only, which is
+where the token handling appears to live -- the frontend also
+carries `Replacing 'restore_token' with portal-specific data`.
+The documented semantics are `persist_mode`
 0, 1 or 2 -- never, while the application runs, until explicitly
 revoked -- with a token returned from `Start` and nominally
 single-use, so a caller stores the new token each time. The trap:
-these options go on `RemoteDesktop.SelectDevices`, not on
-`ScreenCast.SelectSources`; a remote-desktop session that passes
-them to `SelectSources` is refused. GNOME's backend has supported
+for a *remote-desktop* session these options go on
+`RemoteDesktop.SelectDevices`, and asking on
+`ScreenCast.SelectSources` is refused -- the string
+`Remote desktop sessions cannot persist` sits in
+`/usr/libexec/xdg-desktop-portal` beside
+`Can only select sources before starting` and the
+`SCREEN_CAST_SESSION_STATE_SELECTING_SOURCES` assertion, which is
+the `SelectSources` path. A ScreenCast-only session does persist
+through `SelectSources`, and `ashpd` offers `set_persist_mode`
+and `set_restore_token` on both interfaces, so the distinction is
+the session's kind rather than the interface's capability. What a
+*combined* session's restore actually replays -- one token or two
+-- is unverified. GNOME's backend has supported
 this since `xdg-desktop-portal-gnome` MR !88, merged 2023-08-04,
 so 48.0 has it comfortably. Whether a token survives a systemd
 user unit restart and a reboot on *this* version is still the
@@ -228,15 +244,46 @@ user's, on GNOME 45.2.
 **Third, and this is the plan's central risk: Mutter may not
 report real damage.** The damage metadata andris needs is
 PipeWire's `SPA_META_VideoDamage`, which the portal
-documentation lists as *optional*. Mutter issue #4380 reports that
-on Mutter 48.4 the damage reported through it is always the entire
-screen for a physical monitor -- and, curiously, that it does work
-when using virtual monitors.
+documentation lists as *optional*. Mutter issue #4380, whose
+canonical URL is the work-items form
+`https://gitlab.gnome.org/GNOME/mutter/-/work_items/4380`,
+reports that the damage reported through it is always the entire
+screen for a physical monitor -- visible even with a blinking
+terminal cursor -- while applications themselves report damage
+correctly; that KDE appears not to have the problem; and,
+curiously, that it does work when using virtual monitors. The
+versions in the report are Fedora 42, gnome-shell 48.2 and
+mutter 48.4. No fix appeared, and Debian trixie ships 48.7 with
+no sign of having picked one up.
 
-**That claim is unverified.** `gitlab.gnome.org` returned HTTP 406
-to an automated fetch, so it is a search summary and not something
-read at source. It is recorded here because of its consequence,
-not its provenance, and verifying it is phase 1's first job.
+**That claim is still not read at source.** `gitlab.gnome.org`
+answers an automated fetch with HTTP 406 on both the HTML page
+and the API, so the account above was recovered from search
+results on 2026-12-22 and is marked as such. It is recorded here
+because of its consequence, not its provenance, and verifying it
+by capturing is phase 1's first job.
+
+**A second source gives the asymmetry a mechanism**, which is
+better evidence than the issue itself: a FreeRDP-adjacent
+DeskQuest pull request reports that in Mutter's GNOME 48 source
+the virtual source passes `redraw_clip` through to recording
+while the physical-monitor source supplies `NULL` -- precisely
+full-frame damage. That is a claim about code in a package whose
+source this host can fetch, so phase 1 checks it at source before
+measuring anything.
+
+**And there is a worse failure mode than coarseness.** FreeRDP
+pull request #14094 reports that `SPA_META_VideoDamage`
+sometimes *omits* changed areas, with no later buffer reporting
+them, and works around it by comparing buffers in 64x64 tiles;
+the KDE dropped-frame bug carried under *Future work* is the same
+shape. This matters more than whole-screen damage does.
+Whole-screen damage is a cost problem, because the shadow
+comparison still finds the changed tiles. Damage that omits a
+region is a correctness problem: andris would never look there,
+and the client would hold stale pixels until the scrub came past.
+So phase 1 measures soundness -- changed tiles falling outside
+every reported rectangle -- and not only coarseness.
 
 The consequence is large. Andris's whole display path is
 damage-driven: "Damage says where to look, and comparing with what
@@ -369,13 +416,23 @@ failure.
    [`PLAN-multi-client.md`](/components/andris/plans/PLAN-multi-client/) phase 4, which
    found andris cannot currently measure its own CPU at all. This
    plan should use that instrument rather than build a second one.
-3. **Where does the Wayland session come from?** A console GNOME
-   session, `gnome-remote-desktop` headless, or
-   `mutter --headless --virtual-monitor`. The survey's
-   convergence argues for the second, but it is the answer that
-   decides whether andris is still "attaching to a desktop that
-   exists" or has become responsible for creating one. Phase 1
-   tries all three; phase 2 is where Mikal decides.
+3. **Where does the Wayland session come from?** The candidates were
+   a console GNOME session, `gnome-remote-desktop` headless, and
+   `mutter --headless --virtual-monitor`. `gnome-remote-desktop` is
+   out: its daemon is a client of Mutter's private
+   `org.gnome.Mutter.ScreenCast`, not a session source (see
+   [`docs/wayland.md`](/components/andris/wayland/)). What was measured is a
+   headless virtual-monitor session, and the console case is
+   untested. The choice decides whether andris is still "attaching
+   to a desktop that exists" or has become responsible for creating
+   one; phase 2 is where Mikal decides. One
+   complication found on 2026-12-22: the only `seat0` session is
+   the lightdm greeter, and Mikal reaches this host over XRDP and
+   Kasm, which serve the xrdp X display rather than the console.
+   Whether a console GNOME Wayland login can be arranged at all
+   is itself open, and if it cannot then the physical-monitor
+   case is untestable here and the product question is settled by
+   what could be measured rather than by what is wanted.
 4. **Does a restore token survive a user-unit restart and a
    reboot, on this version?** `persist_mode = 2` on
    `RemoteDesktop.SelectDevices`, the token stored and replayed.
@@ -424,7 +481,7 @@ and the phase that follows the verdict may renumber them.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Spike: pixels, damage, input, consent | PLAN-wayland-phase-01-spike.md | Not started | |
+| 1. Spike: pixels, damage, input, consent | [PLAN-wayland-phase-01-spike.md](/components/andris/plans/PLAN-wayland-phase-01-spike/) | In progress | |
 | 2. The session source, and the verdict | PLAN-wayland-phase-02-verdict.md | Not started | |
 | 3. Capture and damage | PLAN-wayland-phase-03-capture.md | Not started | |
 | 4. Input through libei | PLAN-wayland-phase-04-input.md | Not started | |
@@ -444,14 +501,20 @@ session, take a PipeWire stream, and answer, with a running
 program and against each of the three session sources in open
 question 3:
 
-- **Does `SPA_META_VideoDamage` arrive, and are the regions real?**
-  The test that matters is not "is the metadata present" but "does
-  a single-window change report that window's area". Move one
-  window on an otherwise still desktop and compare the reported
-  region with the screen. Do this on a physical monitor *and* on a
-  virtual one, because #4380 claims they differ, and record the
-  version it was run against. If the regions are whole-screen,
-  measure what a full compare costs rather than stopping.
+- **Does `SPA_META_VideoDamage` arrive, are the regions real,
+  and are they sound?** The test that matters is not "is the
+  metadata present" but "does a single-window change report that
+  window's area" -- and then "did it report *every* area that
+  changed". Move one window on an otherwise still desktop and
+  report three numbers: on how many buffers the metadata arrived,
+  the ratio of reported damage area to screen area, and the count
+  of changed tiles lying outside every reported rectangle. The
+  third is the one that decides whether a backend may trust
+  damage at all; the second is #4380. Do this on a physical
+  monitor *and* on a virtual one, because #4380 claims they
+  differ, and record the version it was run against. If the
+  regions are whole-screen, measure what a full compare costs
+  rather than stopping.
 - **Does a restore token survive?** `persist_mode = 2` on
   `RemoteDesktop.SelectDevices` -- not on
   `ScreenCast.SelectSources`, which refuses it for a
@@ -540,6 +603,13 @@ The cargo feature (mirroring whatever
 establishes), the wheel, `docs/running.md`, `ARCHITECTURE.md`'s
 component table, and an e2e lane -- which per open question 8 may
 be the hardest part of this phase rather than an afterthought.
+
+As of 2026-12-22 there is nothing to mirror: that phase was
+planned but its code never landed, PR #173 having merged only its
+four planning commits, so `platform/mod.rs:66` still has
+`pub mod x11;` unconditionally and `qemu` is the crate's only
+feature. Either this phase waits for it or it builds the seam
+itself, and whoever plans it decides which.
 
 Then the dogfood week: a ryll client holding the Wayland desktop
 through kerbside, used by the operator for a week, which is the
@@ -1094,7 +1164,7 @@ deliverable.
   monitor is the most tractable place andris has ever had to try
   it.
 - **#15, splitting the X11 clipboard thread's module.** A second
-  clipboard implementation is the reason to do it: at 1,509 lines
+  clipboard implementation is the reason to do it: at 1,518 lines
   `x11/clipboard.rs` is the X11 backend's largest file, and the
   shape a portal clipboard wants is not the shape it has. If
   phase 5 implements the Clipboard portal, this stops being

@@ -608,6 +608,53 @@ release needs one) would cancel the live queue entry or be cancelled
 by it. A re-run therefore keeps its own
 queue branch's group.
 
+**A shared group cancels by arrival order, not by run age**, and that
+is a race the key alone cannot win. `cancel-in-progress` cancels
+whichever run is already in the group, so the newest run has to reach
+each gated job *last*. It usually does, and when it does not --
+`Check paths` waits on runner pickup, so a stale run's upstream jobs
+can be minutes slower -- the stale run arrives last and cancels the run
+that can actually merge. That is how #634 left the queue with no test
+having failed: the live run's `sanity_checks` was cancelled by a run
+already superseded by a `prune-reviews.yml` bot commit, and `Can merge`
+then failed in both. It is a race, so it recurred (#636).
+
+So a superseded run is kept out of the group. (Like the concurrency key above, this assumes `max_entries_to_build: 1`: with speculative entries every base differs from the branch tip, so every run would be skipped and `Can merge` would go green having tested nothing. A test pins the setting.) The `queue_freshness`
+job asks GitHub for the queue's base branch's tip (the event's
+`base_ref`, the branch the group is keyed on) and compares it with the base sha in
+this run's own event payload; the four gated jobs carry that verdict in
+their `if:`, and a job skipped by its `if:` never reaches the group to
+displace anything. Their heavy dependents skip with them, so the
+starvation the group exists to prevent is prevented by the same
+stroke.
+
+The verdict is a point-in-time read taken before the gated jobs start. A
+base that moves between the freshness job and the gated jobs still
+produces a run in the group, so the window is narrower than the one
+being fixed rather than absent. The run most likely to hit it is the
+slow one whose freshness job also ran late, which is the one that read
+the move.
+
+Two things about that follow, and both are deliberate. The check fails
+to "not superseded" on anything it cannot answer, which is what the
+repository did before it existed: the run joins the group and takes its
+chances, where a wrong "superseded" would skip the verdicts of a run
+that can still merge. And "Can merge" goes green on the skips of a
+superseded run, because every gate counts a skipped need as satisfied.
+That is sound only because the verdict is exactly "develop has moved",
+which is what makes GitHub rebuild the entry and abandon this branch --
+the run reports mergeable for a queue branch nothing is waiting on. The
+alternative, failing the gate on a superseded run, would eject the pull
+request whenever the check was wrong, which is the symptom being fixed.
+The two gate jobs do `needs` the freshness job, so that a *failure*
+there, as opposed to a verdict, fails them rather than skipping them.
+
+The second half of #636 is not fixed here: `prune-reviews.yml` pushes a
+bot commit to develop about a minute after each merge, which rebuilds
+whichever queue entry is in flight and costs a full merge-group rebuild
+per merge. Whether those review marks have to land immediately is a
+scheduling decision rather than a race.
+
 The sibling smoke workflows (`direct-qemu-functional.yml`,
 `sf-e2e-functional.yml`) key on the event as well, for the same reason
 the cloud lanes do. It was added while both a nightly cron and a
@@ -773,15 +820,37 @@ both are pinned by `kerbside/tests/unit/test_nightly_watchdog.py`:
   allowlist could invent one -- and an invented `Nightly <lane> lane
   failing` issue blocks a release.
 
+The same run closes what it can. Every one of these issues asks its
+reader to close it when the lane is green again, and for as long as
+only the filing half existed, nothing did: the OpenStack lane ran green
+against develop for a month while [#713][i713] stayed open saying that
+coverage had stopped, and since the release gate greps for the title,
+the stale claim was holding a tag. The check reports a
+`RECOVERED_LANES=` line -- a lane whose newest run of develop is both
+inside the window and a success -- and `recovered_issue` runs
+`tools/close-nightly-failure-issues.sh` over it, which closes each
+lane's open issue with a comment naming the run that closed it.
+
+Both halves of "recovered" are load-bearing. A green run from outside
+the window says the lane used to work rather than that it is covering
+develop now, so `RECOVERED_LANES=` is disjoint from `STALE_LANES=` by
+construction. Only a wholly successful run counts, which is
+conservative where one dispatch carries two lanes: a
+`functional-tests.yml` run red for either leaves both issues open.
+Nothing reopens an issue -- a lane that goes red again files a new one,
+exactly as it does after a human closes one by hand.
+
+[i713]: https://github.com/shakenfist/kerbside/issues/713
+
 The workflow itself holds almost no shell.
 `tools/run-nightly-staleness-check.sh` runs the check, maps its three
-exit codes to the step outputs the filing jobs key on, and extracts the
-two machine-readable lines; it lives in `tools/` so that the parsing
-between a verdict and the issues filed from it can be tested, which a
-`run:` block cannot be. A report that stopped carrying a
-`STALE_LANES=` line takes the broken-watchdog path rather than reading
-as "no stale lanes": for this workflow in particular, a quiet default
-is the bug.
+exit codes to the step outputs the filing and closing jobs key on, and
+extracts the three machine-readable lines; it lives in `tools/` so that
+the parsing between a verdict and the issues filed from it can be
+tested, which a `run:` block cannot be. A report that stopped carrying
+a `STALE_LANES=` or `RECOVERED_LANES=` line takes the broken-watchdog
+path rather than reading as "nothing to do": for this workflow in
+particular, a quiet default is the bug.
 
 Its lane table is held against reality rather than maintained by hand,
 in both directions: a workflow with a `nightly_failure_issue` job that
@@ -1146,9 +1215,15 @@ then `expire_password` with `now`. After each, and a ten-second
 settle, the first session must still be up: its ryll still running,
 its control socket still reporting a surface and a screenshot, and
 qemu's `query-spice` listing exactly the channels it listed before,
-down to each connection's client port. A fresh session through the
-proxy, which the lane's static source still gives the original
-ticket, must be refused: the proxy logs `hypervisor connection
+down to each connection's client port. "Before" is the set once it has
+stopped changing, which `qmp-client.py spice-channels --settle-for`
+waits for: a client opens its channels one at a time, and ryll's webdav
+and inputs arrive after its display can draw, so a baseline taken when
+the session first works is a prefix of it and the late arrivals read as
+a channel having changed. The comparison stays an equality rather than
+a subset, because noticing a channel qemu dropped is the property under
+test. A fresh session through the proxy, which the lane's static source
+still gives the original ticket, must be refused: the proxy logs `hypervisor connection
 failed` with `PermissionDenied` for its backend leg. Last, as a
 positive control, a ryll connected straight to qemu with the new
 password must get a display once the expiry is lifted. That runs last

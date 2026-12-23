@@ -86,7 +86,11 @@ criterion that compares everything outside a delimited
 per-repository customisation region is the next best, and is the shape
 `release-process` uses for its Rust half. "It is reviewed when someone
 notices" is not an answer, and a template whose README says nothing is
-the state this convention exists to end. A third shape exists for a
+the state this convention exists to end. A caller stub with one per-adopter line
+(`pr-review-publish.yml`'s `workflows:`) is a hybrid: copies are not
+byte-identical, so the right measure is a criterion comparing
+everything outside that line, as above; until one exists its README
+says so. A third shape exists for a
 template that ships no document: a criterion comparing inside
 delimited shared-wording regions. It is weaker than both, because it
 says nothing about text no block covers;

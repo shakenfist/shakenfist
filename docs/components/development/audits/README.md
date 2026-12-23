@@ -290,6 +290,7 @@ attached rather than quietly disappearing from the table.
 | [source-size-ratchet.md](/components/development/audits/source-size-ratchet/) | The source size ratchet is adopted verbatim, hooked into pre-commit, and reached by CI |
 | [rust-function-length-lint.md](/components/development/audits/rust-function-length-lint/) | Rust projects lint against over-long functions, and explain each exemption |
 | [merge-process.md](/components/development/audits/merge-process/) | A repository that has ever had a pull request opened from a fork carries MERGE-TEMPLATE.md, with the current shared blocks and a Wave 0 step naming tools it has |
+| [third-party-action-pinning.md](/components/development/audits/third-party-action-pinning/) | Every third-party `uses:` in a workflow or composite action names a full commit sha |
 
 ## Beyond the audits
 

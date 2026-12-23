@@ -69,8 +69,9 @@ every repository.
 
 ## Security Model
 
-These workflows use `issue_comment` triggers, which run with
-elevated permissions. Security is enforced through multiple layers:
+These workflows run with elevated permissions, from an
+`issue_comment` trigger or, for `pr-review-publish.yml`, a
+`workflow_run` trigger. Security is enforced through multiple layers:
 
 1. **Authorization** -- only repository collaborators with write
    access can trigger commands, and only on pull requests whose head
@@ -134,6 +135,29 @@ elevated permissions. Security is enforced through multiple layers:
 6. **Just-in-time auth** -- `gh auth setup-git` is used only when
    pushing, not during the entire workflow
 
+`pr-review-publish.yml` is elevated for a different reason: it runs
+from the default branch with `pull-requests: write` and `issues: write`
+and consumes an artifact written by a run whose workflow definition a
+fork controls. Like `pr-retest.yml` it checks nothing out, and unlike it the stub
+runs no step of its own, so layer 4 has nothing to apply to. It treats the
+bundle as untrusted data instead: the validation lives in
+`shakenfist/actions`' `tools/publish-pr-review.sh`, which makes three checks.
+
+1. The named pull request's commits must include the commit the bundle says
+   it reviewed.
+2. On a `workflow_run`, that commit must also equal the producing run's head.
+   A `workflow_dispatch` (write access required) relies on check 1 alone.
+3. Manifest file paths are resolved rather than followed.
+
+The bundle is
+never executed.
+
+These checks aim the bundle at the right pull request; they do not make
+its contents trustworthy. A fork controls what its CI run writes, so a
+posted review is evidence that the lane ran, not that the reviewer wrote
+its text. It is not a gate or an attestation, and a maintainer still
+reads the diff (see "What the label records").
+
 See the [GitHub Security Lab article](https://securitylab.github.com/research/github-actions-preventing-pwn-requests/)
 for background on `issue_comment` trigger security.
 
@@ -175,9 +199,11 @@ about the flow is automatic on our side.
 
 ### Status of the callee and the inventory
 
-This describes the callee as proposed in shakenfist/actions#328, at
-`shakenfist/actions@main` once that lands; nothing in this repository
-pins it, and this repository does not itself opt in. Opting in makes
+This describes the reviewer callee as proposed in shakenfist/actions#328,
+at `shakenfist/actions@main` once that lands. The publish callee
+(`pr-review-publish.yml` and `tools/publish-pr-review.sh`) has landed, in
+shakenfist/actions#330, #331 and #335. Nothing in this repository
+pins either, and this repository does not itself opt in. Opting in makes
 the reviewer job fork-reachable on a shared pool, so it needs a
 `.github/fork-exposure.json` entry under the declared posture, and the
 fleet's fork-lane verdicts for `automated_reviewer` in
@@ -194,6 +220,22 @@ flowchart TD
     review --> contributor[Contributor pushes a fix]
     contributor --> read
     read -->|stops reading| remove[Removes external-review-ok]
+```
+
+The reviewer does not post from that run. A fork's `pull_request` run
+holds a read-only token, so it stages the review as a
+`pr-review-bundle` artifact, and `pr-review-publish.yml` -- a
+`workflow_run` stub on the default branch, see the
+[template README](https://github.com/shakenfist/development/blob/main/templates/ci-review-automation/README.md#publishing-the-automated-review)
+-- posts it with a token that can write. A project which passes
+`allow_external: true` without copying that file gets reviews that are
+staged and never appear, with no failed run to say so.
+
+```mermaid
+flowchart LR
+    review[Automated reviewer] --> stage[Stages pr-review-bundle]
+    stage --> publish[pr-review-publish.yml<br/>on the default branch]
+    publish --> post[Posts the review]
 ```
 
 Why a label rather than the approval click: no workflow can tell an
@@ -273,8 +315,15 @@ Templates are in
 |----------|---------------|-------------|
 | `pr-re-review.yml` | None | Manual re-review trigger |
 | `pr-retest.yml` | `RETEST_WORKFLOW` repository variable, if the test workflow is not `functional-tests.yml` | Manual test re-run |
+| `pr-review-publish.yml` | The `workflows:` list must name this repository's CI workflow | Posts a review the CI run staged as an artifact |
 
-Both files are project-agnostic and can be copied directly.
+`pr-re-review.yml` and `pr-retest.yml` are project-agnostic and copy
+directly. `pr-review-publish.yml` carries one edit: a `workflow_run`
+trigger's `workflows:` list takes no expression or variable, so it has
+to name the CI workflow literally. It is only useful where the
+reviewer stages a review rather than posting it, which today means a
+pull request from a fork.
+
 `pr-retest.yml` dispatches `functional-tests.yml` unless the `RETEST_WORKFLOW`
 repository variable names another workflow; see the
 [template README](https://github.com/shakenfist/development/tree/main/templates/ci-review-automation/README.md#choosing-what-a-retest-dispatches).
@@ -294,6 +343,9 @@ templates which provide `pr-fix-tests.yml` and
 cp /path/to/development/templates/ci-review-automation/pr-re-review.yml \
     .github/workflows/
 cp /path/to/development/templates/ci-review-automation/pr-retest.yml \
+    .github/workflows/
+# Only where the reviewer stages reviews, and edit its workflows: list:
+cp /path/to/development/templates/ci-review-automation/pr-review-publish.yml \
     .github/workflows/
 ```
 
