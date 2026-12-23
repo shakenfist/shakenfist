@@ -450,6 +450,8 @@ tox -eflake8                     # Lint check
 tox -emypy                       # Type checking
 tox -ecover                      # Coverage report
 stestr run {test_name}           # Run specific test
+stestr run shakenfist.tests.tools   # Tooling tests alone
+stestr run --exclude-regex 'shakenfist\.tests\.tools'   # Product tests alone
 ```
 
 Unit tests use `stestr` with `testtools`; the base class is
@@ -464,9 +466,9 @@ Tests of our own machinery live apart from those, in
 functional suite's helpers in `shakenfist/deploy/shakenfist_ci/`, the unit
 test harness, and checks of the documentation or repository structure
 alone. Anything an operator runs is tested outside that directory,
-including the ansible collection and the shipped examples, and so is a
-test which holds product code and its documentation together. No test
-outside `tools/` imports from inside it.
+including the ansible collection and the shipped examples. So is any test
+which holds product code and its documentation together. No test outside
+`shakenfist/tests/tools/` imports from inside it.
 
 The ansible collection's modules are loaded from source by
 `shakenfist/tests/ansible_module_loader.py`, which also owns the two

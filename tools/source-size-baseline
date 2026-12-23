@@ -32,7 +32,6 @@
 5378 shakenfist/tests/mock_mariadb.py
 1655 shakenfist/tests/operations/test_baseoperation.py
 2905 shakenfist/tests/test_ansible_sf_instance.py
-3245 shakenfist/tests/tools/test_ci_headroom_report.py
 1592 shakenfist/tests/test_cluster_operation_targets.py
 2928 shakenfist/tests/test_daemon_cleaner.py
 4545 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
@@ -54,5 +53,6 @@
 1835 shakenfist/tests/test_net.py
 1643 shakenfist/tests/test_node.py
 5433 shakenfist/tests/test_scheduler.py
+3245 shakenfist/tests/tools/test_ci_headroom_report.py
 3191 tools/ci_headroom_report.py
 1683 tools/operation-timeline.py

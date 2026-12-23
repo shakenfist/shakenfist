@@ -196,7 +196,12 @@ class NoCommittedCredentialsTestCase(base.ShakenFistTestCase):
             'at that path (planted %s).' % redact(planted))
 
     def test_no_credential_is_committed_to_the_tree(self):
-        found = scan_tree(repository_root())
+        root = repository_root()
+        self.assertTrue(
+            os.path.exists(os.path.join(root, 'pyproject.toml')),
+            '%s is not the repository root, so the scan below would pass '
+            'over almost nothing.' % root)
+        found = scan_tree(root)
         self.assertEqual(
             [], [(path, number, redact(secret))
                  for path, number, secret in found],
