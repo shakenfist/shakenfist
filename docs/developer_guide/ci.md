@@ -25,6 +25,7 @@ Every workflow in `.github/workflows/`:
 | `test-drift-fix.yml` | Unit test fixer (called by `pr-fix-tests.yml`) | workflow_call, workflow_dispatch |
 | `issue-fix.yml` | Triage open issues, propose a fix as a draft PR | workflow_dispatch |
 | `merge-failure-triage.yml` | Triage a failed merge queue run: PR-caused or systemic, record the occurrence, post a verdict | workflow_run (a failed `Functional tests` merge group run), workflow_dispatch |
+| `pr-review-publish.yml` | Post the automated review that a fork's CI run staged as an artifact, from a run whose token can write (see [Publishing a fork's review](#publishing-a-forks-review)); a run which staged nothing is a no-op | workflow_run (`Functional tests` completing), workflow_dispatch |
 | `functional-lanes.yml` | Defines every functional cluster lane once; its callers choose which run where. See [Merge lanes and weekly lanes](#merge-lanes-and-weekly-lanes) | workflow_call (from `functional-tests.yml` and `scheduled-tests.yml`) |
 | `scheduled-tests.yml` | The functional lanes which do not gate a merge, run weekly against `develop`, filing a `ci-failure` issue per failed lane (`tools/ci_report_scheduled_failures.py`) | Weekly schedule (Fridays 15:00 UTC, early Saturday in Canberra), manual |
 | `publish-website.yml` | Publish the mkdocs site | Push to `develop`, manual |
@@ -1744,7 +1745,9 @@ optional `tools/source-size-exclude` for generated or vendored trees.
 
 `functional-tests.yml` carries three jobs which act on the pull request
 themselves rather than only reporting on it. A fourth piece of automation,
-merge failure triage, is a separate workflow for the reasons given below.
+merge failure triage, is a separate workflow for the reasons given below, as
+is a fifth, publishing a fork's staged review (see
+[Publishing a fork's review](#publishing-a-forks-review)).
 
 ### Automated Delinter
 
@@ -1805,6 +1808,37 @@ next push.
 Reviews on these pull requests are answered by the contributor, not by
 us. The reviewer is told so, and writes its items for somebody new to
 the codebase who cannot run the fleet's bot commands.
+
+#### Publishing a fork's review
+
+A fork's `pull_request` run holds a read-only `GITHUB_TOKEN` whatever
+`permissions:` this repository grants it, so the reviewer cannot post
+from the job that renders the review. The shared workflow passes
+`delivery: artifact` for a fork head instead: the review is written to a
+`pr-review-bundle` artifact rather than posted, and `pr-review-publish.yml`
+posts it afterwards from a run the repository raised against its own
+default branch, whose token can write. Our own pull requests keep
+`delivery: inline` and post from the reviewing job, unchanged.
+
+The trigger lives in this repository because `workflow_run` fires only
+from a workflow on the default branch. The posting is the reusable
+`pr-review-publish.yml` in `shakenfist/actions`, which validates the
+bundle before posting it, because a fork controls the run that wrote it.
+It refuses, posting nothing, a bundle that names another repository, whose
+body path escapes the bundle directory, is empty or over 65,536 bytes,
+records a head that is not a commit of the pull request, or disagrees with
+the head the triggering run carried (for a pull request run, the pull
+request head, not the merge commit). It also refuses a body that still holds
+a live `@` mention, so a publication cannot notify anyone; and it posts
+nothing if the pull request already carries that review, so a re-run is
+harmless. The source is `publish-pr-review.sh` under `tools/` in
+`shakenfist/actions`, with the design in
+`shakenfist/development/templates/ci-review-automation/`.
+The one line to keep in step is `workflows:`, which names `Functional
+tests` literally: `workflow_run` accepts no expression there, so
+renaming that workflow stops the publisher firing, silently. A run that
+staged no bundle is a green no-op, which is what every one of our own
+pull requests produces.
 
 The `@shakenfist-bot please re-review` command in `pr-re-review.yml`
 still uses the `shakenfist/actions/review-pr-with-claude@main` action

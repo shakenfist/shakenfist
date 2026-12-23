@@ -23,7 +23,10 @@ The scope is what the approval click starts: `pull_request`,
 `pull_request_target` and `workflow_call`. The `issue_comment` bot
 lanes (pr-fix-tests, pr-re-review, pr-retest) can also be reached from a
 comment on a fork's pull request; shakenfist/actions' pr-bot-trigger
-gates them, and they are not measured here.
+gates them, and they are not measured here. Nor are `workflow_run`
+publishers such as pr-review-publish.yml, which post fork-produced content
+with write scope from the default branch; their guard is the bundle
+validation in shakenfist/actions' publish-pr-review.sh.
 
 Known gap: a reusable workflow called from a pull_request_target job is
 scanned for its `with:` inputs only; its own steps are not read as
