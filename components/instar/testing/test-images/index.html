@@ -16882,13 +16882,22 @@ clone the label exists to avoid. They are <code>package-matrix</code>,
 and <code>oslo-crossval-master</code> in <code>functional-tests.yml</code>; <code>nightly-legs</code> and
 <code>measure</code> in <code>nightly-matrix.yml</code>; and <code>coverage-fuzz</code> in
 <code>coverage-fuzz.yml</code>.</p>
-<p>Nothing enforces that correspondence automatically. It was checked in both
-directions when the label was introduced, by parsing the finished YAML rather
-than reading the diff, and it is re-checked by hand when a job is added — but
-a new consumer that forgets the label pays for a 7.46 GiB clone it did not
-need, and a labelled non-consumer holds a scarce disk-bearing runner, and
-neither shows up as anything but a slow job. Issue #674 tracks turning it into
-a guard in <code>ci-tooling</code>.</p>
+<p><code>tools/ci/check-runner-labels.py</code> enforces that correspondence, as a
+<code>ci-tooling</code> step on every pull request. It parses the workflows rather than
+grepping them — the one invocation it must not count is
+<code>test-prepare-testdata.sh</code>, a step that tests the consumer script without
+consuming anything — and it asks three things: a consumer has the label
+unless it runs on <code>claude-code</code>, a labelled job consumes and carries
+<code>debian-13</code> and <code>TESTDATA_REQUIRE_CACHE</code>, and no <code>claude-code</code> job asks for
+the disk. It reads every <code>.yml</code> and <code>.yaml</code> file in <code>.github/workflows</code>, so a
+workflow added later is covered without being named. A <code>runs-on</code> there must
+be a literal label list, since an expression such as <code>${{ matrix.runner }}</code>
+could hide <code>instar</code>: pin the labels per matrix leg, or extend the guard. The
+invocation has to be textually in the job's own <code>run:</code>: a wrapper script or
+composite action must keep the path in the step, or be added to <code>CONSUMER</code>.
+It exits 2 rather than 0 if it
+finds no consumer or no labelled job at all, because every rule it applies
+is vacuous over a tree where the script or the label has been renamed.</p>
 <p>The ninth testdata consumer, <code>test-and-fix</code> in <code>test-drift-fix.yml</code>, carries
 neither, deliberately and permanently. It runs on <code>[self-hosted, claude-code]</code>
 — the <em>static</em> runner fleet, which the conductor only watches and never

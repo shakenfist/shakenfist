@@ -16148,7 +16148,7 @@ mock <code>CallTable</code> backed by fuzzer input provides the I/O layer,
 allowing libFuzzer to explore malformed input space that differential
 differential fuzzing cannot reach.</p>
 <h3 id="fuzz-targets">Fuzz targets<a class="headerlink" href="#fuzz-targets" title="Permanent link">&para;</a></h3>
-<p>49 targets across the parser, planner and protocol crates, organized
+<p>50 targets across the parser, planner and protocol crates, organized
 in <code>src/fuzz/</code>:</p>
 <table>
 <thead>
@@ -16197,6 +16197,11 @@ in <code>src/fuzz/</code>:</p>
 <tr>
 <td><code>fuzz_vmdk_split_plan</code></td>
 <td>vmdk</td>
+<td>Buffer-based</td>
+</tr>
+<tr>
+<td><code>fuzz_vmdk_sparse_extent</code></td>
+<td>create</td>
 <td>Buffer-based</td>
 </tr>
 <tr>
@@ -16609,6 +16614,27 @@ refusing one which is not UTF-8 or that holds a <code>"</code>, CR or LF is the
 caller's obligation — <code>vmdk_flat_extent_path</code> in the host is where that
 rule lives, and feeding such a name here would assert the opposite of
 the contract.</p>
+<p><code>fuzz_vmdk_sparse_extent</code> covers the other half of split sparse create:
+<code>plan_vmdk_sparse_extent</code>, which plans one extent's metadata where
+<code>plan_vmdk</code> plans a whole file. Its oracle is agreement with
+<code>vmdk::sparse_geometry</code> rather than a re-parse, because a 2 GiB
+extent's <code>minimum_file_size</code> is past <code>fuzz_create_emitters</code>' 16 MiB
+re-parse cap and because the geometry is what the planner builds all
+three of its writes from. Every header field is read back at the public
+offsets and compared with the geometry's, and every grain directory
+entry against the formula the geometry documents — entry <code>k</code> of a copy
+is that copy's own tables offset plus <code>k</code> table-sectors, which is what
+makes the two copies differ and what a plan that filled one copy twice
+would get wrong. The writes must be three, ascending and disjoint: a
+plan whose directory write overlapped its header would produce an image
+no reader could notice was wrong.</p>
+<p>Its capacity is bounded for the same reason the split target's virtual
+size is, and the unbounded draws are paired with a fixed small scratch
+slice. A capacity of 2^40 sectors at the 4 KiB grain needs 2^28 grain
+tables, so a gibibyte of grain directory twice, which the target itself
+would have to allocate before the planner could fill it: unbounded
+draws would swap rather than crash. The small-scratch pairing reaches
+the overflow and <code>ScratchTooSmall</code> arms without asking for the memory.</p>
 <h3 id="running-locally">Running locally<a class="headerlink" href="#running-locally" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Inside the instar-build container:</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>src/fuzz

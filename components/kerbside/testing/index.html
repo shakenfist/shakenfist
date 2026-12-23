@@ -16736,16 +16736,30 @@ uses system site packages, so installing the distribution's <code>python3-gi</co
 is enough to run it locally.</p>
 <p>Test locations:</p>
 <ul>
-<li>Unit tests: <code>kerbside/tests/unit/</code></li>
-<li>Functional tests: <code>kerbside/tests/functional/</code></li>
-<li>Tempest plugin: <code>tempest-plugin/kerbside_tempest_plugin/</code> (a separate
-  releasable, driven via <code>tools/run-tempest-tests</code> and the
-  <code>openstack_matrix</code> job in <code>.github/workflows/functional-tests.yml</code>)</li>
-<li><code>tests/api/test_spice_via_kerbside.py</code> — OpenStack lane only;
-    requires a live cloud.</li>
-<li><code>tests/scenario/test_sextant_scenario.py</code> — direct-qemu lane; see
-    <a href="#sextant-scenario-test-direct-qemu-lane">Sextant scenario test</a>.</li>
+<li>Unit tests, split by what they test:</li>
+<li><code>kerbside/tests/unit/kerbside/</code> — what an operator runs: the
+    <code>kerbside</code> package, and the Ansible role, systemd units and example
+    configuration it is deployed with.</li>
+<li><code>kerbside/tests/unit/tools/</code> — what only this repository runs: the
+    scripts in <code>tools/</code>, the CI workflows, the lint and scanner
+    configuration, the documentation checks and the demo stack.</li>
 </ul>
+<p>A test of the first kind never imports from the second. Helpers both
+  need, such as <code>checkout.py</code>, sit in <code>kerbside/tests/unit/</code> itself.
+  A test whose subject is product behaviour stays in <code>unit/kerbside/</code> even
+  when it reads repository configuration to hold the two in step:
+  <code>test_consoletoken.py</code> checks <code>.gitleaks.toml</code> against
+  <code>consoletoken.generate_token()</code> and is a product test for that reason.
+  <code>tox -e py3</code> runs both; <code>tox -e py3 -- tests.unit.tools</code> runs one (the
+  argument is a regex matched against test ids, not a path).
+- Functional tests: <code>kerbside/tests/functional/</code>
+- Tempest plugin: <code>tempest-plugin/kerbside_tempest_plugin/</code> (a separate
+  releasable, driven via <code>tools/run-tempest-tests</code> and the
+  <code>openstack_matrix</code> job in <code>.github/workflows/functional-tests.yml</code>)
+  - <code>tests/api/test_spice_via_kerbside.py</code> — OpenStack lane only;
+    requires a live cloud.
+  - <code>tests/scenario/test_sextant_scenario.py</code> — direct-qemu lane; see
+    <a href="#sextant-scenario-test-direct-qemu-lane">Sextant scenario test</a>.</p>
 <h2 id="ci-tiers">CI tiers<a class="headerlink" href="#ci-tiers" title="Permanent link">&para;</a></h2>
 <p>Develop is protected by a GitHub merge queue and the lanes are split
 into two tiers.</p>
@@ -17023,7 +17037,7 @@ what nothing else covers is a moved port, where a host-side port used
 in place of a container-side one stops working. Inside the container
 the proxy still binds 5900/5901 and gunicorn 13002 whatever those say,
 so the two numbers differ for the whole run and anything that confuses
-them fails the lane. <code>kerbside/tests/unit/test_demo_stack.py</code> asserts
+them fails the lane. <code>kerbside/tests/unit/tools/test_demo_stack.py</code> asserts
 the same wiring textually; this is what exercises it.</p>
 <p>The demo's shell scripts are linted by <code>tox -e shellcheck</code> in
 <code>sanity_checks</code>, not in the demo lane. The lane's path filter would
@@ -17307,7 +17321,7 @@ appears in. Review found <code>configured</code> doing exactly that, on pages
 that say "configured cloud" and "configured source" constantly, and
 it was dropped along with <code>should</code> and <code>none</code>. Anything added back
 needs a case in
-<code>kerbside/tests/unit/test_check_backend_tls_claims.py</code> that fails
+<code>kerbside/tests/unit/tools/test_check_backend_tls_claims.py</code> that fails
 without it. That file is the reason a regex edit here cannot quietly
 neuter the check: it asserts the known-bad sentences still fail and
 the current tree still passes. <code>tools/mutate-backend-tls-claims.py</code>
@@ -17503,7 +17517,7 @@ none of them. Those are listed in full rather than one at a time,
 because which of them <code>generic-api-key</code> reports turns on its entropy
 threshold and gitleaks' stopword list rather than on anything visible
 in the value — it caught two of the first nine, and not the two with the
-highest entropy. <code>kerbside/tests/unit/test_gitleaks_config.py</code> holds
+highest entropy. <code>kerbside/tests/unit/tools/test_gitleaks_config.py</code> holds
 the allowlist equal to the script's fixtures and fails on an entry
 that no longer occurs anywhere in the tree, so adding a fixture is
 caught by the unit suite rather than by this lane, and a stale entry
@@ -17516,7 +17530,7 @@ GitHub uses <code>ghp_</code> and Shaken Fist uses <code>sfk_</code>. The
 and the positive control plants one. The rule cannot check the
 checksum, so it would fire on a documented example too; examples end
 in <code>zzzzzz</code>, which exceeds every CRC32 and is allowlisted. The
-checksum-aware half is <code>kerbside/tests/unit/test_consoletoken.py</code>,
+checksum-aware half is <code>kerbside/tests/unit/kerbside/test_consoletoken.py</code>,
 which fails if any tracked file holds a token that would pass the
 checksum, and holds the rule and the generator to each other.</p>
 <p>This is distinct from GitHub's own secret scanning, which detects
@@ -17535,7 +17549,7 @@ that is failing are one problem with that lane -- and because the
 release gate in <a href="/components/kerbside/development/#releasing">development.md</a> greps for
 those exact titles.</p>
 <p>Two things about what the check counts as a run are load-bearing, and
-both are pinned by <code>kerbside/tests/unit/test_nightly_watchdog.py</code>:</p>
+both are pinned by <code>kerbside/tests/unit/tools/test_nightly_watchdog.py</code>:</p>
 <ul>
 <li><strong>The event is filtered, by <code>gh</code> and not in Python.</strong> <code>--branch
   develop</code> alone is not enough for a workflow that also runs on push to
@@ -18018,7 +18032,7 @@ deployed unit (<code>systemctl cat</code>, drop-ins included) with the propertie
 reports for it (<code>systemctl show</code>), and fails the lane on a directive
 systemd dropped — a misspelling, or one newer than the host's systemd,
 either of which systemd ignores with a journal warning while starting
-the unit anyway. <code>kerbside/tests/unit/test_systemd_units.py</code> can only
+the unit anyway. <code>kerbside/tests/unit/kerbside/test_systemd_units.py</code> can only
 see the unit text, so without this the confinement
 <a href="/components/kerbside/deployment/manual/">deployment/manual.md</a> promises could go missing
 with every test still passing. It prints
@@ -18073,7 +18087,7 @@ API starts, so the setting has to be in place at deploy time. Kerbside
 runs on the cluster's own node and reaches the API on <code>localhost</code>, so the
 lane need not expose the cluster's API beyond the node. The offline
 verification itself is covered case by case by the unit tests in
-<code>kerbside/tests/unit/test_sf_token.py</code> and <code>test_api.py</code>.</p>
+<code>kerbside/tests/unit/kerbside/test_sf_token.py</code> and <code>test_api.py</code>.</p>
 <h2 id="the-ovirt-end-to-end-kerbside-lane">The oVirt end-to-end kerbside lane<a class="headerlink" href="#the-ovirt-end-to-end-kerbside-lane" title="Permanent link">&para;</a></h2>
 <p>The <code>ovirt_matrix</code> job in <code>.github/workflows/functional-tests.yml</code>
 does more than build and
@@ -18142,7 +18156,7 @@ first, and attaching the wrong datacenter's profile fails with HTTP 409
 <code>create-ovirt-vnc-vm.py</code> therefore resolves the network through the
 cluster that will host the VM, which is the constraint the engine
 actually enforces; <code>_resolve_vnic_profile</code> is covered by
-<code>kerbside/tests/unit/test_create_ovirt_vnc_vm.py</code>.</p>
+<code>kerbside/tests/unit/tools/test_create_ovirt_vnc_vm.py</code>.</p>
 <p>That generalises: <strong>anything that looks up an oVirt object by name must
 scope the lookup to the <code>test</code> cluster or its datacenter</strong> (issue #283).
 A bare name match fails only when the engine happens to list the wrong

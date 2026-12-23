@@ -16124,7 +16124,11 @@ subset for local one-distro checks.</p>
 materialised — in CI that is <code>tools/ci/prepare-testdata.sh</code>; the script
 canary-checks for pointer files and refuses to run against them. This
 runner is distinct from <code>tools/test-package-install.sh</code>, which stays the
-fast packaging smoke check (file layout, <code>--help</code>, info/create/map).</p>
+fast packaging smoke check (file layout, <code>--help</code>, info/create/map). Its
+file-layout roster comes from the <code>/usr/bin</code> and <code>/usr/lib/instar</code>
+assets of the packaging manifest for the package under test, checked
+for mode as well as presence, and cross-checked against
+<code>src/operations/</code>: a binary in neither place is in neither check.</p>
 <p>Because this exercises instar against <strong>older</strong> qemu-img versions than
 the dev host's, it is the first thing to surface output-format parity
 gaps that single-version CI cannot: any command whose qemu-img output

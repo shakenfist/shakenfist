@@ -16986,7 +16986,8 @@ bench's own census).</p>
   flush added on a guess is worse than a recorded divergence.</li>
 <li><code>instar create -f raw</code> issues one flush where <code>qemu-img create -f raw</code>
   issues none, so instar is the stricter of the two here. It predates
-  #946 and is left alone.</li>
+  #946 and is left alone. Pinned at exactly one, in both
+  directions, by <code>test_a_raw_create_flushes_exactly_once</code>.</li>
 </ul>
 <p><code>instar copy</code> writes a raw output and flushes none, on the same
 reasoning as <code>convert -O raw</code>.</p>

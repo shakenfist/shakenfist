@@ -16088,7 +16088,7 @@ take priority over INI file settings. That path is hardcoded as <code>INI_PATH</
 the wheel, so a <code>pip install</code> does not bring it. This is deliberate, unlike
 the migrations, which ship because the installed code executes them; an example
 is read by a person, here or in the repository, and shipping a copy would make
-two to keep in agreement. A unit test (<code>kerbside/tests/unit/test_conf_example.py</code>)
+two to keep in agreement. A unit test (<code>kerbside/tests/unit/kerbside/test_conf_example.py</code>)
 fails if a setting on <code>Config</code> is missing from it, if it names a setting that
 does not exist, or if a commented-out default differs from the real one. Its
 <code>.conf.example</code> name does not match the <code>kerbside.ini</code> it is installed as;

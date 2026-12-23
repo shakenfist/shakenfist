@@ -16499,7 +16499,7 @@ first build also compiles it even though andris only encodes images
 <tr>
 <td><code>--client-timeout SECONDS</code></td>
 <td><code>90</code></td>
-<td>The longest a session may go without andris receiving any message on any of its channels, a <code>PONG</code> included; <code>0</code> disables the deadline, and 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see <a href="/components/andris/several-clients/#a-client-that-goes-quiet">several-clients.md</a>)</td>
+<td>The longest a session may go without andris receiving any message on any of its channels, a <code>PONG</code> included; <code>0</code> disables the deadline, and then only the connection itself can free the slot, so a client that goes without closing it, on a host that still acknowledges andris's pings, holds it until andris restarts; 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see <a href="/components/andris/several-clients/#a-client-that-goes-quiet">several-clients.md</a>)</td>
 </tr>
 <tr>
 <td><code>--jpeg-quality QUALITY</code></td>
@@ -17134,7 +17134,7 @@ desktop's clipboard owner does not answer a request for its text within
 10 seconds, andris gives up on that fetch and offers the client
 nothing.</p>
 <p><strong>More than one client.</strong> With more than one client connected the
-clipboard follows four further rules, and has two limits worth
+clipboard follows four further rules, and has three limits worth
 knowing; they are in
 <a href="/components/andris/several-clients/#the-clipboard">several-clients.md</a>.</p>
 <p><strong>What the clipboard shares.</strong> Because andris offers each copy as it

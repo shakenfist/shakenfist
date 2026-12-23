@@ -16990,7 +16990,7 @@ change that does not touch <code>kerbside/api.py</code>.</p>
   <code>SOURCE_PUBLIC_FIELDS</code> in <code>kerbside/db.py</code>), but a source's export
   still carries its <code>url</code> and project fields beside what
   the sources page shows. The HTML smoke tests in
-  <code>kerbside/tests/unit/test_api_html.py</code> put sentinel secrets in their
+  <code>kerbside/tests/unit/kerbside/test_api_html.py</code> put sentinel secrets in their
   fixtures and assert that they never render.</li>
 <li><strong>Those smoke tests assert on fixture data, never on markup</strong>, so
   that a template rewrite does not break them; their class docstrings
@@ -17045,7 +17045,7 @@ element into the shadow root and takes its nonce from
 <code>window.litNonce</code>, so <code>base.html</code> sets that from the same per-response
 nonce ahead of every component module. Without it those components
 render unstyled on exactly the engines a Chromium check cannot see.</p>
-<p><code>SecurityHeaderTestCase</code> in <code>kerbside/tests/unit/test_api_html.py</code>
+<p><code>SecurityHeaderTestCase</code> in <code>kerbside/tests/unit/kerbside/test_api_html.py</code>
 asserts that every inline block on every page carries the nonce the
 header names, that <code>window.litNonce</code> carries it too, that the nonce is
 fresh per response, and that the policy admits no wildcard or
@@ -17153,7 +17153,7 @@ kerbside's wiring:</p>
 </tbody>
 </table>
 <p>Every row but the first is asserted in CI by
-<code>CsrfEnforcementTestCase</code> in <code>kerbside/tests/unit/test_api.py</code>, which
+<code>CsrfEnforcementTestCase</code> in <code>kerbside/tests/unit/kerbside/test_api.py</code>, which
 mints a real token and goes through the real verifier rather than
 patching <code>verify_jwt_in_request</code> out as the rest of that file does. The
 GET row is asserted as a 405 by <code>TerminateApiTestCase</code>, since the
@@ -17187,7 +17187,7 @@ listener (<code>templates/includes/vv-download.html</code>) fetches the
 file and hands it to the browser as a download. That is JavaScript no
 CI lane runs in a browser
 (<a href="https://github.com/shakenfist/kerbside/issues/764">#764</a>).
-<code>ProxyVvCsrfTestCase</code> in <code>kerbside/tests/unit/test_api_auth.py</code> holds
+<code>ProxyVvCsrfTestCase</code> in <code>kerbside/tests/unit/kerbside/test_api_auth.py</code> holds
 the server's half.</p>
 <p>The direct <code>.vv</code> download (<code>/console/direct/&lt;source&gt;/&lt;uuid&gt;/console.vv</code>)
 is split the same way, and for the same reason
@@ -17224,7 +17224,7 @@ site, so <code>?next=</code> cannot be an open redirect: a full URL, <code>//hos
 <code>///host</code>, <code>/\host</code> and a path holding a tab, newline or space are all
 refused, because a browser turns each of the last four into a
 scheme-relative URL. A refused value falls back to <code>/source</code>.
-<code>NextAfterLoginTestCase</code> in <code>kerbside/tests/unit/test_api_auth.py</code>
+<code>NextAfterLoginTestCase</code> in <code>kerbside/tests/unit/kerbside/test_api_auth.py</code>
 holds the list; add to it rather than loosening the check.</p>
 <p>"Everything else" is the load-bearing half, and <code>api.NO_SESSION</code> is
 an allowlist for that reason rather than flask-jwt-extended's
@@ -17235,7 +17235,7 @@ under "Destructive actions" above -- and the rest of the library's
 exceptions need a blocklist, a fresh-token requirement, a user loader,
 a claims verifier or a query string token location, none of which
 kerbside configures. <code>NoSessionTaxonomyTestCase</code> in
-<code>kerbside/tests/unit/test_api.py</code> fails when a library upgrade adds an
+<code>kerbside/tests/unit/kerbside/test_api.py</code> fails when a library upgrade adds an
 exception that neither list has classified, which is the only moment
 anybody will think about it.</p>
 <p><code>Root.get</code> recognises the same set, because it asks about a session
@@ -17249,7 +17249,7 @@ looking exactly like a session which is missing, and clearing
 unconditionally would let a hostile page log an operator out of a
 session it never saw. <code>clear_session_cookies</code> in <code>kerbside/api.py</code> is
 the one place that decides.
-<code>ExpiredSessionTestCase</code> in <code>kerbside/tests/unit/test_api_html.py</code>
+<code>ExpiredSessionTestCase</code> in <code>kerbside/tests/unit/kerbside/test_api_html.py</code>
 holds the whole matrix, over all four HTML pages including the audit
 page.</p>
 <h3 id="page-polling">Page polling<a class="headerlink" href="#page-polling" title="Permanent link">&para;</a></h3>
@@ -17711,7 +17711,7 @@ exclude file is in it.</p>
 configuration, while the authority is <code>THRESHOLD</code> in a file nobody
 here may edit. A template bump therefore arrives as a re-sync and
 would leave every one of them quietly wrong, so
-<code>kerbside/tests/unit/test_source_size_ratchet.py</code> fails when any of
+<code>kerbside/tests/unit/tools/test_source_size_ratchet.py</code> fails when any of
 them disagrees with the script, or stops naming the threshold at all.
 <code>BLOCK_THRESHOLD</code>, the comment-block length spelled "15 lines" in
 <code>AGENTS.md</code> and this page, is held by the same test. The baseline's own
@@ -17740,7 +17740,7 @@ exist and hold something else. Derive the path instead, usually from
 the script's own location, and let the validation name what it tried.</p>
 <p>Two things enforce it: the <code>developer-paths</code> pre-commit hook, which is
 the fast local signal, and
-<code>kerbside/tests/unit/test_developer_paths.py</code>, which reads the hook's
+<code>kerbside/tests/unit/tools/test_developer_paths.py</code>, which reads the hook's
 own pattern and sweeps every tracked file, so <code>tox -e py3</code> gates the
 merge of a code change pushed with <code>--no-verify</code>. A docs-only branch
 skips that job, so it relies on the hook alone.</p>

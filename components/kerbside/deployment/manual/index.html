@@ -16445,7 +16445,7 @@ are.</p>
 <tbody>
 <tr>
 <td>No CI lane runs these units</td>
-<td>The units are held to the role's templates by <code>kerbside/tests/unit/test_systemd_units.py</code>, which renders the templates with the role's defaults and fails on any difference in their directives but the API's bind address. The role's units are the ones <a href="/components/kerbside/testing/#the-shaken-fist-end-to-end-lane-sf-e2e"><code>sf-e2e</code></a> deploys, on a Shaken Fist node, on every pull request and nightly. So the units are tested by being held to tested ones, not by being run.</td>
+<td>The units are held to the role's templates by <code>kerbside/tests/unit/kerbside/test_systemd_units.py</code>, which renders the templates with the role's defaults and fails on any difference in their directives but the API's bind address. The role's units are the ones <a href="/components/kerbside/testing/#the-shaken-fist-end-to-end-lane-sf-e2e"><code>sf-e2e</code></a> deploys, on a Shaken Fist node, on every pull request and nightly. So the units are tested by being held to tested ones, not by being run.</td>
 </tr>
 <tr>
 <td>No lane follows these steps</td>

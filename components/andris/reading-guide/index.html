@@ -18622,12 +18622,17 @@ read_link_mess, send_auth_result, send_link_reply}</code>,
 and key. Short. The key goes through <code>open_private_file()</code> from
 <code>config.rs</code>; the certificate does not need to be private.</p>
 <h3 id="andrissrcserversessionrs"><code>andris/src/server/session.rs</code><a class="headerlink" href="#andrissrcserversessionrs" title="Permanent link">&para;</a></h3>
-<p>The <code>SessionRegistry</code> holds the one current <code>Session</code>. Look at the
-single-client replacement: <code>begin()</code> does not cancel the old session, it
-marks it replaced, because a client dropped without a word would
-reconnect and take the desktop straight back. The old main channel then
-says goodbye (see <code>main_channel.rs</code>), and the session ends when that
-channel does. Inputs from a replaced session stop at once.
+<p>The <code>SessionRegistry</code> holds the live <code>Session</code>s, up to <code>--max-clients</code>
+of them, and <code>lookup()</code> searches all of them by id. Look at the
+at-capacity eviction in <code>begin()</code>: it does not cancel the session that
+has been quiet longest, it marks it replaced, because a client dropped
+without a word would reconnect and take the desktop straight back. The
+old main channel then says goodbye (see <code>main_channel.rs</code>), and the
+session ends when that channel does. Inputs from a replaced session stop
+at once. A session that has gone quiet for <code>--client-timeout</code> is ended
+by <code>Cancel</code> instead, with no goodbye, so that a client that slept is
+free to reconnect. <a href="/components/andris/several-clients/">several-clients.md</a> has the
+rules.
 <code>claim_channel()</code> enforces one channel of each type per session: a new
 link of the same type cancels the old claim, and <code>ChannelClaim</code>'s <code>Drop</code>
 frees the type only if no later claim took it. <code>Cancel</code> is a one-way
