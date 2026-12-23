@@ -15972,6 +15972,11 @@ commands available on a PR.</p>
 <td>workflow_run (a failed <code>Functional tests</code> merge group run), workflow_dispatch</td>
 </tr>
 <tr>
+<td><code>pr-review-publish.yml</code></td>
+<td>Post the automated review that a fork's CI run staged as an artifact, from a run whose token can write (see <a href="#publishing-a-forks-review">Publishing a fork's review</a>); a run which staged nothing is a no-op</td>
+<td>workflow_run (<code>Functional tests</code> completing), workflow_dispatch</td>
+</tr>
+<tr>
 <td><code>functional-lanes.yml</code></td>
 <td>Defines every functional cluster lane once; its callers choose which run where. See <a href="#merge-lanes-and-weekly-lanes">Merge lanes and weekly lanes</a></td>
 <td>workflow_call (from <code>functional-tests.yml</code> and <code>scheduled-tests.yml</code>)</td>
@@ -17650,7 +17655,9 @@ optional <code>tools/source-size-exclude</code> for generated or vendored trees.
 <h2 id="automated-ci-jobs">Automated CI Jobs<a class="headerlink" href="#automated-ci-jobs" title="Permanent link">&para;</a></h2>
 <p><code>functional-tests.yml</code> carries three jobs which act on the pull request
 themselves rather than only reporting on it. A fourth piece of automation,
-merge failure triage, is a separate workflow for the reasons given below.</p>
+merge failure triage, is a separate workflow for the reasons given below, as
+is a fifth, publishing a fork's staged review (see
+<a href="#publishing-a-forks-review">Publishing a fork's review</a>).</p>
 <h3 id="automated-delinter">Automated Delinter<a class="headerlink" href="#automated-delinter" title="Permanent link">&para;</a></h3>
 <p>When flake8 fails, the <code>automated_delinter</code> job runs Claude Code to fix lint
 errors automatically. It skips if the last commit was from the bot to prevent
@@ -17699,6 +17706,34 @@ next push.</p>
 <p>Reviews on these pull requests are answered by the contributor, not by
 us. The reviewer is told so, and writes its items for somebody new to
 the codebase who cannot run the fleet's bot commands.</p>
+<h4 id="publishing-a-forks-review">Publishing a fork's review<a class="headerlink" href="#publishing-a-forks-review" title="Permanent link">&para;</a></h4>
+<p>A fork's <code>pull_request</code> run holds a read-only <code>GITHUB_TOKEN</code> whatever
+<code>permissions:</code> this repository grants it, so the reviewer cannot post
+from the job that renders the review. The shared workflow passes
+<code>delivery: artifact</code> for a fork head instead: the review is written to a
+<code>pr-review-bundle</code> artifact rather than posted, and <code>pr-review-publish.yml</code>
+posts it afterwards from a run the repository raised against its own
+default branch, whose token can write. Our own pull requests keep
+<code>delivery: inline</code> and post from the reviewing job, unchanged.</p>
+<p>The trigger lives in this repository because <code>workflow_run</code> fires only
+from a workflow on the default branch. The posting is the reusable
+<code>pr-review-publish.yml</code> in <code>shakenfist/actions</code>, which validates the
+bundle before posting it, because a fork controls the run that wrote it.
+It refuses, posting nothing, a bundle that names another repository, whose
+body path escapes the bundle directory, is empty or over 65,536 bytes,
+records a head that is not a commit of the pull request, or disagrees with
+the head the triggering run carried (for a pull request run, the pull
+request head, not the merge commit). It also refuses a body that still holds
+a live <code>@</code> mention, so a publication cannot notify anyone; and it posts
+nothing if the pull request already carries that review, so a re-run is
+harmless. The source is <code>publish-pr-review.sh</code> under <code>tools/</code> in
+<code>shakenfist/actions</code>, with the design in
+<code>shakenfist/development/templates/ci-review-automation/</code>.
+The one line to keep in step is <code>workflows:</code>, which names <code>Functional
+tests</code> literally: <code>workflow_run</code> accepts no expression there, so
+renaming that workflow stops the publisher firing, silently. A run that
+staged no bundle is a green no-op, which is what every one of our own
+pull requests produces.</p>
 <p>The <code>@shakenfist-bot please re-review</code> command in <code>pr-re-review.yml</code>
 still uses the <code>shakenfist/actions/review-pr-with-claude@main</code> action
 directly, because it deliberately passes <code>force</code> to review a PR the bot
