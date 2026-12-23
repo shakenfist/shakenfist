@@ -17407,6 +17407,31 @@ request body — the upload data endpoint, whose chunks are streamed to
 disk rather than parsed — are exempt via <code>RAW_BODY_URL_RULES</code>; a unit
 test derives that set from the published specification so a new
 raw-body endpoint cannot silently gain or dodge the cap.</p>
+<p><strong>Artifact version retention is reported, not only logged.</strong> Each entry
+of an artifact's <code>blobs</code> dict, and of its <code>/versions</code> listing, carries a
+<code>retention</code> value saying why the artifact still holds that version:
+<code>current</code>, <code>within_limit</code>, <code>in_use</code> (with <code>retained_by</code> naming the
+healthy instances pinning it), <code>evictable</code>, or <code>undetermined</code>. The
+values are the <code>RETENTION_*</code> constants in <code>shakenfist/artifact.py</code> and
+the <code>artifact-version-retention</code> capability advertises them.</p>
+<p><code>Artifact.version_retention()</code> computes them, and
+<code>Artifact.delete_old_versions()</code> evicts from the same answer rather than
+reading the same evidence a second time, so what the API reports and
+what the sweep does cannot disagree. Three consequences are deliberate:</p>
+<ul>
+<li>The classification is computed per request rather than recorded by the
+  sweep. A recorded <code>in_use</code> outlives the instances which justified it,
+  which is the same lie as the <code>reference_count</code> of zero it exists to
+  correct.</li>
+<li>The instance walk is only paid for when the artifact is actually above
+  its maximum, which is rare, and an endpoint which already holds the
+  map passes it as <code>usage</code> so one walk serves a whole listing (#3876).</li>
+<li>An answer which could not be read is <code>undetermined</code>, never <code>in_use</code> or
+  <code>evictable</code>. There are three ways to be above the maximum, not two,
+  and "instances need this" and "we could not tell" call for different
+  operator responses
+  (<a href="https://github.com/shakenfist/shakenfist/issues/5379">#5379</a>).</li>
+</ul>
 <p><strong>202+poll contract for delete endpoints.</strong> <code>DELETE /networks/&lt;uuid&gt;</code> and
 <code>DELETE /networks</code> return HTTP 202 (Accepted). The response body carries
 the cluster-operation handle so clients can poll for completion:</p>
