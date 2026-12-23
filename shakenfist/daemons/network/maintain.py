@@ -834,21 +834,19 @@ class Job(util_concurrency.Job):
             # rather than lost for the episode, and does not end the
             # pass for every network after this one.
             if str(n.uuid) not in QUIESCE_REPORTED:
+                log = LOG.with_fields({'network_uuid': str(n.uuid)})
                 try:
                     signalled = n.signal_instances_of_failure(
                         'reconciliation quiesced after %d consecutive '
                         'failures, pending operator attention' % circuit_k)
                 except Exception as e:
-                    LOG.with_fields({'network_uuid': str(n.uuid)}).error(
+                    log.error(
                         f'Failed to tell instances their network is '
                         f'quiesced, will retry next pass: {e}')
                     return True
                 QUIESCE_REPORTED.add(str(n.uuid))
                 if signalled:
-                    LOG.with_fields({
-                        'network_uuid': str(n.uuid),
-                        'instances': signalled
-                    }).warning(
+                    log.with_fields({'instances': signalled}).warning(
                         'Told instances their network is quiesced')
             return True
 

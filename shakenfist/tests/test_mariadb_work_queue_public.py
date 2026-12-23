@@ -230,7 +230,8 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
         call.assert_called_once()
         self.assertIs(
             stub.return_value.RestartQueueClaimsBy, call.call_args.args[0])
-        mock_log.warning.assert_called_once()
+        bound = mock_log.with_fields.return_value
+        bound.with_fields.return_value.warning.assert_called_once()
 
     @mock.patch('shakenfist.mariadb.LOG')
     def test_restart_claims_by_other_failures_reach_the_caller(
@@ -271,7 +272,7 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
         call.assert_called_once()
         self.assertIs(
             stub.return_value.RestartQueueClaimsBy, call.call_args.args[0])
-        mock_log.error.assert_called_once()
+        mock_log.with_fields.return_value.error.assert_called_once()
 
     def test_grpc_dequeue_carries_deliveries_and_zero_from_an_old_server(
             self):

@@ -245,14 +245,13 @@ class AuthEndpoint(api_base.Resource):
         # stored under, which is a separate concern -- see the loop
         # below and namespace_key.hash_secret().
         source = flask.request.remote_addr or 'unknown'
+        log = LOG.with_fields({'namespace': namespace})
         try:
             federation.enforce_rate_limit(
                 'auth:%s' % source, limit=config.AUTH_RATE_LIMIT_PER_MINUTE,
                 what='key authentication')
         except exceptions.RateLimited as e:
-            LOG.with_fields({
-                'namespace': namespace, 'source': source
-            }).info(f'Key authentication rate limited: {e}')
+            log.with_fields({'source': source}).info(f'Key authentication rate limited: {e}')
             return sf_api.error(429, 'too many authentication attempts',
                                 suppress_traceback=True)
 
@@ -277,7 +276,7 @@ class AuthEndpoint(api_base.Resource):
         malformed = (credentials.has_prefix(key)
                      and not credentials.looks_valid(key))
         if malformed:
-            LOG.with_fields({'namespace': namespace}).info(
+            log.info(
                 'Malformed cluster generated key presented')
 
         # The accessor is an indexed listing of the namespace's keys
@@ -1094,8 +1093,9 @@ class AuthNamespaceTrustsEndpoint(api_base.Resource):
         if not external_namespace:
             return sf_api.error(400, 'no external namespace specified')
 
+        log = LOG.with_fields({'namespace': namespace})
         if not namespace_is_trusted(namespace, request_namespace()):
-            LOG.with_fields({'namespace': namespace}).info(
+            log.info(
                 'Namespace not found, trust test failed')
             return sf_api.error(404, 'namespace not found')
 
@@ -1105,10 +1105,8 @@ class AuthNamespaceTrustsEndpoint(api_base.Resource):
         # next. That is the hazard revoke_inbound_trust() exists to
         # prevent on the delete side; refuse to create it here.
         if not _live_namespace(external_namespace):
-            LOG.with_fields({
-                'namespace': namespace,
-                'external_namespace': external_namespace
-            }).info('Refusing trust naming a namespace which does not exist')
+            log.with_fields({'external_namespace': external_namespace}).info(
+                'Refusing trust naming a namespace which does not exist')
             return sf_api.error(404, 'external namespace not found')
 
         namespace_from_db.add_event(
@@ -1421,6 +1419,7 @@ def _run_discovery(issuer_url, jwks_uri, mandatory):
     operators to build.
     """
     audits: list[tuple[str, dict[str, Any]]] = []
+    log = LOG.with_fields({'issuer_url': issuer_url})
     try:
         document = oidc_discovery.fetch(issuer_url)
     except exceptions.JWKSTrustAnchorUnusable as e:
@@ -1428,7 +1427,7 @@ def _run_discovery(issuer_url, jwks_uri, mandatory):
         # this process cannot load, so no provider was contacted and
         # naming one in the refusal would send an administrator to
         # debug a system which is not at fault.
-        LOG.with_fields({'issuer_url': issuer_url}).error(
+        log.error(
             f'OIDC discovery cannot build a TLS trust store: {e}')
         if mandatory:
             # suppress_traceback because the line above is the
@@ -1444,7 +1443,7 @@ def _run_discovery(issuer_url, jwks_uri, mandatory):
             {'issuer_url': issuer_url, 'error': str(e)}))
         return None, jwks_uri, audits, None
     except exceptions.OIDCDiscoveryFailed as e:
-        LOG.with_fields({'issuer_url': issuer_url}).warning(
+        log.warning(
             f'OIDC discovery failed: {e}')
         if mandatory:
             # 502 rather than 400: the request was well formed and it
@@ -3349,12 +3348,11 @@ class AuthFederatedEndpoint(api_base.Resource):
         #    which is the same row that source would get by naming a
         #    real issuer, so nothing about the table's growth changes.
         source = flask.request.remote_addr or 'unknown'
+        log = LOG.with_fields({'namespace': namespace})
         try:
             federation.enforce_rate_limit(source)
         except exceptions.RateLimited as e:
-            LOG.with_fields({
-                'namespace': namespace, 'source': source
-            }).info(f'Federated exchange rate limited: {e}')
+            log.with_fields({'source': source}).info(f'Federated exchange rate limited: {e}')
             return sf_api.error(429, 'too many federated exchange attempts',
                                 suppress_traceback=True)
 
@@ -3376,7 +3374,7 @@ class AuthFederatedEndpoint(api_base.Resource):
             # that sends the caller to their identity provider. The
             # detail goes to our log and not to the response, for the
             # same reason every other refusal here is terse.
-            LOG.with_fields({'namespace': namespace}).error(
+            log.error(
                 f'Federated exchange misconfigured: {e}')
             return sf_api.error(
                 503, 'federated exchange is unavailable, please retry',
@@ -3418,9 +3416,7 @@ class AuthFederatedEndpoint(api_base.Resource):
         try:
             policy = rule_from_db.policy()
         except exceptions.CorruptMappingRule as e:
-            LOG.with_fields({
-                'namespace': namespace, 'rule': rule
-            }).error(f'Federated exchange hit a damaged rule: {e}')
+            log.with_fields({'rule': rule}).error(f'Federated exchange hit a damaged rule: {e}')
             return _federated_refusal(
                 rule_from_db, 'rule is unusable', 'rule could not be read')
 
@@ -3428,9 +3424,7 @@ class AuthFederatedEndpoint(api_base.Resource):
             # The static row outlived its attributes row. Same refusal
             # as a rule that cannot be decoded: there is no policy to
             # apply, so there is nothing to mint against.
-            LOG.with_fields({
-                'namespace': namespace, 'rule': rule
-            }).error('Federated exchange found a rule with no attributes')
+            log.with_fields({'rule': rule}).error('Federated exchange found a rule with no attributes')
             return _federated_refusal(
                 rule_from_db, 'rule is unusable', 'rule has no attributes')
 
@@ -3884,6 +3878,7 @@ class AuthLoginEndpoint(api_base.Resource):
                 f'issuer {issuer.name} is not configured for human login',
                 fields={'issuer': issuer.name})
 
+        log = LOG.with_fields({'issuer': issuer.name})
         # 5 and 6. Signature, then audience, issuer and lifetime, in
         #    the one copy of token validation this repository has. The
         #    audience is the issuer's client identifier rather than its
@@ -3903,7 +3898,7 @@ class AuthLoginEndpoint(api_base.Resource):
             # and calling it rejected would be a lie which sends the
             # person to their identity provider over our
             # misconfiguration.
-            LOG.with_fields({'issuer': issuer.name}).error(
+            log.error(
                 f'Login is misconfigured: {e}')
             return sf_api.error(503, 'login is unavailable, please retry',
                                 suppress_traceback=True)
@@ -3936,7 +3931,7 @@ class AuthLoginEndpoint(api_base.Resource):
             # bypass rather than a stale answer. Refused outright,
             # because this cannot be decided without the answer and
             # both of the available guesses authorise something.
-            LOG.with_fields({'issuer': issuer.name}).error(
+            log.error(
                 'Could not read mapping rule states, refusing login')
             return sf_api.error(503, 'login is unavailable, please retry',
                                 suppress_traceback=True)
@@ -3991,8 +3986,9 @@ class AuthLoginEndpoint(api_base.Resource):
         #     names neither.
         cap = config.FEDERATION_MAX_LOGIN_CREDENTIALS
         if len(matches) > cap:
-            LOG.with_fields({
-                'issuer': issuer.name, 'matched': len(matches), 'cap': cap,
+            log.with_fields({
+                'matched': len(matches),
+                'cap': cap,
                 'setting': 'FEDERATION_MAX_LOGIN_CREDENTIALS'
             }).warning('Login refused: more entitlements than the cap allows')
             return sf_api.error(
@@ -4132,8 +4128,6 @@ class AuthLoginEndpoint(api_base.Resource):
                 f'{issuer.name} names a namespace which is gone',
                 fields={'issuer': issuer.name})
 
-        LOG.with_fields({
-            'issuer': issuer.name, 'minted': len(out), 'skipped': skipped
-        }).info('Human login minted a credential set')
+        log.with_fields({'minted': len(out), 'skipped': skipped}).info('Human login minted a credential set')
 
         return out

@@ -131,6 +131,43 @@ The full set of JSON field names (the base fields plus the
 `with_fields` conventions) is documented as a stable contract in
 the `shakenfist_utilities` library, in
 [`docs/log-record-fields.md`](https://github.com/shakenfist/library-utilities/blob/develop/docs/log-record-fields.md).
+Object identifiers are named `<type>_uuid` (for example `instance_uuid`,
+`network_uuid`, `blob_uuid`, `node_uuid`, `interface_uuid`, `artifact_uuid`,
+`issuer_uuid`, `operation_uuid`, `claim_uuid`, `key_uuid`), and the value is
+always the uuid itself. Field names contain no spaces. Some older records
+still use bare keys (`blob`, `instance`, `node`, ...); the library document
+above is the reference for the full set.
+
+Records which name the object's type in an `object_type` field carry its
+identifier in `uuid` (state transitions) or `object_uuid` (the zombie
+reconciler) rather than in a typed key.
+
+The names an operator is most likely to query on:
+
+| Field | Meaning |
+|---|---|
+| `node_name` | A node identified only by its name (an FQDN) |
+| `queue`, `job` | A work queue and a job |
+| `issuer`, `issuer_url` | A trusted issuer looked up by name, or by URL |
+| `key_name` | The name of a namespace key |
+| `config_key` | The name of a cluster configuration key |
+| `agentoperation_uuid` | An agent operation (`operation_uuid` is a cluster operation) |
+| `original_state`, `new_state` | The two ends of a state transition |
+
+Other fields (`rule_uuid`, `hold_uuid`, `upload_uuid`, `row_id`,
+`lock_key`, `cache_entry` and the like) are diagnostic detail local to this
+repository. They are not part of the stable contract and may change.
+
+Event payloads are a separate channel from log fields and keep their own key names: the log field is
+`queue`, but `add_event(..., extra={'queue_name': ...})` in the reaper and the unclaimed-job reporter still
+records `queue_name`. See "Events and logs are different channels" in
+[the gotchas](../developer_guide/gotchas.md).
+
+Identifiers which used to be interpolated into the message text are fields
+(for example the queue, blob or network a MariaDB failure concerned), so a
+saved LogQL query which matched on message text should match on the field,
+for example `| json | blob_uuid="<uuid>"`.
+
 That document also covers how a field value that JSON cannot encode
 natively (raw bytes, an enum member, a model object such as a
 `State`) is rendered. Before shakenfist-utilities 0.8.9 such a value

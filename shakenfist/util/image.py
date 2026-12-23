@@ -165,9 +165,8 @@ def create_blank(disk_file: str, disk_size: int | float) -> None:
 def snapshot(source: str, destination: str, thin: bool = False) -> str | None:
     """Convert a possibly COW layered disk file into a snapshot."""
     backing_file = identify(source).get('backing file')
-    LOG.with_fields({
-        'source': source,
-        'backing file': backing_file}).debug('Detecting backing file for snapshot')
+    log = LOG.with_fields({'source': source})
+    log.with_fields({'backing_file': backing_file}).debug('Detecting backing file for snapshot')
 
     if thin and backing_file:
         # NOTE(mikal): we use relative paths for the backing file when we create
@@ -175,7 +174,7 @@ def snapshot(source: str, destination: str, thin: bool = False) -> str | None:
         # around, especially if a user downloads them. This means we need to make
         # the snapshot in the image cache directory and then move it to the right
         # place or qemu-img gets confused.
-        LOG.with_fields({'source': source}).debug('Producing thin snapshot')
+        log.debug('Producing thin snapshot')
         backing_path, backing_uuid_with_extension = os.path.split(backing_file)
         backing_uuid = backing_uuid_with_extension.split('.')[0]
 

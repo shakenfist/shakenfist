@@ -2029,10 +2029,10 @@ class GrpcGetObjectEventsFailureLoggingTestCase(base.ShakenFistTestCase):
         result = mariadb._grpc_get_object_events('instance', _OBJ_UUID_X)
 
         self.assertEqual([], result)
-        mock_log.error.assert_called_once()
-        logged = mock_log.error.call_args[0][0]
-        self.assertIn('instance', logged)
-        self.assertIn(_OBJ_UUID_X, logged)
+        mock_log.with_fields.return_value.error.assert_called_once()
+        fields = mock_log.with_fields.call_args[0][0]
+        self.assertEqual('instance', fields['object_type'])
+        self.assertEqual(_OBJ_UUID_X, fields['object_uuid'])
 
 
 # ---------------------------------------------------------------------------

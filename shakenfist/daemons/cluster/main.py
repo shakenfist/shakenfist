@@ -504,7 +504,7 @@ class Monitor(daemon.Daemon):
             except exceptions.DatabaseUnavailable as e:
                 consecutive_count_failures += 1
                 LOG.with_fields({
-                    'blob': b.uuid, 'error': str(e),
+                    'blob_uuid': str(b.uuid), 'error': str(e),
                     'consecutive_failures': consecutive_count_failures
                 }).warning(
                     'Could not count references to blob, leaving it alone '
@@ -516,6 +516,7 @@ class Monitor(daemon.Daemon):
 
             consecutive_count_failures = 0
 
+            log = LOG.with_fields({'blob_uuid': str(b.uuid)})
             if reference_count < 1:
                 # Use fetched_at as fallback for last_used. This handles new
                 # blobs that haven't been registered yet - they get a 300s
@@ -540,8 +541,7 @@ class Monitor(daemon.Daemon):
                     # _instance_usage_defers_reaping()). Free here: the
                     # map was read once for the pass, above.
                     if instances:
-                        LOG.with_fields({
-                            'blob': b,
+                        log.with_fields({
                             'last_used': last_used,
                             'age': age,
                             'instances': instances
@@ -565,8 +565,7 @@ class Monitor(daemon.Daemon):
                     # fail-open this guard must not have.
                     if mariadb.has_pending_cluster_operation_target(
                             ObjectType.BLOB, str(b.uuid)):
-                        LOG.with_fields({
-                            'blob': b,
+                        log.with_fields({
                             'last_used': last_used,
                             'age': age
                         }).info('Not reaping unreferenced blob, it has a '
@@ -591,7 +590,7 @@ class Monitor(daemon.Daemon):
                 incomplete_nodes = [
                     loc['node'] for loc in b.incomplete_healthy_locations]
             except exceptions.DatabaseUnavailable as e:
-                LOG.with_fields({'blob': b, 'error': str(e)}).warning(
+                log.with_fields({'error': str(e)}).warning(
                     'Could not read blob locations, skipping replication '
                     'decision for this blob')
                 continue
@@ -673,8 +672,7 @@ class Monitor(daemon.Daemon):
                     # does not reach here and still gets
                     # request_replication()'s "No available replicas,
                     # giving up".
-                    LOG.with_fields({
-                        'blob': b,
+                    log.with_fields({
                         'locations': locations,
                         'candidates': replication_candidates
                     }).debug('Blob under replicated, but every node which '
@@ -724,8 +722,8 @@ class Monitor(daemon.Daemon):
             if b:
                 for node in overreplicated[blob_uuid]:
                     LOG.with_fields({
-                        'blob': b,
-                        'node': node
+                        'blob_uuid': str(b.uuid),
+                        'node_name': node
                     }).info('Blob over replicated, removing from node with no users')
                     b.drop_node_location(node)
 
@@ -736,7 +734,7 @@ class Monitor(daemon.Daemon):
             b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
             if b:
                 LOG.with_fields({
-                    'blob': b
+                    'blob_uuid': str(b.uuid)
                 }).info('Blob under replicated, attempting to correct')
                 b.request_replication(allow_excess=excess)
 

@@ -128,7 +128,8 @@ class NodeBlobOp(BaseClusterOperation):
 
         b = Blob.from_db(self.blob_uuid)
         if not b:
-            self.log.warning(f'Blob {self.blob_uuid} missing')
+            self.log.with_fields({'blob_uuid': self.blob_uuid}).warning(
+                'Blob missing')
             raise NoSuchBlob(self)
 
         try:

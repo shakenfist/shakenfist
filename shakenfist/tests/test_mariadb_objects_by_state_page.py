@@ -106,7 +106,7 @@ class PagedWrapperTestCase(base.ShakenFistTestCase):
                 ObjectType.BLOB, ['deleted'], 2)
 
         self.assertIsNone(result)
-        mock_log.error.assert_called_once()
+        mock_log.with_fields.return_value.error.assert_called_once()
 
 
 class PublicPagedReadTestCase(base.ShakenFistTestCase):
@@ -191,7 +191,7 @@ class CountWrapperTestCase(base.ShakenFistTestCase):
                 ObjectType.BLOB, ['deleted'])
 
         self.assertIsNone(result)
-        mock_log.error.assert_called_once()
+        mock_log.with_fields.return_value.error.assert_called_once()
 
     def test_empty_states_is_rejected_before_routing(self):
         with mock.patch('shakenfist.mariadb._use_database_service') as svc:

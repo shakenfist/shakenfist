@@ -358,7 +358,7 @@ class GrpcWrapperTestCase(base.ShakenFistTestCase):
                 ObjectType.NET_OP, _uuids(1), FINAL_STATES, 1000.0, False,
                 side_effect=exceptions.DatabaseCallFailed('refused', code))
             self.assertIsNone(result, code)
-            mock_log.error.assert_called_once()
+            mock_log.with_fields.return_value.error.assert_called_once()
 
 
 class DirectTransactionTestCase(base.ShakenFistTestCase):
@@ -455,7 +455,7 @@ class DirectTransactionTestCase(base.ShakenFistTestCase):
             ObjectType.BLOB, _uuids(1), FINAL_STATES, 1000.0, False)
 
         self.assertIsNone(result)
-        mock_log.warning.assert_called_once()
+        mock_log.with_fields.return_value.warning.assert_called_once()
 
     @mock.patch('shakenfist.mariadb.time.sleep')
     def test_deadlock_is_retried(self, mock_sleep):

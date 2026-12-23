@@ -633,17 +633,23 @@ class DatabaseBackedObject:
         if self.__in_memory_only:
             self.__in_memory_values[attribute] = util_json.json_dump(value)
         else:
-            LOG.warning(
-                f'Base class _db_set_attribute called for '
-                f'{self.object_type}/{attribute} — subclass should override')
+            LOG.with_fields({
+                'object_type': self.object_type,
+                'attribute': attribute
+            }).warning(
+                'Base class _db_set_attribute called, subclass should '
+                'override')
 
     def _db_delete_attribute(self, attribute):
         if self.__in_memory_only and attribute in self.__in_memory_values:
             del self.__in_memory_values[attribute]
         else:
-            LOG.warning(
-                f'Base class _db_delete_attribute called for '
-                f'{self.object_type}/{attribute} — subclass should override')
+            LOG.with_fields({
+                'object_type': self.object_type,
+                'attribute': attribute
+            }).warning(
+                'Base class _db_delete_attribute called, subclass should '
+                'override')
 
     def _add_item_in_attribute_list(self, listname, item):
         with self.get_lock_attr(listname, 'Add %s' % listname):
@@ -769,8 +775,8 @@ class DatabaseBackedObject:
                     {
                         'uuid': self.uuid,
                         'object_type': self.object_type,
-                        'original state': orig,
-                        'new state': new_value
+                        'original_state': orig,
+                        'new_state': new_value
                     }).warn('Objects do not undelete')
                 raise exceptions.InvalidStateException(
                     'Invalid state change from %s to %s for '
@@ -832,8 +838,8 @@ class DatabaseBackedObject:
             LOG.with_fields({
                 'uuid': self.uuid,
                 'object_type': self.object_type,
-                'original state': orig.value,
-                'new state': new_value,
+                'original_state': orig.value,
+                'new_state': new_value,
                 'caller': caller
             }).error('Error state entered with no reason recorded')
             message = NO_REASON_RECORDED
@@ -927,7 +933,7 @@ class DatabaseBackedObject:
         LOG.with_fields({
             'uuid': self.uuid,
             'object_type': self.object_type,
-            'new state': new_value,
+            'new_state': new_value,
             'caller': util_callstack.get_caller_outside(
                 ERROR_STATE_ENTRY_FUNCTIONS)
         }).error('Error state entered with no reason recorded')
@@ -1348,9 +1354,9 @@ class DatabaseBackedObjectIterator:
             # as a fact. node.in_service_fqdn_by_mesh_ip() is the one
             # which does; it costs replication arithmetic, not data. The
             # caller audit in PLAN-grpc-bounded-replies.md has the rest.
-            LOG.warning(
-                'get_objects_by_state returned None for '
-                f'{self.base_object.object_type}')
+            LOG.with_fields({
+                'object_type': self.base_object.object_type
+            }).warning('get_objects_by_state returned None')
             return
         for objuuid in uuids:
             data = self.base_object._db_get(objuuid)

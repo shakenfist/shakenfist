@@ -209,9 +209,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             lengths = mariadb._direct_work_queue_length(
                 request.queue_name)
             if lengths is None:
-                LOG.warning(
-                    f'GetQueueLength transient MariaDB error for queue '
-                    f'{request.queue_name}')
+                LOG.with_fields({'queue': request.queue_name}).warning(
+                    'GetQueueLength hit a transient MariaDB error')
                 context.set_code(grpc.StatusCode.UNAVAILABLE)
                 context.set_details('work queue length read failed')
                 return database_pb2.QueueLengthReply(
@@ -585,10 +584,11 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             )
             return database_pb2.StatusReply(success=released, error='')
         except OperationalError as e:
-            LOG.warning(
-                f'ReleaseLock transient MariaDB error '
-                f'({request.object_type}/{request.subtype}/{request.name}): '
-                f'{e}')
+            LOG.with_fields({
+                'object_type': request.object_type,
+                'subtype': request.subtype,
+                'name': request.name
+            }).warning(f'ReleaseLock transient MariaDB error: {e}')
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details(_rpc_error('ReleaseLock'))
             return database_pb2.StatusReply(success=False, error=_rpc_error('ReleaseLock'))
@@ -625,10 +625,11 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             )
             return database_pb2.StatusReply(success=refreshed, error='')
         except OperationalError as e:
-            LOG.warning(
-                f'RefreshLock transient MariaDB error '
-                f'({request.object_type}/{request.subtype}/{request.name}): '
-                f'{e}')
+            LOG.with_fields({
+                'object_type': request.object_type,
+                'subtype': request.subtype,
+                'name': request.name
+            }).warning(f'RefreshLock transient MariaDB error: {e}')
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details(_rpc_error('RefreshLock'))
             return database_pb2.StatusReply(success=False, error=_rpc_error('RefreshLock'))
@@ -899,6 +900,10 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 context.set_details(
                     f'unknown object type id {request.object_type}')
                 return database_pb2.GetObjectsByStateReply(object_uuids=[])
+            log = LOG.with_fields({
+                'object_type': object_type,
+                'states': list(request.state_values)
+            })
             if request.page_size > 0:
                 # A paged read. page_size 0 is the unbounded read below,
                 # which is what every complement-set caller sends.
@@ -907,10 +912,9 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                     request.page_size, after_uuid=request.after_uuid,
                     updated_before=(request.updated_before or None))
                 if page is None:
-                    LOG.warning(
-                        f'GetObjectsByState transient MariaDB error for '
-                        f'{object_type} in {list(request.state_values)} '
-                        f'after {request.after_uuid!r}')
+                    log.with_fields({
+                        'after_uuid': request.after_uuid
+                    }).warning('GetObjectsByState transient MariaDB error')
                     context.set_code(grpc.StatusCode.UNAVAILABLE)
                     context.set_details('object state read failed')
                     return database_pb2.GetObjectsByStateReply(
@@ -922,9 +926,7 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 object_type, list(request.state_values),
                 updated_before=(request.updated_before or None))
             if uuids is None:
-                LOG.warning(
-                    f'GetObjectsByState transient MariaDB error for '
-                    f'{object_type} in {list(request.state_values)}')
+                log.warning('GetObjectsByState transient MariaDB error')
                 context.set_code(grpc.StatusCode.UNAVAILABLE)
                 context.set_details('object state read failed')
                 return database_pb2.GetObjectsByStateReply(object_uuids=[])
@@ -969,9 +971,10 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             count = mariadb.count_objects_by_state(
                 object_type, list(request.state_values))
             if count is None:
-                LOG.warning(
-                    f'CountObjectsByState transient MariaDB error for '
-                    f'{object_type} in {list(request.state_values)}')
+                LOG.with_fields({
+                    'object_type': object_type,
+                    'states': list(request.state_values)
+                }).warning('CountObjectsByState transient MariaDB error')
                 context.set_code(grpc.StatusCode.UNAVAILABLE)
                 context.set_details('object state count failed')
                 return database_pb2.CountObjectsByStateReply(count=0)
@@ -1106,9 +1109,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                     object_uuids=[])
             uuids = mariadb.get_stateless_object_uuids(object_type)
             if uuids is None:
-                LOG.warning(
-                    'GetStatelessObjectUuids transient MariaDB error for '
-                    f'{object_type}')
+                LOG.with_fields({'object_type': object_type}).warning(
+                    'GetStatelessObjectUuids transient MariaDB error')
                 context.set_code(grpc.StatusCode.UNAVAILABLE)
                 context.set_details('stateless object read failed')
                 return database_pb2.GetStatelessObjectUuidsReply(
@@ -1838,9 +1840,10 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 ))
             return database_pb2.GetReferencesReply(references=result)
         except exceptions.DatabaseUnavailable as e:
-            LOG.warning(
-                f'GetReferencesTo transient MariaDB error for '
-                f'{request.target_type}/{request.target_uuid}: {e}')
+            LOG.with_fields({
+                'target_type': request.target_type,
+                'target_uuid': request.target_uuid
+            }).warning(f'GetReferencesTo transient MariaDB error: {e}')
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details('reference read failed')
             return database_pb2.GetReferencesReply(references=[])
@@ -1875,9 +1878,10 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             refs = mariadb._direct_get_references_from(
                 source_type, request.source_uuid, relationship)
             if refs is None:
-                LOG.warning(
-                    f'GetReferencesFrom transient MariaDB error for '
-                    f'{source_type} {request.source_uuid}')
+                LOG.with_fields({
+                    'source_type': source_type,
+                    'source_uuid': request.source_uuid
+                }).warning('GetReferencesFrom transient MariaDB error')
                 context.set_code(grpc.StatusCode.UNAVAILABLE)
                 context.set_details('reference read failed')
                 return database_pb2.GetReferencesReply(references=[])
@@ -1928,13 +1932,12 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
         CountReply(count=0) with an OK status, which reached the reaper as
         a genuine "nothing uses this blob".
         """
+        log = LOG.with_fields({'target_type': request.target_type})
         try:
             self.monitor.counters['count_references_to'].inc()
             target_type = ObjectType.from_proto_id(request.target_type)
             if target_type is None:
-                LOG.warning(
-                    f'CountReferencesTo cannot decode target object type '
-                    f'{request.target_type}')
+                log.warning('CountReferencesTo cannot decode target object type')
                 context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
                 context.set_details('unknown target object type')
                 return database_pb2.CountReply(count=0)
@@ -1950,9 +1953,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 target_type, request.target_uuid, exclude_relationships)
             return database_pb2.CountReply(count=count)
         except exceptions.DatabaseUnavailable as e:
-            LOG.warning(
-                f'CountReferencesTo transient MariaDB error for '
-                f'{request.target_type}/{request.target_uuid}: {e}')
+            log.with_fields({'target_uuid': request.target_uuid}).warning(
+                f'CountReferencesTo transient MariaDB error: {e}')
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details(_rpc_error('CountReferencesTo'))
             return database_pb2.CountReply(count=0)
@@ -2056,9 +2058,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 ))
             return database_pb2.GetReferencesReply(references=result)
         except exceptions.DatabaseUnavailable as e:
-            LOG.warning(
-                f'GetStaleReferences transient MariaDB error for '
-                f'older_than {request.older_than}: {e}')
+            LOG.with_fields({'older_than': request.older_than}).warning(
+                f'GetStaleReferences hit a transient MariaDB error: {e}')
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details('stale reference read failed')
             return database_pb2.GetReferencesReply(references=[])
@@ -3806,9 +3807,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             success = mariadb._direct_create_network_interface(data)
             return database_pb2.StatusReply(success=success, error='')
         except exceptions.DatabaseUnavailable as e:
-            LOG.warning(
-                f'CreateNetworkInterface transient MariaDB error for '
-                f'{request.network_interface.uuid}: {e}')
+            LOG.with_fields({'interface_uuid': request.network_interface.uuid}).warning(
+                f'CreateNetworkInterface transient MariaDB error: {e}')
             context.set_code(grpc.StatusCode.UNAVAILABLE)
             context.set_details(_rpc_error('CreateNetworkInterface'))
             return database_pb2.StatusReply(success=False, error=_rpc_error('CreateNetworkInterface'))

@@ -155,7 +155,8 @@ class LibvirtConnection():
         try:
             return self.conn.lookupByName(f'sf:{u}')
         except self.libvirt.libvirtError as e:
-            LOG.debug(f'SF libvirt domain {u} not found: {e}')
+            LOG.with_fields({'instance_uuid': u}).debug(
+                f'SF libvirt domain not found: {e}')
             return None
 
     def is_domain_gone(self, e: BaseException) -> bool:
@@ -533,8 +534,8 @@ def extract_statistics(domain: Any) -> dict[str, Any]:
                 'physical bytes': block_info[2],
             })
         except libvirt.libvirtError as e:
-            LOG.debug(
-                f'Failed to collect block info for {disk_device}: {e}')
+            LOG.with_fields({'disk_device': disk_device}).debug(
+                f'Failed to collect block info: {e}')
 
     for mac_address, hypervisor_interface in devices['network']:
         raw_stats = domain.interfaceStats(hypervisor_interface)

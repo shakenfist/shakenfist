@@ -119,7 +119,9 @@ class NodeInstNetIfaceOp(BaseClusterOperation):
 
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
-            self.log.warning(f'Instance {self.instance_uuid} missing')
+            self.log.with_fields({
+                'instance_uuid': self.instance_uuid
+            }).warning('Instance missing')
             self.enter_error_state(
                 NodeInstNetIfaceOp.STATE_ERROR,
                 f'instance {self.instance_uuid} is missing')
@@ -127,7 +129,8 @@ class NodeInstNetIfaceOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.warning(f'Network {self.network_uuid} missing')
+            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
+                'Network missing')
             self.enter_error_state(
                 NodeInstNetIfaceOp.STATE_ERROR,
                 f'network {self.network_uuid} is missing')
@@ -135,8 +138,9 @@ class NodeInstNetIfaceOp(BaseClusterOperation):
 
         ni = NetworkInterface.from_db(self.interface_uuid)
         if not ni:
-            self.log.warning(
-                f'Network interface {self.interface_uuid} missing')
+            self.log.with_fields({
+                'interface_uuid': self.interface_uuid
+            }).warning('Network interface missing')
             self.enter_error_state(
                 NodeInstNetIfaceOp.STATE_ERROR,
                 f'network interface {self.interface_uuid} is missing')

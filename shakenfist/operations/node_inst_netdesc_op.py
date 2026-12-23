@@ -155,7 +155,9 @@ class NodeInstNetdescOp(BaseClusterOperation):
 
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
-            self.log.warning(f'Instance {self.instance_uuid} missing')
+            self.log.with_fields({
+                'instance_uuid': self.instance_uuid
+            }).warning('Instance missing')
             raise NoSuchInstance(self)
 
         # NOTE(mikal): an empty net_desc is in fact valid, we do not force

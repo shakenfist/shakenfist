@@ -123,6 +123,16 @@ class RecoverInterruptedOperationsTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, len(op.events))
         self.mariadb.delete_work_queue_row.assert_not_called()
 
+    def test_recovered_record_names_the_queue_as_queue(self):
+        self.ops['op'] = FakeOp(BaseClusterOperation.STATE_EXECUTING)
+        self.rows.append(row(OWN_QUEUE, 'op', attempts=2))
+        with self.assertLogs(startup_tasks.LOG.name, 'WARNING') as cm:
+            startup_tasks.recover_interrupted_operations(NODE_UUID)
+        record = [r for r in cm.records if 'Recovered an operation' in r.getMessage()][0]
+        self.assertEqual(OWN_QUEUE, record.extra_fields['queue'])
+        self.assertEqual(2, record.extra_fields['attempts'])
+        self.assertNotIn('queue_name', record.extra_fields)
+
     def test_background_queue_is_also_ours(self):
         op = self.ops['op'] = FakeOp(BaseClusterOperation.STATE_EXECUTING)
         self.rows.append(row(f'{NODE_UUID}-clusteroperation-background_high_io', 'op'))

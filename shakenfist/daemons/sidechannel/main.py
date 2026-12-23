@@ -3119,7 +3119,8 @@ class Monitor(daemon.Daemon):
             except lc.libvirt.libvirtError as e:
                 if not lc.is_domain_gone(e):
                     raise
-                LOG.debug(f'Domain {domain.name()} went away while being audited')
+                LOG.with_fields({'domain': domain.name()}).debug(
+                    'Domain went away while being audited')
                 continue
 
             if state in ['off', 'crashed', 'paused']:

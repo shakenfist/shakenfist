@@ -316,6 +316,7 @@ def initialise(daemon_name: str) -> Spool:
                 os.close(lock_fd)
                 continue
 
+            log = LOG.with_fields({'orphan_path': orphan_path})
             try:
                 orphan = Spool(orphan_path)
                 moved = spool.migrate_in(orphan)
@@ -328,17 +329,13 @@ def initialise(daemon_name: str) -> Spool:
                     with contextlib.suppress(FileNotFoundError):
                         os.unlink(orphan_path + suffix)
                 if moved:
-                    LOG.with_fields({
+                    log.with_fields({
                         'orphan_pid': orphan_pid,
-                        'orphan_path': orphan_path,
-                        'rescued_lines': moved,
+                        'rescued_lines': moved
                     }).info(
                         'Rescued log lines from orphan logship spool')
             except Exception as e:
-                LOG.with_fields({
-                    'orphan_path': orphan_path,
-                    'error': str(e),
-                }).warning(
+                log.with_fields({'error': str(e)}).warning(
                     'Failed to rescue orphan logship spool; '
                     'leaving it in place for the next attempt')
             finally:

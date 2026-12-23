@@ -2900,6 +2900,7 @@ def proxy_request_to_node(url, api_token, data, peer):
     """
     method = flask.request.environ['REQUEST_METHOD']
 
+    log = LOG.with_fields({'method': method, 'url': url, 'peer': peer})
     try:
         r = requests.request(
             method, url,
@@ -2911,20 +2912,12 @@ def proxy_request_to_node(url, api_token, data, peer):
                 'X-Request-ID': flask.request.headers.get('X-Request-ID')
             })
     except requests.exceptions.RequestException as e:
-        LOG.with_fields({
-            'method': method,
-            'url': url,
-            'peer': peer,
-            'error': str(e)
-        }).warning('Peer node API unreachable while proxying request')
+        log.with_fields({'error': str(e)}).warning('Peer node API unreachable while proxying request')
         return sf_api.error(
             503, f'peer node {peer} did not answer the proxied request, please retry',
             suppress_traceback=True)
 
-    LOG.with_fields({
-        'method': method,
-        'url': url,
-        'peer': peer,
+    log.with_fields({
         'status_code': r.status_code,
         'body_bytes': len(r.content)
     }).info('Returning proxied request')

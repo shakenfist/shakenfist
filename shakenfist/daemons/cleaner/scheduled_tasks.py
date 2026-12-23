@@ -171,12 +171,13 @@ def _instance_lock(inst, pet):
     # sf-nodelock restarts, so pet before taking it.
     pet()
     with contextlib.ExitStack() as stack:
+        log = LOG.with_fields({'instance_uuid': inst.uuid})
         try:
             stack.enter_context(inst.get_lock(
                 op='Cleaner power state update', global_scope=False,
                 node_timeout=2))
         except exceptions.NodeLockTimeout as e:
-            LOG.with_fields({'instance': inst.uuid}).debug(
+            log.debug(
                 f'Instance is busy, skipping it this pass: {e}')
             yield False
             return
@@ -187,7 +188,7 @@ def _instance_lock(inst, pet):
             # Every nodelock transport error (a missing socket, a
             # truncated reply) arrives here: NodeLock.__enter__ turns
             # them all into this one.
-            LOG.with_fields({'instance': inst.uuid}).debug(
+            log.debug(
                 f'Cannot lock instance, skipping it this pass: {e}')
             yield False
             return

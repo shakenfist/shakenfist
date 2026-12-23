@@ -318,6 +318,7 @@ def create_and_enqueue(network_uuid, tasks, priority, request_id=None,
                 f'sf-queues half). This enqueue is on the {family!r} '
                 f'family.')
 
+    log = LOG.with_fields({'network_uuid': network_uuid})
     if (len(tasks) == 1
             and tasks[0] in COALESCIBLE_TASKS
             and depends_on is None
@@ -339,10 +340,9 @@ def create_and_enqueue(network_uuid, tasks, priority, request_id=None,
             # length of the upgrade and nothing else.
             existing_uuid = None
         if existing_uuid is not None:
-            LOG.with_fields({
+            log.with_fields({
                 'existing_op_uuid': existing_uuid,
-                'network_uuid': network_uuid,
-                'task': tasks[0].name,
+                'task': tasks[0].name
             }).info('Enqueue-side dedup: reusing existing pending op')
 
             # Returning early here means enqueue_cluster_operation() --
@@ -382,9 +382,8 @@ def create_and_enqueue(network_uuid, tasks, priority, request_id=None,
             version=current_version
         )
     except ValidationError as exc:
-        LOG.with_fields({
-            'uuid': operation_uuid,
-            'network_uuid': network_uuid,
+        log.with_fields({
+            'operation_uuid': operation_uuid,
             'node_uuid': node_uuid,
             'floating_address': floating_address,
             'inner_address': inner_address,

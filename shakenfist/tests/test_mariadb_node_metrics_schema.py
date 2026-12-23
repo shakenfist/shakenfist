@@ -148,12 +148,12 @@ class NodeMetricsExtractionTestCase(base.ShakenFistTestCase):
 
         # A warning was logged for each failed coercion, naming the node
         # and the key.
-        self.assertEqual(2, mock_log.warning.call_count)
-        warnings = ' '.join(
-            str(call.args[0]) for call in mock_log.warning.call_args_list)
-        self.assertIn(str(node_uuid), warnings)
-        self.assertIn('cpu_max', warnings)
-        self.assertIn('cpu_load_1', warnings)
+        self.assertEqual(
+            2, mock_log.with_fields.return_value.warning.call_count)
+        fields = [c.args[0] for c in mock_log.with_fields.call_args_list]
+        self.assertEqual({node_uuid}, {f['node_uuid'] for f in fields})
+        self.assertEqual({'cpu_max', 'cpu_load_1'},
+                         {f['metrics_key'] for f in fields})
 
     def test_spec_matches_table_definition(self):
         """Every spec column exists in the table, is nullable, and the

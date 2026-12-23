@@ -67,8 +67,9 @@ class TransferJob(util_concurrency.Job):
             log = log.with_fields({'remote_ip': addr[0]})
             log.info('New transfer connection')
             if addr[0] != self.transfer.requesting_node:
-                log.warning('Connection not from %s, aborting'
-                            % self.transfer.requesting_node)
+                log.with_fields({
+                    'requesting_node': self.transfer.requesting_node
+                }).warning('Connection not from the requesting node, aborting')
                 return
 
             auth = conn.recv(64).decode('utf-8')

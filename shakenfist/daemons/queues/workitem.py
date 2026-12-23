@@ -80,7 +80,7 @@ class Job(util_concurrency.Job):
 
     def execute(self):
         util_concurrency.set_thread_name(self.jobname)
-        LOG.debug(f'This worker thread is executing job {self.jobname}')
+        self.log.debug('This worker thread is executing job')
 
         resolve = True
         try:
@@ -114,8 +114,7 @@ class Job(util_concurrency.Job):
                     self.log.warning(
                         'Database service unavailable resolving work item, '
                         'leaving it for the stuck-row reaper')
-            LOG.debug(
-                f'This worker thread is finished executing job {self.jobname}')
+            self.log.debug('This worker thread is finished executing job')
 
     def _cluster_operation_execute(self):
         op_type = self.workitem.get('operation_type')

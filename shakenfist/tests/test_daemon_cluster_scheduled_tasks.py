@@ -2905,7 +2905,8 @@ class ReconcileOrphanedObjectsTestCase(base.ShakenFistTestCase):
                 self.assertIn('marked it created',
                               mock_add_event.call_args.args[3])
 
-                fields = [c.args[0] for c in log.call_args_list
+                bound = log.return_value.with_fields
+                fields = [c.args[0] for c in bound.call_args_list
                           if 'repaired_state' in c.args[0]]
                 self.assertEqual(1, len(fields))
                 self.assertEqual('created', fields[0]['repaired_state'])
@@ -4215,9 +4216,10 @@ class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
                 mock.patch.object(st.LOG, 'with_fields') as with_fields:
             st.reconcile_scheduler_capacity()
 
-        warned = [call[0][0] for call in with_fields.call_args_list
-                  if 'node' in call[0][0] and 'dimensions' not in call[0][0]]
-        self.assertEqual([NODE_UUID_1], [f['node'] for f in warned])
+        self.assertEqual(
+            ['Cannot record an overbooked node: the node has gone'],
+            [c[0][0] for c in with_fields.return_value.warning.call_args_list])
+        self.assertIn({'node_uuid': NODE_UUID_1}, [c[0][0] for c in with_fields.call_args_list])
         self.assertIsNotNone(
             _sample('scheduler_capacity_reconcile_last_success_timestamp'))
 
@@ -4234,7 +4236,8 @@ class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
 
         self.assertEqual(1, nodes[NODE_UUID_1].add_event.call_count)
         for with_fields in (first, second, third):
-            warned = [call[0][0] for call in with_fields.call_args_list
+            bound = with_fields.return_value.with_fields
+            warned = [call[0][0] for call in bound.call_args_list
                       if 'dimensions' in call[0][0]]
             self.assertEqual([['cpus']],
                              [f['dimensions'] for f in warned])

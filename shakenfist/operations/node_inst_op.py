@@ -90,7 +90,9 @@ class NodeInstOp(BaseClusterOperation):
 
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
-            self.log.warning(f'Instance {self.instance_uuid} missing')
+            self.log.with_fields({
+                'instance_uuid': self.instance_uuid
+            }).warning('Instance missing')
             raise NoSuchInstance(self)
 
         try:

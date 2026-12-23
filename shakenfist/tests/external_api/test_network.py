@@ -360,6 +360,18 @@ class NetworkDeleteAlreadyDeletedTestCase(base.ShakenFistTestCase):
         self.assertIsNotNone(body)
         self.assertIn('error', body)
 
+    def test_delete_vanished_row_returns_404(self):
+        # The row disappears between the caller's lookup and the locked
+        # reload. This used to dereference the None to build log fields.
+        stale = mock.Mock(uuid=self.network_id)
+        with mock.patch.object(api_network.network.Network, 'from_db',
+                               return_value=None):
+            result, op_type, op_uuid = api_network._delete_network(stale)
+        self.assertEqual(404, result.status_code)
+        self.assertEqual('network does not exist', result.get_json()['error'])
+        self.assertIsNone(op_type)
+        self.assertIsNone(op_uuid)
+
 
 class NetworkCreateBooleanDefaultsTestCase(base.ShakenFistTestCase):
     """Regression tests for the POST /networks boolean flag defaults.

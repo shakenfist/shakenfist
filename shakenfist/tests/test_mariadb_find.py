@@ -254,11 +254,11 @@ class DirectFindArtifactsTestCase(base.ShakenFistTestCase):
             result = mariadb._direct_find_artifacts(criteria)
 
         self.assertEqual(result, [])
-        combined = ' '.join(cm.output)
-        self.assertIn('artifacts', combined)
-        self.assertIn("['active']", combined)
-        self.assertIn('system', combined)
-        self.assertIn('img.qcow2', combined)
+        self.assertIn('artifacts', cm.output[0])
+        fields = cm.records[0].extra_fields
+        self.assertEqual(['active'], fields['states'])
+        self.assertEqual('system', fields['namespace'])
+        self.assertEqual('img.qcow2', fields['name'])
 
 
 # ---------------------------------------------------------------------------
@@ -395,11 +395,11 @@ class DirectFindNetworksTestCase(base.ShakenFistTestCase):
             result = mariadb._direct_find_networks(criteria)
 
         self.assertEqual(result, [])
-        combined = ' '.join(cm.output)
-        self.assertIn('networks', combined)
-        self.assertIn("['active']", combined)
-        self.assertIn('ns1', combined)
-        self.assertIn('mynet', combined)
+        self.assertIn('networks', cm.output[0])
+        fields = cm.records[0].extra_fields
+        self.assertEqual(['active'], fields['states'])
+        self.assertEqual('ns1', fields['namespace'])
+        self.assertEqual('mynet', fields['name'])
 
 
 # ---------------------------------------------------------------------------
@@ -534,11 +534,11 @@ class DirectFindInstancesTestCase(base.ShakenFistTestCase):
             result = mariadb._direct_find_instances(criteria)
 
         self.assertEqual(result, [])
-        combined = ' '.join(cm.output)
-        self.assertIn('instances', combined)
-        self.assertIn("['active']", combined)
-        self.assertIn('ns1', combined)
-        self.assertIn('myvm', combined)
+        self.assertIn('instances', cm.output[0])
+        fields = cm.records[0].extra_fields
+        self.assertEqual(['active'], fields['states'])
+        self.assertEqual('ns1', fields['namespace'])
+        self.assertEqual('myvm', fields['name'])
 
 
 # ---------------------------------------------------------------------------
@@ -865,10 +865,10 @@ class DirectFindNetworkInterfacesTestCase(base.ShakenFistTestCase):
             result = mariadb._direct_find_network_interfaces(criteria)
 
         self.assertEqual(result, [])
-        combined = ' '.join(cm.output)
-        self.assertIn('network_interfaces', combined)
-        self.assertIn("['created']", combined)
-        self.assertIn(str(NETWORK_UUID), combined)
+        self.assertIn('network_interfaces', cm.output[0])
+        fields = cm.records[0].extra_fields
+        self.assertEqual(['created'], fields['states'])
+        self.assertEqual(str(NETWORK_UUID), str(fields['network_uuid']))
 
     @mock.patch('shakenfist.mariadb._get_engine')
     def test_namespace_in_criteria_is_refused(self, mock_get_engine):

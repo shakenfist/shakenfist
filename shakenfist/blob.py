@@ -871,22 +871,20 @@ class Blob(dbowo):
             # so its absence is this loop's answer and not a lookup failure
             # to audit on every fetch.
             n = Node.from_db(node_name, suppress_failure_audit=True)
+            log = LOG.with_fields({'node_name': node_name})
             if not n:
-                LOG.with_fields({
-                    'node': node_name}).debug(
+                log.debug(
                     'Node no longer exists, ignoring blob location')
                 continue
             if not n.in_service:
-                LOG.with_fields({
-                    'node': node_name,
-                    'state': n.state.value}).debug(
+                log.with_fields({'state': n.state.value}).debug(
                     'Node is not in service, ignoring blob location')
                 continue
             daemon_state = n.get_daemon_state('transfers')
             if daemon_state.value != Node.DAEMON_STATE_RUNNING:
-                LOG.with_fields({
-                    'node': node_name,
-                    'transfers daemon': daemon_state.value}).debug(
+                log.with_fields({
+                    'transfers_daemon': daemon_state.value
+                }).debug(
                     'Node cannot serve a transfer, ignoring blob location')
                 continue
             locations.append(node_name)
