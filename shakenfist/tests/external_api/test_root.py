@@ -46,7 +46,7 @@ EXPECTED_CAPABILITIES = {
         'agentoperations-octal-mode'],
     'artifacts': [
         'artifact-metadata', 'artifact-upload-types',
-        'artifact-clusteroperations'],
+        'artifact-clusteroperations', 'artifact-version-retention'],
     'auth': [
         'trusted-issuers', 'generated-key-secrets', 'scope-enforcement',
         'mapping-rules', 'federated-exchange', 'issuer-discovery',

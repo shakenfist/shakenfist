@@ -120,6 +120,7 @@ both narrow and owner-only.
                 "depends_on": null,
                 "instances": [],
                 "reference_count": 2,
+                "retention": "current",
                 "size": 960546304,
                 "uuid": "8fa321aa-1e05-43c9-ade1-36d45940d6bd"
             }

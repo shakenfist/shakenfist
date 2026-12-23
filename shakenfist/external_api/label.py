@@ -83,6 +83,7 @@ label_example = """{
                 "d512e9f5-98d6-4c36-8520-33b6fc6de15f"
             ],
             "reference_count": 2,
+            "retention": "current",
             "size": 403007488,
             "uuid": "ffdfce7f-728e-4b76-83c2-304e252f98b1"
         }

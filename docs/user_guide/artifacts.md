@@ -200,6 +200,25 @@ itself. `sf-client artifact show` marks each version which instances are using
 and names them, which is where an artifact holding more versions than its
 maximum explains itself.
 
+Each version in the API's own answer carries that reason as a `retention`
+value, so a client does not have to infer it from the version count:
+
+| value | meaning |
+|---|---|
+| `current` | the newest version, which is what a new instance is given |
+| `within_limit` | an ordinary version inside the maximum |
+| `in_use` | kept past the maximum because healthy instances are using it, which `retained_by` names |
+| `evictable` | past the maximum and nothing needs it, so the next retention pass will take it |
+| `undetermined` | past the maximum because what instances are using could not be read, rather than because anything is known to need it |
+
+The last two call for different responses, which is why they are not one
+value. `undetermined` says the cluster could not answer, and the thing to do
+about it is to find out why the instance walk failed. A version's
+`reference_count` is no help here and is actively misleading: the version this
+retention protects is held by its artifact index alone, which eviction drops as
+soon as a newer version lands, so it reads zero while healthy instances run on
+it.
+
 ## Blob replication
 
 You can control the number of copies of a given blob are stored in the cluster

@@ -205,6 +205,12 @@ class TestSnapshots(base.BaseNamespacedTestCase):
             versions, indent=4, sort_keys=True)))
         self.assertEqual(2, len(versions))
 
+        # Each version says why the artifact still holds it, and the
+        # newest is the one a new instance would be given (issue 5379).
+        self.assertEqual(
+            ['within_limit', 'current'],
+            [v['retention'] for v in sorted(versions, key=lambda v: v['index'])])
+
         self.test_client.delete_artifact_version(snapshot_uuid, 2)
         versions = self.test_client.get_artifact_versions(snapshot_uuid)
         self.addDetail('versions_after_delete', content.text_content(json.dumps(

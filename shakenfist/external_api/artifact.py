@@ -226,10 +226,24 @@ artifact_get_example = """{
     "artifact_type": "image",
     "blob_uuid": "25adc99e-369b-4959-a387-2ae046ee6ad4",
     "blobs": {
+        "98": {
+            "depends_on": null,
+            "instances": [
+                "6bcb21a4-b2a5-4fba-81f5-5c8348e41b5f"
+            ],
+            "reference_count": 0,
+            "retained_by": [
+                "6bcb21a4-b2a5-4fba-81f5-5c8348e41b5f"
+            ],
+            "retention": "in_use",
+            "size": 307290112,
+            "uuid": "0e0f9b27-5c6b-4b0e-9d58-7a1cd4e3ac12"
+        },
         "99": {
             "depends_on": null,
             "instances": [],
             "reference_count": 1,
+            "retention": "within_limit",
             "size": 307552768,
             "uuid": "6c72c98e-e579-48c0-afd5-e1d02a834b99"
         },
@@ -237,6 +251,7 @@ artifact_get_example = """{
             "depends_on": null,
             "instances": [],
             "reference_count": 1,
+            "retention": "within_limit",
             "size": 307489280,
             "uuid": "af85e6cd-4a93-4fb9-becf-999e3a2c7526"
         },
@@ -244,6 +259,7 @@ artifact_get_example = """{
             "depends_on": null,
             "instances": [],
             "reference_count": 1,
+            "retention": "current",
             "size": 308406784,
             "uuid": "25adc99e-369b-4959-a387-2ae046ee6ad4"
         }
@@ -286,6 +302,7 @@ artifact_delete_example = """{
             "depends_on": null,
             "instances": [],
             "reference_count": 1,
+            "retention": "within_limit",
             "size": 307552768,
             "uuid": "6c72c98e-e579-48c0-afd5-e1d02a834b99"
         },
@@ -293,6 +310,7 @@ artifact_delete_example = """{
             "depends_on": null,
             "instances": [],
             "reference_count": 1,
+            "retention": "within_limit",
             "size": 307489280,
             "uuid": "af85e6cd-4a93-4fb9-becf-999e3a2c7526"
         },
@@ -300,6 +318,7 @@ artifact_delete_example = """{
             "depends_on": null,
             "instances": [],
             "reference_count": 1,
+            "retention": "current",
             "size": 308406784,
             "uuid": "25adc99e-369b-4959-a387-2ae046ee6ad4"
         }
@@ -329,12 +348,14 @@ class ArtifactEndpoint(api_base.Resource):
     @requires_artifact_access
     @api_base.log_token_use
     def get(self, artifact_ref=None, artifact_from_db=None):
-        ev = artifact_from_db.external_view()
-
         # One instance walk for the whole response, not one per version
         # (issue 3876). instance_usage_for_blob_uuid() would repeat the
-        # walk, and every disk's dependency chain reads, per blob.
+        # walk, and every disk's dependency chain reads, per blob. The
+        # view decides each version's retention from this same map, so
+        # the walk is also what the walk is already for.
         blob_usage = instance_blob_usage()
+
+        ev = artifact_from_db.external_view(usage=blob_usage)
         for idx in ev['blobs']:
             ev['blobs'][idx]['instances'] = blob_usage.get(
                 str(ev['blobs'][idx]['uuid']), [])
@@ -415,7 +436,7 @@ class ArtifactsEndpoint(api_base.Resource):
                 partial(namespace_or_shared_filter, request_namespace())],
                 prefilter='active'):
             idx = a.most_recent_index
-            ev = a.external_view()
+            ev = a.external_view(usage=blob_usage)
 
             if 'blob_uuid' in idx:
                 b = Blob.from_db(idx['blob_uuid'])
@@ -759,6 +780,7 @@ artifact_versions_example = """[
         "instances": [
             "6bcb21a4-b2a5-4fba-81f5-5c8348e41b5f"
         ],
+        "retention": "current",
         "last_used": 1669787223.1966972,
         "cluster_size": 2097152.0,
         "compat": 1.1,
@@ -790,9 +812,16 @@ class ArtifactVersionsEndpoint(api_base.Resource):
         # (issue 3876).
         blob_usage = instance_blob_usage()
 
+        # The retention of every version from the one walk, so that the
+        # listing which shows a surplus version also says why it is here.
+        indexes = {i['index']: i['blob_uuid']
+                   for i in artifact_from_db.get_all_indexes()}
+        retention = artifact_from_db.version_retention(
+            usage=blob_usage, indexes=indexes)
+
         retval = []
-        for idx in artifact_from_db.get_all_indexes():
-            b = Blob.from_db(idx['blob_uuid'])
+        for index in sorted(indexes):
+            b = Blob.from_db(indexes[index])
             # A version whose blob has vanished is skipped rather than
             # reported with the previous version's body: bout used to be
             # assigned inside this conditional and indexed outside it,
@@ -804,7 +833,8 @@ class ArtifactVersionsEndpoint(api_base.Resource):
 
             bout = b.external_view()
             bout['instances'] = blob_usage.get(str(b.uuid), [])
-            bout['index'] = idx['index']
+            bout['index'] = index
+            bout.update(retention[index])
             retval.append(bout)
         return retval
 

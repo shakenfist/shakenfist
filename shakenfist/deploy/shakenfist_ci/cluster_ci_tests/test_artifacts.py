@@ -142,6 +142,9 @@ class TestImages(base.BaseNamespacedTestCase):
         self.assertIn(1, img['blobs'])
         self.assertIn('reference_count', img['blobs'][1])
         self.assertEqual(1, img['blobs'][1]['reference_count'])
+        # A single version artifact is inside its maximum, and the one
+        # version it has is the one a new instance would be given.
+        self.assertEqual('current', img['blobs'][1]['retention'])
 
         self.assertIn('blob_uuid', img)
         blob_uuid = img['blob_uuid']
@@ -1007,6 +1010,23 @@ class TestArtifactVersionInUse(base.BaseNamespacedTestCase):
             1, lbl['blobs'],
             'Artifact %s evicted the version its instance boots from'
             % lbl['uuid'])
+
+        # The view says why it is above its maximum, and names the
+        # instance which put it there. Without this the only record of
+        # the decision is an audit event the periodic pass does not
+        # write, next to a reference_count of zero which reads as the
+        # opposite of the truth (issue 5379).
+        self.assertEqual(
+            'in_use', lbl['blobs'][1].get('retention'),
+            'Artifact %s does not say why it holds a surplus version'
+            % lbl['uuid'])
+        self.assertIn(
+            inst['uuid'], lbl['blobs'][1].get('retained_by', []),
+            'Artifact %s does not name the instance pinning version 1'
+            % lbl['uuid'])
+        self.assertEqual(
+            'current', lbl['blobs'][max(lbl['blobs'])].get('retention'),
+            'Artifact %s does not name its current version' % lbl['uuid'])
 
         # Once the instance is gone it no longer pins version 1. Nothing
         # else is promised: version 1 is the cluster CI base image, which
