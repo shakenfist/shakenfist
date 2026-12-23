@@ -1121,7 +1121,7 @@ def report_unclaimed_cluster_operation_jobs():
         op_uuid = payload.get('operation_uuid')
         fields = {
             'row_id': row['id'],
-            'queue_name': row['queue_name'],
+            'queue': row['queue_name'],
             'age_seconds': age,
             'threshold': threshold,
             'operation_type': op_type,
@@ -1265,7 +1265,7 @@ def reap_stuck_cluster_operation_jobs():
                         'claimed_at': row.get('claimed_at'),
                     })
             except InvalidStateException as e:
-                LOG.with_fields({
+                log.with_fields({
                     'operation_type': op_type,
                     'operation_uuid': op_uuid,
                 }).warning(

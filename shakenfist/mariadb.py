@@ -2589,7 +2589,7 @@ def _extract_node_metrics_columns(
             LOG.with_fields({
                 'node_uuid': node_uuid,
                 'metrics_key': metrics_key,
-                'value': repr(value)
+                'value': value
             }).warning('Failed to coerce node_metrics field; storing NULL')
             extracted[column_name] = None
     return extracted
@@ -15848,7 +15848,7 @@ def _direct_create_trusted_issuer(data: TrustedIssuerData) -> bool:
         # name is a caller error rather than a failure.
         return False
     except OperationalError as e:
-        LOG.with_fields({'name': data.name}).warning(
+        LOG.with_fields({'issuer': data.name}).warning(
             f'MariaDB create failed for trusted_issuer: {e}')
         return False
 
@@ -26351,7 +26351,7 @@ def _direct_clear_stale_cluster_locks(
     """
     engine = _get_engine()
     table = _get_cluster_locks_table()
-
+    log = LOG.with_fields({'node_uuid': node_uuid})
     try:
         with engine.connect() as conn:
             if live_pids:
@@ -26370,11 +26370,11 @@ def _direct_clear_stale_cluster_locks(
             conn.commit()
             deleted = result.rowcount
             if deleted > 0:
-                LOG.with_fields({'node_uuid': node_uuid}).info(
-                    f'Cleared {deleted} stale lock(s) for node')
+                log.with_fields({'cleared': deleted}).info(
+                    'Cleared stale cluster locks')
             return deleted
     except OperationalError as e:
-        LOG.warning(
+        log.warning(
             f'MariaDB clear_stale_cluster_locks failed: {e}')
         return 0
 

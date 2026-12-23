@@ -140,6 +140,12 @@ so some records still use them; the library document above is the
 reference for the full set. A node identified only by its name is logged
 as `node_name`. Work queues are logged as `queue` and jobs as `job`.
 Trusted issuers looked up by name use `issuer`, and by URL `issuer_url`.
+Names introduced by this repository and not (yet) part of the library
+contract are repository-local: `agentoperation_uuid` (agent operations,
+as distinct from `operation_uuid` for cluster operations), `rule_uuid`,
+`hold_uuid`, `upload_uuid`, `dnsmasq_uuid`, `cid`, `lock_key`, `key_name`,
+`row_id`, `source_uuid`, `target_uuid`, `transfers_daemon` and
+`cache_entry`.
 Identifiers that used to be interpolated into the message text (for
 example the queue, blob or network a MariaDB failure concerned) are now
 fields, so a saved LogQL query that matched on message text should match
