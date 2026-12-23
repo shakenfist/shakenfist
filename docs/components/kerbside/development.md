@@ -388,7 +388,7 @@ change that does not touch `kerbside/api.py`.
   `SOURCE_PUBLIC_FIELDS` in `kerbside/db.py`), but a source's export
   still carries its `url` and project fields beside what
   the sources page shows. The HTML smoke tests in
-  `kerbside/tests/unit/test_api_html.py` put sentinel secrets in their
+  `kerbside/tests/unit/kerbside/test_api_html.py` put sentinel secrets in their
   fixtures and assert that they never render.
 - **Those smoke tests assert on fixture data, never on markup**, so
   that a template rewrite does not break them; their class docstrings
@@ -447,7 +447,7 @@ element into the shadow root and takes its nonce from
 nonce ahead of every component module. Without it those components
 render unstyled on exactly the engines a Chromium check cannot see.
 
-`SecurityHeaderTestCase` in `kerbside/tests/unit/test_api_html.py`
+`SecurityHeaderTestCase` in `kerbside/tests/unit/kerbside/test_api_html.py`
 asserts that every inline block on every page carries the nonce the
 header names, that `window.litNonce` carries it too, that the nonce is
 fresh per response, and that the policy admits no wildcard or
@@ -546,7 +546,7 @@ kerbside's wiring:
 | POST with `Authorization: Bearer`, no cookie | 200 |
 
 Every row but the first is asserted in CI by
-`CsrfEnforcementTestCase` in `kerbside/tests/unit/test_api.py`, which
+`CsrfEnforcementTestCase` in `kerbside/tests/unit/kerbside/test_api.py`, which
 mints a real token and goes through the real verifier rather than
 patching `verify_jwt_in_request` out as the rest of that file does. The
 GET row is asserted as a 405 by `TerminateApiTestCase`, since the
@@ -582,7 +582,7 @@ listener (`templates/includes/vv-download.html`) fetches the
 file and hands it to the browser as a download. That is JavaScript no
 CI lane runs in a browser
 ([#764](https://github.com/shakenfist/kerbside/issues/764)).
-`ProxyVvCsrfTestCase` in `kerbside/tests/unit/test_api_auth.py` holds
+`ProxyVvCsrfTestCase` in `kerbside/tests/unit/kerbside/test_api_auth.py` holds
 the server's half.
 
 The direct `.vv` download (`/console/direct/<source>/<uuid>/console.vv`)
@@ -624,7 +624,7 @@ site, so `?next=` cannot be an open redirect: a full URL, `//host`,
 `///host`, `/\host` and a path holding a tab, newline or space are all
 refused, because a browser turns each of the last four into a
 scheme-relative URL. A refused value falls back to `/source`.
-`NextAfterLoginTestCase` in `kerbside/tests/unit/test_api_auth.py`
+`NextAfterLoginTestCase` in `kerbside/tests/unit/kerbside/test_api_auth.py`
 holds the list; add to it rather than loosening the check.
 
 "Everything else" is the load-bearing half, and `api.NO_SESSION` is
@@ -636,7 +636,7 @@ under "Destructive actions" above -- and the rest of the library's
 exceptions need a blocklist, a fresh-token requirement, a user loader,
 a claims verifier or a query string token location, none of which
 kerbside configures. `NoSessionTaxonomyTestCase` in
-`kerbside/tests/unit/test_api.py` fails when a library upgrade adds an
+`kerbside/tests/unit/kerbside/test_api.py` fails when a library upgrade adds an
 exception that neither list has classified, which is the only moment
 anybody will think about it.
 
@@ -651,7 +651,7 @@ looking exactly like a session which is missing, and clearing
 unconditionally would let a hostile page log an operator out of a
 session it never saw. `clear_session_cookies` in `kerbside/api.py` is
 the one place that decides.
-`ExpiredSessionTestCase` in `kerbside/tests/unit/test_api_html.py`
+`ExpiredSessionTestCase` in `kerbside/tests/unit/kerbside/test_api_html.py`
 holds the whole matrix, over all four HTML pages including the audit
 page.
 
@@ -1175,7 +1175,7 @@ exclude file is in it.
 configuration, while the authority is `THRESHOLD` in a file nobody
 here may edit. A template bump therefore arrives as a re-sync and
 would leave every one of them quietly wrong, so
-`kerbside/tests/unit/test_source_size_ratchet.py` fails when any of
+`kerbside/tests/unit/tools/test_source_size_ratchet.py` fails when any of
 them disagrees with the script, or stops naming the threshold at all.
 `BLOCK_THRESHOLD`, the comment-block length spelled "15 lines" in
 `AGENTS.md` and this page, is held by the same test. The baseline's own
@@ -1209,7 +1209,7 @@ the script's own location, and let the validation name what it tried.
 
 Two things enforce it: the `developer-paths` pre-commit hook, which is
 the fast local signal, and
-`kerbside/tests/unit/test_developer_paths.py`, which reads the hook's
+`kerbside/tests/unit/tools/test_developer_paths.py`, which reads the hook's
 own pattern and sweeps every tracked file, so `tox -e py3` gates the
 merge of a code change pushed with `--no-verify`. A docs-only branch
 skips that job, so it relies on the hook alone.

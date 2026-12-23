@@ -29,7 +29,22 @@ is enough to run it locally.
 
 Test locations:
 
-- Unit tests: `kerbside/tests/unit/`
+- Unit tests, split by what they test:
+  - `kerbside/tests/unit/kerbside/` — what an operator runs: the
+    `kerbside` package, and the Ansible role, systemd units and example
+    configuration it is deployed with.
+  - `kerbside/tests/unit/tools/` — what only this repository runs: the
+    scripts in `tools/`, the CI workflows, the lint and scanner
+    configuration, the documentation checks and the demo stack.
+
+  A test of the first kind never imports from the second. Helpers both
+  need, such as `checkout.py`, sit in `kerbside/tests/unit/` itself.
+  A test whose subject is product behaviour stays in `unit/kerbside/` even
+  when it reads repository configuration to hold the two in step:
+  `test_consoletoken.py` checks `.gitleaks.toml` against
+  `consoletoken.generate_token()` and is a product test for that reason.
+  `tox -e py3` runs both; `tox -e py3 -- tests.unit.tools` runs one (the
+  argument is a regex matched against test ids, not a path).
 - Functional tests: `kerbside/tests/functional/`
 - Tempest plugin: `tempest-plugin/kerbside_tempest_plugin/` (a separate
   releasable, driven via `tools/run-tempest-tests` and the
@@ -244,7 +259,7 @@ what nothing else covers is a moved port, where a host-side port used
 in place of a container-side one stops working. Inside the container
 the proxy still binds 5900/5901 and gunicorn 13002 whatever those say,
 so the two numbers differ for the whole run and anything that confuses
-them fails the lane. `kerbside/tests/unit/test_demo_stack.py` asserts
+them fails the lane. `kerbside/tests/unit/tools/test_demo_stack.py` asserts
 the same wiring textually; this is what exercises it.
 
 The demo's shell scripts are linted by `tox -e shellcheck` in
@@ -536,7 +551,7 @@ appears in. Review found `configured` doing exactly that, on pages
 that say "configured cloud" and "configured source" constantly, and
 it was dropped along with `should` and `none`. Anything added back
 needs a case in
-`kerbside/tests/unit/test_check_backend_tls_claims.py` that fails
+`kerbside/tests/unit/tools/test_check_backend_tls_claims.py` that fails
 without it. That file is the reason a regex edit here cannot quietly
 neuter the check: it asserts the known-bad sentences still fail and
 the current tree still passes. `tools/mutate-backend-tls-claims.py`
@@ -759,7 +774,7 @@ none of them. Those are listed in full rather than one at a time,
 because which of them `generic-api-key` reports turns on its entropy
 threshold and gitleaks' stopword list rather than on anything visible
 in the value — it caught two of the first nine, and not the two with the
-highest entropy. `kerbside/tests/unit/test_gitleaks_config.py` holds
+highest entropy. `kerbside/tests/unit/tools/test_gitleaks_config.py` holds
 the allowlist equal to the script's fixtures and fails on an entry
 that no longer occurs anywhere in the tree, so adding a fixture is
 caught by the unit suite rather than by this lane, and a stale entry
@@ -773,7 +788,7 @@ GitHub uses `ghp_` and Shaken Fist uses `sfk_`. The
 and the positive control plants one. The rule cannot check the
 checksum, so it would fire on a documented example too; examples end
 in `zzzzzz`, which exceeds every CRC32 and is allowlisted. The
-checksum-aware half is `kerbside/tests/unit/test_consoletoken.py`,
+checksum-aware half is `kerbside/tests/unit/kerbside/test_consoletoken.py`,
 which fails if any tracked file holds a token that would pass the
 checksum, and holds the rule and the generator to each other.
 
@@ -796,7 +811,7 @@ release gate in [development.md](/components/kerbside/development/#releasing) gr
 those exact titles.
 
 Two things about what the check counts as a run are load-bearing, and
-both are pinned by `kerbside/tests/unit/test_nightly_watchdog.py`:
+both are pinned by `kerbside/tests/unit/tools/test_nightly_watchdog.py`:
 
 * **The event is filtered, by `gh` and not in Python.** `--branch
   develop` alone is not enough for a workflow that also runs on push to
@@ -1333,7 +1348,7 @@ deployed unit (`systemctl cat`, drop-ins included) with the properties systemd
 reports for it (`systemctl show`), and fails the lane on a directive
 systemd dropped — a misspelling, or one newer than the host's systemd,
 either of which systemd ignores with a journal warning while starting
-the unit anyway. `kerbside/tests/unit/test_systemd_units.py` can only
+the unit anyway. `kerbside/tests/unit/kerbside/test_systemd_units.py` can only
 see the unit text, so without this the confinement
 [deployment/manual.md](/components/kerbside/deployment/manual/) promises could go missing
 with every test still passing. It prints
@@ -1395,7 +1410,7 @@ API starts, so the setting has to be in place at deploy time. Kerbside
 runs on the cluster's own node and reaches the API on `localhost`, so the
 lane need not expose the cluster's API beyond the node. The offline
 verification itself is covered case by case by the unit tests in
-`kerbside/tests/unit/test_sf_token.py` and `test_api.py`.
+`kerbside/tests/unit/kerbside/test_sf_token.py` and `test_api.py`.
 
 ## The oVirt end-to-end kerbside lane
 
@@ -1471,7 +1486,7 @@ first, and attaching the wrong datacenter's profile fails with HTTP 409
 `create-ovirt-vnc-vm.py` therefore resolves the network through the
 cluster that will host the VM, which is the constraint the engine
 actually enforces; `_resolve_vnic_profile` is covered by
-`kerbside/tests/unit/test_create_ovirt_vnc_vm.py`.
+`kerbside/tests/unit/tools/test_create_ovirt_vnc_vm.py`.
 
 That generalises: **anything that looks up an oVirt object by name must
 scope the lookup to the `test` cluster or its datacenter** (issue #283).

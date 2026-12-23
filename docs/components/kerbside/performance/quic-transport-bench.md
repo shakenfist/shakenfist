@@ -86,7 +86,7 @@ That duplication is deliberate and includes the reduction of an
 explicit `0`, `0.0` or `0.00` loss field to `0`, which both rigs do
 with their own copy of the same regex: the two building their qdisc
 lines independently is a cross-check the 0% control cell depends on.
-`kerbside/tests/unit/test_quic_bench_guards.py` holds the two to one
+`kerbside/tests/unit/tools/test_quic_bench_guards.py` holds the two to one
 table of cases without holding them to one implementation, reading
 `run-matrix.sh`'s condition out of the script rather than carrying a
 copy of the pattern.

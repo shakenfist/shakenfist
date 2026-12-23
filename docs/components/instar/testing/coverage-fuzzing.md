@@ -13,7 +13,7 @@ differential fuzzing cannot reach.
 
 ### Fuzz targets
 
-49 targets across the parser, planner and protocol crates, organized
+50 targets across the parser, planner and protocol crates, organized
 in `src/fuzz/`:
 
 | Target | Crate | Type |
@@ -26,6 +26,7 @@ in `src/fuzz/`:
 | `fuzz_vmdk_header` | vmdk | Buffer-based |
 | `fuzz_vmdk_extents` | vmdk | Buffer-based |
 | `fuzz_vmdk_split_plan` | vmdk | Buffer-based |
+| `fuzz_vmdk_sparse_extent` | create | Buffer-based |
 | `fuzz_vmdk_grain` | vmdk | CallTable |
 | `fuzz_vhd_footer` | vhd | Buffer-based |
 | `fuzz_vhd_bat` | vhd | CallTable |
@@ -285,6 +286,29 @@ refusing one which is not UTF-8 or that holds a `"`, CR or LF is the
 caller's obligation — `vmdk_flat_extent_path` in the host is where that
 rule lives, and feeding such a name here would assert the opposite of
 the contract.
+
+`fuzz_vmdk_sparse_extent` covers the other half of split sparse create:
+`plan_vmdk_sparse_extent`, which plans one extent's metadata where
+`plan_vmdk` plans a whole file. Its oracle is agreement with
+`vmdk::sparse_geometry` rather than a re-parse, because a 2 GiB
+extent's `minimum_file_size` is past `fuzz_create_emitters`' 16 MiB
+re-parse cap and because the geometry is what the planner builds all
+three of its writes from. Every header field is read back at the public
+offsets and compared with the geometry's, and every grain directory
+entry against the formula the geometry documents — entry `k` of a copy
+is that copy's own tables offset plus `k` table-sectors, which is what
+makes the two copies differ and what a plan that filled one copy twice
+would get wrong. The writes must be three, ascending and disjoint: a
+plan whose directory write overlapped its header would produce an image
+no reader could notice was wrong.
+
+Its capacity is bounded for the same reason the split target's virtual
+size is, and the unbounded draws are paired with a fixed small scratch
+slice. A capacity of 2^40 sectors at the 4 KiB grain needs 2^28 grain
+tables, so a gibibyte of grain directory twice, which the target itself
+would have to allocate before the planner could fill it: unbounded
+draws would swap rather than crash. The small-scratch pairing reaches
+the overflow and `ScratchTooSmall` arms without asking for the memory.
 
 ### Running locally
 

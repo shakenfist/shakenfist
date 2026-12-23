@@ -67,7 +67,7 @@ andris --ticket-file PATH [options]
 | `--frame-interval-ms MS` | `33` | The shortest time between two frames, a cap on the frame rate (33 is about 30 frames a second); at least 20. It is a cap, not a timer: see [What a client gets](#what-a-client-gets) |
 | `--scrub-period SECONDS` | `4` | How long the scrub takes to re-read the whole desktop, looking for changes the X server did not report, a sixteenth of it at a time; from 1 to 3600. A longer period costs less CPU and leaves a change damage missed unsent for longer; it is not the whole of what a still desktop costs (see [High CPU use](#high-cpu-use)) |
 | `--max-clients CLIENTS` | `3` | How many clients may hold the desktop at once, 1 or more; at that many, a new client evicts the longest-quiet one (see [several-clients.md](/components/andris/several-clients/#how-many-clients-and-who-makes-way)) |
-| `--client-timeout SECONDS` | `90` | The longest a session may go without andris receiving any message on any of its channels, a `PONG` included; `0` disables the deadline, and 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see [several-clients.md](/components/andris/several-clients/#a-client-that-goes-quiet)) |
+| `--client-timeout SECONDS` | `90` | The longest a session may go without andris receiving any message on any of its channels, a `PONG` included; `0` disables the deadline, and then only the connection itself can free the slot, so a client that goes without closing it, on a host that still acknowledges andris's pings, holds it until andris restarts; 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see [several-clients.md](/components/andris/several-clients/#a-client-that-goes-quiet)) |
 | `--jpeg-quality QUALITY` | `85` | The JPEG quality, 1 to 100, for areas that look photographic; `0` never sends JPEG (see [What a client gets](#what-a-client-gets)) |
 | `--no-audio` | off | Capture no sound, and offer clients no playback channel (see [Audio](#audio)) |
 | `--audio-source NAME` | `@DEFAULT_MONITOR@` | The PulseAudio source to capture the desktop's sound from; used by `--platform x11`, and refused with `--no-audio` and with `--platform synthetic` |
@@ -723,7 +723,7 @@ desktop's clipboard owner does not answer a request for its text within
 nothing.
 
 **More than one client.** With more than one client connected the
-clipboard follows four further rules, and has two limits worth
+clipboard follows four further rules, and has three limits worth
 knowing; they are in
 [several-clients.md](/components/andris/several-clients/#the-clipboard).
 

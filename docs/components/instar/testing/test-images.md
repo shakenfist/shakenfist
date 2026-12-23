@@ -183,13 +183,22 @@ and `oslo-crossval-master` in `functional-tests.yml`; `nightly-legs` and
 `measure` in `nightly-matrix.yml`; and `coverage-fuzz` in
 `coverage-fuzz.yml`.
 
-Nothing enforces that correspondence automatically. It was checked in both
-directions when the label was introduced, by parsing the finished YAML rather
-than reading the diff, and it is re-checked by hand when a job is added — but
-a new consumer that forgets the label pays for a 7.46 GiB clone it did not
-need, and a labelled non-consumer holds a scarce disk-bearing runner, and
-neither shows up as anything but a slow job. Issue #674 tracks turning it into
-a guard in `ci-tooling`.
+`tools/ci/check-runner-labels.py` enforces that correspondence, as a
+`ci-tooling` step on every pull request. It parses the workflows rather than
+grepping them — the one invocation it must not count is
+`test-prepare-testdata.sh`, a step that tests the consumer script without
+consuming anything — and it asks three things: a consumer has the label
+unless it runs on `claude-code`, a labelled job consumes and carries
+`debian-13` and `TESTDATA_REQUIRE_CACHE`, and no `claude-code` job asks for
+the disk. It reads every `.yml` and `.yaml` file in `.github/workflows`, so a
+workflow added later is covered without being named. A `runs-on` there must
+be a literal label list, since an expression such as `${{ matrix.runner }}`
+could hide `instar`: pin the labels per matrix leg, or extend the guard. The
+invocation has to be textually in the job's own `run:`: a wrapper script or
+composite action must keep the path in the step, or be added to `CONSUMER`.
+It exits 2 rather than 0 if it
+finds no consumer or no labelled job at all, because every rule it applies
+is vacuous over a tree where the script or the label has been renamed.
 
 The ninth testdata consumer, `test-and-fix` in `test-drift-fix.yml`, carries
 neither, deliberately and permanently. It runs on `[self-hosted, claude-code]`

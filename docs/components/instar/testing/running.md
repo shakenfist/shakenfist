@@ -217,7 +217,11 @@ subset for local one-distro checks.
 materialised — in CI that is `tools/ci/prepare-testdata.sh`; the script
 canary-checks for pointer files and refuses to run against them. This
 runner is distinct from `tools/test-package-install.sh`, which stays the
-fast packaging smoke check (file layout, `--help`, info/create/map).
+fast packaging smoke check (file layout, `--help`, info/create/map). Its
+file-layout roster comes from the `/usr/bin` and `/usr/lib/instar`
+assets of the packaging manifest for the package under test, checked
+for mode as well as presence, and cross-checked against
+`src/operations/`: a binary in neither place is in neither check.
 
 Because this exercises instar against **older** qemu-img versions than
 the dev host's, it is the first thing to surface output-format parity

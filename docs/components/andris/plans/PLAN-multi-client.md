@@ -189,9 +189,11 @@ Specifically:
    explicitly deferred with numbers behind the decision.
 6. The documentation reversal is complete: no page says andris
    serves one client at a time while another says it does not.
-   **Met in phase 5**, which also gave the rules for a shared
-   desktop one home in `docs/several-clients.md` and retired the
-   commitment at `PLAN-x11-desktop.md:122`.
+   **Met**, in phase 5 and the audit's findings together: phase 5
+   gave the rules for a shared desktop one home in
+   `docs/several-clients.md` and retired the commitment at
+   `PLAN-x11-desktop.md:122`, and finding 2 fixed the one page its
+   grep did not reach.
 
 Not covered: multi-monitor, migration, per-client views of
 different regions or sizes, read-only or view-only clients, any
@@ -368,6 +370,11 @@ Phases 1, 2 and 3 turn on concurrency and protocol semantics and
 should be planned at high effort. Phase 4 is measurement, and
 phase 5 follows an established pattern; both can be planned at
 medium effort.
+
+Phase 6 records no merge commit, as a push audit does not: it closes
+itself out. One pull request followed it, answering the nine findings
+the audit raised -- see *Items deferred from the push audit*, where
+each carries its answer. The plan is complete with that.
 
 ### Phase 1: A registry of N sessions
 
@@ -662,22 +669,25 @@ because the following statements will be true:
   `logging::message_names`, so kerbside will accept it.
 * No code was translated from x11spice or spice-server.
 * No page of documentation says andris serves one client at a time
-  while another says it does not. **Not met**, which the push audit
-  found after phase 5 had recorded it as met.
-  `docs/reading-guide.md:242` says, in the present tense, "The
-  `SessionRegistry` holds the one current `Session`. Look at the
-  single-client replacement", which contradicts
-  `docs/several-clients.md`. Phase 5's evidence was a grep over three
-  fixed phrasings -- "one client at a time", "one client is served",
-  "one session at a time" -- and this paragraph says the same thing
-  in none of those words; phase 5 edited two other lines of that file
-  without noticing it. The rest of phase 5's claim holds: every page
-  naming the cap's default says three, and each rule is stated in
-  `docs/several-clients.md` and reached from the others by a link.
-  `docs/plans/` is out of scope on purpose -- a phase plan records
-  what was true when it ran. The commands and their output are in
+  while another says it does not. **Met**, but not in phase 5 alone:
+  the push audit found `docs/reading-guide.md:242` still saying, in
+  the present tense, "The `SessionRegistry` holds the one current
+  `Session`. Look at the single-client replacement", which
+  contradicted `docs/several-clients.md`. Phase 5's evidence was a
+  grep over three fixed phrasings -- "one client at a time", "one
+  client is served", "one session at a time" -- and that paragraph
+  said the same thing in none of those words; phase 5 edited two
+  other lines of the same file without noticing it. The rest of phase
+  5's claim held: every page naming the cap's default says three, and
+  each rule is stated in `docs/several-clients.md` and reached from
+  the others by a link. `docs/plans/` is out of scope on purpose -- a
+  phase plan records what was true when it ran. The commands and
+  their output are in
   [PLAN-multi-client-phase-05-docs.md](/components/andris/plans/PLAN-multi-client-phase-05-docs/).
-  Fixing the paragraph is finding 2 below.
+  Finding 2 of this plan's audit-findings pull request rewrote the
+  paragraph, so the criterion holds again. The lesson is the audit's
+  rather than phase 5's: a grep over fixed phrasings proves only that
+  those phrasings are gone.
 
 ### Items deferred from the push audit
 
@@ -694,9 +704,9 @@ behind their traits, and no field changed units without a rename. The
 citation grep found no `phase N` or `PLAN-` reference outside
 `docs/plans/`.
 
-The findings below land as their own pull request against `develop`,
-after this phase merges. The plan is not complete until each is fixed
-or declined in writing here.
+The findings below landed as their own pull request against `develop`,
+after phase 6 merged. The plan is not complete until each is fixed or
+declined in writing here, and each carries its answer beneath it.
 
 **1. `andris/src/server/stats.rs:1321-1325` fails on any non-Linux
 build.** `a_session_snapshot_carries_the_process_figures` asserts
@@ -711,12 +721,22 @@ has nothing to do with their change. Phase 4 added the process
 figures, so this is a finding against this plan rather than a
 pre-existing fault. **Fix:** gate the assertion as its neighbour is.
 
+**Fixed.** Both figures are now asserted under Linux and asserted to
+be absent off it, so the test states `process.rs`'s contract on every
+target instead of asserting nothing on most of them.
+
 **2. `docs/reading-guide.md:242` describes single-client behaviour as
 current.** It says "The `SessionRegistry` holds the one current
 `Session`. Look at the single-client replacement", and says nothing of
 the cap or the quiet-client deadline. This is what falsifies success
 criterion 6 above. **Fix:** rewrite the paragraph for a registry of up
 to `--max-clients` sessions, and link `docs/several-clients.md`.
+
+**Fixed**, and success criterion 6 is met again. The paragraph now
+describes the live sessions, `lookup()` searching all of them, the
+at-capacity eviction and the `--client-timeout` deadline that ends a
+session by cancel rather than with the farewell, and links
+`docs/several-clients.md` for the rules.
 
 **3. `docs/several-clients.md`, three wording defects.** Its clipboard
 section says "Two limits are worth knowing" and is followed by three
@@ -732,6 +752,12 @@ never be a candidate, and the tie-break only decides between sessions
 already there. The rule is right; the reason given for it is not.
 **Fix:** correct all three.
 
+**Fixed**, with a fourth the audit missed: the same false reason sat
+in `longest_quiet`'s doc comment, so correcting only the page would
+have left the code contradicting it. The reason is now what the rule
+decides -- of two clients heard from equally recently, the newer keeps
+its slot.
+
 **4. `docs/performance.md` carries four loose figures.** The "ten
 times" comparison at line 15 is 5.6x at one client and 7.6x at three
 by the curve table's own numbers, and only the marginal per-client
@@ -745,6 +771,11 @@ such, and the arithmetic for the ceilings, marginals, the 6.9% wall
 time and the 16x bandwidth ratio checks out. **Fix:** reconcile the
 four.
 
+**Fixed**, and a fifth with them: reconciling the "ten times" claim
+exposed the same paragraph rounding the headline marginal to "about
+2" where the page twice says 1.6. No measured number was changed to
+make a sentence work; where prose and table disagreed, the table won.
+
 **5. The registry is passed where only a count is wanted.**
 `ChannelContext`, `Agent::new` and `SessionSummary::new` each take the
 whole `SessionRegistry` and, in three copies of one comment, promise
@@ -754,6 +785,18 @@ to read it only through `len()`. Each copy has `begin`, `end` and
 a count handle, so the rule is enforced by the type rather than by a
 comment repeated three times.
 
+**Fixed, with the finding corrected.** There were two such sites, not
+three: `agent.rs:412-414` says plainly that it reads `sessions()` to
+hand the other clients text this one copied, and does, so its comment
+promises nothing it breaks and `Agent` genuinely needs the registry.
+`ClientCount` is a handle over the registry exposing the count alone;
+`ChannelContext` and `SessionSummary` take it, and the main channel --
+the one handler whose agent reaches the other sessions -- is handed
+the registry explicitly by a closure at the single dispatch site,
+`drive` already taking an `FnOnce`. `metrics.rs:418` also reads only
+the count and is deliberately left: changing it reaches into tests
+that build a registry directly, for no gain this finding asks for.
+
 **6. `andris/src/server/channel.rs` is three lines under the size
 ratchet**, at 1,497 of 1,500, with `AckWindow` and `round_trip` the
 obvious seam. The next change to it fails the hook. `agent.rs` is
@@ -762,6 +805,20 @@ seams the code itself names -- the clipboard bridge, resize policy and
 flow control in the first, the private-file and ticket helpers in the
 second. **Fix or decline:** splitting is real work and nothing is
 broken today; a decision is owed either way.
+
+**Decided: split. Already done, by somebody else, within the day.**
+Mikal chose the split over declining it. By the time this pull request
+came to do it, `channel.rs` had become `channel/mod.rs` at 694 lines:
+[#223](https://github.com/shakenfist/andris/pull/223) lifted the ack
+window into `channel/ack.rs` (`80748db`) and the tests into
+`channel/tests.rs` (`41abc5c`) on 2026-12-23, because its own change to
+the file hit the ratchet -- which is precisely what this finding
+predicted would happen next, a day before it did. What is left of the
+seam is `round_trip` and `MAX_PLAUSIBLE_RTT`, about ten lines of `PONG`
+handling that is not ack-window code; moving them would shrink nothing
+and would be a different split from the one named here, so it is not
+done. `agent.rs` at 2,284 lines and `config.rs` at 1,613 stay in the
+baseline with their seams recorded above.
 
 **7. Test gaps at four decision points.** Every rule this plan states
 has a test beneath it, and the eviction tie is pinned by
@@ -777,6 +834,29 @@ and a fourth arriving; and `the_slot_a_timed_out_session_held_is_free`
 asserts the *absence* of a log string in a registry that is already
 empty, which would keep passing if the message were reworded. All four
 are testable on CI. **Fix:** add the cases.
+
+**Fixed.** Four cases, and the weak one rewritten. A client evicted at
+capacity now has its held key and button released while the other
+client goes on typing, which is also what proves the right session was
+taken; a timed-out session releases them too, down the cancel path
+that has no `replace` and that nothing covered; one session times out
+while another, answering its pings, keeps the desktop and is shown
+usable afterwards rather than merely still listed; and the shipped
+default runs with three live clients and a fourth arriving, sized by
+`DEFAULT_MAX_CLIENTS` with a premise assertion, so moving the default
+fails here loudly instead of quietly ceasing to test eviction.
+`the_slot_a_timed_out_session_held_is_free` reads the two sessions'
+state instead of the absence of a log line. The rig gained
+`start_with_max_clients_and_timeout`, there being no constructor that
+set both, and the three test binaries that press keys now share
+`support/input.rs` rather than carrying three copies of `key` and
+`send_key`. 813 tests pass; 795 passed before the #223 split and
+these four cases.
+
+These are guard tests, and no mutation run has confirmed that each
+fails when the rule beneath it breaks: the breaking change for each was
+named by reading the code, not by running it. `mutation-check` over
+the four is the honest next step if their value is ever doubted.
 
 **8. Two properties of the eviction model that are design, not
 defect, and are Mikal's to rule on.** First: a client is evicted on
@@ -799,6 +879,25 @@ behaviour. Neither is a fault in what the phases built; both are
 consequences of the model those phases chose, and they were not
 visible while andris served one client.
 
+**Ruled on by Mikal: the first accepted as design, the second split in
+two.** The eviction measure stands as it is. Every client presents the
+same ticket, so a client that games quietness to keep taking the
+desktop is one of the operator's own, and the cost falls on the person
+running both -- there is no second trust domain for the measure to
+protect. Stamping `heard()` before classification is what makes a
+`PONG` count, and a measure that ignored the only message an idle
+client sends would evict the quiet watcher in favour of the chatterer,
+which is worse.
+
+The second is now two things. `--client-timeout 0`'s help text said
+only that it "disables the deadline"; it now says that nothing else
+frees a slot held by a dead connection, so 0 holds that slot until
+andris restarts. That is a factual gap in user-facing help and is
+fixed here. Setting `SO_KEEPALIVE` or `TCP_USER_TIMEOUT` is new
+behaviour and wants its own testing, so it is filed as
+[#224](https://github.com/shakenfist/andris/issues/224) rather than
+done in a findings pull request.
+
 **9. The cross-client clipboard was not audited.** It is outside the
 range, for the reason in the phase 6 section. Reading the current
 `agent.rs` rather than the patch, its loop-breaking is as documented
@@ -808,6 +907,15 @@ normalisation, the sender skipped by id, each crossing bounded by
 audit. **Decision owed:** audit #135 and #152 in a pull request of
 their own, or accept their own automated reviews as sufficient and
 record that.
+
+**Decided by Mikal: their own reviews stand.** #135 and #152 keep the
+automated reviews they landed with, and this is the record of that
+decision. What the audit does contribute is a reading of the current
+`agent.rs` rather than of those diffs: the loop-breaking is as
+documented. The thing to be clear about is what that is not -- nobody
+has read those two changes as a diff with the audit's checklist, and
+if the cross-client clipboard is ever suspected, that is the first
+gap to close.
 
 ### Documentation index maintenance
 

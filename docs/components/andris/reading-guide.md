@@ -240,12 +240,17 @@ and key. Short. The key goes through `open_private_file()` from
 
 ### `andris/src/server/session.rs`
 
-The `SessionRegistry` holds the one current `Session`. Look at the
-single-client replacement: `begin()` does not cancel the old session, it
-marks it replaced, because a client dropped without a word would
-reconnect and take the desktop straight back. The old main channel then
-says goodbye (see `main_channel.rs`), and the session ends when that
-channel does. Inputs from a replaced session stop at once.
+The `SessionRegistry` holds the live `Session`s, up to `--max-clients`
+of them, and `lookup()` searches all of them by id. Look at the
+at-capacity eviction in `begin()`: it does not cancel the session that
+has been quiet longest, it marks it replaced, because a client dropped
+without a word would reconnect and take the desktop straight back. The
+old main channel then says goodbye (see `main_channel.rs`), and the
+session ends when that channel does. Inputs from a replaced session stop
+at once. A session that has gone quiet for `--client-timeout` is ended
+by `Cancel` instead, with no goodbye, so that a client that slept is
+free to reconnect. [several-clients.md](/components/andris/several-clients/) has the
+rules.
 `claim_channel()` enforces one channel of each type per session: a new
 link of the same type cancels the old claim, and `ChannelClaim`'s `Drop`
 frees the type only if no later claim took it. `Cancel` is a one-way
