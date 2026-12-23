@@ -102,6 +102,7 @@ nav:
             - "Running andris": components/andris/running.md
             - "Running andris alongside xrdp": components/andris/xrdp.md
             - "Running andris on a desktop of its own": components/andris/own-session.md
+            - "Serving a Wayland desktop": components/andris/wayland.md
             - "Several clients at once": components/andris/several-clients.md
             - Performance:
                 - "Flow-control baseline on a shaped link": components/andris/performance/flow-control-baseline.md
@@ -202,6 +203,7 @@ nav:
                 - "Audit: sfui vendored copy": components/development/audits/sfui-vendor.md
                 - "Audit: Source size ratchet": components/development/audits/source-size-ratchet.md
                 - "Audit: Test coverage": components/development/audits/test-coverage.md
+                - "Audit: Third-party action pinning": components/development/audits/third-party-action-pinning.md
                 - "Audit: Workflow standards": components/development/audits/workflow-standards.md
                 - "Consistency audit compliance": components/development/audits/compliance.md
                 - "Consistency Audit Specifications": components/development/audits/README.md

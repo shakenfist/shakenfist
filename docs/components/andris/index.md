@@ -46,6 +46,11 @@ is meant to become.
 - [Flow-control baseline](/components/andris/performance/flow-control-baseline/) - Running
   the shaped-link rig against andris: how to build its inputs, the exact
   invocations, how to read the results, and what each run recorded
+- [Serving a Wayland desktop](/components/andris/wayland/) - What the portal, PipeWire
+  and libei actually deliver, read from Mutter's source and then
+  measured against a headless GNOME session: how coarse and how sound
+  the damage is for each session source, what a restore token survives,
+  and where input, the cursor and the clipboard stop
 - [Plans index](/components/andris/plans/index/) - Every planning document, with its
   intent and status
 - [X11 desktop over SPICE](/components/andris/plans/PLAN-x11-desktop/) - The master

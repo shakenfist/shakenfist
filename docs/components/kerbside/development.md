@@ -978,6 +978,15 @@ replace the second half: the watchdog's threshold is an age, not a
 commit, so a lane whose last run predates the commit you are tagging
 by less than two days is still yours to notice.
 
+The same watchdog closes one of these issues when the lane's newest run
+of `develop` is both recent and green, which is what the issue bodies
+have always asked a reader to do. Until it did, nothing did: the
+OpenStack lane ran green for a month while its issue stayed open saying
+coverage of `develop` had stopped, so this gate was held by a claim that
+was no longer true. An issue you find open here is therefore about a
+lane that was red or missing at the last watchdog run, not one that
+might have recovered weeks ago.
+
 **Not every `Nightly <lane> lane failing` issue blocks a tag.** Three
 do, and they are the three named above: oVirt, OpenStack and proxmox.
 Two others share the title's shape and do not:

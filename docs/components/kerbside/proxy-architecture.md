@@ -234,6 +234,61 @@ The connection registers in the session registry (`session.rs`) under its
 `session_id` after authorization and deregisters on teardown, so the control
 plane can drop it (see "Session termination" below).
 
+### What a connection may hold before it is authorized
+
+Two concurrency bounds sit on that sequence, one either side of step 3,
+and they behave differently on purpose.
+
+| Bound | Covers | Over the bound | Default |
+|---|---|---|---|
+| Handshake admission (`limits.rs`), per source address | TLS accept complete through step 3, plus the session-permit wait | closed at once | off (`PROXY_PREAUTH_PER_ADDRESS`, 0 disables) |
+| Handshake admission, global | TLS accept complete through step 3, plus the session-permit wait | closed at once | 1000 |
+| Session cap (`MAX_CONCURRENT_SESSIONS`) | steps 4–5, once authorized | waits up to 30 seconds for a permit, then the client is refused | 1000 |
+
+The admission bound does not cover the TLS handshake itself: a connection
+stalling inside TLS is bounded only by the accept timeout, one spawned task
+per accepted socket, so admission is not a complete answer to socket
+exhaustion. The two pools are independent, so the process can hold 1000
+handshakes and 1000 relaying sessions at once; size file descriptors and
+memory for the sum.
+
+The 30-second handshake timeout applies to each step, not to the whole
+handshake. The permit wait is bounded by it alone; a slot's total lifetime is
+the sum of the steps, up to about two and a quarter minutes (link read 30s,
+reply and ticket 30s, RegisterChannel 15s, AuthorizeConnection 30s, permit
+wait 30s), of which roughly 75 seconds can be spent by a peer that never
+authenticates.
+Size the global bound for that turnover, not for 30 seconds.
+
+The per-address bound is what stops one remote client pinning the global
+bound: with it set to 64, filling the global bound takes sixteen addresses
+rather than one. It is off by default (see below), and wants a generous
+value when enabled, because a SPICE session opens a connection per
+channel. IPv6 peers are counted by their /64, since one host usually
+controls the whole prefix.
+
+**The bound sees the TCP peer, not the client.** Behind HAProxy in TCP mode
+(as in the Kolla-Ansible deployment, which does not use the PROXY protocol)
+or any NAT, every client arrives from one address, so the per-address bound
+would become a cap on the whole deployment's concurrent handshakes, and a
+reconnect storm would be refused where it once queued. That is why the
+bound defaults to off: only a deployment whose proxy sees real client
+addresses should set `PROXY_PREAUTH_PER_ADDRESS` (64 is a reasonable
+start), and every other deployment relies on the global bound.
+
+A full session cap can therefore surface as `reason="global"` refusals of
+unrelated clients: authorized connections waiting for a session permit still
+hold their handshake slots (for up to 30 seconds each). When diagnosing
+`global` refusals, check `reason="session_cap"` alongside them.
+
+Admission refuses rather than queues, which is also what makes it visible:
+a refusal is counted by reason in
+`kerbside_proxy_preauth_refused_total{reason}` (`global`, `per_address`, or
+`session_cap` for an authorized client that waited out the handshake timeout
+for a session-cap permit), where queueing behind someone else's stalled
+handshake showed up nowhere at all. A refusal at the global bound is also
+logged at warning level. The global bounds are compiled in, as the session cap has always been.
+
 ### Link capabilities
 
 The client leg's link reply has to be sent before the backend is known: it
@@ -694,9 +749,12 @@ For every framed message the relay's `pump` runs:
   are left to future body (L2) validation; L1 checks only the type and
   whether the channel is permitted.
 - **The idle-read timeout (15 minutes) is a backstop** against a silent
-  client holding a connection permit forever. A client that trickles
+  client holding a session permit forever. A client that trickles
   bytes slowly is bounded instead by the size of the permit pool and the
-  16 MiB absolute frame guard.
+  16 MiB absolute frame guard. A client that goes silent *before*
+  authorizing holds no session permit at all, only a handshake slot with
+  its own bound (see "What a connection may hold before it is
+  authorized").
 
 The rules were checked against real traffic before they shipped
 enforcing. On 2026-07-07 a remote-viewer session through the proxy in
@@ -983,7 +1041,7 @@ Concretely:
    (no explicit termination) is never pushed — expiry only blocks new
    connections.
 3. **Rust proxy** (`session.rs::SessionRegistry`, `rpc.rs::
-   run_proxy_control`): a `Mutex<HashMap<session_id, CancellationToken>>`
+   run_proxy_control_forever`): a `Mutex<HashMap<session_id, CancellationToken>>`
    refcounted across the session's live channels (one entry per session,
    incremented on each channel's registration, decremented and removed on
    the last channel's teardown). Receiving `TerminateSession` cancels the
@@ -1000,6 +1058,35 @@ Concretely:
 A merely-expired (not explicitly terminated) token is never pushed as a
 `TerminateSession`, so natural token expiry does not tear a live session
 down mid-use — only an explicit API terminate does.
+
+**The stream is supervised, because losing it is silent.** Nothing else
+about a proxy node changes when its `ProxyControl` stream goes away: it
+keeps accepting connections, authorizing them and relaying them, and the
+only difference is that terminations no longer arrive. A daemon that
+is not up yet when the proxy starts, or a restart that drops the stream
+later, would leave that node deaf to `TerminateSession` for the life of the
+process, so `run_proxy_control_forever` reopens it, with backoff from one second to thirty, reset once a
+stream has lasted a minute (heartbeats keep a working stream well past
+that, while a daemon that accepts and immediately drops the stream does
+not, so the backoff grows rather than spinning a reconnect per second).
+`kerbside_proxy_control_stream_up` (exported at 0 from process start, so a
+node that never gets a stream is alertable) exports the state and
+`kerbside_proxy_control_stream_opens_total` counts the reopens, which is
+what makes a node with no stream something a deployment can alert on.
+
+**Every unary control-plane RPC, and the opening of the `ProxyControl`
+stream, carries its own deadline** (15 seconds,
+`rpc.rs::RPC_TIMEOUT`; `AuthorizeConnection` gets 30 seconds,
+`rpc.rs::AUTHORIZE_TIMEOUT`, because the daemon may be minting a ticket for
+up to `MINT_DEADLINE`), counted by `kerbside_proxy_rpc_timeouts_total{rpc}`
+when it is reached; for `rpc="ProxyControl"` that counts failed opens, not a
+dropped stream. A daemon that has crashed fails calls at once; one that is hung answers nothing, and
+without a deadline the calling connection task waits for as long as that
+lasts, holding the concurrency permit it was given. The deadline is per
+call and never channel-wide, because a channel-wide timeout would also
+bound the open stream, which is meant to stay open. It is longer than the
+10-second shutdown drain, so against a hung daemon the drain expires rather
+than finishing.
 
 ### Graceful drain on shutdown
 

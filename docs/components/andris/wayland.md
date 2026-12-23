@@ -1,0 +1,937 @@
+# Serving a Wayland desktop
+
+Andris exports an X11 display. This page records what has been
+established about serving a Wayland desktop instead: each finding
+with what was run or read, the versions it was established against,
+and the date.
+
+## What Mutter's source says
+
+**This is a source reading, not a measurement.** Nothing was built,
+no session was started and no pixels were captured. It predicts what
+a PipeWire client should see; it does not report what one saw.
+
+Read on 2026-12-22, from the source package for the Mutter actually
+installed on the dogfood host:
+
+| What | Version | How it was obtained |
+|------|---------|---------------------|
+| `mutter` source | 48.7-0+deb13u1 | `apt-get source mutter`, which resolved to the same version as the installed `libmutter-16-0` |
+| `pipewire` source | 1.4.2-1 | `apt-get source pipewire`, for the `SPA_META_VideoDamage` contract; the SPA headers are not installed on the host |
+
+Debian applies seven patches to Mutter 48.7. None touches
+`src/backends/`: the only one whose name mentions screencast,
+`debian/tests-Do-not-run-screencast-tests.patch`, edits
+`src/tests/meson.build` alone. So the code below is upstream 48.7 as
+shipped.
+
+All line numbers are in the unpacked source package, under
+`src/backends/`.
+
+### Damage is written in one place, from one field
+
+Mutter has four screen-cast stream sources, one per D-Bus record
+method (`meta-screen-cast-session.c:803-806`): monitor, window, area
+and virtual. All four subclass `MetaScreenCastStreamSrc`, and all
+four get their damage metadata from the same function,
+`maybe_add_damaged_regions_metadata()` at
+`meta-screen-cast-stream-src.c:849`. It reads one field,
+`priv->redraw_clip`, which is accumulated by unioning whatever each
+subclass hands up (`meta-screen-cast-stream-src.c:1074-1079`) and
+cleared once written (`:916`).
+
+So the whole question is what each subclass passes as its
+`redraw_clip` argument.
+
+### What each path passes
+
+| Source | D-Bus method | What it passes | Where |
+|--------|--------------|----------------|-------|
+| Virtual | `RecordVirtual` | `redraw_clip`, unchanged | `meta-screen-cast-virtual-stream-src.c:155` (`on_after_paint`), `:175` (`on_skipped_paint`) |
+| Monitor | `RecordMonitor` | `NULL`, on every path | `meta-screen-cast-monitor-stream-src.c:185`, `:229`, `:152`, `:313` |
+| Window | `RecordWindow` | `NULL`, on every path | `meta-screen-cast-window-stream-src.c:437`, `:462`, `:549` |
+| Area | `RecordArea` | `NULL`, on every path | `meta-screen-cast-area-stream-src.c:184`, `:258` |
+
+The monitor source is handed the clip and discards it. Its
+`stage_painted()` takes `const MtkRegion *redraw_clip` as its third
+parameter (`meta-screen-cast-monitor-stream-src.c:158`), never reads
+it, and passes `NULL` at `:185`; `before_stage_painted()` takes it
+at `:201` and passes `NULL` at `:229`. The virtual source's
+`on_after_paint()` takes the same parameter at
+`meta-screen-cast-virtual-stream-src.c:143` and passes it through at
+`:155`.
+
+The area source is the one partial case: it reads the clip to decide
+*whether* to record, testing it against the requested area
+(`meta-screen-cast-area-stream-src.c:300-310`), then defers to an
+idle callback that passes `NULL`.
+
+This confirms a claim recovered from a pull request on another
+project, which reported for GNOME 48 that the virtual source passes
+`redraw_clip` through while the physical-monitor source supplies
+`NULL`. That claim is a secondary source, marked as such; the code
+above is the primary one. Two details the claim does not carry: the
+monitor source passes `NULL` on *every* one of its four call sites,
+not just the painted one, and window and area behave like monitor
+rather than like virtual. The real division is virtual against
+everything else, not physical against virtual.
+
+### What the metadata then contains
+
+`maybe_add_damaged_regions_metadata()`:
+
+- Returns without writing anything if the client did not negotiate
+  `SPA_META_VideoDamage` (`meta-screen-cast-stream-src.c:857-860`).
+  On that path `priv->redraw_clip` is also left uncleared.
+- With no clip -- `priv->redraw_clip == NULL` -- writes exactly one
+  region, `SPA_REGION (0, 0, video_format.size.width,
+  video_format.size.height)`, and breaks (`:863-871`). Note that is
+  the negotiated stream size, not the logical monitor size.
+- With a clip, writes one region per rectangle, up to the
+  rectangle count (`:900-912`). If the negotiated array has fewer
+  slots than there are rectangles it falls back to a single
+  whole-frame region and logs `Not enough buffers (%d) to
+  accommodate damaged regions (%d)` (`:887-899`).
+
+The array is advertised for every stream (`:1666`) by
+`add_video_damage_meta_param()` (`:1431-1448`), as a choice range
+from `NUM_DAMAGED_RECTS` -- 32 (`:66`) -- down to 1. A client that
+negotiates 1 slot therefore gets whole-frame damage from any source,
+including virtual.
+
+That artefact is distinguishable from a genuine whole-frame report,
+which matters for anything measuring this: the starvation path logs
+`Not enough buffers (%d) to accommodate damaged regions (%d)` as a
+`g_warning` (`:891-892`) before it collapses the array, so a client
+seeing one rectangle covering the frame can tell slot starvation from
+a source that never had a clip by whether that warning was emitted.
+
+### The prediction
+
+For a client that negotiates `SPA_META_VideoDamage` with enough
+slots:
+
+| | Monitor, window, area | Virtual |
+|---|---|---|
+| Is `SPA_META_VideoDamage` populated? | Yes, on every recorded frame | Yes, on every recorded frame |
+| Rectangles reported | Exactly one | One per rectangle in the compositor's accumulated redraw clip, up to 32 |
+| Damage area over screen area | Exactly 1.0, on every frame, whatever changed | Tracks what the compositor repainted |
+| Changed tiles outside all reported damage | Zero by construction -- the reported rectangle is the whole frame | Not predictable from this reading; see below |
+
+So on a monitor stream a blinking terminal cursor and a full-screen
+video are reported identically: one rectangle, the whole frame. The
+cost is a full capture and a full tile compare per frame, but no
+region can be missed, because none is excluded.
+
+### What complicates it
+
+Five things a measurement has to allow for.
+
+**Arrival cannot distinguish the two paths.** Both populate the
+metadata. The difference is the rectangle's size, not its presence,
+so counting buffers that carried damage metadata says nothing about
+which path produced them. Only the geometry does.
+
+**Buffer type does not change the answer.** On the monitor path both
+the DMA-BUF branch of `stage_painted`
+(`meta-screen-cast-monitor-stream-src.c:175-186`) and the idle
+fallback that runs when that branch recorded nothing (`:152`) pass
+`NULL`. DMA-BUF against memfd is not the variable.
+
+**Cursor mode does not change it either.** The cursor-mode switches
+in each subclass govern cursor-overlay inhibition and cursor
+metadata, not the clip.
+
+**A cursor-only frame carries no fresh damage metadata.**
+`maybe_add_damaged_regions_metadata()` is called only for a frame
+that is not `META_SCREEN_CAST_RECORD_FLAG_CURSOR_ONLY` and whose
+`do_record_frame()` succeeded
+(`meta-screen-cast-stream-src.c:1151-1156`). A cursor-only frame
+sets `chunk->size` to 0 and `SPA_CHUNK_FLAG_CORRUPTED` (`:1196-1200`)
+and leaves the buffer's damage array holding whatever the previous
+frame on that buffer wrote. A measurement that does not skip
+corrupted chunks will attribute a stale damage array to a frame that
+carries no pixels.
+
+**Stale rectangles can survive in the tail of the array.** Mutter
+writes the first *n* regions and neither zeroes nor terminates the
+rest. PipeWire's contract is that the array runs to "an invalid entry
+or end-of-array" (`spa/include/spa/buffer/meta.h:32` in pipewire
+1.4.2), where valid means `width != 0 && height != 0`
+(`meta.h:90-92`), and buffer memory is `calloc`'d once at allocation
+(`spa/include/spa/buffer/alloc.h:317`) and not cleared between uses.
+So on the virtual path, a frame reporting fewer rectangles than an
+earlier frame on the same buffer leaves the earlier frame's
+rectangles readable in the slots behind it, and a client iterating to
+the first invalid entry will read them as current. That over-reports, and
+over-reporting is not harmless: it inflates the damage-area ratio, and
+a stale rectangle can also cover a region the compositor omitted from
+this frame, which biases the soundness number toward zero. The spike
+records, per frame, how many reported rectangles equal the same slot of
+the previous frame on that buffer
+(`rectangles_repeated_from_buffer`), so a reader can see how much of
+the coverage may be stale. That field was added after the two rows
+below were measured, so neither of them reports it; the measurement
+section says what follows from that.
+
+### Unverified
+
+- **Whether the virtual path's damage is sound** -- whether the
+  compositor's redraw clip covers every pixel that actually changed
+  -- cannot be answered from these files. The clip arrives from the
+  stage, and this reading did not follow it into Clutter's actor
+  invalidation. The prediction above says what Mutter *reports*, not
+  whether the report is complete.
+- **Which record method a given session source drives.** Mutter shows
+  only that `RecordVirtual` creates the virtual source
+  (`meta-screen-cast-virtual-stream.c:158-165`) and `RecordMonitor`
+  the monitor one (`meta-screen-cast-monitor-stream.c:153-160`).
+  Which one `gnome-remote-desktop` headless, a console session or
+  `mutter --headless --virtual-monitor` asks for is the client's
+  choice and was not established here.
+- **How many damage slots a client ends up with.** The range is 32
+  down to 1 and the negotiated value depends on the client and on
+  PipeWire, so the "not enough slots" fallback to whole-frame damage
+  is reachable without any fault in Mutter.
+
+## What the spike measured: a headless GNOME Shell session
+
+**This is a measurement, not a source reading.** The damage numbers
+the section above predicts were obtained against a headless virtual
+monitor, once the consent gate that had blocked the portal was
+opened. What was not measured: a *physical* monitor, a window
+source, and the clipboard round trip (see "The master plan's open
+questions"). Nothing below is an estimate.
+
+Run on 2026-12-22 (UTC) against:
+
+| Package | Version |
+|---------|---------|
+| `gnome-shell` | 48.7-0+deb13u2 |
+| `libmutter-16-0` | 48.7-0+deb13u1 |
+| `xdg-desktop-portal` | 1.20.3+ds-1 |
+| `xdg-desktop-portal-gnome` | 48.0-2 |
+| `pipewire` | 1.4.2-1 |
+| `wireplumber` | 0.5.8-2 |
+| `gnome-text-editor` | 48.3-3 |
+
+### The session the measurement ran against
+
+No Wayland session existed on this host, and `gnome-remote-desktop`
+turned out not to create one: its daemon is a client of Mutter's
+private `org.gnome.Mutter.ScreenCast`, so it attaches to a running
+Mutter exactly as a SPICE server would. It is a consumer, not a
+session source, and it was not exercised for that reason.
+
+What was used instead needed no package installed and no unit
+enabled:
+
+```
+scripts/wayland-spike/session.sh
+```
+
+which runs
+
+```
+env -u DISPLAY -u XAUTHORITY \
+    gnome-shell --wayland --headless --no-x11 \
+    --virtual-monitor 1920x1080 --wayland-display wayland-spike
+```
+
+**Start it through the script, not by hand.** Cleared `DISPLAY` and
+`XAUTHORITY` are not tidiness: GNOME Shell starts an `ibus-daemon` of
+its own, and ibus keys its published bus address file on the display
+name. A compositor started from an ordinary shell inherits `DISPLAY`,
+so that daemon rewrites the address file belonging to the inherited X
+display -- a real desktop, if one is being exported -- and then dies
+with the spike. The desktop's own ibus keeps running but is no longer
+the published one, so every GTK application there hands each
+keystroke to an input method nobody is answering for. The desktop
+silently stops taking typing while its picture, its pointer and its
+window manager go on working. That happened twice on 2026-12-22, to
+the xfce desktop andris was exporting on `:20`, and took two
+debugging sessions to attribute. `--no-x11` is not a substitute: it
+stops Xwayland being started, not `DISPLAY` being inherited.
+
+The state it leaves behind is what andris now warns about as an
+inputs channel opens (andris#217): `XIM_SERVERS` still advertising
+`@server=ibus` on the root window, with nothing owning that
+selection. To repair a desktop it has already caught, start a
+replacement with `ibus-daemon --xim --replace --daemonize` in the
+desktop's own environment, confirm `ibus address` resolves and the
+selection has an owner, and only then kill the orphaned daemon --
+whose exit would otherwise unlink the address file the replacement
+just published.
+
+That logs `Added virtual monitor Meta-0` and claims
+`org.gnome.Shell`, `org.gnome.Mutter.ScreenCast` and
+`org.gnome.Mutter.RemoteDesktop`. `org.gnome.Mutter.DisplayConfig`
+reports one logical monitor, `('Meta-0', 'MetaVendor',
+'MetaVirtualMonitor', '0x00')` at 1920x1080.
+
+The GNOME portal backend will not start under systemd here -- its
+unit has `Requisite=graphical-session.target`, which
+`RefuseManualStart` blocks -- so it was run as a plain user process
+with `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=GNOME` and
+`WAYLAND_DISPLAY=wayland-spike`. With it running the frontend
+exports `ScreenCast`, `RemoteDesktop` and `Clipboard`, and reports
+`AvailableSourceTypes` 7 (monitor, window, virtual),
+`AvailableCursorModes` 7 and `AvailableDeviceTypes` 7. Without it
+the frontend exports none of them, which is what this host looked
+like before.
+
+A nested session -- `gnome-shell --nested --wayland`, which would
+put the portal's dialog on a desktop a person can see -- dumped core
+after about three minutes, with `Xwayland glamor: GBM Wayland
+interfaces not available`, `_amdgpu_device_initialize:
+amdgpu_query_info(ACCEL_WORKING) failed (-13)` and then `(EE) failed
+to read Wayland events: Broken pipe`. Headless with `--no-x11` ran
+for half an hour at a time without trouble. Whether `--nested
+--no-x11` avoids the crash, by leaving out the Xwayland that failed
+first, was **not tried**.
+
+### What consent costs, and how a grant is lost
+
+`RemoteDesktop.Start` on a session that is not being restored puts a
+consent dialog in front of the user, and on a headless session
+nobody can see it. Each attempt hangs until the client gives up, and
+the backend logs `Failed to associate portal window with parent
+window` at the moment of the call -- 17:31:57 (backend journal local time, a run before the measurement window below) for a `capture
+--source virtual` run started at that time, for instance. That is the
+dialog being realised with no parent to attach to.
+
+A consent given earlier in the day, by hand, in the nested session
+before it crashed, produced a restore token
+(`RemoteDesktop.SelectDevices` with `persist_mode` 2) that replayed
+without a dialog. Three things were then established about what such
+a token is worth, and the third held the measurement up for a day.
+
+**A restored session brings back input devices and not the
+screen cast.** Replaying the token returned `DeviceType(3)` -- the
+keyboard and pointer -- and zero screen-cast streams, so
+`RemoteDesktop.Start` answered with no stream to read. `--source
+monitor`, `--source window` and `--source virtual` all behaved the
+same way. The spike reported it as:
+
+```
+RemoteDesktop.Start returned no screen-cast streams. SelectSources
+was called on the same session, so either the compositor shared
+input devices only, or it has no source of the requested type to
+share.
+```
+
+The reason is visible in the stored grant. The permission store
+entry for the token held
+`('GNOME', uint32 1, <(int64 0, int64 1797919390088347, uint32 3, false, @a(uuv) [])>)`,
+read with `org.freedesktop.impl.portal.PermissionStore.Lookup` on
+table `remote-desktop`. The `uint32 3` is the device-type mask and
+the empty `a(uuv)` is the screen-cast stream list.
+`xdg-desktop-portal-gnome` 48.0 serialises each restorable monitor
+stream by its *match string*, `vendor:product:serial`
+(`src/screencast.c:117-161`, `src/displaystatetracker.c:317`), and
+on restore looks that string up among the monitors the compositor
+currently has (`find_monitor_by_string`, `src/screencast.c:419`);
+a stored monitor it cannot find makes
+`restore_screen_cast_streams` return `NULL`
+(`src/screencast.c:530-537`), and the session then starts with
+input devices alone. Worse, the session is re-serialised when it
+closes, with whatever streams it ended up with -- so a replay that
+lost the screen cast writes the loss back, and no later replay can
+recover it. By the time this was understood the stored grant held
+an empty stream list and nothing could restore pixels from it.
+
+**A replayed token is deleted at the moment it is replayed.**
+`xdg-desktop-portal` 1.20.3 removes the permission-store entry as
+soon as `SelectDevices` consumes the token and only writes one back
+when the session is closed -- the comment at
+`src/xdp-session-persistence.c:205-211` says so in those words
+("Immediately delete them now as a safety measure, since they'll be
+stored again when the session is closed"). A client that is killed,
+or whose handshake fails, between those two points loses the grant
+for good and the next run gets a dialog. That is how this
+measurement finally ran out of consent: a clipboard run replayed the
+token, failed in `RequestClipboard`, exited without closing the
+session, and left table `remote-desktop` empty.
+
+So **a question that mattered for the measurement also answers
+itself for a backend**: a Wayland backend must close its portal
+session cleanly on every exit path, including a crash, or the user
+is asked again; and token replay is not a recovery mechanism after
+an unclean stop.
+
+**A virtual stream persists; a monitor stream may not.** Once both
+kinds of session had been consented to, the two grants could be read
+side by side out of the permission store, and they are not stored
+the same way:
+
+```
+virtual session  <(int64 0, int64 ..., uint32 3, false, [(uint32 0, uint32 4, <true>)])>
+monitor session  <(int64 0, int64 ..., uint32 3, false, @a(uuv) [])>
+```
+
+The virtual session stored one stream as `(0, 4, true)`, where 4 is
+`SCREEN_CAST_SOURCE_TYPE_VIRTUAL` -- a *type tag*, with no identity
+in it to resolve. The monitor session stored none. That difference
+was then watched happening: a monitor token replayed silently and
+returned a working stream for as long as the compositor that granted
+it was alive, and returned `DeviceType(3)` with no streams once the
+compositor had been restarted and its headless monitor came back
+with a different identity -- whereupon, by the re-serialisation
+above, the loss was written back and no later replay recovered it.
+The virtual token replayed silently across the same restarts, every
+time, and still does.
+
+For a backend this is the practical shape of portal persistence.
+A headless andris, which would create its own virtual display, gets
+a restore token that survives restarts of both the server and the
+compositor. An andris exporting a monitor that already exists gets
+one that lasts only as long as that monitor's identity does, and
+loses it permanently rather than failing loudly. Whether a *physical*
+monitor's match string is stable across a reboot cannot be answered
+from a headless session at all, and is the reboot test, which was not taken
+in this work and is tracked outside this repository.
+
+### Damage: arrival, coarseness and soundness
+
+Soundness diffs each dequeued buffer against the previous one, which
+measures "what changed since the last frame" only if the compositor
+writes every pixel of the frame into every buffer. Were it to blit
+just the damaged region into a recycled buffer, the diff would be
+between two buffers' histories. A non-zero soundness result must
+therefore first be checked against partial buffer writes before it
+is read as omitted damage. `wayland-spike capture --buffers 1`
+performs that check: it negotiates a single buffer rather than the
+default range of 2 to 16. Both rows below read zero, so the control
+was not needed and was not run.
+
+A second confounder applies to a non-zero result: PipeWire drops
+frames when a client falls behind, and a dropped frame's damage goes
+with it, so its changes are attributed to the next buffer and read as
+omitted damage. The spike negotiates `SPA_META_Header` but does not
+read its sequence number, so it cannot tell a dropped frame from an
+omission. It does skip a short chunk and then restarts the
+comparison from a fresh baseline, so a gap it caused itself never
+reaches the soundness number. Both rules apply to anything that measures this.
+
+| Session source | Record method | Arrival | Coarseness | Soundness | Slots negotiated |
+|---|---|---|---|---|---|
+| Headless virtual monitor, `--source monitor` | `RecordMonitor` | 64/64 | 1.0000, min and max alike | 0 outside, of 3 changed | 32 of 32 |
+| Headless virtual monitor, `--source virtual` | `RecordVirtual` | 18/18 | mean 0.7247, min 0.0011, max 1.0000 | 0 outside, of 1998 changed | 32 of 32 |
+| Headless virtual monitor, `--source window` | `RecordWindow` | not tried | not tried | not tried | not tried |
+| Physical monitor, any source | -- | not tried | not tried | not tried | not tried |
+
+Both measured rows had the same stimulus on screen: `gnome-terminal`
+running `watch -n 0.2 date`, and nothing else. They differ in the
+session and the source:
+
+| Row | Session | Subcommand | Stream size |
+|---|---|---|---|
+| `--source monitor` | `session.sh wayland-spike 1920x1080` | `wayland-spike capture --source monitor` | 1920x1080 |
+| `--source virtual` | `session.sh wayland-spike none` | `wayland-spike capture --source virtual` | 1280x720 |
+
+Those subcommands are what was run, `--frames` aside: that flag was not
+noted at the time, and the figures below are the only evidence of what
+it was. The default is 60, and both rows are consistent with the
+default having been left alone -- the monitor row's 64 frames are one
+run that measured its 60 and a second that stopped after 4, and the
+virtual row's 18 is a run that ran out of deadline rather than out of
+frames, the window having finished painting. **Both are inferred, not
+recorded**, and the split of the monitor row's 64 into its two runs
+cannot be recovered. The spike does record the figure, as
+`buffers.frames_requested` in its JSON report; what was not kept is the
+reports themselves, only the numbers transcribed into the tables here.
+Anyone re-running these rows should keep the report, which is what
+`--json PATH` is for.
+
+Two rows were not tried, and neither is blocked by a gate in the
+plan's list. `--source window` needs a window chosen from the
+portal's own picker, and each such choice is a separate consent; the
+source reading says it passes `NULL` exactly as the monitor path
+does (`meta-screen-cast-window-stream-src.c`), so it is predicted to
+be whole-frame and measuring it would have spent a consent to
+confirm what the monitor row already shows. The physical-monitor row
+is the one that matters and could not be reached at all: it needs a
+GNOME Wayland login at `seat0`, which needs a GNOME Wayland session at `seat0`, and
+that gate was not opened -- see the gates table below. Mutter issue #4380 is
+specifically about physical monitors, so nothing here tests the case
+the issue describes.
+
+**The prediction holds.** A monitor stream reported one whole-frame
+rectangle on every one of 64 frames across two runs: minimum and
+maximum coarseness are both exactly 1.0000, which is the arithmetic
+signature of `maybe_add_damaged_regions_metadata()` taking the
+no-clip branch and writing a single region the size of the video
+format. A virtual stream never reported the whole frame when the
+repaint was small, and went as tight as 0.0011 of the screen -- a
+little over a thousandth -- which only the `redraw_clip` branch can
+produce.
+
+The two rows are not a like-for-like pair, and the difference
+matters when reading them. Both sources saw damage metadata on every
+buffer, so arrival is not where the paths differ. Coarseness is, and
+decisively. But the soundness figures were taken against very
+different amounts of change, 3 changed tiles against 1998, so only
+the virtual row's soundness carries weight as a test. The monitor
+row's zero is true and uninformative: once coarseness is 1.0000 the
+reported region contains every pixel on the screen, so no change can
+fall outside it and soundness cannot fail by construction. A larger
+sample would not make that row say more.
+
+Three changed tiles over at most 62 comparisons -- two of the 64 frames
+were a run's first and so had nothing to be compared against -- is not
+a broken measurement, and what it means is worth stating. The stimulus repaints
+a clock that only ever shows whole seconds, so almost every frame the
+monitor source delivered was pixel-identical to the one before it --
+and reported whole-frame damage anyway. A monitor stream therefore
+sends frames at its own rate rather than at the rate the screen
+changes, and its damage metadata distinguishes neither. The wall-clock
+span of the run was not recorded, so how many frames a second that was
+cannot be stated; the ratio of frames to changes can.
+
+So the number that was worth taking is virtual's: **1998 changed
+64x64 tiles over 17 comparisons, and not one of them outside the
+reported damage**, with zero changed pixels outside it. That is the
+failure FreeRDP's PR #14094 reports -- damage that omits a changed
+area, which a server would trust and then never repaint, leaving the
+client holding stale pixels. It did not happen here. Seventeen
+comparisons is a small sample and an omission that depends on a race
+would not necessarily show in it, so this is evidence that the
+virtual path is sound rather than proof.
+
+The stale array tail described above is the other reason it is
+evidence rather than proof, and for these two rows it is unquantified:
+`rectangles_repeated_from_buffer` was added to the spike after both
+were measured. The exposure is bounded on one side -- a stale slot can
+only widen the region a frame is credited with, so it can hide an
+omission and cannot invent one -- which means these rows' zeros are
+the weaker direction of the claim, and a non-zero result would have
+been trustworthy on its own. Quantifying it needs a re-run, and
+whoever re-runs should read that field before quoting a zero.
+
+Two details of the virtual row are worth keeping. Thirteen of its 18
+frames did report the whole frame, which is not a contradiction: the
+stimulus was a window being mapped and painted for the first time,
+and Mutter's redraw clip genuinely does cover the screen then. The
+cost argument therefore cannot assume tight damage on every frame,
+only that tight damage is available when the repaint is small. And 4
+tiles came back only partly covered, which is the 64x64 tile grid
+being coarser than the damage rectangles rather than any failure:
+a partly covered tile is damage that is *tighter* than the measure.
+
+#### What it took to measure, which is itself a finding
+
+The numbers above needed a repainting window on the screen being
+captured, and on a headless session that is harder than it sounds.
+The stimulus was `gnome-terminal` running `watch -n 0.2 date`, a
+small text region repainting five times a second.
+
+For the virtual row the window has to be on the virtual monitor,
+and it cannot be put there by hand: that monitor exists only while
+the capture runs, `gnome-remote-desktop`'s screen share confines the
+pointer to the monitor it is sharing, and a window cannot be moved
+to a screen the pointer cannot reach. Keyboard shortcuts do not
+rescue it either, because the window manager's
+`move-to-monitor-right` needs a focused window and a headless
+session has none to focus.
+
+What works is to start the session with no pre-created monitor at
+all -- `gnome-shell --wayland --headless --no-x11` without
+`--virtual-monitor`, which starts cleanly and reports no monitor --
+so that the portal's virtual monitor is the only screen there is and
+every window must open on it. That is the configuration the virtual
+row was measured in: `scripts/wayland-spike/session.sh wayland-spike none`.
+
+### The PipeWire stream, and the buffer parameter that was wrong
+
+The stream used to negotiate a format and then stop, linked and
+formatted but stuck in `Paused` with `0 dequeued, 0 measured`. A
+stream in that state has agreed on pixels and not on *buffers*, and
+the reason was a buffer parameter the spike was getting wrong.
+
+Mutter offers two buffer parameters for a screen-cast stream
+(`src/backends/meta-screen-cast-stream-src.c:1591-1619`): the first
+has three blocks and marks `SPA_META_SyncTimeline` mandatory, the
+second is a plain single-block fallback. A client that does not wait
+on timeline file descriptors must not accept the first, because it
+would read pixels before the GPU had finished writing them. The
+spike now states `SPA_PARAM_BUFFERS_blocks` is 1, which is true of
+what it reads and leaves only the fallback to agree on.
+
+**That was it.** The change was made on the strength of the source
+reading alone and is now confirmed by measurement: the same
+subcommand that dequeued nothing now runs
+`Connecting -> Paused -> Streaming -> Paused -> Unconnected` with 4
+buffers allocated and up to 60 dequeued, 0 corrupted and 0 too
+short, and negotiates all 32 damage slots it asks for. Every number
+in the damage table came through that path.
+
+Two things about the stream's shape are worth recording, because
+neither was obvious before it ran. A virtual stream does not share
+the session's monitor: it creates its own, 1280x720 by default
+against a session whose other monitor was 1920x1080, and that
+monitor exists only while the capture holds the stream. And frames
+arrive on repaint rather than on a clock, so a static desktop
+delivers one buffer and then nothing at all -- a 200-second run
+against an idle session measured a single frame. A capture deadline
+is therefore not a measure of how long the stream worked; it is
+mostly a measure of whether anything on screen moved.
+
+The spike can also be pointed at a node on the user's own PipeWire
+daemon, with no portal session and no consent, which is how the
+plumbing is exercised when the portal will not cooperate. Against an
+audio node -- the only producer this host had -- it reported
+`Connecting -> Paused -> Error("no target node available") ->
+Unconnected` and `0 allocated`, which is the right answer to a wrong
+question.
+
+### Input injection, and the lock keys
+
+`wayland-spike input --toggle caps`, replaying the restore token, on
+the headless session. This worked, and went through a compositor
+restart on a replayed token without a dialog.
+
+`ConnectToEIS` returned a socket; `reis` 0.7 completed the handshake
+as a sender context against `mutter default seat`, negotiating
+`ei_device` 2, `ei_keyboard` 1, `ei_pointer` 1,
+`ei_pointer_absolute` 1, `ei_touchscreen` 2 and the rest at 1. Three
+devices arrived and all three resumed: a virtual pointer (pointer,
+button, scroll), a virtual keyboard (keyboard, with a keymap), and a
+shared virtual absolute pointer (pointer_absolute, button, scroll)
+carrying one region, 1920x1080 at the origin. A key press and
+release of evdev 42 and a relative pointer motion were both accepted.
+
+**The lock-key state cannot be read.** There is no getter in the
+protocol: the state arrives, if at all, as an `ei_keyboard.modifiers`
+event carrying XKB masks. Over a run that pressed Caps Lock and
+waited, **no `ei_keyboard.modifiers` event arrived at all** -- the
+locked mask read 0x0 before, during and after. So a backend has
+neither a synchronous read nor, here, an event to latch.
+
+The keymap the server sent is 68402 bytes of XKB text with eight
+`modifier_map` entries, and resolving the lock keysyms through it
+gives:
+
+| Lock key | Modifier | Bit | Through |
+|---|---|---|---|
+| Caps Lock | `Lock` | 1 | `<CAPS>` |
+| Num Lock | `Mod2` | 4 | `<NMLK>` |
+| Scroll Lock | none | -- | not in any `modifier_map` |
+
+Scroll Lock is bound to no real modifier in this keymap, so even a
+modifiers event would carry nothing about it. The keymap binds
+`Caps_Lock` and `Num_Lock` where the stock convention expects them,
+which is worth knowing because the conventional bits are what a
+backend would otherwise guess.
+
+### Clipboard: refused, and narrowed to one guard
+
+`wayland-spike clipboard` failed at the first call:
+
+```
+Clipboard.RequestClipboard before Start
+  because: org.freedesktop.DBus.Error.Failed: Invalid state
+```
+
+The frontend raises that from `handle_request_clipboard`
+(`src/clipboard.c:92-97`) when
+`remote_desktop_session_can_request_clipboard` says no, which it
+does on exactly three conditions
+(`src/remote-desktop.c:148-166`): the clipboard has already been
+requested, the session is not in `INIT`, or the frontend's `version`
+for the backend's `org.freedesktop.impl.portal.RemoteDesktop` reads
+below 2.
+
+**Reading 1.20.3's source eliminates the first two.** It was the
+session's first such call. And the frontend's session state is an
+enum of three (`src/remote-desktop.c:65-70`) with no step between
+`INIT` and `STARTED`: it is assigned `STARTED` only where `Start`'s
+response arrives (`:696`) and `CLOSED` only on close (`:1642`).
+`SelectDevices` therefore leaves the session in `INIT`, which is why
+`remote_desktop_session_can_select_devices` (`:130-146`) tests for
+`INIT` too, and restoring from a token is something the backend does
+inside that same call rather than a state the frontend tracks. So
+neither the spike's call order -- `RequestClipboard` after
+`SelectDevices` and before `Start`, both admitted by the guard --
+nor the restore token can be what refused these runs. **Two earlier
+hypotheses on this page are retired by that reading**: a stale
+property cache for a backend restarted under the frontend, already
+refuted by reproducing the refusal against a freshly started pair,
+and the restored session being past `INIT`, which the enum says it
+cannot be.
+
+That leaves the version guard, and it is a guard on what the
+*frontend* believes rather than on what the backend exports. The
+backend sets its impl version to 2
+(`xdg-desktop-portal-gnome` 48.0, `src/remotedesktop.c:1188`), but
+the frontend reads that from a proxy built once, at startup
+(`src/remote-desktop.c:1618`), and nothing re-reads the property or
+emits `PropertiesChanged` for it. A frontend holding `0` there
+refuses the clipboard for every session it ever serves, for its whole
+life.
+
+What would have to be true for that is narrower than it sounds, and
+is the weak point of this hypothesis rather than a detail: the proxy
+is built with `G_DBUS_PROXY_FLAGS_NONE`, which both activates the
+name and loads its properties, and
+`org.freedesktop.impl.portal.desktop.gnome.service` makes the backend
+activatable. So the read fails only if the backend could not answer
+at that moment -- which a headless session built by hand can produce,
+the backend being a GTK program that needs a display the shell may
+not have been serving yet. What it does explain, and the retired
+hypotheses did not, is why restarting both daemons changed nothing:
+what was never varied is the order they came up in.
+
+That hypothesis is **untested**, and it is not testable from
+outside: the cached value is private to the frontend, and the
+`org.freedesktop.portal.Clipboard` interface is exported regardless
+of it (`src/clipboard.c:533-563`), so its presence says nothing. The
+test is to start the backend first, restart the frontend against it,
+and re-run `clipboard` -- one run, and so one more consent. The
+UTF-8 round trip in both directions remains **not answered**.
+
+Everything in the three paragraphs above is a source reading of the
+installed packages, not a measurement. What was measured is the
+refusal itself, twice.
+
+### Cursor metadata
+
+The metadata channel works and no shape was seen. `cursor --source
+virtual` negotiated `CursorMode(4)`, metadata, out of
+`CursorMode(7)`, and **every buffer carried the cursor metadata
+block: 10 of 10**. None of them carried data, and no image arrived.
+
+That is the expected reading rather than a failure. An update
+carries a bitmap only when the shape changes, and nothing moved the
+pointer: the session is headless, the stream was a virtual monitor
+the pointer cannot be steered onto, and the pointer therefore never
+crossed a surface that asks for a different cursor. So what is
+established is that `CursorShape` can be fed from this path -- the
+metadata is negotiated and present on every frame -- and what is not
+is the content of an update, which needs a pointer that moves.
+
+### Persistence asked for on the wrong call
+
+`wayland-spike persist --wrong-call` puts `persist_mode` on
+`ScreenCast.SelectSources` rather than on
+`RemoteDesktop.SelectDevices`. The portal refused it, as quoted from
+the run:
+
+```
+ScreenCast.SelectSources on the remote-desktop session
+  because: org.freedesktop.portal.Error.InvalidArgument: Remote
+  desktop sessions cannot persist
+```
+
+So the string is now quoted from a live refusal rather than from
+`strings` on the binary. `ashpd` 0.14 offers `set_persist_mode` on
+both interfaces, so asking on the wrong one compiles.
+
+### Gates, and what was not opened
+
+| Gate | Status |
+|---|---|
+| A GNOME Wayland session at `seat0` | Not opened. The physical-monitor case is untested; every number here would have come from a virtual monitor. |
+| `apt install mutter` | Not opened, and now redundant: the installed `gnome-shell` 48.7 offers `--headless --virtual-monitor`, so a headless virtual-monitor session needs no package. |
+| Enable `gnome-remote-desktop-headless.service` | Deliberately skipped. It is a consumer of Mutter's private screen-cast API, not a session source. |
+| Reboot the host | Not taken in this work; tracked outside this repository, to ride along with a kernel security update. |
+| Run `gnome-remote-desktop` as a viewer | **Opened, then undone.** Stored RDP credentials (`grdctl rdp set-credentials`), a self-signed certificate and `/usr/libexec/gnome-remote-desktop-daemon` run by hand in the session, authorised by the operator so that they could answer the consent dialog. See [Answering the dialog on a headless session](#answering-the-dialog-on-a-headless-session) for the exposure and the undo steps. |
+| A fresh portal consent for a screen cast | **Opened.** The operator answered the dialog twice, through an RDP view onto the headless session, which is what unblocked every number above. |
+
+### Still unverified
+
+- The clipboard round trip, and whether `Invalid state` is the
+  frontend holding a stale impl version for the backend. Starting the
+  backend first and restarting the frontend against it, then re-running
+  `clipboard`, settles it at the cost of one consent.
+- Whether a cursor bitmap and hot spot arrive. The metadata is
+  negotiated and present on every buffer; what is missing is a
+  pointer that moves onto a surface asking for a different shape.
+- The physical-monitor case entirely. Every number here came from a
+  virtual monitor, and Mutter issue #4380 is specifically about
+  physical ones.
+- Whether a physical monitor's match string survives a reboot, which
+  decides whether a restore token is worth anything to a backend
+  exporting a real screen. Tracked outside this repository.
+- Soundness at scale. 1998 changed tiles over 17 comparisons found
+  no omission; an omission that depends on a race would not
+  necessarily appear in a sample that size.
+- How much of the reported coverage was a stale array tail.
+  `rectangles_repeated_from_buffer` postdates both measured rows, so
+  the figure exists only for a future run.
+- Mutter issue #4380 itself, which was read from search results
+  rather than from `gitlab.gnome.org`; that site answers an
+  automated fetch with HTTP 406.
+
+Two things this list does not ask for. `gnome-shell --nested` is not
+worth testing on this host: it dumped core inside three minutes, and
+an RDP view onto the headless session reached the dialog instead. How
+a headless consent can be answered at all is therefore settled -- see
+the note on `gnome-remote-desktop` as a viewer below.
+
+### Answering the dialog on a headless session
+
+The consent dialog is raised on a monitor nobody is looking at, and
+every attempt to work around that is worse than the problem: a
+nested session crashes here, and manufacturing a consent
+programmatically is not a thing a backend may do.
+
+What works is to let the operator see the session.
+`gnome-remote-desktop` is the wrong answer as a *session source* --
+it is a client of Mutter's private screen-cast API, as recorded
+above -- but it is the right answer as a *viewer*. Configured with
+`grdctl rdp set-credentials` and a self-signed certificate, and run
+as `/usr/libexec/gnome-remote-desktop-daemon` in the session's own
+environment, it shares the existing monitor and carries real pointer
+and keyboard input back to it. The operator sees the dialog and
+clicks it, which is an ordinary consent and not a bypass.
+
+The daemon's RDP listener accepts connections from off-host, with
+stored credentials and a self-signed certificate. Reach it over
+loopback or a tunnel only, and undo it when done: `grdctl rdp
+clear-credentials`, `grdctl rdp disable`, and delete the certificate
+and key it was given.
+
+Two practical notes for whoever repeats this. It binds 3390 when
+3389 is taken, and says so only at debug level, so check the port
+the daemon reports rather than the one `ss` shows. And in screen
+sharing the pointer is confined to the monitor being shared, so a
+window cannot be dragged onto a virtual monitor that the capture
+created -- which is why the virtual measurement needs a session with
+no pre-created monitor instead.
+
+## The master plan's open questions
+
+Every number below was taken between `2026-12-22T20:02Z` and
+`2026-12-22T20:50Z` (the morning of 2026-12-23 in Australian Eastern
+Daylight Time). They ran against
+`gnome-shell` 48.7-0+deb13u2, `libmutter-16-0` 48.7-0+deb13u1,
+`xdg-desktop-portal` 1.20.3+ds-1, `xdg-desktop-portal-gnome` 48.0-2,
+`pipewire` 1.4.2-1, `gnome-remote-desktop` 48.1-4 and `libei1`
+1.3.901-1, with the spike built on `ashpd` 0.14.3, `pipewire` 0.10.1
+and `reis` 0.7.1.
+
+**1. Does Mutter report real damage, and does it differ between a
+physical monitor and a virtual one? Partly answered.** `wayland-spike
+capture --source monitor` and `--source virtual` answer the second
+half with the three numbers in the table above: damage differs
+absolutely between a monitor source and a virtual one, 1.0000 against
+a minimum of 0.0011. But that is virtual *against monitor*, not
+physical against virtual: every run here used a headless virtual
+monitor, because a GNOME Wayland session at `seat0` was not available. The comparison #4380
+actually makes is untested.
+
+**2. If damage is whole-screen, is andris still worth running? Not
+answered here; [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) owns it.** It needs the per-frame
+cost of a full capture and tile compare against the same figure for
+the X11 backend, and andris has no instrument for that
+today. No program here measured cost. What
+this page contributes is the input to that sum: for a monitor
+source the answer is whole-screen, every frame, with no spread to
+exploit.
+
+**3. Where does the Wayland session come from? Two of three
+answered.** `gnome-remote-desktop` is withdrawn as a session source
+on the evidence above -- its daemon is a client of Mutter's private
+`org.gnome.Mutter.ScreenCast`, attaching to a compositor as andris
+would. `mutter --headless` needs no package: the installed
+`gnome-shell` 48.7 does it, and `scripts/wayland-spike/session.sh`
+is the invocation every number here was taken against. The console
+`seat0` session was not tried; that gate was not opened.
+
+**4. Does a restore token survive a user-unit restart and a reboot?
+Restarts answered, reboot not.** `wayland-spike persist` restored in
+10 ms against the 13978 ms a human consent took, survived a restart
+of the capturing process, and survived a compositor restart. It does
+not rotate: the token returned is the token replayed, where the
+specification calls it nominally single-use. What a restart reveals
+is that the answer depends on the source -- a virtual session's
+stream is stored as a type tag and comes back every time, a monitor
+session's is stored by monitor identity and was watched degrading to
+input-only once the compositor restarted. The reboot half was not
+taken; the gate on a reboot of the host was not opened, and it is tracked outside this repository.
+
+**5. Does the Clipboard portal work? Not answered.** `wayland-spike
+clipboard` never reached a round trip: `RequestClipboard` was
+refused with `org.freedesktop.DBus.Error.Failed: Invalid state`, and
+it reproduces against a freshly started frontend and backend. No gate
+blocks it: what blocks it is one consent spent on the daemon-ordering
+test recorded above, which is the only one of the three guards that
+reading 1.20.3's source leaves standing.
+
+**6. Does libei inject everything andris needs? Mostly, with one
+real gap.** `wayland-spike input` resumed three libei devices through
+a replayed token and had both a key and a pointer motion accepted.
+The expectation about scancodes holds: `reis` 0.7.1 states the evdev
+contract in so many words at `src/eiproto_ei.rs:2941` ("The key codes
+must match the defines in linux/input-event-codes.h"), so no
+`qnums.rs`-style table is needed. The gap is the lock keys. No
+`ei_keyboard.modifiers` event arrived at all, even after Caps Lock
+was injected, with the mask zero throughout -- which bears directly
+on `InputSink::lock_state`. The keymap itself decodes correctly:
+caps resolves to `Lock` through `<CAPS>` and num to `Mod2` through
+`<NMLK>`, and scroll turns out to be bound to no modifier at all.
+
+## How andris would depend on PipeWire
+
+The spike takes the `pipewire` crate without arguing the case,
+because a spike outside the workspace can. Andris cannot: the crate
+is the only dependency in the spike that needs a C toolchain, and
+what it needs, it needs at build time. `libspa-sys` and
+`pipewire-sys` run `pkg-config` for `libpipewire-0.3` and
+`libspa-0.2`, compile glue with `cc`, and generate bindings with
+`bindgen`, which wants `libclang`. `ashpd` and `reis` bring none of
+that -- both are pure Rust over `zbus`, so the portal and libei
+halves of a Wayland backend cost andris nothing at build time. The
+whole question is PipeWire.
+
+There are three ways to answer it.
+
+**Take the crate, behind the Wayland feature.** The build-time
+dependency lands on anyone who builds with the feature enabled and
+on nobody else, which is how `andris/Cargo.toml` already gates
+`qemu`. The development image gains `libpipewire-0.3-dev`,
+`libspa-0.2-dev` and `clang`; so does whatever CI builds the
+feature. A default build is untouched, and a machine that runs the
+binary needs only `libpipewire-0.3.so.0` at run time, as it would
+with any of these options.
+
+**Speak the wire protocol.** PipeWire's protocol is not its public
+interface: the client library is, and the protocol is versioned
+between a client and a server that are expected to ship together.
+Writing it by hand buys independence from a build dependency and
+pays for it with a protocol that upstream is free to change, which
+is the wrong trade for a feature whose whole value is working
+against the compositor the distribution shipped.
+
+**Dlopen `libpipewire`, as `platform/pulse/ffi.rs` dlopens
+`libpulse-simple.so.0`.** This is the option that looks most like
+andris's existing habits, and having used the crate it is the one I
+would not take. The pulse module is 459 lines for *five* functions,
+and its tests hold those declarations against `libpulse-sys` so they
+cannot drift unseen. The PipeWire surface a capture backend touches
+is not five functions: it is the core and context, `pw_stream` with
+its connect, dequeue, queue and listener calls, and then the part
+that matters -- SPA pods, for format negotiation, buffer parameters
+and reading damage and cursor metadata off a buffer.
+
+Pods are the problem. They are built and parsed through macros and
+inline functions in SPA's headers, not through exported symbols:
+`spa_pod_builder_add_object` is a variadic macro, and the metadata
+is read by walking structs. `dlopen` reaches none of it, so taking
+this option means reimplementing the pod serialiser and parser in
+Rust against a binary format defined by headers -- and doing it
+without the one thing that makes the pulse bindings safe, a
+`*-sys` crate to test against, unless the build-time dependency is
+kept for the tests anyway, which concedes the point.
+
+So: **take the crate behind the feature.** It is least bad because
+the cost is confined to builds that ask for Wayland, is paid in a
+container andris already builds in, and is three package names
+rather than a hand-written implementation of someone else's
+serialisation format. The spike is the evidence that it works: the
+crate builds and runs against this host's PipeWire with no patching,
+and the one thing that had to be got right -- refusing Mutter's
+first buffer parameter -- was a matter of what the client asks for,
+not of how it binds.
+
+This is an assessment, not a decision.

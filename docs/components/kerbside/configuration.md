@@ -121,6 +121,7 @@ What each port is for, and who needs to reach it, is in
 | VDI_INSECURE_PORT | Integer (default 5901) | The port the VDI proxy will serve insecure SPICE sessions over. These insecure sessions are only used to redirect the user to the secure port, but clients must still be able to reach it: see [network-ports.md](/components/kerbside/network-ports/#why-the-insecure-port-cannot-be-skipped). |
 | PROXY_CLIENT_NOTSENT_LOWAT_BYTES | Integer (default unset) | `TCP_NOTSENT_LOWAT` on each accepted TLS client-leg SPICE socket (the insecure port only redirects, so it is left alone), in bytes: the most unsent data the kernel queues before the proxy stops relaying from the hypervisor. On a slow client link this moves the display backlog out of the proxy's send buffer and into spice-server's socket, which cuts the kernel memory the proxy holds per session, but it does not reduce keypress-to-draw latency: spice-server's per-channel ACK window bounds the backlog either way. See [the shaped-link measurement](/components/kerbside/performance/proxy-backpressure/). Unset uses the proxy's default (0, off); 0 disables the option. At most 2147483647 (the kernel takes both options as a signed int). Earlier releases accepted values up to 4294967295; a value above 2147483647 is now refused when the daemon starts, so a deployment that copied the kernel's own `net.ipv4.tcp_notsent_lowat` "unlimited" sentinel has to set 0 instead. Setting it needs a `kerbside-proxy` that accepts `--client-notsent-lowat-bytes` (check `kerbside-proxy --help`): an older binary rejects the flag at startup, and the daemon exits with it. |
 | PROXY_BACKEND_RCVBUF_BYTES | Integer (default unset) | `SO_RCVBUF` on each hypervisor-leg SPICE socket, in bytes, capping the backlog the proxy accepts from spice-server while a client is slow. Linux clamps the value to `net.core.rmem_max` (commonly 212992) and doubles it, and setting it turns off receive autotuning for that socket. The same trade-off as PROXY_CLIENT_NOTSENT_LOWAT_BYTES applies. Unset uses the proxy's default (0, off); 0 disables the option. At most 2147483647 (the kernel takes both options as a signed int). Earlier releases accepted values up to 4294967295; a value above 2147483647 is now refused when the daemon starts, so a deployment that copied the kernel's own `net.ipv4.tcp_notsent_lowat` "unlimited" sentinel has to set 0 instead. Setting it needs a `kerbside-proxy` that accepts `--backend-rcvbuf-bytes` (check `kerbside-proxy --help`): an older binary rejects the flag at startup, and the daemon exits with it. |
+| PROXY_PREAUTH_PER_ADDRESS | Integer (default unset) | Connections one source address (IPv6: its /64) may hold in the proxy's pre-authorization handshake, refused beyond that. 0 disables the bound, which a deployment behind a TCP-mode load balancer or NAT (as Kolla-Ansible's HAProxy) needs, since every client then arrives from one address. Unset uses the proxy's default (0, disabled): enable it only where the proxy sees real client addresses. Setting it needs a `kerbside-proxy` that accepts `--preauth-per-address`: an older binary rejects the flag at startup. |
 
 ## Shaken Fist console tokens
 
@@ -179,6 +180,26 @@ Values tracked include:
 - Bytes relayed per direction
   (`kerbside_proxy_bytes_relayed_total{direction}`)
 - Firewall verdicts (`kerbside_proxy_firewall_verdicts_total{...}`)
+- Connections refused before the handshake because the proxy was already
+  holding its bound of un-authorized connections, by reason
+  (`kerbside_proxy_preauth_refused_total{reason}`, where `reason` is
+  `global`, `per_address`, or `session_cap` for an authorized client refused
+  after waiting out the handshake timeout for a session permit; the
+  per-address bound is off unless `PROXY_PREAUTH_PER_ADDRESS` is set). A deployment that has started turning clients
+  away at either bound can see that it has; the queueing this replaced
+  showed up nowhere. See
+  [what a connection may hold before it is authorized](/components/kerbside/proxy-architecture/#what-a-connection-may-hold-before-it-is-authorized).
+- The health of this node's control-plane link to the daemon: whether its
+  `ProxyControl` event stream is open (`kerbside_proxy_control_stream_up`,
+  1 or 0) and how many times that stream has been opened
+  (`kerbside_proxy_control_stream_opens_total`, which counts reconnections,
+  so a climbing value is a daemon restarting or a stream flapping). The
+  stream is the only path a session termination has to a proxy node, so a
+  node sitting at 0 is one where a terminated session keeps relaying --
+  worth an alert rather than a dashboard. Control-plane calls abandoned at
+  their per-call deadline are counted separately, by method
+  (`kerbside_proxy_rpc_timeouts_total{rpc}`): a daemon that has crashed
+  fails calls outright, while one that is merely hung shows up only here.
 - spice-server's ACK window on display and cursor channels, followed from
   the relayed `SET_ACK`, `ACK_SYNC` and `ACK` messages without changing them:
   `SET_ACK`s seen by window size
