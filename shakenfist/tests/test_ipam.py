@@ -303,6 +303,24 @@ class IPAMTestCase(base.ShakenFistTestCase):
             ReservationType.INSTANCE,
             ipm.get_reservation('192.168.1.10').reservation_type)
 
+    def test_reserve_never_takes_real_reservation_in_memory(self):
+        # Neither evict_halo nor age may take over a real reservation.
+        ipam_uuid = str(uuid.uuid4())
+        ipm = ipam.IPAM.new(ipam_uuid, None, ipam_uuid, '192.168.1.0/24',
+                            in_memory_only=True)
+
+        with mock.patch('time.time',
+                        return_value=time.time() - config.IP_DELETION_HALO_DURATION - 1):
+            self.assertTrue(
+                ipm.reserve('192.168.1.10', None, ReservationType.MANUAL, ''))
+        for evict_halo in (False, True):
+            self.assertFalse(
+                ipm.reserve('192.168.1.10', (ObjectType.INSTANCE, TEST_USER_UUID),
+                            ReservationType.INSTANCE, '', evict_halo=evict_halo))
+        self.assertEqual(
+            ReservationType.MANUAL,
+            ipm.get_reservation('192.168.1.10').reservation_type)
+
     def test_release_expected_type_guards_the_release(self):
         # Issue #4261: releasing a manual reservation must be atomic with
         # its type check, so a concurrent takeover cannot be clobbered by a

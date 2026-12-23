@@ -2728,16 +2728,15 @@ def _vdi_console_address(node):
     except ValueError:
         addr = None
 
-    if addr is not None and addr.version == 4 and not (
-            addr.is_loopback or addr.is_unspecified or addr.is_link_local
-            or addr.is_multicast):
-        return egress
-
-    if addr is None or not addr.is_loopback:
+    if addr is not None and addr.is_loopback:
+        return node.ip
+    if (addr is None or addr.version != 4 or addr.is_unspecified
+            or addr.is_link_local or addr.is_multicast):
         LOG.with_fields({'node_egress_ip': egress, 'fallback': node.ip}).warning(
             'NODE_EGRESS_IP is not a usable IPv4 address for console clients, '
             'falling back to the mesh IP')
-    return node.ip
+        return node.ip
+    return egress
 
 
 class InstanceVDIConsoleHelperEndpoint(api_base.Resource):
