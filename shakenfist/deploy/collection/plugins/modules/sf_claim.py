@@ -31,6 +31,12 @@ requirements:
     guide section "Shaken Fist client versions" says which release carries
     which. The module names the verb it could not find, rather than raising
     an AttributeError at the first call.
+  - >-
+    For C(shapes), a cluster which advertises the C(claim-shape-holds)
+    capability. That is a separate requirement from the client's: a current
+    client against an older cluster has the verbs and the cluster has
+    nowhere to send them. The task fails naming the capability, and
+    RV(log) says what the run had already done to the claim.
 description:
   - Idempotently ensure a namespace holds a capacity claim of a given size,
     or holds none at all.
@@ -407,6 +413,18 @@ CLAIM_VERBS = ('get_namespace_claims', 'create_namespace_claim',
 HOLD_VERBS = ('get_namespace_claim_holds', 'book_namespace_claim_holds',
               'release_namespace_claim_hold')
 
+# What every hold verb says when the cluster does not advertise
+# claim-shape-holds. The client raises IncapableException before the request
+# leaves the control node, and that exception is not an APIException, so no
+# `except apiclient.APIException` clause catches it: each hold call site
+# names it separately, because that is where it is raised. An uncaught one
+# is a traceback which loses the log this module has accumulated, and that
+# log is the only account of what the run already did to the claim.
+HOLDS_UNSUPPORTED = (
+    'This cluster does not support capacity claim shape holds (the '
+    'claim-shape-holds capability is missing). Upgrade the cluster, or '
+    'remove shapes from this task')
+
 
 def _manages_holds(module):
     """Whether this run reads, books or releases any shape hold.
@@ -651,6 +669,18 @@ def _fail_api(module, log, message, e, meta=None):
         refusal={'status_code': e.status_code, 'text': e.text})
 
 
+def _fail_incapable(module, log, message, e, meta=None):
+    # The client refused to send a request this cluster cannot answer, so
+    # there is no reply to report: RV(refusal) is absent rather than filled
+    # with a status code nobody returned, because a play which rescues on a
+    # status code must not read an invented one as a capacity refusal.
+    #
+    # meta is the claim this module wrote before the failure, as
+    # _fail_api()'s is: the create path books after it creates, so a run
+    # refused here may still have written the claim.
+    module.fail_json(msg='%s: %s' % (message, e), meta=meta, log=log)
+
+
 def _create_claim(client, module, log):
     try:
         # By keyword: the SDK lives in another repository and these are
@@ -690,6 +720,13 @@ def _claim_holds(client, module, log, claim):
     try:
         return client.get_namespace_claim_holds(
             module.params['namespace'], claim['uuid'])
+    except apiclient.IncapableException as e:
+        # The first hold verb any managed run reaches, so this is the
+        # message an operator on an older cluster normally sees.
+        _fail_incapable(
+            module, log,
+            '%s, so the shape holds of claim %s cannot be read'
+            % (HOLDS_UNSUPPORTED, claim.get('uuid')), e, meta=claim)
     except apiclient.APIException as e:
         _fail_api(module, log, 'Listing the shape holds of claim %s failed'
                   % claim.get('uuid'), e, meta=claim)
@@ -740,6 +777,11 @@ def _apply_hold_plan(client, module, log, claim, plan):
             # reads as a missing hold everywhere in this API, exactly as a
             # repeat delete does.
             log.append('Shape hold %s was already gone' % hold.get('uuid'))
+        except apiclient.IncapableException as e:
+            _fail_incapable(
+                module, log,
+                '%s, so shape hold %s cannot be released'
+                % (HOLDS_UNSUPPORTED, hold.get('uuid')), e, meta=claim)
         except apiclient.APIException as e:
             _fail_api(module, log, 'Releasing shape hold %s failed'
                       % hold.get('uuid'), e, meta=claim)
@@ -748,6 +790,11 @@ def _apply_hold_plan(client, module, log, claim, plan):
         try:
             booked = client.book_namespace_claim_holds(
                 namespace, claim['uuid'], plan['book'])
+        except apiclient.IncapableException as e:
+            _fail_incapable(
+                module, log,
+                '%s, so no room can be booked inside claim %s'
+                % (HOLDS_UNSUPPORTED, claim.get('uuid')), e, meta=claim)
         except apiclient.InsufficientResourcesException as e:
             _fail_api(
                 module, log,

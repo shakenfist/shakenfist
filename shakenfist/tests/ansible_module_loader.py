@@ -121,16 +121,22 @@ def _stub_modules(apiclient_attrs):
         ...
 
     apiclient.APIException = _APIException
-    for specific in ('ResourceNotFoundException', 'IncapableException',
+    for specific in ('ResourceNotFoundException',
                      'InsufficientResourcesException',
                      'ResourceStateConflictException'):
         setattr(apiclient, specific, type(specific, (_APIException, ), {}))
-    # Not under APIException, because the real ones are not: both are
-    # raised by the client's own await helpers rather than by a server
-    # reply, and a module which catches APIException must not catch
-    # these by accident.
-    for waiting in ('TimeoutException', 'InstanceWillNeverBeReady'):
-        setattr(apiclient, waiting, type(waiting, (Exception, ), {}))
+    # Not under APIException, because the real ones are not. The await
+    # helpers raise the second pair themselves rather than from a server
+    # reply, and IncapableException is raised before any request is made
+    # at all -- the client refusing to ask a cluster which does not
+    # advertise the capability. A module which catches APIException must
+    # not catch any of these by accident, and when this stub had
+    # IncapableException under APIException it hid exactly that defect in
+    # sf_claim (issue 5393): every test passed because the fixture caught
+    # what production does not.
+    for unrelated in ('IncapableException', 'TimeoutException',
+                      'InstanceWillNeverBeReady'):
+        setattr(apiclient, unrelated, type(unrelated, (Exception, ), {}))
     # A class of its own rather than Exception itself: as an alias,
     # `except apiclient.UnconfiguredException` in make_client() caught
     # everything the client constructor could raise, including a stub's

@@ -85,6 +85,47 @@ class AnsibleModuleOutcomeTestCase(base.ShakenFistTestCase):
         self.assertEqual('module failed', str(failed))
 
 
+class AnsibleStubHierarchyTestCase(base.ShakenFistTestCase):
+    """The stubbed exceptions must sit where the real ones sit.
+
+    Issue 5393: the loader had IncapableException under APIException,
+    where client-python has it under Exception. Every collection module
+    catching APIException therefore looked like it handled an incapable
+    cluster, and sf_claim did not -- the fixture caught what production
+    lets escape as a traceback. An exception clause is a contract about
+    what the call site raises, so a stub which misstates the hierarchy
+    tests a contract nobody wrote.
+    """
+
+    # Under APIException in client-python, because each is a reply the
+    # server actually sent.
+    FROM_A_REPLY = ('ResourceNotFoundException',
+                    'InsufficientResourcesException',
+                    'ResourceStateConflictException')
+    # Not, because the client raises each itself: the first before any
+    # request is sent at all, the other two out of its await helpers.
+    FROM_THE_CLIENT = ('IncapableException', 'TimeoutException',
+                       'InstanceWillNeverBeReady', 'UnconfiguredException')
+
+    def setUp(self):
+        super().setUp()
+        self.apiclient = ansible_module_loader.load_collection_module(
+            'sf_claim').apiclient
+
+    def test_a_server_reply_is_an_api_exception(self):
+        for name in self.FROM_A_REPLY:
+            self.assertTrue(
+                issubclass(getattr(self.apiclient, name),
+                           self.apiclient.APIException), name)
+
+    def test_what_the_client_raises_itself_is_not(self):
+        for name in self.FROM_THE_CLIENT:
+            cls = getattr(self.apiclient, name)
+            self.assertTrue(issubclass(cls, Exception), name)
+            self.assertFalse(
+                issubclass(cls, self.apiclient.APIException), name)
+
+
 class AnsibleTerminalCallTestCase(base.ShakenFistTestCase):
     """No terminal call may sit inside a broad except in the collection.
 

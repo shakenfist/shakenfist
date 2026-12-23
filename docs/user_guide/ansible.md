@@ -542,7 +542,14 @@ take first. A shape takes no affinity key: a hold is booked on a node rather
 than against a rule, and the affinity a create is filtered against is its own.
 The verbs involved need the client described under
 [Shaken Fist client versions](#shaken-fist-client-versions), and a cluster
-which advertises the `claim-shape-holds` capability.
+which advertises the `claim-shape-holds` capability. Those are two separate
+requirements: a current client against an older cluster has the verbs and
+nowhere to send them, and the client refuses such a call before it leaves
+the control node. The task then fails naming the capability, and the task
+log says what the run had already done to the claim — so a `shapes:` task
+against a cluster which cannot book holds is a clean failure rather than a
+traceback. A task which does not mention `shapes:` is unaffected, because a
+claim is not a hold.
 
 The holds are reconciled the way the limits are, and four facts decide whether
 a run reports `changed`:

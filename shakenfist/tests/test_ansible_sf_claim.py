@@ -27,6 +27,17 @@ class FakeResourceStateConflictException(FakeAPIException):
     ...
 
 
+class FakeIncapableException(Exception):
+    """Deliberately not under FakeAPIException, because the real one is not.
+
+    The client raises it before the request leaves the control node, so
+    there is no reply, no status code and no body. Putting it under
+    APIException here is the fixture which hid issue 5393: `except
+    apiclient.APIException` would catch it in the test and not in
+    production.
+    """
+
+
 # The exceptions this file raises carry the attributes _fail_api() reads
 # (message, status_code, text), which the shared loader's defaults do not,
 # so they replace the whole hierarchy the loader stubs in.
@@ -36,6 +47,7 @@ sf_claim = ansible_module_loader.load_collection_module(
         'ResourceNotFoundException': FakeResourceNotFoundException,
         'InsufficientResourcesException': FakeInsufficientResourcesException,
         'ResourceStateConflictException': FakeResourceStateConflictException,
+        'IncapableException': FakeIncapableException,
     })
 
 
@@ -989,6 +1001,123 @@ class SfClaimHoldsTestCase(base.ShakenFistTestCase):
         result = self._present_failure(client, FakeModule(
             renew_within_seconds=100, shapes=[_shape()]))
         self.assertEqual(503, result['refusal']['status_code'])
+
+
+class SfClaimOlderClusterTestCase(base.ShakenFistTestCase):
+    """A current client against a cluster without claim-shape-holds.
+
+    Issue 5393. The client carries the hold verbs, so _require_claim_verbs()
+    passes, and then every one of them raises IncapableException before any
+    request is sent. That exception is not an APIException, so the module's
+    refusal handling never saw it and the task ended in a Python traceback,
+    throwing away the log of what the run had already done.
+    """
+
+    def _present_failure(self, client, module, now=100.0):
+        with mock.patch.object(sf_claim.time, 'time', return_value=now):
+            try:
+                sf_claim._ensure_present(client, module, [])
+            except ModuleFailed as e:
+                return e.result
+        self.fail('the module did not fail')
+
+    @staticmethod
+    def _client_without_holds(claims=None, holds=None):
+        client = mock.MagicMock()
+        client.get_namespace_claims.return_value = (
+            [_claim(expires_at=1000.0)] if claims is None else claims)
+        client.get_namespace_claim_holds.return_value = holds or []
+        incapable = FakeIncapableException(
+            'The API server version you are talking to does not support '
+            'capacity claim shape holds.')
+        for verb in ('get_namespace_claim_holds', 'book_namespace_claim_holds',
+                     'release_namespace_claim_hold'):
+            getattr(client, verb).side_effect = incapable
+        return client
+
+    def test_the_listing_names_the_capability_and_keeps_the_log(self):
+        # A limit differs, so the run has something to say before it reads
+        # the holds, which is what the log assertion below is for.
+        client = self._client_without_holds()
+
+        result = self._present_failure(client, FakeModule(
+            renew_within_seconds=100, limit_cpus=64, shapes=[_shape()]))
+        self.assertIn('claim-shape-holds', result['msg'])
+        self.assertIn('Upgrade the cluster', result['msg'])
+        # The client's own sentence, so the operator is told which verb
+        # could not be answered and not only that something could not.
+        self.assertIn('does not support capacity claim shape holds',
+                      result['msg'])
+        # The accumulated log is what the traceback used to lose.
+        self.assertIn('Claim 11111111-1111-1111-1111-111111111111 limits '
+                      'differ', '\n'.join(result['log']))
+        # No reply arrived, so there is no status code to invent: a play
+        # which rescues on refusal.status_code must not read one here.
+        self.assertNotIn('refusal', result)
+
+    def test_nothing_is_written_when_the_claim_is_already_there(self):
+        # The holds are read before the claim is touched, so a run against
+        # an older cluster leaves the namespace exactly as it found it --
+        # even one which had a resize to write.
+        client = self._client_without_holds()
+
+        self._present_failure(client, FakeModule(
+            renew_within_seconds=100, limit_cpus=64, shapes=[_shape()]))
+        client.update_namespace_claim.assert_not_called()
+        client.delete_namespace_claim.assert_not_called()
+
+    def test_a_create_hands_back_the_claim_it_wrote(self):
+        # The create path books after it creates, so this failure happens
+        # with a claim already written. meta carries it, as it does for an
+        # API refusal in the same place.
+        client = self._client_without_holds(claims=[])
+        client.create_namespace_claim.return_value = _claim()
+
+        result = self._present_failure(client, FakeModule(
+            shapes=[_shape()]))
+        self.assertIn('claim-shape-holds', result['msg'])
+        self.assertEqual('11111111-1111-1111-1111-111111111111',
+                         result['meta']['uuid'])
+
+    def test_a_release_names_the_capability(self):
+        # The guard sits at each verb rather than only at the listing it
+        # happens to sit behind today. Reached by letting the listing
+        # answer and failing the release.
+        client = self._client_without_holds(holds=[_hold(uuid='a')])
+        client.get_namespace_claim_holds.side_effect = None
+
+        result = self._present_failure(client, FakeModule(
+            renew_within_seconds=100, shapes=[]))
+        self.assertIn('claim-shape-holds', result['msg'])
+        self.assertIn('shape hold a cannot be released', result['msg'])
+
+    def test_a_booking_names_the_capability(self):
+        client = self._client_without_holds()
+        client.get_namespace_claim_holds.side_effect = None
+
+        result = self._present_failure(client, FakeModule(
+            renew_within_seconds=100, shapes=[_shape()]))
+        self.assertIn('claim-shape-holds', result['msg'])
+        self.assertIn('no room can be booked inside claim', result['msg'])
+
+    def test_a_play_which_manages_no_holds_still_runs(self):
+        # The whole point of the capability being per-verb: a claim is not
+        # a hold, so a play which never mentioned shapes converges against
+        # a cluster which cannot book one.
+        client = self._client_without_holds()
+
+        with mock.patch.object(sf_claim.time, 'time', return_value=100.0):
+            try:
+                sf_claim._ensure_present(
+                    client, FakeModule(renew_within_seconds=100,
+                                       limit_cpus=32), [])
+            except ModuleExited as e:
+                result = e.result
+            else:
+                self.fail('the module did not exit')
+
+        self.assertFalse(result['changed'])
+        client.get_namespace_claim_holds.assert_not_called()
 
 
 class SfClaimClientVerbsTestCase(base.ShakenFistTestCase):
