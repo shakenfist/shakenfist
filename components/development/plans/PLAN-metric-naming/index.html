@@ -1215,6 +1215,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../andris/wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../andris/several-clients/" class="md-nav__link">
         
   
@@ -1251,10 +1279,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1272,8 +1300,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1334,10 +1362,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1355,8 +1383,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4124,6 +4152,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -16634,12 +16690,12 @@ repositories and is driven by the issues phase 3's first run files.</p>
 <tbody>
 <tr>
 <td>1. The naming contract</td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td><code>52866eb</code></td>
 </tr>
 <tr>
 <td>2. A Rust comment masker</td>
-<td>Not started</td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16933,37 +16989,242 @@ first step rather than the last.</p>
   enumerating the pairs it flags is a test fixture, not a decision.</li>
 </ul>
 <h3 id="2-a-rust-comment-masker">2. A Rust comment masker<a class="headerlink" href="#2-a-rust-comment-masker" title="Permanent link">&para;</a></h3>
-<p><code>scripts/audit/text/rust_source.py</code>, with tests in
-<code>scripts/tests/test_rust_source.py</code> following
-<code>test_python_source.py</code>'s shape. It masks <code>//</code>, <code>///</code>, <code>//!</code> and
-<code>/* */</code> -- the block form nests in Rust, so the masker counts depth
-rather than searching for the first <code>*/</code> -- and keeps string
-literals, including raw strings (<code>r"..."</code>, <code>r#"..."#</code> with any
-number of hashes) and byte strings. A <code>'</code> is not a string
-opener as it is in Python: a char literal (<code>'x'</code>, <code>'\''</code>, <code>b'x'</code>)
-is string-like and kept, while a <code>'</code> followed by an identifier and
-no closing quote is a lifetime and is passed over. Masking
-preserves offsets, as
-<code>python_source.mask_source</code> does, so a finding can still cite a line
-number. Fixtures cover <code>&amp;'a str</code>, <code>'/'</code> and <code>'"'</code> beside the
-nested-comment and raw-string ones, and two pathological inputs: a long
-run of unterminated <code>r#</code> hashes and a file of nested <code>/*</code> with no
-close. The masker is a single-pass scanner with no backtracking
-construct, because it reads arbitrary Rust from every repository
-inside a job with no timeout (the quadratic link regex behind
-<code>PLAN_LINK_MAX_CHARS</code> is the precedent). Like <code>python_source.py</code> it is
-<code>mask_source(content, comments=True, strings=True)</code> with both flags
-and three wrappers, because phase 3 needs two views the Python
-wrappers do not both give: <code>mask_comments_and_strings</code> (code only),
-<code>mask_strings</code> (strings masked, comments kept, to read the marker)
-and <code>mask_comments</code> (comments masked, strings kept, to read name
-literals). Python has no <code>mask_comments</code>; the Rust one is the new
-view.</p>
-<p>It is written and tested before the check that depends on it,
-because it is the only real code risk in this plan, and its fixtures
-include the shape already in the tree: a doc comment naming a metric
-(<code>kerbside/rust/kerbside-proxy/src/transcode/mod.rs:337</code>), which a
-scanner that reads comments counts as a definition.</p>
+<p>Planned at high effort, which the master plan already calls the only
+real code risk in it. The phase is one module and its tests, and it
+moves no criterion's verdict.</p>
+<p><strong>What the survey found, and it changes the phase's shape.</strong> The
+scanner this section was written to create already exists, inside a
+check. <code>scripts/audit/checks/source_size.py:344-509</code> holds
+<code>CHAR_LITERAL_RE</code>, <code>RAW_STRING_RE</code>, <code>is_raw_string_start</code>,
+<code>skip_raw_string</code>, <code>skip_block_comment</code>, <code>skip_string</code>,
+<code>mask_string</code>, <code>mask_attribute</code> and <code>rust_attributes</code>, and
+<code>rust_attributes</code> is a single-pass scan over arbitrary Rust that
+already understands line comments, nested block comments counted by
+depth, strings, raw and byte strings with any number of hashes, and
+a char literal against a lifetime. It was written for
+<code>rust-function-length-lint</code> (<code>source_size.py:580</code>), which reads
+<code>#[...]</code> attributes. So this phase is an extraction rather than a new
+scanner, and <code>docs/consistency-audits.md:612</code> settles where it goes:
+parsing used by more than one family lives in <code>audit/text/</code>. Rust
+parsing had one family until now, which is why it sits in a check;
+<code>metrics</code> is the second.</p>
+<p>What the existing scanner does not do, and this phase adds: it does
+not preserve offsets, it masks only within an attribute, and it
+rewrites a string's body to <code>x</code> characters rather than blanking it,
+so a finding cannot cite the line a name sits on. It also has no
+direct tests. <code>scripts/tests/test_source_size_checks.py</code> exercises it
+only through <code>RustFunctionLengthLint</code>, and none of that file's
+ninety-one tests names a raw string or a nested comment outside an
+attribute.</p>
+<p>Three claims this section made are wrong, and are corrected here
+rather than carried:</p>
+<ul>
+<li><code>python_source.py</code> has <strong>two</strong> wrappers, not three:
+  <code>mask_comments_and_strings</code> (<code>:77</code>) and <code>mask_strings</code> (<code>:82</code>).
+  The new module has three, and <code>mask_comments</code> is the view Python
+  has no equivalent of -- which this section already said, while
+  miscounting the model it cites.</li>
+<li>The audit does <strong>not</strong> run without a timeout. The <code>audit</code> job
+  carries <code>timeout-minutes: 30</code>
+  (<code>.github/workflows/consistency-audit.yml:46</code>), and so do
+  <code>lint-and-test</code> and <code>audit-smoke</code> (<code>ci.yml:146</code>, <code>ci.yml:195</code>).
+  The claim was copied from the comment at
+  <code>scripts/audit/checks/plans.py:322-330</code>, which describes an older
+  state. The case for a linear scanner survives it and is stronger:
+  a pathological file does not fail one repository, it kills the
+  matrix leg, and the cap is there precisely so a poisoned input
+  cannot hold the matrix open.</li>
+<li><code>PLAN_LINK_MAX_CHARS</code> (<code>plans.py:330</code>) caps a regex quantifier at
+  512 characters. It is a precedent for bounding untrusted input,
+  not for scanner design: a single-pass scanner has no quantifier to
+  bound. Cite it for the former only.</li>
+</ul>
+<p><strong>One bug the extraction inherits.</strong> <code>CHAR_LITERAL_RE</code> (<code>:348</code>) does
+not match <code>'\''</code>, because its escape branch is <code>\\[^']+</code> and cannot
+contain the quote being escaped. In <code>rust_attributes</code> that is
+harmless: an unmatched quote is stepped over as a lifetime is, and
+the attribute after it is still found, confirmed both ways against
+the module itself. In a masker that keeps char literals it is not
+harmless, because the literal's closing quote then reads as an
+opening one. The fix is an escape branch that accepts any escaped
+character, and <code>'\''</code> is a fixture.</p>
+<p><strong>What it produces.</strong></p>
+<ul>
+<li><code>scripts/audit/text/rust_source.py</code>: the six scanning primitives
+  above -- <code>CHAR_LITERAL_RE</code>, <code>RAW_STRING_RE</code>, <code>is_raw_string_start</code>,
+  <code>skip_raw_string</code>, <code>skip_block_comment</code> and <code>skip_string</code> -- moved
+  rather than copied, plus
+  <code>mask_source(content, comments=True, strings=True)</code> and three
+  wrappers -- <code>mask_comments_and_strings</code>, <code>mask_strings</code> and
+  <code>mask_comments</code>. Masking blanks per character and never blanks a
+  newline, as <code>python_source.mask_source</code> does
+  (<code>python_source.py:20-75</code>), so an offset and a line number still
+  address the original.</li>
+<li><code>scripts/audit/checks/source_size.py</code> importing them from there,
+  with no behaviour change. That file's criteria keep their tests,
+  and those tests passing with no edit to them is the extraction's
+  own regression test.</li>
+<li><code>scripts/tests/test_rust_source.py</code> to <code>test_python_source.py</code>'s
+  shape: inline sources in a class-level <code>SOURCES</code> tuple, <code>subTest</code>
+  over them, and assertions on preserved length and newline offsets
+  beside the content ones.</li>
+<li>No documentation change. No page enumerates <code>audit/text/</code>'s
+  modules, and <code>docs/consistency-audits.md:601-612</code> names
+  <code>mask_source()</code> as an example of the package's most testable code,
+  which a second one does not falsify.</li>
+</ul>
+<p><strong>Decisions.</strong></p>
+<ol>
+<li><strong>Extract rather than duplicate.</strong> Two scanners over one language
+   would each have to decide <code>'"'</code>, a raw string containing <code>*/</code>,
+   and a lifetime before a char literal, and nothing would hold them
+   to the same answer. The cost is that this phase edits a shipped
+   criterion's module, which is why those tests passing untouched is
+   a definition-of-done item rather than an expectation.</li>
+<li><strong>The attribute reader stays where it is.</strong> <code>rust_attributes</code>
+   returns the offset of each <code>#</code> with the attribute's masked text,
+   which is not a masker's interface and is used by one family, and
+   <code>mask_attribute</code> and <code>mask_string</code> are its policy: they rewrite a
+   string's body to <code>x</code> characters rather than blanking it, which is
+   the opposite of what an offset-preserving masker wants. All three
+   stay in <code>source_size.py</code> and import the primitives.</li>
+<li><strong>Three wrappers, each named for what it masks.</strong> <code>mask_comments</code>
+   blanks comments and keeps strings, so phase 3 reads name literals;
+   <code>mask_strings</code> blanks strings and keeps comments, so it reads the
+   <code>audit-ok: metric-naming</code> marker.
+   Confusing the two views is phase 3's worst failure, and the names
+   are the guard against it.</li>
+<li><strong>Linearity is held by review and by fixtures that terminate, not
+   by a timing assertion.</strong> A wall-clock assertion in a unit test is
+   flaky on a shared runner. The pathological fixtures -- 64 KiB of
+   <code>r#</code> openers with no close, and 64 KiB of nested <code>/*</code> with no
+   close -- assert that the call returns and that length is
+   preserved; a quadratic scanner would not finish inside the job's
+   thirty minutes, so the suite's own runtime is the real guard.
+   <code>skip_raw_string</code> and <code>skip_block_comment</code> already return
+   <code>len(text)</code> on an unterminated opener, which is what makes the
+   first of those linear today.</li>
+<li><strong>Char literals are kept, not masked.</strong> A char literal is code: it
+   cannot carry a metric name, and masking it would lose <code>'"'</code>, which
+   is the case that makes a naive masker read the rest of a file as
+   one string.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Effort</th>
+<th>Model</th>
+<th>Isolation</th>
+<th>Brief for sub-agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2a</td>
+<td>high</td>
+<td>opus</td>
+<td>none</td>
+<td>Move the six scanning primitives from <code>scripts/audit/checks/source_size.py:344-399</code> into a new <code>scripts/audit/text/rust_source.py</code>, add the offset-preserving <code>mask_source</code> and its three wrappers, fix <code>CHAR_LITERAL_RE</code> so <code>'\''</code> matches, and import the helpers back into <code>source_size.py</code>. <code>scripts/tests/test_source_size_checks.py</code> must pass with no edit to it</td>
+</tr>
+<tr>
+<td>2b</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td>Write <code>scripts/tests/test_rust_source.py</code> to <code>test_python_source.py</code>'s shape, covering every fixture this section names. The doc comment at <code>kerbside/rust/kerbside-proxy/src/transcode/mod.rs:337</code> goes in as copied text, not as a line citation that rots</td>
+</tr>
+<tr>
+<td>2c</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td>Mutation-check the new module with the <code>mutation-check</code> helper: break each branch of the scanner in turn under <code>timeout</code>, confirm a named test fails, and fix the tests rather than the code. Report every survivor with why it survived</td>
+</tr>
+</tbody>
+</table>
+<p>2a and 2b both write to the worktree, so they run in sequence; 2c
+reads both and runs last.</p>
+<p><strong>Execution notes</strong> (2026-12-23, AEDT).</p>
+<ul>
+<li>Back brief answered: extract, as decision 1 takes it, rather than
+  writing a second scanner beside the live criterion.</li>
+<li>This section first said nine helpers move while decision 2 said the
+  attribute reader stays, which cannot both be true. Six primitives
+  move; <code>mask_string</code>, <code>mask_attribute</code> and <code>rust_attributes</code> stay
+  with the criterion whose policy they are. Corrected before 2a ran,
+  so no step was briefed against it.</li>
+<li>2a had to change a third file, which the step did not plan:
+  <code>scripts/tests/test_audit_snapshot.py</code>. Its network-reachability
+  scan keyed symbol bodies by bare name across every module under
+  <code>scripts/audit/</code>, so the new module's <code>mask_source</code> and its
+  wrappers collided with <code>python_source.py</code>'s and the last module
+  walked won. The test carried an assertion against exactly that
+  collision, with its own docstring calling the bare-name table the
+  weakness. The table was fixed rather than the names: a name now
+  maps to every definition of it, and any one of them reaching the
+  network is enough. Renaming the new wrappers was the alternative
+  and was declined, because the parallel names are what tell a reader
+  the two modules answer one question of two languages, and phase 3
+  reads both.</li>
+<li>The widened <code>CHAR_LITERAL_RE</code> leaves <code>rust_attributes</code> returning
+  identical results over 614 tracked <code>.rs</code> files in andris, kerbside,
+  ryll and instar, checked by running both patterns over each file.
+  <code>'\''</code> now matches; <code>&amp;'a str</code> still does not.</li>
+<li>2c found what it was put in the plan to find. Its first run of 36
+  mutants left thirteen survivors, every one of them in a branch the
+  attribute reader's ninety-one tests had never reached: the masking
+  of an unterminated comment or string, and the guard that stops an
+  identifier ending in <code>r</code> opening a raw string. Eight tests closed
+  them, and the re-run killed all thirty-four -- thirty-one outright
+  and three by timing out, which counts as killed. The management
+  session re-ran the same mutants file and got the same result, with
+  no mutant killed by the wrong tests.</li>
+<li>Two mutants are equivalent rather than uncaught, and are recorded
+  as such: stepping over the newline after a line comment changes
+  nothing, because a newline is never blanked and opens nothing; and
+  narrowing the char literal's second branch differs only on input
+  that is not Rust.</li>
+<li>An unterminated block comment whose last two characters are an
+  inner <code>*/</code> keeps those two characters unmasked, because the closer
+  is recognised by its text rather than by the depth count. Nothing
+  reads it, and <code>*/</code> carries no name, so it is left as it is and
+  stated here.</li>
+</ul>
+<p><strong>Back brief gate.</strong> One question is cheap to ask and expensive to
+undo, so it is asked before 2a runs: whether to extract at all.
+Decision 1 says yes, and the alternative is a second scanner in
+<code>audit/text/</code> with <code>source_size.py</code> left untouched, which is a
+smaller diff, a lower risk to a shipped criterion, and two scanners
+to keep in agreement from then on.</p>
+<p><strong>Definition of done.</strong></p>
+<ul>
+<li><code>python3 -m unittest discover -s scripts/tests -t scripts</code> passes,
+  and <code>test_source_size_checks.py</code> still reports ninety-one tests
+  with no edit to that file.</li>
+<li><code>mask_source</code> over every fixture returns a string of the same
+  length, with newlines at the same offsets.</li>
+<li>Each of the six moved primitives is defined once in <code>scripts/</code>,
+  and <code>rust_attributes</code> reaches them by import.</li>
+<li><code>'\''</code>, <code>'"'</code>, <code>&amp;'a str</code>, <code>b"..."</code>, a raw string containing <code>*/</code>,
+  a hashed raw string, a nested block comment and a doc comment
+  naming a metric are each a fixture with an assertion on it.</li>
+<li>Every mutant of the scanner's branches is killed by a named test,
+  or the survivor is recorded with the reason.</li>
+<li><code>pre-commit run --all-files</code> passes, the source-size ratchet
+  included: <code>rust_source.py</code> stays under 1500 lines and its <code>#</code>
+  comment runs under sixteen
+  (<code>tools/source-size-ratchet.py:134-139</code>).</li>
+<li><code>python3 scripts/audit-check.py --repo-path . --repo-name
+  development</code> reports the same verdicts as it does on <code>main</code>.</li>
+</ul>
+<p><strong>The risk.</strong> The way this phase fails is by changing
+<code>rust-function-length-lint</code> while claiming to move code. The move
+touches a criterion that is live in the fleet, and its tests are
+indirect: they drive it through findings rather than over the
+scanner. A mutation run over the new module is how the phase learns
+whether those ninety-one tests ever covered the branches it now
+depends on, which is why 2c is a step rather than a nicety.</p>
 <h3 id="3-the-metric-naming-criterion">3. The <code>metric-naming</code> criterion<a class="headerlink" href="#3-the-metric-naming-criterion" title="Permanent link">&para;</a></h3>
 <p>A new family, <code>scripts/audit/checks/metrics.py</code>, and all six of a
 criterion's files, the sixth being its lines in <code>FROZEN_METADATA</code>,
@@ -17667,6 +17928,40 @@ while planning it.</p>
 operator as to your understanding of the plan and how the work you
 intend to do aligns with that plan.</p>
 <!-- shared-block-end -->
+
+<p><strong>In this repository.</strong> Future work, as of writing. Each of these was
+declined in a review round of phase 1 and recorded only in a commit
+message, which is not a place anybody reads:</p>
+<ul>
+<li>Split the reserved-stem registry out of the canonical block into a
+  file the check parses. Declined three times in phase 1's review as
+  a design change best taken with phase 3, which writes the parser.
+  Phase 3 either makes the split or records that the table stays in
+  the block, and does not leave it unstated a fourth time.</li>
+<li>Pin the reserved table's grammar with a test: its column count and
+  the shape of a cell. Declined for the same reason, and the test
+  belongs beside phase 3's parser.</li>
+<li>A guard that fails when <code>templates/shared-blocks/README.md</code> stops
+  describing a block accurately. Nothing fails today when that
+  paragraph goes stale, which phase 3's own text admits of the
+  paragraph it rewrites.</li>
+<li>Reshape the reserved table's "Defined by" column, and take the
+  table cross-check further than the one sentence phase 3 carries.</li>
+<li>Move phase 1's drafting history out of this plan's normative prose,
+  so that a reader of the contract is not reading a diary.</li>
+<li>Four tests in <code>scripts/tests/test_audit_update_docs.py</code> pass when
+  the suite is run from the repository root, as the pre-commit hook
+  runs it, and fail when it is run from <code>scripts/</code>. They read
+  repository files by a path relative to the working directory. The
+  failure looks like a regression to whoever runs the suite the other
+  way, which is how it cost a review round here.</li>
+</ul>
+<p><strong>Bugs found, not yet fixed.</strong> <code>CHAR_LITERAL_RE</code>
+(<code>scripts/audit/checks/source_size.py:348</code>) does not match <code>'\''</code>,
+because its escape branch cannot contain the quote being escaped.
+<code>rust-function-length-lint</code> has never been wrong because of it -- an
+unmatched quote is stepped over as a lifetime is -- so this is phase
+2's to fix as it extracts the scanner, not a bug to fix first.</p>
 
 
 

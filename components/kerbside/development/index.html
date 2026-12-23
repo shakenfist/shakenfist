@@ -1215,6 +1215,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/several-clients/" class="md-nav__link">
         
   
@@ -1251,10 +1279,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1272,8 +1300,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1334,10 +1362,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1355,8 +1383,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4122,6 +4150,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -17480,6 +17536,14 @@ stopped running reaches the first half of the check too. It does not
 replace the second half: the watchdog's threshold is an age, not a
 commit, so a lane whose last run predates the commit you are tagging
 by less than two days is still yours to notice.</p>
+<p>The same watchdog closes one of these issues when the lane's newest run
+of <code>develop</code> is both recent and green, which is what the issue bodies
+have always asked a reader to do. Until it did, nothing did: the
+OpenStack lane ran green for a month while its issue stayed open saying
+coverage of <code>develop</code> had stopped, so this gate was held by a claim that
+was no longer true. An issue you find open here is therefore about a
+lane that was red or missing at the last watchdog run, not one that
+might have recovered weeks ago.</p>
 <p><strong>Not every <code>Nightly &lt;lane&gt; lane failing</code> issue blocks a tag.</strong> Three
 do, and they are the three named above: oVirt, OpenStack and proxmox.
 Two others share the title's shape and do not:</p>

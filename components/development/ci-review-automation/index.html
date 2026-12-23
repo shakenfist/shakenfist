@@ -1215,6 +1215,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/several-clients/" class="md-nav__link">
         
   
@@ -1251,10 +1279,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1272,8 +1300,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1334,10 +1362,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1355,8 +1383,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4409,6 +4437,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -16331,8 +16387,9 @@ shakenfist/actions, which the workflow calls before and after the
 checkout, so the logic is tested once there rather than copied into
 every repository.</p>
 <h2 id="security-model">Security Model<a class="headerlink" href="#security-model" title="Permanent link">&para;</a></h2>
-<p>These workflows use <code>issue_comment</code> triggers, which run with
-elevated permissions. Security is enforced through multiple layers:</p>
+<p>These workflows run with elevated permissions, from an
+<code>issue_comment</code> trigger or, for <code>pr-review-publish.yml</code>, a
+<code>workflow_run</code> trigger. Security is enforced through multiple layers:</p>
 <ol>
 <li><strong>Authorization</strong> -- only repository collaborators with write
    access can trigger commands, and only on pull requests whose head
@@ -16394,6 +16451,27 @@ elevated permissions. Security is enforced through multiple layers:</p>
    as its own file header states
 6. <strong>Just-in-time auth</strong> -- <code>gh auth setup-git</code> is used only when
    pushing, not during the entire workflow</p>
+<p><code>pr-review-publish.yml</code> is elevated for a different reason: it runs
+from the default branch with <code>pull-requests: write</code> and <code>issues: write</code>
+and consumes an artifact written by a run whose workflow definition a
+fork controls. Like <code>pr-retest.yml</code> it checks nothing out, and unlike it the stub
+runs no step of its own, so layer 4 has nothing to apply to. It treats the
+bundle as untrusted data instead: the validation lives in
+<code>shakenfist/actions</code>' <code>tools/publish-pr-review.sh</code>, which makes three checks.</p>
+<ol>
+<li>The named pull request's commits must include the commit the bundle says
+   it reviewed.</li>
+<li>On a <code>workflow_run</code>, that commit must also equal the producing run's head.
+   A <code>workflow_dispatch</code> (write access required) relies on check 1 alone.</li>
+<li>Manifest file paths are resolved rather than followed.</li>
+</ol>
+<p>The bundle is
+never executed.</p>
+<p>These checks aim the bundle at the right pull request; they do not make
+its contents trustworthy. A fork controls what its CI run writes, so a
+posted review is evidence that the lane ran, not that the reviewer wrote
+its text. It is not a gate or an attestation, and a maintainer still
+reads the diff (see "What the label records").</p>
 <p>See the <a href="https://securitylab.github.com/research/github-actions-preventing-pwn-requests/">GitHub Security Lab article</a>
 for background on <code>issue_comment</code> trigger security.</p>
 <h2 id="reviewing-an-external-contribution">Reviewing an external contribution<a class="headerlink" href="#reviewing-an-external-contribution" title="Permanent link">&para;</a></h2>
@@ -16427,9 +16505,11 @@ maintainer who stops reading a contributor's pushes removes the label,
 and removes it too when the pull request goes quiet. Nothing else
 about the flow is automatic on our side.</p>
 <h3 id="status-of-the-callee-and-the-inventory">Status of the callee and the inventory<a class="headerlink" href="#status-of-the-callee-and-the-inventory" title="Permanent link">&para;</a></h3>
-<p>This describes the callee as proposed in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/328" title="GitHub Issue: shakenfist/actions #328">actions#328</a>, at
-<code>shakenfist/actions@main</code> once that lands; nothing in this repository
-pins it, and this repository does not itself opt in. Opting in makes
+<p>This describes the reviewer callee as proposed in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/328" title="GitHub Issue: shakenfist/actions #328">actions#328</a>,
+at <code>shakenfist/actions@main</code> once that lands. The publish callee
+(<code>pr-review-publish.yml</code> and <code>tools/publish-pr-review.sh</code>) has landed, in
+<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/330" title="GitHub Issue: shakenfist/actions #330">actions#330</a>, #331 and #335. Nothing in this repository
+pins either, and this repository does not itself opt in. Opting in makes
 the reviewer job fork-reachable on a shared pool, so it needs a
 <code>.github/fork-exposure.json</code> entry under the declared posture, and the
 fleet's fork-lane verdicts for <code>automated_reviewer</code> in
@@ -16444,6 +16524,18 @@ fleet's fork-lane verdicts for <code>automated_reviewer</code> in
     review --&gt; contributor[Contributor pushes a fix]
     contributor --&gt; read
     read --&gt;|stops reading| remove[Removes external-review-ok]</code></pre>
+<p>The reviewer does not post from that run. A fork's <code>pull_request</code> run
+holds a read-only token, so it stages the review as a
+<code>pr-review-bundle</code> artifact, and <code>pr-review-publish.yml</code> -- a
+<code>workflow_run</code> stub on the default branch, see the
+<a href="https://github.com/shakenfist/development/blob/main/templates/ci-review-automation/README.md#publishing-the-automated-review">template README</a>
+-- posts it with a token that can write. A project which passes
+<code>allow_external: true</code> without copying that file gets reviews that are
+staged and never appear, with no failed run to say so.</p>
+<pre class="mermaid"><code>flowchart LR
+    review[Automated reviewer] --&gt; stage[Stages pr-review-bundle]
+    stage --&gt; publish[pr-review-publish.yml&lt;br/&gt;on the default branch]
+    publish --&gt; post[Posts the review]</code></pre>
 <p>Why a label rather than the approval click: no workflow can tell an
 approval apart from a run that needed none. <code>github.triggering_actor</code>
 names whoever started or re-ran the run, and whether approval was
@@ -16526,10 +16618,20 @@ a review that ended unusably is the contributor's next push.</p>
 <td><code>RETEST_WORKFLOW</code> repository variable, if the test workflow is not <code>functional-tests.yml</code></td>
 <td>Manual test re-run</td>
 </tr>
+<tr>
+<td><code>pr-review-publish.yml</code></td>
+<td>The <code>workflows:</code> list must name this repository's CI workflow</td>
+<td>Posts a review the CI run staged as an artifact</td>
+</tr>
 </tbody>
 </table>
-<p>Both files are project-agnostic and can be copied directly.
-<code>pr-retest.yml</code> dispatches <code>functional-tests.yml</code> unless the <code>RETEST_WORKFLOW</code>
+<p><code>pr-re-review.yml</code> and <code>pr-retest.yml</code> are project-agnostic and copy
+directly. <code>pr-review-publish.yml</code> carries one edit: a <code>workflow_run</code>
+trigger's <code>workflows:</code> list takes no expression or variable, so it has
+to name the CI workflow literally. It is only useful where the
+reviewer stages a review rather than posting it, which today means a
+pull request from a fork.</p>
+<p><code>pr-retest.yml</code> dispatches <code>functional-tests.yml</code> unless the <code>RETEST_WORKFLOW</code>
 repository variable names another workflow; see the
 <a href="https://github.com/shakenfist/development/tree/main/templates/ci-review-automation/README.md#choosing-what-a-retest-dispatches">template README</a>.</p>
 <p>For projects with large test suites that would benefit from
@@ -16544,6 +16646,9 @@ templates which provide <code>pr-fix-tests.yml</code> and
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span>.github/workflows/
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>cp<span class="w"> </span>/path/to/development/templates/ci-review-automation/pr-retest.yml<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">    </span>.github/workflows/
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="c1"># Only where the reviewer stages reviews, and edit its workflows: list:</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>cp<span class="w"> </span>/path/to/development/templates/ci-review-automation/pr-review-publish.yml<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">    </span>.github/workflows/
 </code></pre></div>
 <p>For projects with large test suites, also copy from
 <code>templates/test-drift-fix/</code>:</p>

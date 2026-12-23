@@ -1215,6 +1215,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/several-clients/" class="md-nav__link">
         
   
@@ -1251,10 +1279,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1272,8 +1300,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1334,10 +1362,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1355,8 +1383,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4122,6 +4150,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -17314,6 +17370,48 @@ an old queue run (see <a href="/components/kerbside/development/#releasing">Rele
 release needs one) would cancel the live queue entry or be cancelled
 by it. A re-run therefore keeps its own
 queue branch's group.</p>
+<p><strong>A shared group cancels by arrival order, not by run age</strong>, and that
+is a race the key alone cannot win. <code>cancel-in-progress</code> cancels
+whichever run is already in the group, so the newest run has to reach
+each gated job <em>last</em>. It usually does, and when it does not --
+<code>Check paths</code> waits on runner pickup, so a stale run's upstream jobs
+can be minutes slower -- the stale run arrives last and cancels the run
+that can actually merge. That is how #634 left the queue with no test
+having failed: the live run's <code>sanity_checks</code> was cancelled by a run
+already superseded by a <code>prune-reviews.yml</code> bot commit, and <code>Can merge</code>
+then failed in both. It is a race, so it recurred (#636).</p>
+<p>So a superseded run is kept out of the group. (Like the concurrency key above, this assumes <code>max_entries_to_build: 1</code>: with speculative entries every base differs from the branch tip, so every run would be skipped and <code>Can merge</code> would go green having tested nothing. A test pins the setting.) The <code>queue_freshness</code>
+job asks GitHub for the queue's base branch's tip (the event's
+<code>base_ref</code>, the branch the group is keyed on) and compares it with the base sha in
+this run's own event payload; the four gated jobs carry that verdict in
+their <code>if:</code>, and a job skipped by its <code>if:</code> never reaches the group to
+displace anything. Their heavy dependents skip with them, so the
+starvation the group exists to prevent is prevented by the same
+stroke.</p>
+<p>The verdict is a point-in-time read taken before the gated jobs start. A
+base that moves between the freshness job and the gated jobs still
+produces a run in the group, so the window is narrower than the one
+being fixed rather than absent. The run most likely to hit it is the
+slow one whose freshness job also ran late, which is the one that read
+the move.</p>
+<p>Two things about that follow, and both are deliberate. The check fails
+to "not superseded" on anything it cannot answer, which is what the
+repository did before it existed: the run joins the group and takes its
+chances, where a wrong "superseded" would skip the verdicts of a run
+that can still merge. And "Can merge" goes green on the skips of a
+superseded run, because every gate counts a skipped need as satisfied.
+That is sound only because the verdict is exactly "develop has moved",
+which is what makes GitHub rebuild the entry and abandon this branch --
+the run reports mergeable for a queue branch nothing is waiting on. The
+alternative, failing the gate on a superseded run, would eject the pull
+request whenever the check was wrong, which is the symptom being fixed.
+The two gate jobs do <code>needs</code> the freshness job, so that a <em>failure</em>
+there, as opposed to a verdict, fails them rather than skipping them.</p>
+<p>The second half of #636 is not fixed here: <code>prune-reviews.yml</code> pushes a
+bot commit to develop about a minute after each merge, which rebuilds
+whichever queue entry is in flight and costs a full merge-group rebuild
+per merge. Whether those review marks have to land immediately is a
+scheduling decision rather than a race.</p>
 <p>The sibling smoke workflows (<code>direct-qemu-functional.yml</code>,
 <code>sf-e2e-functional.yml</code>) key on the event as well, for the same reason
 the cloud lanes do. It was added while both a nightly cron and a
@@ -17461,15 +17559,33 @@ both are pinned by <code>kerbside/tests/unit/test_nightly_watchdog.py</code>:</p
   allowlist could invent one -- and an invented <code>Nightly &lt;lane&gt; lane
   failing</code> issue blocks a release.</li>
 </ul>
+<p>The same run closes what it can. Every one of these issues asks its
+reader to close it when the lane is green again, and for as long as
+only the filing half existed, nothing did: the OpenStack lane ran green
+against develop for a month while <a href="https://github.com/shakenfist/kerbside/issues/713">#713</a> stayed open saying that
+coverage had stopped, and since the release gate greps for the title,
+the stale claim was holding a tag. The check reports a
+<code>RECOVERED_LANES=</code> line -- a lane whose newest run of develop is both
+inside the window and a success -- and <code>recovered_issue</code> runs
+<code>tools/close-nightly-failure-issues.sh</code> over it, which closes each
+lane's open issue with a comment naming the run that closed it.</p>
+<p>Both halves of "recovered" are load-bearing. A green run from outside
+the window says the lane used to work rather than that it is covering
+develop now, so <code>RECOVERED_LANES=</code> is disjoint from <code>STALE_LANES=</code> by
+construction. Only a wholly successful run counts, which is
+conservative where one dispatch carries two lanes: a
+<code>functional-tests.yml</code> run red for either leaves both issues open.
+Nothing reopens an issue -- a lane that goes red again files a new one,
+exactly as it does after a human closes one by hand.</p>
 <p>The workflow itself holds almost no shell.
 <code>tools/run-nightly-staleness-check.sh</code> runs the check, maps its three
-exit codes to the step outputs the filing jobs key on, and extracts the
-two machine-readable lines; it lives in <code>tools/</code> so that the parsing
-between a verdict and the issues filed from it can be tested, which a
-<code>run:</code> block cannot be. A report that stopped carrying a
-<code>STALE_LANES=</code> line takes the broken-watchdog path rather than reading
-as "no stale lanes": for this workflow in particular, a quiet default
-is the bug.</p>
+exit codes to the step outputs the filing and closing jobs key on, and
+extracts the three machine-readable lines; it lives in <code>tools/</code> so that
+the parsing between a verdict and the issues filed from it can be
+tested, which a <code>run:</code> block cannot be. A report that stopped carrying
+a <code>STALE_LANES=</code> or <code>RECOVERED_LANES=</code> line takes the broken-watchdog
+path rather than reading as "nothing to do": for this workflow in
+particular, a quiet default is the bug.</p>
 <p>Its lane table is held against reality rather than maintained by hand,
 in both directions: a workflow with a <code>nightly_failure_issue</code> job that
 the table does not carry fails the unit tests, and so does a lane one
@@ -17795,9 +17911,15 @@ then <code>expire_password</code> with <code>now</code>. After each, and a ten-s
 settle, the first session must still be up: its ryll still running,
 its control socket still reporting a surface and a screenshot, and
 qemu's <code>query-spice</code> listing exactly the channels it listed before,
-down to each connection's client port. A fresh session through the
-proxy, which the lane's static source still gives the original
-ticket, must be refused: the proxy logs <code>hypervisor connection
+down to each connection's client port. "Before" is the set once it has
+stopped changing, which <code>qmp-client.py spice-channels --settle-for</code>
+waits for: a client opens its channels one at a time, and ryll's webdav
+and inputs arrive after its display can draw, so a baseline taken when
+the session first works is a prefix of it and the late arrivals read as
+a channel having changed. The comparison stays an equality rather than
+a subset, because noticing a channel qemu dropped is the property under
+test. A fresh session through the proxy, which the lane's static source
+still gives the original ticket, must be refused: the proxy logs <code>hypervisor connection
 failed</code> with <code>PermissionDenied</code> for its backend leg. Last, as a
 positive control, a ryll connected straight to qemu with the new
 password must get a display once the expiry is lifted. That runs last

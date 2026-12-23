@@ -1217,6 +1217,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../several-clients/" class="md-nav__link">
         
   
@@ -1253,10 +1281,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1274,8 +1302,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1338,10 +1366,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" checked>
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1359,8 +1387,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1611,10 +1639,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#the-dogfood-host-surveyed-2026-12-13" class="md-nav__link">
+  <a href="#the-dogfood-host-surveyed-2026-12-13-re-read-2026-12-22" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The dogfood host, surveyed 2026-12-13
+        The dogfood host, surveyed 2026-12-13, re-read 2026-12-22
       
     </span>
   </a>
@@ -4494,6 +4522,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -16117,10 +16173,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#the-dogfood-host-surveyed-2026-12-13" class="md-nav__link">
+  <a href="#the-dogfood-host-surveyed-2026-12-13-re-read-2026-12-22" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The dogfood host, surveyed 2026-12-13
+        The dogfood host, surveyed 2026-12-13, re-read 2026-12-22
       
     </span>
   </a>
@@ -16631,22 +16687,24 @@ declined outright:</p>
 </tbody>
 </table>
 <p>So a first Wayland backend can be much smaller than the X11 one.
-The qemu backend is 4,554 lines and supplies four of the seven.</p>
+The qemu backend is 4,628 lines, excluding its tests, and
+supplies five of the seven -- though one of the five,
+<code>DisplayControl</code>, only ever refuses.</p>
 <p>Three things come free, all checked rather than assumed:</p>
 <ul>
 <li><strong>Damage coalescing, resize decisions and the input queue
-  bound.</strong> <code>platform/damage.rs</code> (1,296 lines), <code>platform/resize.rs</code>
+  bound.</strong> <code>platform/damage.rs</code> (1,491 lines), <code>platform/resize.rs</code>
   and <code>platform/input.rs</code> sit beside the traits precisely so that
   no backend carries its own copy. A backend feeds <code>DamageHub</code> and
   is done.</li>
 <li><strong>Audio.</strong> <code>platform/pulse/</code> speaks the PulseAudio protocol
   through <code>libpulse</code> loaded at run time, and <code>pipewire-pulse</code>
   serves that protocol. On the dogfood host <code>pipewire</code>,
-  <code>pipewire-pulse</code> and <code>wireplumber</code> 1.4.2 are all running right
-  now, so a Wayland session's sound needs no new code at all.</li>
+  <code>pipewire-pulse</code> 1.4.2 and <code>wireplumber</code> 0.5.8 are all running
+  right now, so a Wayland session's sound needs no new code at all.</li>
 <li><strong>The whole server.</strong> Nothing in <code>andris/src/server/</code> changes.</li>
 </ul>
-<h3 id="the-dogfood-host-surveyed-2026-12-13">The dogfood host, surveyed 2026-12-13<a class="headerlink" href="#the-dogfood-host-surveyed-2026-12-13" title="Permanent link">&para;</a></h3>
+<h3 id="the-dogfood-host-surveyed-2026-12-13-re-read-2026-12-22">The dogfood host, surveyed 2026-12-13, re-read 2026-12-22<a class="headerlink" href="#the-dogfood-host-surveyed-2026-12-13-re-read-2026-12-22" title="Permanent link">&para;</a></h3>
 <p>The Wayland question turns on what is installed and what session
 exists, so this was re-surveyed rather than carried over from the
 cross-platform plan's 2026-11-30 table. Package versions are from
@@ -16684,7 +16742,7 @@ checked below.</p>
 </tr>
 <tr>
 <td><code>xdg-desktop-portal-gnome</code></td>
-<td>48.0</td>
+<td>48.0-2</td>
 <td>Installed and registered, but <strong>not running</strong></td>
 </tr>
 <tr>
@@ -16708,9 +16766,14 @@ checked below.</p>
 <td><code>grdctl</code> present; its three user units all <code>disabled</code></td>
 </tr>
 <tr>
-<td><code>pipewire</code> / <code>pipewire-pulse</code> / <code>wireplumber</code></td>
+<td><code>pipewire</code> / <code>pipewire-pulse</code></td>
 <td>1.4.2-1</td>
-<td>All <code>active</code></td>
+<td>Both <code>active</code></td>
+</tr>
+<tr>
+<td><code>wireplumber</code></td>
+<td>0.5.8-2</td>
+<td><code>active</code>; it does not share PipeWire's version</td>
 </tr>
 <tr>
 <td><code>libpulse0</code></td>
@@ -16748,16 +16811,29 @@ session's agent holds, so the desktop's clipboard is read only
 while a client is asking for it. The portal's
 <code>SelectionOwnerChanged</code> plus an on-demand <code>SelectionRead</code> is that
 shape rather than a polling shape, which is more than can be said
-for the X11 backend's 1,509-line implementation.</p>
+for the X11 backend's 1,518-line implementation.</p>
 <p><strong>Second, persistence is spec'd and implemented, and there is a
-trap in how it is asked for.</strong> Both binaries carry <code>persist_mode</code>
-and <code>restore_token</code>. The documented semantics are <code>persist_mode</code>
+trap in how it is asked for.</strong> Both binaries carry
+<code>persist_mode</code>; <code>restore_token</code> is in the frontend only, which is
+where the token handling appears to live -- the frontend also
+carries <code>Replacing 'restore_token' with portal-specific data</code>.
+The documented semantics are <code>persist_mode</code>
 0, 1 or 2 -- never, while the application runs, until explicitly
 revoked -- with a token returned from <code>Start</code> and nominally
 single-use, so a caller stores the new token each time. The trap:
-these options go on <code>RemoteDesktop.SelectDevices</code>, not on
-<code>ScreenCast.SelectSources</code>; a remote-desktop session that passes
-them to <code>SelectSources</code> is refused. GNOME's backend has supported
+for a <em>remote-desktop</em> session these options go on
+<code>RemoteDesktop.SelectDevices</code>, and asking on
+<code>ScreenCast.SelectSources</code> is refused -- the string
+<code>Remote desktop sessions cannot persist</code> sits in
+<code>/usr/libexec/xdg-desktop-portal</code> beside
+<code>Can only select sources before starting</code> and the
+<code>SCREEN_CAST_SESSION_STATE_SELECTING_SOURCES</code> assertion, which is
+the <code>SelectSources</code> path. A ScreenCast-only session does persist
+through <code>SelectSources</code>, and <code>ashpd</code> offers <code>set_persist_mode</code>
+and <code>set_restore_token</code> on both interfaces, so the distinction is
+the session's kind rather than the interface's capability. What a
+<em>combined</em> session's restore actually replays -- one token or two
+-- is unverified. GNOME's backend has supported
 this since <code>xdg-desktop-portal-gnome</code> MR !88, merged 2023-08-04,
 so 48.0 has it comfortably. Whether a token survives a systemd
 user unit restart and a reboot on <em>this</em> version is still the
@@ -16767,14 +16843,43 @@ user's, on GNOME 45.2.</p>
 <p><strong>Third, and this is the plan's central risk: Mutter may not
 report real damage.</strong> The damage metadata andris needs is
 PipeWire's <code>SPA_META_VideoDamage</code>, which the portal
-documentation lists as <em>optional</em>. Mutter issue #4380 reports that
-on Mutter 48.4 the damage reported through it is always the entire
-screen for a physical monitor -- and, curiously, that it does work
-when using virtual monitors.</p>
-<p><strong>That claim is unverified.</strong> <code>gitlab.gnome.org</code> returned HTTP 406
-to an automated fetch, so it is a search summary and not something
-read at source. It is recorded here because of its consequence,
-not its provenance, and verifying it is phase 1's first job.</p>
+documentation lists as <em>optional</em>. Mutter issue #4380, whose
+canonical URL is the work-items form
+<code>https://gitlab.gnome.org/GNOME/mutter/-/work_items/4380</code>,
+reports that the damage reported through it is always the entire
+screen for a physical monitor -- visible even with a blinking
+terminal cursor -- while applications themselves report damage
+correctly; that KDE appears not to have the problem; and,
+curiously, that it does work when using virtual monitors. The
+versions in the report are Fedora 42, gnome-shell 48.2 and
+mutter 48.4. No fix appeared, and Debian trixie ships 48.7 with
+no sign of having picked one up.</p>
+<p><strong>That claim is still not read at source.</strong> <code>gitlab.gnome.org</code>
+answers an automated fetch with HTTP 406 on both the HTML page
+and the API, so the account above was recovered from search
+results on 2026-12-22 and is marked as such. It is recorded here
+because of its consequence, not its provenance, and verifying it
+by capturing is phase 1's first job.</p>
+<p><strong>A second source gives the asymmetry a mechanism</strong>, which is
+better evidence than the issue itself: a FreeRDP-adjacent
+DeskQuest pull request reports that in Mutter's GNOME 48 source
+the virtual source passes <code>redraw_clip</code> through to recording
+while the physical-monitor source supplies <code>NULL</code> -- precisely
+full-frame damage. That is a claim about code in a package whose
+source this host can fetch, so phase 1 checks it at source before
+measuring anything.</p>
+<p><strong>And there is a worse failure mode than coarseness.</strong> FreeRDP
+pull request #14094 reports that <code>SPA_META_VideoDamage</code>
+sometimes <em>omits</em> changed areas, with no later buffer reporting
+them, and works around it by comparing buffers in 64x64 tiles;
+the KDE dropped-frame bug carried under <em>Future work</em> is the same
+shape. This matters more than whole-screen damage does.
+Whole-screen damage is a cost problem, because the shadow
+comparison still finds the changed tiles. Damage that omits a
+region is a correctness problem: andris would never look there,
+and the client would hold stale pixels until the scrub came past.
+So phase 1 measures soundness -- changed tiles falling outside
+every reported rectangle -- and not only coarseness.</p>
 <p>The consequence is large. Andris's whole display path is
 damage-driven: "Damage says where to look, and comparing with what
 the client was last sent says what to send"
@@ -16917,13 +17022,23 @@ failure.</p>
    <a href="/components/andris/plans/PLAN-multi-client/"><code>PLAN-multi-client.md</code></a> phase 4, which
    found andris cannot currently measure its own CPU at all. This
    plan should use that instrument rather than build a second one.</li>
-<li><strong>Where does the Wayland session come from?</strong> A console GNOME
-   session, <code>gnome-remote-desktop</code> headless, or
-   <code>mutter --headless --virtual-monitor</code>. The survey's
-   convergence argues for the second, but it is the answer that
-   decides whether andris is still "attaching to a desktop that
-   exists" or has become responsible for creating one. Phase 1
-   tries all three; phase 2 is where Mikal decides.</li>
+<li><strong>Where does the Wayland session come from?</strong> The candidates were
+   a console GNOME session, <code>gnome-remote-desktop</code> headless, and
+   <code>mutter --headless --virtual-monitor</code>. <code>gnome-remote-desktop</code> is
+   out: its daemon is a client of Mutter's private
+   <code>org.gnome.Mutter.ScreenCast</code>, not a session source (see
+   <a href="/components/andris/wayland/"><code>docs/wayland.md</code></a>). What was measured is a
+   headless virtual-monitor session, and the console case is
+   untested. The choice decides whether andris is still "attaching
+   to a desktop that exists" or has become responsible for creating
+   one; phase 2 is where Mikal decides. One
+   complication found on 2026-12-22: the only <code>seat0</code> session is
+   the lightdm greeter, and Mikal reaches this host over XRDP and
+   Kasm, which serve the xrdp X display rather than the console.
+   Whether a console GNOME Wayland login can be arranged at all
+   is itself open, and if it cannot then the physical-monitor
+   case is untestable here and the product question is settled by
+   what could be measured rather than by what is wanted.</li>
 <li><strong>Does a restore token survive a user-unit restart and a
    reboot, on this version?</strong> <code>persist_mode = 2</code> on
    <code>RemoteDesktop.SelectDevices</code>, the token stored and replayed.
@@ -16980,8 +17095,8 @@ and the phase that follows the verdict may renumber them.</p>
 <tbody>
 <tr>
 <td>1. Spike: pixels, damage, input, consent</td>
-<td>PLAN-wayland-phase-01-spike.md</td>
-<td>Not started</td>
+<td><a href="/components/andris/plans/PLAN-wayland-phase-01-spike/">PLAN-wayland-phase-01-spike.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -17032,14 +17147,20 @@ session, take a PipeWire stream, and answer, with a running
 program and against each of the three session sources in open
 question 3:</p>
 <ul>
-<li><strong>Does <code>SPA_META_VideoDamage</code> arrive, and are the regions real?</strong>
-  The test that matters is not "is the metadata present" but "does
-  a single-window change report that window's area". Move one
-  window on an otherwise still desktop and compare the reported
-  region with the screen. Do this on a physical monitor <em>and</em> on a
-  virtual one, because #4380 claims they differ, and record the
-  version it was run against. If the regions are whole-screen,
-  measure what a full compare costs rather than stopping.</li>
+<li><strong>Does <code>SPA_META_VideoDamage</code> arrive, are the regions real,
+  and are they sound?</strong> The test that matters is not "is the
+  metadata present" but "does a single-window change report that
+  window's area" -- and then "did it report <em>every</em> area that
+  changed". Move one window on an otherwise still desktop and
+  report three numbers: on how many buffers the metadata arrived,
+  the ratio of reported damage area to screen area, and the count
+  of changed tiles lying outside every reported rectangle. The
+  third is the one that decides whether a backend may trust
+  damage at all; the second is #4380. Do this on a physical
+  monitor <em>and</em> on a virtual one, because #4380 claims they
+  differ, and record the version it was run against. If the
+  regions are whole-screen, measure what a full compare costs
+  rather than stopping.</li>
 <li><strong>Does a restore token survive?</strong> <code>persist_mode = 2</code> on
   <code>RemoteDesktop.SelectDevices</code> -- not on
   <code>ScreenCast.SelectSources</code>, which refuses it for a
@@ -17115,6 +17236,12 @@ to end as <code>Resize::Refused</code>.</p>
 establishes), the wheel, <code>docs/running.md</code>, <code>ARCHITECTURE.md</code>'s
 component table, and an e2e lane -- which per open question 8 may
 be the hardest part of this phase rather than an afterthought.</p>
+<p>As of 2026-12-22 there is nothing to mirror: that phase was
+planned but its code never landed, PR #173 having merged only its
+four planning commits, so <code>platform/mod.rs:66</code> still has
+<code>pub mod x11;</code> unconditionally and <code>qemu</code> is the crate's only
+feature. Either this phase waits for it or it builds the seam
+itself, and whoever plans it decides which.</p>
 <p>Then the dogfood week: a ryll client holding the Wayland desktop
 through kerbside, used by the operator for a week, which is the
 success criterion that cannot be faked.</p>
@@ -17660,7 +17787,7 @@ deliverable.</p>
   monitor is the most tractable place andris has ever had to try
   it.</li>
 <li><strong>#15, splitting the X11 clipboard thread's module.</strong> A second
-  clipboard implementation is the reason to do it: at 1,509 lines
+  clipboard implementation is the reason to do it: at 1,518 lines
   <code>x11/clipboard.rs</code> is the X11 backend's largest file, and the
   shape a portal clipboard wants is not the shape it has. If
   phase 5 implements the Clipboard portal, this stops being

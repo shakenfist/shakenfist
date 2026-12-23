@@ -1215,6 +1215,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/several-clients/" class="md-nav__link">
         
   
@@ -1251,10 +1279,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1272,8 +1300,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1334,10 +1362,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1355,8 +1383,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4122,6 +4150,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -16292,6 +16348,11 @@ given, which is what sizes that limit.</p>
 <td>Integer (default unset)</td>
 <td><code>SO_RCVBUF</code> on each hypervisor-leg SPICE socket, in bytes, capping the backlog the proxy accepts from spice-server while a client is slow. Linux clamps the value to <code>net.core.rmem_max</code> (commonly 212992) and doubles it, and setting it turns off receive autotuning for that socket. The same trade-off as PROXY_CLIENT_NOTSENT_LOWAT_BYTES applies. Unset uses the proxy's default (0, off); 0 disables the option. At most 2147483647 (the kernel takes both options as a signed int). Earlier releases accepted values up to 4294967295; a value above 2147483647 is now refused when the daemon starts, so a deployment that copied the kernel's own <code>net.ipv4.tcp_notsent_lowat</code> "unlimited" sentinel has to set 0 instead. Setting it needs a <code>kerbside-proxy</code> that accepts <code>--backend-rcvbuf-bytes</code> (check <code>kerbside-proxy --help</code>): an older binary rejects the flag at startup, and the daemon exits with it.</td>
 </tr>
+<tr>
+<td>PROXY_PREAUTH_PER_ADDRESS</td>
+<td>Integer (default unset)</td>
+<td>Connections one source address (IPv6: its /64) may hold in the proxy's pre-authorization handshake, refused beyond that. 0 disables the bound, which a deployment behind a TCP-mode load balancer or NAT (as Kolla-Ansible's HAProxy) needs, since every client then arrives from one address. Unset uses the proxy's default (0, disabled): enable it only where the proxy sees real client addresses. Setting it needs a <code>kerbside-proxy</code> that accepts <code>--preauth-per-address</code>: an older binary rejects the flag at startup.</td>
+</tr>
 </tbody>
 </table>
 <h2 id="shaken-fist-console-tokens">Shaken Fist console tokens<a class="headerlink" href="#shaken-fist-console-tokens" title="Permanent link">&para;</a></h2>
@@ -16385,6 +16446,26 @@ planned extension of the delivered policy.</p>
 <li>Bytes relayed per direction
   (<code>kerbside_proxy_bytes_relayed_total{direction}</code>)</li>
 <li>Firewall verdicts (<code>kerbside_proxy_firewall_verdicts_total{...}</code>)</li>
+<li>Connections refused before the handshake because the proxy was already
+  holding its bound of un-authorized connections, by reason
+  (<code>kerbside_proxy_preauth_refused_total{reason}</code>, where <code>reason</code> is
+  <code>global</code>, <code>per_address</code>, or <code>session_cap</code> for an authorized client refused
+  after waiting out the handshake timeout for a session permit; the
+  per-address bound is off unless <code>PROXY_PREAUTH_PER_ADDRESS</code> is set). A deployment that has started turning clients
+  away at either bound can see that it has; the queueing this replaced
+  showed up nowhere. See
+  <a href="/components/kerbside/proxy-architecture/#what-a-connection-may-hold-before-it-is-authorized">what a connection may hold before it is authorized</a>.</li>
+<li>The health of this node's control-plane link to the daemon: whether its
+  <code>ProxyControl</code> event stream is open (<code>kerbside_proxy_control_stream_up</code>,
+  1 or 0) and how many times that stream has been opened
+  (<code>kerbside_proxy_control_stream_opens_total</code>, which counts reconnections,
+  so a climbing value is a daemon restarting or a stream flapping). The
+  stream is the only path a session termination has to a proxy node, so a
+  node sitting at 0 is one where a terminated session keeps relaying --
+  worth an alert rather than a dashboard. Control-plane calls abandoned at
+  their per-call deadline are counted separately, by method
+  (<code>kerbside_proxy_rpc_timeouts_total{rpc}</code>): a daemon that has crashed
+  fails calls outright, while one that is merely hung shows up only here.</li>
 <li>spice-server's ACK window on display and cursor channels, followed from
   the relayed <code>SET_ACK</code>, <code>ACK_SYNC</code> and <code>ACK</code> messages without changing them:
   <code>SET_ACK</code>s seen by window size

@@ -73,6 +73,10 @@
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/andris/wayland/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/andris/xrdp/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
@@ -146,6 +150,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/andris/plans/PLAN-telemetry/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-wayland-phase-01-spike/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
@@ -598,6 +606,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/development/audits/test-coverage/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/development/audits/third-party-action-pinning/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>

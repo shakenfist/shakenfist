@@ -1217,6 +1217,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../several-clients/" class="md-nav__link">
         
   
@@ -1253,10 +1281,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1274,8 +1302,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1338,10 +1366,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" checked>
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1359,8 +1387,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4184,6 +4212,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -15858,9 +15914,9 @@ belongs in the plan itself rather than in this table.</p>
 <tr>
 <td>2026-12-13</td>
 <td><a href="/components/andris/plans/PLAN-wayland/">Serve a GNOME Wayland desktop</a></td>
-<td>Whether andris can serve a GNOME Wayland desktop, decided from a running program rather than from documentation -- the portal and PipeWire capture path, libei input, and the two risks that decide it: whether Mutter reports real damage and whether a portal consent survives a reboot -- and then the backend if the verdict earns it</td>
-<td>Proposed</td>
-<td>1. Spike: pixels, damage, input, consent (phase plan pending), 2. The session source, and the verdict (phase plan pending), 3. Capture and damage (phase plan pending), 4. Input through libei (phase plan pending), 5. The declinable three: cursor, clipboard, resize (phase plan pending), 6. Packaging, CI and the dogfood week (phase plan pending), 7. Push audit (phase plan pending)</td>
+<td>Whether andris can serve a GNOME Wayland desktop, decided from a running program rather than from documentation -- the portal and PipeWire capture path, libei input, and the risks that decide it: whether Mutter reports damage that is fine-grained and, the survey having added this, sound rather than merely present, and whether a portal consent survives a reboot -- and then the backend if the verdict earns it</td>
+<td>In progress</td>
+<td><a href="/components/andris/plans/PLAN-wayland-phase-01-spike/">1. Spike: pixels, damage, input, consent</a> (a spike against the portal, PipeWire, libei and clipboard paths, answering open questions 1 to 6 from a running program; the survey recovered Mutter #4380 from search results -- whole-screen damage on a physical monitor, working on a virtual one, with a source-level mechanism in GNOME 48 -- and found a worse failure mode that FreeRDP reports, damage that omits changed regions, so the phase measures soundness and not only coarseness; still no Wayland session exists on the host and the portal exports no ScreenCast or RemoteDesktop interface at all until one does, so four of the master plan's five gates bear on this phase), 2. The session source, and the verdict (phase plan pending), 3. Capture and damage (phase plan pending), 4. Input through libei (phase plan pending), 5. The declinable three: cursor, clipboard, resize (phase plan pending), 6. Packaging, CI and the dogfood week (phase plan pending), 7. Push audit (phase plan pending)</td>
 </tr>
 <tr>
 <td>2026-12-22</td>

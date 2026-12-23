@@ -1215,6 +1215,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../andris/wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../andris/several-clients/" class="md-nav__link">
         
   
@@ -1251,10 +1279,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1272,8 +1300,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1334,10 +1362,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1355,8 +1383,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4124,6 +4152,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -16380,7 +16436,7 @@ mechanically. In brief, the policy is:</p>
 </tr>
 <tr>
 <td>4. Third-party action pinning criterion</td>
-<td>Blocked</td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -18430,7 +18486,12 @@ this was until 2026-11-21. Planned on 2026-11-22, on branch
 <code>workflow-ref-trust-phase-04-pinning-criterion</code>, in the commit after
 phase 3's close-out. The survey below re-took the brief's line
 numbers, which were from 2026-11-13, and corrected the brief at
-source. A later step need not redo that.</p>
+source. A later step need not redo that. Re-planned on 2026-12-23,
+on branch <code>workflow-ref-trust-phase-04-replan</code>, once the hold had
+expired: that run released the phase, re-surveyed every premise, and
+added decision 4. It changed no step and added none, because the
+2026-11-22 briefs were complete; what it changed is when 4a may
+merge.</p>
 <p><strong>Held</strong> until two weeks after <code>PLAN-renovate-cadence.md</code> phase 3's
 fleet sweep has landed, for the reason phase 3's decision 4 gives.
 The criterion fails every repository with an unpinned third-party
@@ -18439,7 +18500,7 @@ request Renovate opens once it extends the shared preset, and the
 sweep is what makes it extend the preset. On 2026-11-22
 <code>PLAN-renovate-cadence.md</code> phase 2 had just turned the fleet
 runner's schedule on (#432) and was still <code>In progress</code>, and its
-phase 3 was <code>Not started</code>, so this phase is <code>Blocked</code>. <code>plan-blockers</code>
+phase 3 was <code>Not started</code>, so this phase was <code>Blocked</code>. <code>plan-blockers</code>
 cannot hold a plan on another plan's phase, so the hold is a note
 there rather than a blocker, and it does not clear itself. <strong>The
 clock expires 2026-12-14 09:45 UTC</strong>, measured from the sweep's
@@ -18447,14 +18508,23 @@ last <code>renovate.yml</code> deletion to <em>merge</em> -- images #62, merged
 2026-11-30 09:45:05 UTC -- and not to commit; phase 6's "Planned
 out of numeric order" paragraph derives that date and names the
 two earlier readings it corrects.</p>
+<p><strong>The hold has expired, and is released as of 2026-12-23</strong> (survey
+item 8). It did not clear itself, as the paragraph above warned it
+would not. What releases it is not the calendar alone but the thing
+the calendar stood for: <code>PLAN-renovate-cadence.md</code>'s phase 3 is
+<code>Complete</code>, its sweep's last <code>renovate.yml</code> deletion is the one this
+plan already named, and no matrix default branch still carries the
+file. The hold is gone; a different gate replaces it, at the merge
+rather than at the planning, and decision 4 sets it.</p>
 <p>The hold reaches past this phase. Phase 5's step 5a links this
 phase's new specification and describes third-party refs as pinned
 under its criterion, so phase 5 cannot land before 4a either. The
 plan stays <code>In progress</code> in the index regardless, because work on it
 has begun and not finished, and the blocked state is this phase's to
-carry. Step 4b is not held (decision 2): when it lands this phase
-moves to <code>In progress</code>, and the hold on 4a stays until the sweep
-clears it.</p>
+carry. Step 4b is not held (decision 2): when either step lands this
+phase moves to <code>In progress</code>. The sweep has now cleared the hold on
+4a, so what remains in front of it is decision 4's merge gate, which
+is not a hold on the work.</p>
 <p><strong>What the survey found</strong> (2026-11-22, against main at 6aefd63).</p>
 <ol>
 <li><strong>The helpers the brief cites are not in <code>ci_workflows.py</code>.</strong>
@@ -18504,9 +18574,116 @@ clears it.</p>
 <code>FROZEN_ISSUE_TITLES</code> are in <code>scripts/tests/test_metadata.py</code>,
 <code>CheckTestCase</code> is in <code>scripts/tests/base.py</code>, and
 <code>tools/audit-snapshot.sh</code> exists.</p>
+<p><strong>What the survey found</strong> (2026-12-23, against main at 1083407). The
+items above are the dated record of 2026-11-22 and are left as
+written; these supersede them wherever the two disagree.</p>
+<ol>
+<li><strong>The hold expired, and the sweep really did finish.</strong> Verified
+   rather than taken from the note: images #62 merged
+   2026-11-30T09:45:06Z, one second later than the <code>:05</code> this plan
+   records, and of the 24 <code>renovate.yml</code> deletions across the matrix
+   it merged last -- the next most recent is teneral #5 on
+   2026-11-29. No matrix default branch carries the file now, and
+   <code>PLAN-renovate-cadence.md:373</code> shows that plan's phase 3
+   <code>Complete</code> at <code>dc530b5</code> (#508). Measured the other plausible way,
+   from #508's own merge at 2026-12-05 07:29 UTC, the two weeks ran
+   out on 2026-12-19. Both readings are in the past, so the
+   expiry does not turn on which clock is right.</li>
+<li><strong>The ratchet premise holds and decision 1's numbers were
+   stale.</strong> <code>tools/source-size-baseline</code> holds
+   <code>scripts/audit/checks/ci_workflows.py</code> at 3,312 lines and
+   <code>scripts/tests/test_ci_workflows.py</code> at 5,174, and <code>wc -l</code>
+   returns exactly those, so headroom is zero on both and the case
+   for a new family module is stronger than when it was made.
+   Decision 1's <code>2,605</code> is corrected; survey item 2 keeps it as the
+   dated record of a file that has since grown by 707 lines.</li>
+<li><strong>Six of the brief's line numbers had moved again</strong>, two weeks
+    after the 2026-12-09 pass re-measured them.
+    <code>workflow_step_blocks()</code> is at <code>scripts/audit/text/workflows.py:497</code>
+    and <code>step_uses()</code> at <code>:534</code>; <code>COMPOSITE_ACTION_MANIFESTS</code> is at
+    <code>ci_workflows.py:86</code>. A new <code>steps_region()</code> at <code>workflows.py:451</code>
+    is what displaced them, from <code>9d36cbe</code> on 2026-12-17. Corrected,
+    and the brief already tells its reader to find each symbol by
+    name rather than by address -- which, on the evidence of three
+    successive re-measurements, is the only instruction here that
+    has ever been worth anything.</li>
+<li><strong><code>CHECKS</code> no longer ends where the brief says, for the second
+    time.</strong> The 2026-12-09 pass corrected <code>github_config</code> to
+    <code>source_size</code>; <code>scripts/audit/registry.py</code> now ends
+    <code>source_size.SourceSizeRatchet()</code>,
+    <code>source_size.RustFunctionLengthLint()</code>, then
+    <code>contribution.MergeProcess()</code>. Naming the neighbour has been
+    wrong twice out of two, so the brief now says to append at the
+    end and names no neighbour at all.</li>
+<li><strong>The brief's one open question is settled: <code>workflow_step_blocks()</code>
+    does accept a composite manifest's <code>runs:</code> indentation.</strong> A probe
+    parsed every <code>uses:</code> line in all 13 tracked action manifests in
+    the fleet and the raw and parsed counts matched, so no new helper
+    is needed. The conditional is removed from the brief. The risk
+    that rested on it keeps its <code>mutation-check</code> guard, which is what
+    actually catches a walk that passes everything silently.</li>
+<li><strong>The spec's own figure is off by one.</strong> Lines 137-139 of this
+    plan say 540 third-party references, "all by tag except one
+    branch", so the spec should state 539 by tag and one by branch.</li>
+<li><strong>4a would fail 14 repositories today, and not one of them has
+    an open pin pull request.</strong> Thirteen carry
+    <code>softprops/action-gh-release@v3</code> in <code>.github/workflows/release.yml</code>
+    -- agent-python, andris, client-python, client-python-k3s,
+    client-python-ova, clingwrap, divergulent, hunkydory, instar,
+    kerbside, library-utilities, occystrap and ryll -- and
+    <code>shakenfist/actions</code> carries <code>actions/checkout@v7</code> in a
+    <code>mermaid-lint.yml</code> whose commits all postdate the sweep. The
+    other 16 of the matrix are clean, this repository included, and
+    none of the repositories that <code>REPO_OVERRIDES</code> would report
+    <code>not_applicable</code> had a finding, so all 14 are in fully audited
+    repositories and all 14 would become filed issues. Each has an
+    unticked <code>renovate/ci-tooling</code> dashboard entry waiting on its
+    schedule. For <code>softprops</code> the likely cause -- inferred, not
+    established -- is <code>minimumReleaseAge: 3 days</code> against a moving
+    <code>v3</code>: v3.0.5 published 2026-11-30 04:58, hours before the sweep,
+    and <code>v3</code> moved again on 2026-12-13 and 2026-12-17. The next
+    window opens 2027-01-01. Decision 4 answers this.</li>
+<li><strong>4b's method needs two corrections.</strong> Major CI-tooling bumps go
+    to a separate <code>renovate/major-ci-tooling</code> branch (#492,
+    2026-11-30), which <code>--head renovate/ci-tooling</code> does not match,
+    so the superset check the brief already requires is load-bearing
+    rather than belt-and-braces. And the group is not strictly
+    monthly: #513 was created on Saturday 2026-12-05 and no
+    <code>ci-tooling</code> pull request appeared on 2026-12-01. The root
+    <code>renovate.json</code>'s Saturday rule for checkout and setup-node could
+    explain that, but the cause was not established and a dashboard
+    tick would do it too, so 4b counts by creation date in the window
+    and does not assume one pull request per month. So far in the
+    December window: #513 alone, and it did move digests; #490
+    (2026-11-30) falls just outside.</li>
+<li><strong>Nothing of this phase's scope has shipped anywhere.</strong> A grep
+    for <code>action_pinning</code>, <code>ActionPinning</code>, <code>third-party-action-pinning</code>
+    and <code>third_party_action</code> finds only plan text, in this plan,
+    <code>PLAN-size-ratchet.md</code> and <code>index.md</code>. There is no module, no
+    spec and no test. <code>scripts/tests/test_packaging_renovate.py:455</code>
+    tests the shared preset, which is phase 3's work, not a
+    criterion.</li>
+</ol>
+<p>Otherwise the premises hold, including every one the 2026-12-09 pass
+checked: <code>NETWORK_CHECKS</code> at <code>scripts/audit_snapshot.py:42</code>,
+<code>CheckTestCase</code> at <code>scripts/tests/base.py:303</code>, <code>FROZEN_CHECK_ORDER</code>
+at <code>scripts/tests/test_metadata.py:467</code> with its test at 574-576 and
+now listed under "Adding a criterion" at
+<code>docs/consistency-audits.md:709-715</code>, which #539 added; this
+repository carrying no unpinned third-party reference and no
+<code>dtolnay</code> rule, with <code>templates/renovate/</code> down to <code>README.md</code> and
+<code>renovate.json</code>; and #410 and #435 both still open. Two imprecisions
+are left standing deliberately, because correcting them would make
+the brief longer without making it truer: <code>repo.workflows()</code> returns
+file names (<code>scripts/audit/repo.py:385</code>) and <code>repo.workflow(name)</code>
+reads one (<code>:405</code>), where the brief pairs it with <code>repo.read()</code>; and
+<code>JOB_USES_RE</code> is unanchored with no "outside steps" helper beside
+it, where <code>jobs_inheriting_secrets()</code> (<code>workflows.py:329-359</code>)
+already solves that problem with shallowest-indent keys and would be
+the better precedent to copy.</p>
 <p><strong>Decisions.</strong></p>
 <ol>
-<li><strong>A new family module, rather than growing a 2,605-line one.</strong>
+<li><strong>A new family module, rather than growing a 3,312-line one.</strong>
    <code>scripts/audit/checks/action_pinning.py</code> and
    <code>scripts/tests/test_action_pinning.py</code>, rather than raising two
    ratchet baselines. The ratchet asks a pull request that grows a
@@ -18520,8 +18697,9 @@ clears it.</p>
    but registers nothing, and <code>release.py</code> imports its rules. A
    reviewer may prefer the class beside
    <code>ReusableWorkflowSecrets</code>, its nearest relative. The counter is
-   that <code>ci_workflows.py</code> was already 2,605 lines and the ratchet
-   exists to stop exactly that addition.</li>
+   that <code>ci_workflows.py</code> was already 2,605 lines when this was
+   decided, is 3,312 now, and the ratchet exists to stop exactly that
+   addition.</li>
 <li><strong>Observation 6 gets a step of its own</strong>, 4b, which the phase
    lacked: it is a count, not code, and its window closes on a date,
    independent of the sweep. 4a and 4b can land in either order.</li>
@@ -18529,8 +18707,32 @@ clears it.</p>
    enough to run today, but the criterion would fail every repository
    whose <code>renovate.json</code> does not extend the preset yet, and filing
    about 20 issues that only the sweep can close is the noise
-   decision 4 of phase 3 exists to avoid.</li>
+   decision 4 of phase 3 exists to avoid. Spent as written, now that
+   the hold has expired; decision 4 carries what it was protecting.</li>
+<li><strong>4a is held at the merge, not at the planning, and merges after
+   the 2027-01-01 window.</strong> Survey item 14 found 14 repositories that
+   the criterion fails today, with no open pin pull request in any of
+   them -- precisely the state the third risk below says holds the
+   merge. There were three ways out and this phase takes the first:
+   wait for Renovate's grouped pull requests in the January window,
+   which carry the pins; tick the 14 dashboard entries by hand; or
+   land the criterion and accept 14 filed issues. Ticking 14
+   dashboards is a write to 14 repositories and the operator's to
+   make, not a step's. Accepting the issues contradicts the rule this
+   plan has held since phase 3's decision 4, whose whole point was
+   not to file issues that only somebody else's merge can close --
+   and the issue title is the fleet-wide idempotency key, so 14
+   premature issues are 14 that have to be lived with rather than
+   withdrawn. Waiting costs calendar time and nothing else: 4a's work
+   is briefed and may be built, reviewed and left on a branch, and 4b
+   cannot run before February in any case. The asymmetry decides it
+   -- a month's delay on one side, 14 repositories' issue trackers on
+   the other.</li>
 </ol>
+<p>So the gate is the landing. Build 4a whenever suits; before
+   merging it, re-probe, because a <code>softprops</code> tag that moves inside
+   <code>minimumReleaseAge</code> can hold the pin past the window and the
+   January pull requests are a prediction rather than a fact.</p>
 <p><strong>Why a phase of its own.</strong> Split out of phase 3 on 2026-11-21,
 reversing that phase's back brief answer, so that phase 3 closes on
 what it landed instead of staying open for weeks behind another
@@ -18559,17 +18761,84 @@ question 4 and which nothing could shorten. Out: everything phase
 <td>medium</td>
 <td>sonnet</td>
 <td>worktree</td>
-<td>Held until two weeks after <code>PLAN-renovate-cadence.md</code> phase 3's sweep has landed (phase 3's decision 4). Add a <code>ThirdPartyActionPinning</code> class in a new family module, <code>scripts/audit/checks/action_pinning.py</code>, with a module docstring saying what the family covers (decision 1; <code>ci_workflows.py</code> and its tests are at their source-size ratchet baselines), with <code>id = 'third-party-action-pinning'</code>, <code>spec = 'docs/audits/third-party-action-pinning.md'</code>, <code>template = None</code> and <code>issue_title = 'Third-party action pinning'</code>. <code>applies()</code> returns a reason unless the repository has a workflows directory with files or at least one tracked <code>action.yml</code>/<code>action.yaml</code> (<code>audit.files.tracked_paths</code>, <code>scripts/audit/files.py:310</code>). <code>run()</code> reads every workflow through <code>repo.workflows()</code> and <code>repo.read()</code>, splits jobs with <code>workflow_job_blocks()</code> (<code>scripts/audit/text/workflows.py:270</code>, where every helper named below also lives) and steps with <code>workflow_step_blocks()</code> (line 446), takes each step's reference from <code>step_uses()</code> (line 483, which already drops a trailing comment and quotes) and each job's reusable-workflow reference from <code>JOB_USES_RE</code> (line 326) against the job body outside its steps; then reads every tracked <code>action.yml</code>/<code>action.yaml</code> and applies the same step splitter to its <code>runs:</code> block (<code>indented_block(body, 'runs')</code>, line 412). Check that <code>workflow_step_blocks()</code> accepts that indentation, and if it does not, add the smallest helper beside it rather than a YAML dependency. Import <code>COMPOSITE_ACTION_MANIFESTS</code> from <code>audit.checks.ci_workflows</code> (line 85) for the two manifest spellings rather than spelling them again. A reference is a finding when it is remote (not <code>./</code> or <code>docker://</code>), its owner, compared case-insensitively as the preset's <code>shakenfist/**</code> exemption is (<code>ref.split('/')[0].lower() != 'shakenfist'</code>), is not <code>shakenfist</code>, and the part after <code>@</code> is not exactly 40 lowercase hex characters; a missing <code>@</code> is a finding too. Report findings as <code>&lt;file&gt;: &lt;job or action&gt;: &lt;ref&gt;</code>. The criterion measures <code>.github/workflows/</code> and tracked action manifests only, which is what runs: workflow copies under <code>templates/</code> and vendored copies elsewhere in a tree are out of its reach. In this repository Renovate's <code>templates/</code> file patterns in the root <code>renovate.json</code> pin those anyway, and in an adopter the copy is measured where it runs. Say so in the docstring and the spec, so that a pass is not read as every <code>uses:</code> in the tree being pinned. Write <code>docs/audits/third-party-action-pinning.md</code> following <code>docs/audits/README.md</code>, with a <code>## Projects</code> section linking <code>compliance.md#third-party-action-pinning</code>, with phase 3's decision 5's measured and reviewer-confirmed halves kept apart. Its Why states the 540 third-party references by tag on 2026-10-02 and what a tag can be moved to, the form of a pinned line (<code>owner/repo@&lt;40 lowercase hex&gt; # &lt;tag&gt;</code>), and that Renovate pins branch refs and job-level reusable workflows the same way. The spec cites no plan phase, step or decision number, because <code>plan-phase-references</code> greps every <code>.md</code> under <code>docs/</code> for <code>phase &lt;n&gt;</code>; it links this plan for the history instead. Its fix section warns that a repository's pin pull request breaks any test that asserts against a real workflow's <code>uses:</code> line, and links the <code>current_ref()</code>/<code>uses_clause()</code> guidance in <code>docs/consistency-audits.md</code> and #410. Add <code>action_pinning</code> to the <code>from audit.checks import (...)</code> list in <code>scripts/audit/registry.py</code> and append the instance at the end of <code>CHECKS</code>, which closes with the <code>source_size</code> entries and not the <code>github_config</code> ones (corrected 2026-12-09; the brief named the wrong neighbour), because the registry's docstring says families are appended rather than reshuffled and the results JSON's order is part of its bytes, add the row to <code>docs/audits/README.md</code>, and add its entries to <code>FROZEN_METADATA</code>, <code>FROZEN_ISSUE_TITLES</code> <strong>and <code>FROZEN_CHECK_ORDER</code></strong> in <code>scripts/tests/test_metadata.py</code>, leaving that file's pinned tool-failure list alone. <code>FROZEN_CHECK_ORDER</code> was added by step 6b, after this brief was written, and a new check fails it until it is listed there; the omission was corrected on 2026-12-09. Treat every line number this brief cites as a hint rather than an address -- the set above was re-measured on 2026-12-09 and six of them had moved -- and find each symbol by name. This criterion reaches no network, so <code>NETWORK_CHECKS</code> in <code>scripts/audit_snapshot.py</code> is <strong>not</strong> edited. Add <code>ThirdPartyActionPinningTest(CheckTestCase)</code> in a new <code>scripts/tests/test_action_pinning.py</code> covering: a tag ref (finding), a sha with a comment (pass), a sha without one (pass), a branch ref (finding), a commented-out line (not a finding), a quoted ref, a <code>docker://</code> ref (not a finding), a <code>./</code> ref (not a finding), a <code>shakenfist/actions/...@main</code> ref (not a finding), a <code>Shakenfist/actions/...@main</code> ref (not a finding: the owner comparison is case-insensitive), a job-level third-party reusable workflow (finding), a job-level first-party reusable workflow at <code>@main</code> (not a finding), a composite <code>action.yml</code> outside <code>.github/</code> with an unpinned step (finding) and with a pinned one (pass), an <code>action.yaml</code> with an unpinned step (finding, so both manifest spellings are exercised), a workflow copy under <code>templates/</code> with an unpinned ref (not a finding, holding the scope above), a 7-character short sha (finding), a repository with neither workflows nor an action file (<code>not_applicable</code>), an empty <code>.github/workflows/</code> and no action file (<code>not_applicable</code>), and a 40-character upper-case sha (a finding, since GitHub prints lower case and the comparison is exact). Then run the before-and-after procedure in <code>docs/consistency-audits.md</code> (<code>tools/audit-snapshot.sh</code> then <code>--diff</code>) against fresh clones of the matrix, and state in the commit message how many repositories newly fail, including this one, which must pass because 3a's pin pull request merged and the sweep deleted the two files whose <code>dtolnay/rust-toolchain</code> phase 3 left unpinned. Any <code>audit-manage-issues.py</code> run is <code>--dry-run</code>. Commit subject: <code>Add the third-party-action-pinning criterion.</code></td>
+<td><strong>The hold this brief opened with is spent</strong>: it expired 2026-12-14 09:45 UTC and the phase was released on 2026-12-23. What remains is decision 4's gate on the <em>merge</em>, not on the work. Add a <code>ThirdPartyActionPinning</code> class in a new family module, <code>scripts/audit/checks/action_pinning.py</code>, with a module docstring saying what the family covers (decision 1; <code>ci_workflows.py</code> and its tests are at their source-size ratchet baselines), with <code>id = 'third-party-action-pinning'</code>, <code>spec = 'docs/audits/third-party-action-pinning.md'</code>, <code>template = None</code> and <code>issue_title = 'Third-party action pinning'</code>. <code>applies()</code> returns a reason unless the repository has a workflows directory with files or at least one tracked <code>action.yml</code>/<code>action.yaml</code> (<code>audit.files.tracked_paths</code>, <code>scripts/audit/files.py:310</code>). <code>run()</code> reads every workflow through <code>repo.workflows()</code> and <code>repo.read()</code>, splits jobs with <code>workflow_job_blocks()</code> (<code>scripts/audit/text/workflows.py:270</code>, where every helper named below also lives) and steps with <code>workflow_step_blocks()</code> (line 497), takes each step's reference from <code>step_uses()</code> (line 534, which already drops a trailing comment and quotes) and each job's reusable-workflow reference from <code>JOB_USES_RE</code> (line 326) against the job body outside its steps; then reads every tracked <code>action.yml</code>/<code>action.yaml</code> and applies the same step splitter to its <code>runs:</code> block (<code>indented_block(body, 'runs')</code>, line 412). <code>workflow_step_blocks()</code> accepts that indentation -- settled by survey item 12, which parsed every <code>uses:</code> line in all 13 tracked manifests in the fleet -- so write no helper for it; the composite-action test and its mutation are what prove the walk is not silently passing everything. Note <code>steps_region()</code>, new at <code>workflows.py:451</code> on 2026-12-17, and do not mistake it for the splitter. Import <code>COMPOSITE_ACTION_MANIFESTS</code> from <code>audit.checks.ci_workflows</code> (line 86) for the two manifest spellings rather than spelling them again. A reference is a finding when it is remote (not <code>./</code> or <code>docker://</code>), its owner, compared case-insensitively as the preset's <code>shakenfist/**</code> exemption is (<code>ref.split('/')[0].lower() != 'shakenfist'</code>), is not <code>shakenfist</code>, and the part after <code>@</code> is not exactly 40 lowercase hex characters; a missing <code>@</code> is a finding too. Report findings as <code>&lt;file&gt;: &lt;job or action&gt;: &lt;ref&gt;</code>. The criterion measures <code>.github/workflows/</code> and tracked action manifests only, which is what runs: workflow copies under <code>templates/</code> and vendored copies elsewhere in a tree are out of its reach. In this repository Renovate's <code>templates/</code> file patterns in the root <code>renovate.json</code> pin those anyway, and in an adopter the copy is measured where it runs. Say so in the docstring and the spec, so that a pass is not read as every <code>uses:</code> in the tree being pinned. Write <code>docs/audits/third-party-action-pinning.md</code> following <code>docs/audits/README.md</code>, with a <code>## Projects</code> section linking <code>compliance.md#third-party-action-pinning</code>, with phase 3's decision 5's measured and reviewer-confirmed halves kept apart. Its Why states the 540 third-party references found on 2026-10-02, of which 539 were by tag and one by branch (survey item 13; this plan's lines 137-139 are the source, and "540 by tag" was a misreading of them), and what a tag can be moved to, the form of a pinned line (<code>owner/repo@&lt;40 lowercase hex&gt; # &lt;tag&gt;</code>), and that Renovate pins branch refs and job-level reusable workflows the same way. The spec cites no plan phase, step or decision number, because <code>plan-phase-references</code> greps every <code>.md</code> under <code>docs/</code> for <code>phase &lt;n&gt;</code>; it links this plan for the history instead. Its fix section warns that a repository's pin pull request breaks any test that asserts against a real workflow's <code>uses:</code> line, and links the <code>current_ref()</code>/<code>uses_clause()</code> guidance in <code>docs/consistency-audits.md</code> and #410. Add <code>action_pinning</code> to the <code>from audit.checks import (...)</code> list in <code>scripts/audit/registry.py</code> and append the instance at the <strong>end</strong> of <code>CHECKS</code> and do not reason about which entry it lands beside -- this brief has named that neighbour twice and been wrong twice, <code>github_config</code> then <code>source_size</code>, and the tail today is <code>contribution.MergeProcess()</code> (survey item 11) -- because the registry's docstring says families are appended rather than reshuffled and the results JSON's order is part of its bytes, add the row to <code>docs/audits/README.md</code>, and add its entries to <code>FROZEN_METADATA</code>, <code>FROZEN_ISSUE_TITLES</code> <strong>and <code>FROZEN_CHECK_ORDER</code></strong> in <code>scripts/tests/test_metadata.py</code>, leaving that file's pinned tool-failure list alone. <code>FROZEN_CHECK_ORDER</code> was added by step 6b, after this brief was written, and a new check fails it until it is listed there; the omission was corrected on 2026-12-09. Treat every line number this brief cites as a hint rather than an address -- the set above was re-measured on 2026-12-09 and six of them had moved -- and find each symbol by name. This criterion reaches no network, so <code>NETWORK_CHECKS</code> in <code>scripts/audit_snapshot.py</code> is <strong>not</strong> edited. Add <code>ThirdPartyActionPinningTest(CheckTestCase)</code> in a new <code>scripts/tests/test_action_pinning.py</code> covering: a tag ref (finding), a sha with a comment (pass), a sha without one (pass), a branch ref (finding), a commented-out line (not a finding), a quoted ref, a <code>docker://</code> ref (not a finding), a <code>./</code> ref (not a finding), a <code>shakenfist/actions/...@main</code> ref (not a finding), a <code>Shakenfist/actions/...@main</code> ref (not a finding: the owner comparison is case-insensitive), a job-level third-party reusable workflow (finding), a job-level first-party reusable workflow at <code>@main</code> (not a finding), a composite <code>action.yml</code> outside <code>.github/</code> with an unpinned step (finding) and with a pinned one (pass), an <code>action.yaml</code> with an unpinned step (finding, so both manifest spellings are exercised), a workflow copy under <code>templates/</code> with an unpinned ref (not a finding, holding the scope above), a 7-character short sha (finding), a repository with neither workflows nor an action file (<code>not_applicable</code>), an empty <code>.github/workflows/</code> and no action file (<code>not_applicable</code>), and a 40-character upper-case sha (a finding, since GitHub prints lower case and the comparison is exact). Then run the before-and-after procedure in <code>docs/consistency-audits.md</code> (<code>tools/audit-snapshot.sh</code> then <code>--diff</code>) against fresh clones of the matrix, and state in the commit message how many repositories newly fail, including this one, which must pass because 3a's pin pull request merged and the sweep deleted the two files whose <code>dtolnay/rust-toolchain</code> phase 3 left unpinned. Any <code>audit-manage-issues.py</code> run is <code>--dry-run</code>. Commit subject: <code>Add the third-party-action-pinning criterion.</code></td>
 </tr>
 <tr>
 <td>4b</td>
 <td>low</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Management session, inline, on or after 2027-02-01, once the January 2027 CI-tooling window has closed; independent of 4a and of the hold. List this repository's grouped pull requests: <code>gh pr list --repo shakenfist/development --state all --head renovate/ci-tooling --limit 100 --json number,title,createdAt,mergedAt</code>. That branch name is the one #407 and #426 were opened from, not derived from <code>groupName</code>; confirm it against the superset <code>gh pr list --repo shakenfist/development --state all --search 'head:renovate/' --limit 200 --json number,headRefName,createdAt</code> before counting, and if the group appears under another branch, count that one and record its name. An empty narrow result while the superset has grouped CI-tooling pull requests in the window is a measurement failure, not a zero. Keep those created from 2026-12-01 to 2027-01-31 inclusive, and for each say whether it moved an action digest (<code>gh pr diff &lt;n&gt; \| grep -E '^\+.*uses:.*@[0-9a-f]{40}'</code> prints a line). Record in this section the number, creation date and digest lines of each, the count per month, and whether any digest update arrived outside the group, which is the failure open question 4 asks about (<code>gh pr list --repo shakenfist/development --state all --author shakenfist-bot --search 'created:2026-12-01..2027-01-31'</code>, the account that opened #407 and #426, minus the grouped ones). Then put the answer under open question 4 in the Open questions section. Commit subject: <code>Record the two-window digest volume.</code></td>
+<td>Management session, inline, on or after 2027-02-01, once the January 2027 CI-tooling window has closed; independent of 4a and of the hold. List this repository's grouped pull requests: <code>gh pr list --repo shakenfist/development --state all --head renovate/ci-tooling --limit 100 --json number,title,createdAt,mergedAt</code>. That branch name is the one #407 and #426 were opened from, not derived from <code>groupName</code>; confirm it against the superset <code>gh pr list --repo shakenfist/development --state all --search 'head:renovate/' --limit 200 --json number,headRefName,createdAt</code> before counting, and if the group appears under another branch, count that one and record its name. Two things survey item 15 established and this brief did not know: major CI-tooling bumps go to a <strong>separate <code>renovate/major-ci-tooling</code> branch</strong> (#492, 2026-11-30), which the narrow query does not match and which the superset is how you will find, so say whether a major bump moved a digest as well; and the group is <strong>not strictly monthly</strong> -- #513 was created Saturday 2026-12-05 with no <code>ci-tooling</code> pull request on 2026-12-01 -- so count by creation date inside the window and do not expect, or report, one pull request per month. December's window so far holds #513 alone, which did move digests; #490 (2026-11-30) is just outside it. An empty narrow result while the superset has grouped CI-tooling pull requests in the window is a measurement failure, not a zero. Keep those created from 2026-12-01 to 2027-01-31 inclusive, and for each say whether it moved an action digest (<code>gh pr diff &lt;n&gt; \| grep -E '^\+.*uses:.*@[0-9a-f]{40}'</code> prints a line). Record in this section the number, creation date and digest lines of each, the count per month, and whether any digest update arrived outside the group, which is the failure open question 4 asks about (<code>gh pr list --repo shakenfist/development --state all --author shakenfist-bot --search 'created:2026-12-01..2027-01-31'</code>, the account that opened #407 and #426, minus the grouped ones). Then put the answer under open question 4 in the Open questions section. Commit subject: <code>Record the two-window digest volume.</code></td>
 </tr>
 </tbody>
 </table>
+<p><strong>Execution notes.</strong></p>
+<ul>
+<li>2026-12-23 (AEDT). Back brief gate 1 answered yes: a new
+  <code>action_pinning</code> family module, as decision 1 set out, with no
+  ratchet baseline moved. Gate 2 is not yet due -- it gates the merge.
+  Step 4a ran as briefed, at medium effort on sonnet, in the worktree
+  <code>development-wt-wrt-phase-04</code>. <strong>Step 4b did not run and could not</strong>:
+  it is dated on or after 2027-02-01, so this phase stays
+  <code>In progress</code> rather than reaching <code>Complete</code>.</li>
+<li>One scope split, decided by the management session rather than the
+  plan: the row ends by telling the step to run
+  <code>tools/audit-snapshot.sh</code> over the matrix, and that was kept here
+  instead, because it is a verification of the step rather than part
+  of building it and it clones thirty repositories.</li>
+<li><strong>The fleet count is 14, and the first measurement of it was wrong
+  in a way worth recording.</strong> <code>tools/audit-snapshot.sh</code> takes a
+  directory of checkouts, and run against this machine's working
+  clones it measured stale trees: eleven of the fourteen carriers were
+  behind their default branch, divergulent by 26 commits, and its
+  findings came back as <code>build-bts.yml</code> references that its default
+  branch does not have. The count still read 14, which is how a stale
+  measurement passes for a good one. Re-run against 27 fresh shallow
+  clones it is 14 again and divergulent fails on <code>softprops</code> like the
+  other twelve, agreeing with the independent <code>gh api</code> probe the
+  2026-12-23 survey took. Three repositories could not be cloned
+  (instar-testdata, magnolia, occystrap-testdata) and were
+  <code>not_applicable</code> in the clone run in any case. The lesson for any
+  later step: the tool's own usage note points at <code>~/src/shakenfist</code>,
+  and that directory is a set of working clones, not a mirror of the
+  fleet's default branches.</li>
+<li>No other criterion's verdict moved anywhere in the fleet, before or
+  after, on either set of clones. That is what the before-and-after
+  procedure exists to establish and it is the step's main safety
+  result.</li>
+<li>Five judgement calls the step made that the brief did not settle,
+  all reviewed and kept. <code>applies()</code> asks git for the tracked-manifest
+  list only when a manifest is on disk, because listing the index on a
+  non-checkout turns the check into a tool failure and
+  <code>test_metadata.py</code>'s pinned tool-failure list is not this step's to
+  edit; where a manifest does exist and git is broken it still raises,
+  which is honest. <code>indented_block()</code> does not recognise a <code>runs:</code> key
+  carrying a trailing comment, so comments are stripped first -- the
+  same workaround <code>release.py:489</code> already uses, and consistent with
+  <code>steps_region()</code>'s docstring, which records the decision not to
+  widen <code>indented_block()</code> because 38 readers depend on it. The
+  job-level <code>uses:</code> is read from the job's shallowest-indent keys as
+  <code>jobs_inheriting_secrets()</code> does, rather than from the unanchored
+  <code>JOB_USES_RE</code> the brief named. A manifest is reported by its
+  directory name, which the brief left undefined. Identical findings
+  are de-duplicated.</li>
+<li><strong>A recorded gap, not fixed</strong>: steps in flow style
+  (<code>- {uses: owner/repo@v1}</code>) are not read, so an unpinned reference
+  written that way would pass. Nothing in the fleet writes flow style,
+  the checker is line based throughout by design, and widening it
+  would mean parsing YAML. The spec says so plainly, because a silent
+  pass is the failure mode this phase's second risk names.</li>
+<li>Sixteen mutants were run against a copy, all killed; removing the
+  manifest walk and losing the <code>runs:</code> block are both caught by
+  <code>test_composite_action_unpinned</code>. One mutant -- the job call read at
+  any depth -- survived the first pass because the test could not
+  distinguish it, and the test was rewritten rather than the mutant
+  excused. 34 tests in <code>scripts/tests/test_action_pinning.py</code>.</li>
+<li>This repository has no tracked action manifest at all, so the
+  composite-action path is exercised here only by the step's own
+  fixtures. <code>shakenfist/actions</code> has manifests and is in the matrix,
+  which is where that path meets real data.</li>
+</ul>
 <p><strong>Risks and mitigations.</strong></p>
 <ul>
 <li><em>The sweep slips, and this phase stays <code>Blocked</code> for months.</em> That
@@ -18590,16 +18859,30 @@ question 4 and which nothing could shorten. Out: everything phase
   4a's commit states the count from <code>tools/audit-snapshot.sh</code>. If any
   failing repository is not explained by an open pin pull request, the
   management session holds the merge and lists them, because each one
-  becomes an auto-filed issue.</li>
+  becomes an auto-filed issue. <strong>This has now happened</strong>: survey item
+  14 found 14 such repositories on 2026-12-23 and an open pin pull
+  request in none of them, so the rule is firing as designed rather
+  than being tested. Decision 4 is the answer, and the probe under
+  the definition of done is how the gate is read rather than
+  remembered.</li>
 <li><em>4b's date passes unnoticed.</em> Nothing in this plan's hold watches
   2027-02-01, and 4b is the one step the hold does not excuse. A
   dated <code>plan-blockers</code> note carries the date. A slip delays the
   answer rather than losing it: <code>gh pr list</code> with a <code>created:</code> range
   answers as well in March as in February.</li>
 </ul>
-<p><strong>Back brief gate.</strong> Decision 1 is cheap to change now and costly
-once 4a has written the module, its tests and its registration.
-Confirm a new <code>action_pinning</code> family before 4a runs.</p>
+<p><strong>Back brief gate.</strong> Two gates.</p>
+<ol>
+<li>Decision 1 is cheap to change now and costly once 4a has written
+   the module, its tests and its registration. Confirm a new
+   <code>action_pinning</code> family before 4a runs.</li>
+<li>Decision 4 decides when 4a merges, not whether it is written, so
+   it gates the pull request rather than the step. Before merging 4a,
+   run the probe below and report its count to the operator. A
+   non-empty result is not a reason to rewrite the criterion; it is a
+   reason to wait, or to be told to go anyway. Do not let a long
+   review cycle turn that into an implicit yes.</li>
+</ol>
 <p><strong>Definition of done.</strong></p>
 <ul>
 <li><code>pre-commit run --all-files</code> passes with <code>tools/source-size-baseline</code>
@@ -18621,6 +18904,21 @@ Confirm a new <code>action_pinning</code> family before 4a runs.</p>
   the first scheduled audit after it reports that number.</li>
 <li>This repository passes <code>third-party-action-pinning</code> on the day step
   4a lands.</li>
+<li>Every repository the criterion fails on the day 4a merges has a pin
+  pull request open or merged, which decision 4 expects the January
+  2027 window to supply. This is read rather than recalled, and the
+  instrument is one that already exists: once 4a is written, run
+  <code>tools/audit-snapshot.sh</code> and <code>--diff</code> against fresh clones of the
+  matrix, which the brief requires anyway, and read the
+  <code>third-party-action-pinning</code> column. The criterion is its own best
+  probe, so no throwaway script is committed for this and 4a's file
+  list does not grow. Before 4a is written, the same question is
+  answered by walking each default branch's <code>.github/workflows/</code> with
+  <code>gh api</code> and applying 4a's own finding rule -- remote reference,
+  owner not <code>shakenfist</code> case-insensitively, the part after <code>@</code> not
+  40 lowercase hex characters -- which is how survey item 14's count
+  of 14 was taken. The gate is met when that count is zero, or when
+  every repository in it has a pin pull request.</li>
 <li><code>.github/workflows/renovate.yml</code> and
   <code>templates/renovate/renovate.yml</code> no longer exist, and the root
   <code>renovate.json</code> rule that kept their <code>dtolnay/rust-toolchain</code>
@@ -19785,7 +20083,7 @@ Enforcement table above and in Future work.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Roll the <code>mermaid-lint</code> caller stub out to the repositories still running their own copy. <strong>Re-probed 2026-12-09: there are six, not the eight this brief was written for and not the seven of the 2026-12-04 re-read.</strong> Two carriers converted themselves while the step sat, outside this plan: hunkydory on 2026-12-03 (<code>5fa0cf4d</code>) and clingwrap on 2026-12-05 via its own pull request #168 (<code>04ce3947</code>, merged 19:18:50 UTC), the day before the audit run that would have filed its issue. Re-probe the set again before working the step, and expect it to have shrunk: a carrier can leave without 6f doing anything, which is the driver below working rather than a surprise. Added 2026-12-02, because the work was owned by no step: 6c's brief said "one pull request per repository", execution cut 6c to <code>actions</code> and <code>development</code> by Mikal's decision, the execution note handed the rest to "6e's shape", and neither 6e's brief nor the rollout-order paragraph ever named them. The six, confirmed on 2026-12-09 by probing each default branch for <code>.github/workflows/mermaid-lint.yml</code> by exit status and reading its blob sha: <strong>cloudgood, instar, kerbside, occystrap, ryll and shakenfist</strong>, at three distinct versions (<code>662b844</code> in instar, kerbside, occystrap and ryll; <code>cd4a6fc</code> cloudgood; <code>2711871</code> shakenfist). All six still run <code>./tools/mermaid-lint.sh</code> and name no <code>uses: shakenfist/actions/mermaid-lint</code>, so all six fail <code>mermaid-lint-ci</code> under the criterion 6c landed. The 2026-12-02 count of eight at four versions, and its <code>29408a6</code> for ryll, were both wrong when written: ryll's own Pin dependencies commit <code>2e90a886</code> had moved it to <code>662b844</code> on 2026-11-30, two days before the brief claimed to probe it. That is the second instance in this plan of a per-repository sha recorded without being read, so probe, do not recall. Converted and out of scope: development, clingwrap and hunkydory, all at <code>b03b52d</code>. <code>shakenfist/actions</code> carries its own non-caller copy (<code>9b196cf</code>) for the lane that lints the action itself, which <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/498" title="GitHub Issue: shakenfist/development #498">development#498</a> owes a recorded exception and which the audit has filed as <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/296" title="GitHub Issue: shakenfist/actions #296">actions#296</a> -- that one is not 6f's to convert. <strong>The driver is the weekly audit, not a sweep from here</strong>, which is the mechanism this plan records nowhere else: <code>consistency-audit.yml</code> runs Sunday 18:00 UTC (the <code>schedule:</code> cron in <code>.github/workflows/consistency-audit.yml</code>), its last run before 6c was 2026-11-29 23:27 UTC, so the first run to see the new criterion was 2026-12-06. <strong>That run happened and the driver worked</strong>: it started 2026-12-06 23:42 UTC (the cron slips a few hours) and filed a <code>Consistency: Mermaid diagrams linted in CI</code> issue (the criterion's <code>issue_title</code>, <code>scripts/audit/checks/mermaid_lint.py:228</code>) in each of the six carriers -- <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/cloudgood/issues/42" title="GitHub Issue: shakenfist/cloudgood #42">cloudgood#42</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/instar/issues/1054" title="GitHub Issue: shakenfist/instar #1054">instar#1054</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/kerbside/issues/806" title="GitHub Issue: shakenfist/kerbside #806">kerbside#806</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/234" title="GitHub Issue: shakenfist/occystrap #234">occystrap#234</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/879" title="GitHub Issue: shakenfist/ryll #879">ryll#879</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/shakenfist/issues/5217" title="GitHub Issue: shakenfist/shakenfist #5217">shakenfist#5217</a> -- plus <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/296" title="GitHub Issue: shakenfist/actions #296">actions#296</a> for its own lane. All seven were open on 2026-12-09, and clingwrap and hunkydory have none, which fits their having converted first. So the issues 6f was told to wait for exist: work them with the <code>consistency-fix</code> skill, one pull request per repository, and close each issue from its pull request. Two things 6c learned on a real runner and this step will hit once per remaining carrier. A caller cannot resolve <code>shakenfist/actions/mermaid-lint@main</code> until the callee is on that repository's default branch -- it is, since <code>8d7cea6</code> -- and GitHub does not re-trigger an open pull request when another repository's default branch moves, so a lane that went red before the callee merged stays red until the job is re-run by hand. And each repository keeps its own legitimate adaptation: shakenfist's two <code>'!docs/components/**'</code> lines are a path filter, so they stay in the caller's <code>on:</code> or in <code>tools/mermaid-lint-exclude</code>, which the script already reads. Carry no repository's <code>tools/mermaid-lint.sh</code> deletion into a pull request that also edits <code>REVIEWS.md</code> or <code>.vscode/</code> weAudit files. This step touches no file in this repository and no template, so it is independent of 6e and may run alongside it. Record each landing in this section. Commit subject: one per repository, in that repository: <code>Make mermaid lint a shared workflow.</code></td>
+<td>Roll the <code>mermaid-lint</code> caller stub out to the repositories still running their own copy. <strong>Re-probed 2026-12-09: there are six, not the eight this brief was written for and not the seven of the 2026-12-04 re-read.</strong> Two carriers converted themselves while the step sat, outside this plan: hunkydory on 2026-12-03 (<code>5fa0cf4d</code>) and clingwrap on 2026-12-05 via its own pull request #168 (<code>04ce3947</code>, merged 19:18:50 UTC), the day before the audit run that would have filed its issue. Re-probe the set again before working the step, and expect it to have shrunk: a carrier can leave without 6f doing anything, which is the driver below working rather than a surprise. Added 2026-12-02, because the work was owned by no step: 6c's brief said "one pull request per repository", execution cut 6c to <code>actions</code> and <code>development</code> by Mikal's decision, the execution note handed the rest to "6e's shape", and neither 6e's brief nor the rollout-order paragraph ever named them. The six, confirmed on 2026-12-09 by probing each default branch for <code>.github/workflows/mermaid-lint.yml</code> by exit status and reading its blob sha: <strong>cloudgood, instar, kerbside, occystrap, ryll and shakenfist</strong>, at three distinct versions (<code>662b844</code> in instar, kerbside, occystrap and ryll; <code>cd4a6fc</code> cloudgood; <code>2711871</code> shakenfist). All six still run <code>./tools/mermaid-lint.sh</code> and name no <code>uses: shakenfist/actions/mermaid-lint</code>, so all six fail <code>mermaid-lint-ci</code> under the criterion 6c landed. The 2026-12-02 count of eight at four versions, and its <code>29408a6</code> for ryll, were both wrong when written: ryll's own Pin dependencies commit <code>2e90a886</code> had moved it to <code>662b844</code> on 2026-11-30, two days before the brief claimed to probe it. That is the second instance in this plan of a per-repository sha recorded without being read, so probe, do not recall. Converted and out of scope: development, clingwrap and hunkydory, all at <code>b03b52d</code>. <code>shakenfist/actions</code> carries its own non-caller copy (<code>9b196cf</code>) for the lane that lints the action itself, which <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/498" title="GitHub Issue: shakenfist/development #498">development#498</a> owes a recorded exception and which the audit has filed as <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/296" title="GitHub Issue: shakenfist/actions #296">actions#296</a> -- that one is not 6f's to convert. <strong>The driver is the weekly audit, not a sweep from here</strong>, which is the mechanism this plan records nowhere else: <code>consistency-audit.yml</code> runs Sunday 18:00 UTC (the <code>schedule:</code> cron in <code>.github/workflows/consistency-audit.yml</code>), its last run before 6c was 2026-11-29 23:27 UTC, so the first run to see the new criterion was 2026-12-06. <strong>That run happened and the driver worked</strong>: it started 2026-12-06 23:42 UTC (the cron slips a few hours) and filed a <code>Consistency: Mermaid diagrams linted in CI</code> issue (the criterion's <code>issue_title</code>, <code>scripts/audit/checks/mermaid_lint.py:228</code>) in each of the six carriers -- <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/cloudgood/issues/42" title="GitHub Issue: shakenfist/cloudgood #42">cloudgood#42</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/instar/issues/1054" title="GitHub Issue: shakenfist/instar #1054">instar#1054</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/kerbside/issues/806" title="GitHub Issue: shakenfist/kerbside #806">kerbside#806</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/234" title="GitHub Issue: shakenfist/occystrap #234">occystrap#234</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/879" title="GitHub Issue: shakenfist/ryll #879">ryll#879</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/shakenfist/issues/5217" title="GitHub Issue: shakenfist/shakenfist #5217">shakenfist#5217</a> -- plus <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/296" title="GitHub Issue: shakenfist/actions #296">actions#296</a> for its own lane. All seven were open on 2026-12-09, and clingwrap and hunkydory have none, which fits their having converted first. So the issues 6f was told to wait for exist: work them with the <code>consistency-fix</code> skill, one pull request per repository, and close each issue from its pull request. Two things 6c learned on a real runner and this step will hit once per remaining carrier. A caller cannot resolve <code>shakenfist/actions/mermaid-lint@main</code> until the callee is on that repository's default branch -- it is, since <code>8d7cea6</code> -- and GitHub does not re-trigger an open pull request when another repository's default branch moves, so a lane that went red before the callee merged stays red until the job is re-run by hand. And each repository keeps its own legitimate adaptation: shakenfist's two <code>'!docs/components/**'</code> lines are a path filter, so they stay in the caller's <code>on:</code> or in <code>tools/mermaid-lint-exclude</code>, which the script already reads. Carry no repository's <code>tools/mermaid-lint.sh</code> deletion into a pull request that also edits <code>REVIEWS.md</code> or <code>.vscode/</code> weAudit files. This step touches no file in this repository and no template, so it is independent of 6e and may run alongside it. <strong>Four of the six have landed</strong> (recorded 2026-12-23, by probing each default branch rather than from the issue list): <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/instar/issues/1092" title="GitHub Issue: shakenfist/instar #1092">instar#1092</a> (<code>f4630ef</code>), <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/kerbside/issues/818" title="GitHub Issue: shakenfist/kerbside #818">kerbside#818</a> (<code>ed43fa7</code>), <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/893" title="GitHub Issue: shakenfist/ryll #893">ryll#893</a> (<code>43107e0</code>) and <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/shakenfist/issues/5247" title="GitHub Issue: shakenfist/shakenfist #5247">shakenfist#5247</a> (<code>6fad1fa</code>), each closing the audit issue filed in its own repository. <strong>Two remain</strong>: cloudgood (<code>cd4a6fc</code>, issue #42 open) and occystrap (<code>662b844</code>, issue #234 open), both still running <code>./tools/mermaid-lint.sh</code> and naming no <code>uses: shakenfist/actions/mermaid-lint</code>. instar, kerbside and ryll converged on <code>b03b52d</code>, the blob the carriers that converted themselves already held; shakenfist is <code>1e01aee</code> because it keeps the two <code>'!docs/components/**'</code> path filters this brief predicted it would, which is the legitimate adaptation surviving the conversion rather than drift. Record each remaining landing in this section. Commit subject: one per repository, in that repository: <code>Make mermaid lint a shared workflow.</code></td>
 </tr>
 </tbody>
 </table>
@@ -20139,6 +20437,26 @@ Enforcement table above and in Future work.</p>
   findings, so the definition-of-done item on that criterion holds;
   <code>review-coverage</code> moves 15 to 17 for the two new in-scope files,
   which a prune run clears.</li>
+<li>2026-12-23. Step 6f is four of six, recorded from a fresh probe of
+  each default branch rather than from the issue list, which would
+  have been enough here but was not the thing the brief asked for.
+  The four that converted did so between 2026-12-09 and 2026-12-12,
+  each through the consistency issue the 2026-12-06 audit filed, so
+  the driver this step was built around has now carried two thirds of
+  the rollout without a sweep from here. cloudgood and occystrap are
+  what is left, and their issues are still open. The brief's own
+  prediction that the carrier set shrinks while the step sits has now
+  held three times -- eight to seven to six to two -- so re-probe
+  before working it rather than reading a count out of this file.
+  6e has landed nothing: <code>shakenfist/actions</code> still has no <code>codeql</code>
+  directory, <code>CONVERTED_TEMPLATES</code> still holds its three entries, and
+  <code>templates/test-drift-fix/*.yml</code> still has no
+  <code>--- per-repository settings ---</code> markers, so not even the first of
+  that template's three ordered pull requests has happened. Also
+  settled: <code>actions</code>#296, the exception <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/498" title="GitHub Issue: shakenfist/development #498">development#498</a> asks for, was
+  closed 2026-12-14, and <code>0a6df7f</code> on main (via #538) appears to have
+  delivered it, so #498 is probably closable -- read its ask against
+  that diff before closing it, which this phase does not do.</li>
 </ul>
 <p><strong>Risks and mitigations.</strong></p>
 <ul>

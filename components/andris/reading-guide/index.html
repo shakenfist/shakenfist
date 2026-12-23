@@ -1359,10 +1359,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#andrissrcserverchannelrs" class="md-nav__link">
+  <a href="#andrissrcserverchannelmodrs-and-channelackrs" class="md-nav__link">
     <span class="md-ellipsis">
       
-        andris/src/server/channel.rs
+        andris/src/server/channel/mod.rs and channel/ack.rs
       
     </span>
   </a>
@@ -2557,6 +2557,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../several-clients/" class="md-nav__link">
         
   
@@ -2593,10 +2621,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -2614,8 +2642,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2676,10 +2704,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -2697,8 +2725,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5464,6 +5492,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -17275,10 +17331,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#andrissrcserverchannelrs" class="md-nav__link">
+  <a href="#andrissrcserverchannelmodrs-and-channelackrs" class="md-nav__link">
     <span class="md-ellipsis">
       
-        andris/src/server/channel.rs
+        andris/src/server/channel/mod.rs and channel/ack.rs
       
     </span>
   </a>
@@ -18412,11 +18468,11 @@ events on the root window and reports each rectangle to a <code>DamageHub</code>
 (<code>platform/damage.rs</code>), which rounds it out to 64x64 tiles in every
 subscriber's pending <code>Region</code>. The display channel (<code>server/display.rs</code>)
 holds one <code>DamageSubscription</code>. When damage is pending, the frame
-interval has passed, the ack window (<code>server/channel.rs</code>) has room and
-the byte budget has room for a frame of the last one's size,
-it takes the damage and asks the platform to capture those tiles, on the
-blocking pool. The capture thread (<code>platform/x11/capture.rs</code>) reads them
-with MIT-SHM (<code>platform/x11/shm.rs</code>) or <code>GetImage</code>. The update encoder
+interval has passed, the ack window (<code>server/channel/ack.rs</code>) has
+room and the byte budget has room for a frame of the last one's size,
+it takes the damage and asks the platform to capture those tiles, on
+the blocking pool. The capture thread (<code>platform/x11/capture.rs</code>)
+reads them with MIT-SHM (<code>platform/x11/shm.rs</code>) or <code>GetImage</code>. The update encoder
 (<code>server/updates/</code>) compares the capture with its shadow of what the
 client already shows, merges the changed tiles into at most 32
 rectangles, cuts a rectangle whose tiles hold different kinds of
@@ -18584,14 +18640,16 @@ for multimedia time.</p>
 accepts. This is how kerbside compatibility is enforced by construction:
 a channel's connection can only send its own enum's variants, and the
 test <code>opcodes_are_named_by_ryll</code> checks that ryll's
-<code>logging::message_names</code> names every one. Read it before <code>channel.rs</code>,
+<code>logging::message_names</code> names every one. Read it before <code>channel/mod.rs</code>,
 which is generic over <code>ServerOpcode</code> and <code>AckedOpcode</code>. Note that
 playback has no <code>SET_ACK</code> and so is not an <code>AckedOpcode</code>.</p>
-<h3 id="andrissrcserverchannelrs"><code>andris/src/server/channel.rs</code><a class="headerlink" href="#andrissrcserverchannelrs" title="Permanent link">&para;</a></h3>
+<h3 id="andrissrcserverchannelmodrs-and-channelackrs"><code>andris/src/server/channel/mod.rs</code> and <code>channel/ack.rs</code><a class="headerlink" href="#andrissrcserverchannelmodrs-and-channelackrs" title="Permanent link">&para;</a></h3>
 <p><code>ChannelConn&lt;O&gt;</code> owns a channel's socket: framing with ryll's
 <code>make_message</code> and <code>ReceiveBuffer</code>, the messages every channel handles
-itself (<code>PONG</code>, <code>ACK_SYNC</code>, <code>ACK</code>, <code>DISCONNECTING</code>), and the ack window.
-<code>drive()</code> races a handler against session cancellation and records which
+itself (<code>PONG</code>, <code>ACK_SYNC</code>, <code>ACK</code>, <code>DISCONNECTING</code>). The ack window
+lives in <code>ack.rs</code>, and <code>ChannelConn</code>'s tests in <code>tests.rs</code>.
+<code>drive()</code> races a handler against session cancellation, gives a cancelled
+handler <code>CANCEL_CLOSE_GRACE</code> to end its own stream, and records which
 channel closed first, and why. Look at the cancel-safety claims, which
 the display loop depends on: <code>recv()</code> and <code>wait_for_room()</code> keep
 anything they have read, while <code>send()</code> is not cancel-safe and must run

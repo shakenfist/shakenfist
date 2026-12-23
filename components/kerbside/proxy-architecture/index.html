@@ -1215,6 +1215,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving a Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/several-clients/" class="md-nav__link">
         
   
@@ -1251,10 +1279,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
             
   
   
@@ -1272,8 +1300,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_10">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1334,10 +1362,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_11" id="__nav_3_4_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_12" id="__nav_3_4_12_label" tabindex="0">
             
   
   
@@ -1355,8 +1383,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4122,6 +4150,34 @@
     
   
     Audit: Test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/third-party-action-pinning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Third-party action pinning
   
 
     
@@ -8469,6 +8525,17 @@
   
     <nav class="md-nav" aria-label="Connection State Machine">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-a-connection-may-hold-before-it-is-authorized" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a connection may hold before it is authorized
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#link-capabilities" class="md-nav__link">
@@ -16227,6 +16294,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#what-a-connection-may-hold-before-it-is-authorized" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a connection may hold before it is authorized
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#link-capabilities" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16784,6 +16862,77 @@ has these reasons:</p>
 <p>The connection registers in the session registry (<code>session.rs</code>) under its
 <code>session_id</code> after authorization and deregisters on teardown, so the control
 plane can drop it (see "Session termination" below).</p>
+<h3 id="what-a-connection-may-hold-before-it-is-authorized">What a connection may hold before it is authorized<a class="headerlink" href="#what-a-connection-may-hold-before-it-is-authorized" title="Permanent link">&para;</a></h3>
+<p>Two concurrency bounds sit on that sequence, one either side of step 3,
+and they behave differently on purpose.</p>
+<table>
+<thead>
+<tr>
+<th>Bound</th>
+<th>Covers</th>
+<th>Over the bound</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Handshake admission (<code>limits.rs</code>), per source address</td>
+<td>TLS accept complete through step 3, plus the session-permit wait</td>
+<td>closed at once</td>
+<td>off (<code>PROXY_PREAUTH_PER_ADDRESS</code>, 0 disables)</td>
+</tr>
+<tr>
+<td>Handshake admission, global</td>
+<td>TLS accept complete through step 3, plus the session-permit wait</td>
+<td>closed at once</td>
+<td>1000</td>
+</tr>
+<tr>
+<td>Session cap (<code>MAX_CONCURRENT_SESSIONS</code>)</td>
+<td>steps 4–5, once authorized</td>
+<td>waits up to 30 seconds for a permit, then the client is refused</td>
+<td>1000</td>
+</tr>
+</tbody>
+</table>
+<p>The admission bound does not cover the TLS handshake itself: a connection
+stalling inside TLS is bounded only by the accept timeout, one spawned task
+per accepted socket, so admission is not a complete answer to socket
+exhaustion. The two pools are independent, so the process can hold 1000
+handshakes and 1000 relaying sessions at once; size file descriptors and
+memory for the sum.</p>
+<p>The 30-second handshake timeout applies to each step, not to the whole
+handshake. The permit wait is bounded by it alone; a slot's total lifetime is
+the sum of the steps, up to about two and a quarter minutes (link read 30s,
+reply and ticket 30s, RegisterChannel 15s, AuthorizeConnection 30s, permit
+wait 30s), of which roughly 75 seconds can be spent by a peer that never
+authenticates.
+Size the global bound for that turnover, not for 30 seconds.</p>
+<p>The per-address bound is what stops one remote client pinning the global
+bound: with it set to 64, filling the global bound takes sixteen addresses
+rather than one. It is off by default (see below), and wants a generous
+value when enabled, because a SPICE session opens a connection per
+channel. IPv6 peers are counted by their /64, since one host usually
+controls the whole prefix.</p>
+<p><strong>The bound sees the TCP peer, not the client.</strong> Behind HAProxy in TCP mode
+(as in the Kolla-Ansible deployment, which does not use the PROXY protocol)
+or any NAT, every client arrives from one address, so the per-address bound
+would become a cap on the whole deployment's concurrent handshakes, and a
+reconnect storm would be refused where it once queued. That is why the
+bound defaults to off: only a deployment whose proxy sees real client
+addresses should set <code>PROXY_PREAUTH_PER_ADDRESS</code> (64 is a reasonable
+start), and every other deployment relies on the global bound.</p>
+<p>A full session cap can therefore surface as <code>reason="global"</code> refusals of
+unrelated clients: authorized connections waiting for a session permit still
+hold their handshake slots (for up to 30 seconds each). When diagnosing
+<code>global</code> refusals, check <code>reason="session_cap"</code> alongside them.</p>
+<p>Admission refuses rather than queues, which is also what makes it visible:
+a refusal is counted by reason in
+<code>kerbside_proxy_preauth_refused_total{reason}</code> (<code>global</code>, <code>per_address</code>, or
+<code>session_cap</code> for an authorized client that waited out the handshake timeout
+for a session-cap permit), where queueing behind someone else's stalled
+handshake showed up nowhere at all. A refusal at the global bound is also
+logged at warning level. The global bounds are compiled in, as the session cap has always been.</p>
 <h3 id="link-capabilities">Link capabilities<a class="headerlink" href="#link-capabilities" title="Permanent link">&para;</a></h3>
 <p>The client leg's link reply has to be sent before the backend is known: it
 carries the RSA key the client encrypts its ticket to, and the ticket is what
@@ -17267,9 +17416,12 @@ application-level SPICE firewall, on by default.</p>
   are left to future body (L2) validation; L1 checks only the type and
   whether the channel is permitted.</li>
 <li><strong>The idle-read timeout (15 minutes) is a backstop</strong> against a silent
-  client holding a connection permit forever. A client that trickles
+  client holding a session permit forever. A client that trickles
   bytes slowly is bounded instead by the size of the permit pool and the
-  16 MiB absolute frame guard.</li>
+  16 MiB absolute frame guard. A client that goes silent <em>before</em>
+  authorizing holds no session permit at all, only a handshake slot with
+  its own bound (see "What a connection may hold before it is
+  authorized").</li>
 </ul>
 <p>The rules were checked against real traffic before they shipped
 enforcing. On 2026-07-07 a remote-viewer session through the proxy in
@@ -17526,7 +17678,7 @@ balancer.</p>
    (no explicit termination) is never pushed — expiry only blocks new
    connections.</li>
 <li><strong>Rust proxy</strong> (<code>session.rs::SessionRegistry</code>, <code>rpc.rs::
-   run_proxy_control</code>): a <code>Mutex&lt;HashMap&lt;session_id, CancellationToken&gt;&gt;</code>
+   run_proxy_control_forever</code>): a <code>Mutex&lt;HashMap&lt;session_id, CancellationToken&gt;&gt;</code>
    refcounted across the session's live channels (one entry per session,
    incremented on each channel's registration, decremented and removed on
    the last channel's teardown). Receiving <code>TerminateSession</code> cancels the
@@ -17543,6 +17695,33 @@ balancer.</p>
 <p>A merely-expired (not explicitly terminated) token is never pushed as a
 <code>TerminateSession</code>, so natural token expiry does not tear a live session
 down mid-use — only an explicit API terminate does.</p>
+<p><strong>The stream is supervised, because losing it is silent.</strong> Nothing else
+about a proxy node changes when its <code>ProxyControl</code> stream goes away: it
+keeps accepting connections, authorizing them and relaying them, and the
+only difference is that terminations no longer arrive. A daemon that
+is not up yet when the proxy starts, or a restart that drops the stream
+later, would leave that node deaf to <code>TerminateSession</code> for the life of the
+process, so <code>run_proxy_control_forever</code> reopens it, with backoff from one second to thirty, reset once a
+stream has lasted a minute (heartbeats keep a working stream well past
+that, while a daemon that accepts and immediately drops the stream does
+not, so the backoff grows rather than spinning a reconnect per second).
+<code>kerbside_proxy_control_stream_up</code> (exported at 0 from process start, so a
+node that never gets a stream is alertable) exports the state and
+<code>kerbside_proxy_control_stream_opens_total</code> counts the reopens, which is
+what makes a node with no stream something a deployment can alert on.</p>
+<p><strong>Every unary control-plane RPC, and the opening of the <code>ProxyControl</code>
+stream, carries its own deadline</strong> (15 seconds,
+<code>rpc.rs::RPC_TIMEOUT</code>; <code>AuthorizeConnection</code> gets 30 seconds,
+<code>rpc.rs::AUTHORIZE_TIMEOUT</code>, because the daemon may be minting a ticket for
+up to <code>MINT_DEADLINE</code>), counted by <code>kerbside_proxy_rpc_timeouts_total{rpc}</code>
+when it is reached; for <code>rpc="ProxyControl"</code> that counts failed opens, not a
+dropped stream. A daemon that has crashed fails calls at once; one that is hung answers nothing, and
+without a deadline the calling connection task waits for as long as that
+lasts, holding the concurrency permit it was given. The deadline is per
+call and never channel-wide, because a channel-wide timeout would also
+bound the open stream, which is meant to stay open. It is longer than the
+10-second shutdown drain, so against a hung daemon the drain expires rather
+than finishing.</p>
 <h3 id="graceful-drain-on-shutdown">Graceful drain on shutdown<a class="headerlink" href="#graceful-drain-on-shutdown" title="Permanent link">&para;</a></h3>
 <p>On SIGTERM, the proxy's <code>shutdown_signal</code> future resolving triggers the
 same teardown path used for termination: it stops the listeners from
