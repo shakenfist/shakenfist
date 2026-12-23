@@ -32,7 +32,7 @@ function log {
 # have stopped. Kernel threads such as [ata_sff] and the kvm helpers no
 # longer need excluding because they cannot match the pattern.
 #
-# shakenfist/tests/test_nodelifecycle_shell.py runs this function against a
+# shakenfist/tests/tools/test_nodelifecycle_shell.py runs this function against a
 # recorded listing, including the line from the issue.
 function sf_processes {
     grep -E '([/ ]|\[)sf-[a-z]|/srv/shakenfist/venv/bin/' | grep -v 'sf-agent' || true

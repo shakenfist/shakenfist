@@ -17,7 +17,7 @@ flakes.
 is kept here rather than in that test for the reason ``retries.py``
 gives for itself: this module imports nothing from the rest of the
 suite and nothing from ``shakenfist_client``, so
-``shakenfist/tests/test_ci_saturation.py`` can load it by path and
+``shakenfist/tests/tools/test_ci_saturation.py`` can load it by path and
 exercise its boundaries directly. The functional suite is a client of a
 deployed cluster and cluster CI only runs in the merge queue, so logic
 which lives in a test module there cannot be checked before merging.
@@ -28,7 +28,7 @@ three constants beside it) and the function which says which of them a
 deployed cluster misses. That one reads the whole ``per_node`` mapping
 and the ``GET /nodes`` list rather than a single entry, but it is the
 same kind of thing -- arithmetic over a published reading, with no cluster
-needed to check it -- so ``shakenfist/tests/test_ci_structural_minimum.py``
+needed to check it -- so ``shakenfist/tests/tools/test_ci_structural_minimum.py``
 exercises those boundaries in ``pre-commit`` instead of in a merge-queue
 cluster job.
 
@@ -40,7 +40,7 @@ verdict is only ever reached on the weekly lane which carries a
 provider, so a mistake in it cannot be found on a pull request at all --
 and the two ways of getting it wrong are a merge gate which fails on
 every cluster and a skip indistinguishable from coverage which has never
-worked. ``shakenfist/tests/test_ci_oidc_login_guard.py`` exercises it
+worked. ``shakenfist/tests/tools/test_ci_oidc_login_guard.py`` exercises it
 over every roster shape the fleet can present.
 
 A fourth thing is here for the sharpest version of it again.
@@ -52,7 +52,7 @@ Both used to skip (issue 5110), so a regression in the admission
 filters arrived as a green run and nothing counted how often it
 happened. The verdict is reached from the scheduler's own per-stage
 ``dropped`` payloads rather than from the topology, and
-``shakenfist/tests/test_ci_affinity_reading.py`` exercises it over every
+``shakenfist/tests/tools/test_ci_affinity_reading.py`` exercises it over every
 shape those payloads can take.
 
 A fifth thing joins it, because it is the step before it and has the
@@ -76,7 +76,7 @@ def one_unit_beyond(value, minimum=1):
     """The smallest int that is both >= ``minimum`` and > ``value``.
 
     The contract is exactly those two properties, and
-    ``shakenfist/tests/test_ci_saturation.py`` asserts them directly
+    ``shakenfist/tests/tools/test_ci_saturation.py`` asserts them directly
     rather than asserting particular return values: a request sized from
     this must exceed ``value`` (or the refusal under test never arrives)
     and must stay a request a cluster would entertain at all.

@@ -44,7 +44,7 @@ from shakenfist_ci import load_budget as lb
 # port. The port itself, the scrape timeout and the gauge parser come
 # from load_budget, which already reads unlabelled sf-resources gauges
 # off that port and whose port constant is asserted against the server's
-# real default by shakenfist/tests/test_database_tier_harness.py -- a
+# real default by shakenfist/tests/tools/test_database_tier_harness.py -- a
 # second copy here would be a second thing to keep right.
 HEALTH_GAUGE = 'node_resource_health'
 

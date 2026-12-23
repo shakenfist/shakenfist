@@ -52,7 +52,7 @@ thrown away afterwards, not for this one.
 Only shakenfist_client and requests are imported, because this runs from
 the deployed /srv/shakenfist/venv, which does not carry the test tree's
 dependencies. The pure helpers are exercised by
-shakenfist/tests/test_noderesourcehealth_script.py.
+shakenfist/tests/tools/test_noderesourcehealth_script.py.
 """
 
 import json

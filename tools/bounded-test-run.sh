@@ -112,7 +112,7 @@ esac
 # limit rather than as a budget to divide up.
 #
 # SF_TEST_CGROUP_LIMIT_FILE names a file to read instead, and exists so
-# that shakenfist/tests/test_suite_memory_bounds.py can exercise this
+# that shakenfist/tests/tools/test_suite_memory_bounds.py can exercise this
 # arithmetic anywhere. A real cgroup can only be arranged with a user
 # systemd session, which is exactly what CI does not have, so without a
 # seam the container case would be the one case never tested.

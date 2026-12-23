@@ -745,7 +745,7 @@ operation tests which were still duplicated behind it into
 already been paid by then: `a0cc243ad` fixed a shared poll clock in the smoke
 copy only, and the guest copy's failures were roughly 9% of merge-queue runs
 until somebody read the two files side by side. Both mixins are held in place
-by `shakenfist/tests/test_ci_agentops_shared.py`, which fails if either suite
+by `shakenfist/tests/tools/test_ci_agentops_shared.py`, which fails if either suite
 class stops inheriting one, shadows a shared test, or grows a test of its own
 which is not on its allowed list -- so a test which belongs to both suites
 cannot be written into one of them without the pull request saying so.

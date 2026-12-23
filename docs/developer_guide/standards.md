@@ -330,7 +330,7 @@ Declare the package at the version it currently resolves to and delete
 the generated copy; the reconciler leaves out anything already declared
 above the marker, so the two never fight over one name — two pins for
 one package break resolution as soon as Renovate bumps one of them
-(issues 3398, 3399 and 3462). `shakenfist/tests/test_dependency_declarations.py`
+(issues 3398, 3399 and 3462). `shakenfist/tests/tools/test_dependency_declarations.py`
 asserts both halves of that, and the fleet-wide criterion is
 [the undeclared direct dependency audit](../components/development/audits/undeclared-direct-dependency.md).
 
@@ -458,6 +458,15 @@ external dependencies are replaced with `mock.patch`
 (`shakenfist/tests/mock_mariadb.py` provides the common database fakes).
 Tests live in `shakenfist/tests/` as `test_<subject>.py`, with
 subdirectories for `external_api`, `operations` and `schema`.
+
+Tests of our own machinery live apart from those, in
+`shakenfist/tests/tools/`: the scripts in `tools/`, the CI workflows, the
+functional suite's helpers in `shakenfist/deploy/shakenfist_ci/`, the unit
+test harness, and checks of the documentation or repository structure
+alone. Anything an operator runs is tested outside that directory,
+including the ansible collection and the shipped examples, and so is a
+test which holds product code and its documentation together. No test
+outside `tools/` imports from inside it.
 
 The ansible collection's modules are loaded from source by
 `shakenfist/tests/ansible_module_loader.py`, which also owns the two

@@ -237,7 +237,7 @@ class ClaimAPIMixin:
         test, is deliberate. Every status assertion in this file stays
         as it was written; ``shakenfist_ci.retries`` keeps its
         (status, body) contract and its freedom from ``shakenfist_client``
-        imports, which ``shakenfist/tests/test_ci_claims_headroom.py``
+        imports, which ``shakenfist/tests/tools/test_ci_claims_headroom.py``
         checks by loading it by path; and every request in the file goes
         through a verb, which is the point of the exercise.
         """

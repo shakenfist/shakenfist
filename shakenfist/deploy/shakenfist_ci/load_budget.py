@@ -516,7 +516,7 @@ def unbudgeted_ceiling_qps(defaults, nodes):
 
     Kept in step with BudgetDefaults.unbudgeted_ceiling_qps() in
     shakenfist/schema/database_load_budget.py, and asserted to be so by
-    shakenfist/tests/test_database_tier_harness.py.
+    shakenfist/tests/tools/test_database_tier_harness.py.
     """
     return max(defaults['unbudgeted_fixed_rate_qps'],
                defaults['unbudgeted_fixed_rate_per_node_qps'] * nodes)
@@ -527,7 +527,7 @@ def expected_qps(entry, nodes, standing_instances):
 
     Kept in step with BudgetEntry.expected_qps() in
     shakenfist/schema/database_load_budget.py, and asserted to be so by
-    shakenfist/tests/test_database_tier_harness.py. Clamped at zero because
+    shakenfist/tests/tools/test_database_tier_harness.py. Clamped at zero because
     GetNodeDaemonState/cluster carries a negative cluster term.
     """
     qps = 0.0

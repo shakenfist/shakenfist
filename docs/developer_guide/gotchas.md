@@ -242,7 +242,7 @@ goes away. The network node does neither: `node_is_network_node` in the
 deployment becomes `config.NODE_IS_NETWORK_NODE` at process start and nothing
 reassigns it, so with the role unfilled the `networknode-*` queues go
 undrained rather than draining somewhere else. A guard
-(`shakenfist/tests/test_network_node_not_elected.py`) fails the build on a
+(`shakenfist/tests/tools/test_network_node_not_elected.py`) fails the build on a
 comment or page which calls it elected, because a reader who knows the word
 is used literally elsewhere will believe it here. See
 [network_dispatcher.md](network_dispatcher.md#sf-net-daemon-topology) for

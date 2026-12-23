@@ -192,7 +192,7 @@ BAND_UPPER = 0.70
 # that bound (max 0.417), so gating on it would have failed nothing that was
 # fine, which is the only test worth arming a gate against. That window is
 # the merge matrix's four jobs, and the gate is armed on those shapes alone;
-# see shakenfist/tests/test_headroom_gate_workflow_seams.py.
+# see shakenfist/tests/tools/test_headroom_gate_workflow_seams.py.
 #
 # The *name* of this constant is load-bearing, not only its value.
 # shakenfist/actions's tools/ci_headroom_verdict.sh believes a status of 3

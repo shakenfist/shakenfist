@@ -18,7 +18,7 @@
       with it in cleartext, which kerbside_source refuses unless
       kerbside_allow_insecure_api_url says otherwise: the lane sets it, since
       the mesh of a disposable CI cluster is the trusted private network that
-      opt-out is for. shakenfist/tests/test_ci_deploy_profiles.py checks that
+      opt-out is for. shakenfist/tests/tools/test_ci_deploy_profiles.py checks that
       a profile with a cleartext api_url carries the opt-out.
     * kerbside_url, the console token audience, is sf2's mesh address, and
       kerbside_public_fqdn is that bare address, which earns the proxy
@@ -41,7 +41,7 @@
   Keep it that way if one is changed. kerbside_system_key must differ from
   actions' CI system_key (build-smoke-cluster/action.yml) and be at least 16
   characters; the seed must be at least 32.
-  shakenfist/tests/test_ci_deploy_profiles.py checks these, and the rest of
+  shakenfist/tests/tools/test_ci_deploy_profiles.py checks these, and the rest of
   the profile, offline.
 -#}
 {%- set kerbside_db_password = 'ci-kerbside-db-password-do-not-use-in-production' -%}

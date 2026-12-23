@@ -187,7 +187,7 @@ SSH_OPTS="${SSH_OPTS} -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10"
 # Pinned, and pinned to the same tag tools/idp-lab/docker-compose.yml
 # serves the committed captures from, so the fixtures, the operator
 # guide's walkthrough and CI are all describing one provider version.
-# shakenfist/tests/test_ci_idp_keycloak_seams.py holds the two tags
+# shakenfist/tests/tools/test_ci_idp_keycloak_seams.py holds the two tags
 # together; change them in one commit. A moving tag would rewrite the
 # provider's own login page and administration API underneath the tests
 # that drive them, which is what pinning is for.

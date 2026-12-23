@@ -662,7 +662,7 @@ pass one of those two values explicitly. The reusable workflow leaves
 the gate off when nothing is passed (shakenfist/actions#102; before it,
 the default gated), but that default lives in another repository at
 `@main`, so a call site's policy is stated here where a change to it
-shows up in review. `shakenfist/tests/test_headroom_gate_workflow_seams.py` enforces
+shows up in review. `shakenfist/tests/tools/test_headroom_gate_workflow_seams.py` enforces
 both rules: it derives each call site's shape -- topology, tier,
 `test_kind` and `stestr_config`, per matrix entry where there is a
 matrix -- and fails if an armed one is not in
@@ -772,7 +772,7 @@ probe ran for the whole job.
 The band gate's sample floor and its withheld verdict apply only to
 lanes the gate is armed on, which the tool reads from each record's
 label against `GATED_LABELS`. That set is the armed shapes in
-`MEASURED_SHAPES` (in `shakenfist/tests/test_headroom_gate_workflow_seams.py`),
+`MEASURED_SHAPES` (in `shakenfist/tests/tools/test_headroom_gate_workflow_seams.py`),
 and a test pins the two together, so arming a shape without teaching
 this tool fails a unit test rather than quietly holding the new lane to
 the wrong floor. The Ansible modules lane is why the distinction

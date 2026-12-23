@@ -129,7 +129,7 @@ file and `ARCHITECTURE.md` are a summary and an index into it: put new
 detail in `docs/` and link to it from here rather than growing either
 file. That is a budget and not a preference — this file is capped at 300
 lines and 2500 words, `ARCHITECTURE.md` at 500 and 4000, and
-`shakenfist/tests/test_llm_doc_structure.py` fails the change which goes
+`shakenfist/tests/tools/test_llm_doc_structure.py` fails the change which goes
 over. A new entry in either headline list above is a line here and a
 section in the page which owns it. `docs/components/` is an automated
 import of the sibling repositories' documentation — never edit it here,

@@ -91,7 +91,7 @@ class TestAffinity(base.BaseNamespacedTestCase):
 
         sizing.scheduler_events(), which is a function of the client it
         is handed, so the unit suite -- SchedulerEventsTestCase in
-        shakenfist/tests/test_ci_affinity_reading.py, which every pull
+        shakenfist/tests/tools/test_ci_affinity_reading.py, which every pull
         request runs -- exercises its reads and the branches which
         contain a failed one. This file runs only in the merge queue.
         See there for why both halves have to be read, and why no read
@@ -119,7 +119,7 @@ class TestAffinity(base.BaseNamespacedTestCase):
 
         The selection is sizing.unforced_affinity_event(), a pure
         function of the events, so it is checked in pre-commit by
-        shakenfist/tests/test_ci_affinity_reading.py rather than only in
+        shakenfist/tests/tools/test_ci_affinity_reading.py rather than only in
         a merge-queue cluster job -- which is the only place this file
         runs, and so the only place its two wrong answers could
         otherwise be found. Picking a forced pass skips every affinity
