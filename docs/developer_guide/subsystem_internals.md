@@ -1456,6 +1456,32 @@ disk rather than parsed — are exempt via `RAW_BODY_URL_RULES`; a unit
 test derives that set from the published specification so a new
 raw-body endpoint cannot silently gain or dodge the cap.
 
+**Artifact version retention is reported, not only logged.** Each entry
+of an artifact's `blobs` dict, and of its `/versions` listing, carries a
+`retention` value saying why the artifact still holds that version:
+`current`, `within_limit`, `in_use` (with `retained_by` naming the
+healthy instances pinning it), `evictable`, or `undetermined`. The
+values are the `RETENTION_*` constants in `shakenfist/artifact.py` and
+the `artifact-version-retention` capability advertises them.
+
+`Artifact.version_retention()` computes them, and
+`Artifact.delete_old_versions()` evicts from the same answer rather than
+reading the same evidence a second time, so what the API reports and
+what the sweep does cannot disagree. Three consequences are deliberate:
+
+- The classification is computed per request rather than recorded by the
+  sweep. A recorded `in_use` outlives the instances which justified it,
+  which is the same lie as the `reference_count` of zero it exists to
+  correct.
+- The instance walk is only paid for when the artifact is actually above
+  its maximum, which is rare, and an endpoint which already holds the
+  map passes it as `usage` so one walk serves a whole listing (#3876).
+- An answer which could not be read is `undetermined`, never `in_use` or
+  `evictable`. There are three ways to be above the maximum, not two,
+  and "instances need this" and "we could not tell" call for different
+  operator responses
+  ([#5379](https://github.com/shakenfist/shakenfist/issues/5379)).
+
 **202+poll contract for delete endpoints.** `DELETE /networks/<uuid>` and
 `DELETE /networks` return HTTP 202 (Accepted). The response body carries
 the cluster-operation handle so clients can poll for completion:

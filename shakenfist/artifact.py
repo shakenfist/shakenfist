@@ -40,6 +40,18 @@ SNAPSHOT_URL = 'sf://snapshot/'
 UPLOAD_URL = 'sf://upload/'
 
 
+# Why an artifact still holds a given version, as reported per index by
+# version_retention() and rendered into each entry of the external
+# view's blobs dict. An artifact above its max_versions is the normal
+# way to see anything but the first two, and the distinction between
+# the last three is what the API used to leave unsaid (issue 5379).
+RETENTION_CURRENT = 'current'
+RETENTION_WITHIN_LIMIT = 'within_limit'
+RETENTION_IN_USE = 'in_use'
+RETENTION_EVICTABLE = 'evictable'
+RETENTION_UNDETERMINED = 'undetermined'
+
+
 def validated_max_versions(value):
     """Coerce a caller supplied max_versions, refusing a destructive one.
 
@@ -612,26 +624,40 @@ class Artifact(dbowo):
         })
         return out
 
-    def external_view(self):
+    def external_view(self, usage=None):
         # If this is an external view, then mix back in attributes that users
         # expect
         a = self.external_view_without_index()
         a.update(self.most_recent_index)
 
-        # Insert blob information
+        # Insert blob information. Each entry says why this artifact still
+        # holds that version, because reference_count beside it does not:
+        # zero is the normal reading for exactly the version retention is
+        # protecting (issue 5379). A caller which has already walked the
+        # instances passes usage so that the retention of every artifact in
+        # a listing is decided from the one walk.
+        indexes = {i['index']: i['blob_uuid'] for i in self.get_all_indexes()}
+
         blobs = {}
-        for blob_index in self.get_all_indexes():
-            blob_uuid = blob_index['blob_uuid']
+        for index in sorted(indexes):
+            blob_uuid = indexes[index]
             b = blob.Blob.from_db(blob_uuid)
             if b:
                 # Blobs might have a UUID listed but not yet be instantiated.
                 # TODO(andy): Artifacts should not reference non-existent blobs
-                blobs[blob_index['index']] = {
+                blobs[index] = {
                     'uuid': blob_uuid,
                     'size': b.size,
                     'reference_count': b.ref_count,
                     'depends_on': b.depends_on
                 }
+
+        # After the counts, so that a count which could not be read still
+        # fails the whole view rather than being answered with a retention
+        # value and a fabricated zero beside it (issue 5181).
+        retention = self.version_retention(usage=usage, indexes=indexes)
+        for index in blobs:
+            blobs[index].update(retention[index])
         a['blobs'] = blobs
 
         # Add object references (what references this artifact and what this
@@ -727,6 +753,107 @@ class Artifact(dbowo):
             self.delete_old_versions()
             return entry
 
+    def _trusted_blob_usage(self, usage=None):
+        """Read which blobs healthy instances are using, or say why we cannot.
+
+        Returns a (usage, uncertainty) pair of which exactly one half is
+        set. Usage comes from the instances rather than from the
+        reference table, because the instance most in need of protection
+        is exactly the one whose reference was never recorded (issue
+        5326). It is read lazily unless the caller already holds it: a
+        caller visiting many artifacts passes `usage` so one instance
+        walk serves the whole pass. Only healthy instances count;
+        whether an errored one should pin its version is undecided.
+
+        There are two ways not to know, and neither is an answer of "no
+        instance needs these" (issue 5181): the walk can fail, and a
+        direct database connection turns a failed query into an empty
+        walk, so an empty map is only believable if no healthy instance
+        exists for it to have missed. Both come back as the uncertainty
+        string, which eviction logs and the API renders as
+        'undetermined'.
+        """
+        # Imported here rather than at the top of the file: shakenfist.instance
+        # imports this module, so a module level import is a cycle.
+        from shakenfist import instance as instance_module
+
+        if usage is None:
+            try:
+                usage = instance_module.instance_blob_usage()
+            except exceptions.DatabaseUnavailable as e:
+                return None, ('could not read which blobs instances are '
+                              'using: %s' % e)
+
+        if not usage:
+            healthy = mariadb.get_objects_by_state(
+                ObjectType.INSTANCE,
+                list(instance_module.Instance.HEALTHY_STATES))
+            if healthy is None or healthy:
+                return None, ('no blob usage found although healthy '
+                              'instances may exist')
+
+        return usage, None
+
+    def version_retention(self, usage=None, indexes=None):
+        """Say why this artifact still holds each of its versions.
+
+        Returns a dict of index number to a dict carrying a
+        RETENTION_* value under 'retention', and for an in-use version
+        the instances pinning it under 'retained_by'. An artifact over
+        its max_versions is the only way to see anything but 'current'
+        and 'within_limit', and it is the reason this exists: the state
+        is durable, where the record of why used to be an audit event
+        which `audit=False` silences for the periodic pass, so an
+        operator saw four versions against a maximum of three and no
+        reason at all -- next to a reference_count of zero, which for
+        the version this protects is the normal case and reads as the
+        opposite of the truth (issue 5379).
+
+        The classification is computed here rather than recorded by the
+        eviction pass so that it describes the cluster now. A recorded
+        'in_use' survives the instances which justified it, which is the
+        same class of lie.
+
+        `indexes` and `usage` let a caller which already holds either
+        avoid paying for it again.
+        """
+        if indexes is None:
+            indexes = {i['index']: i['blob_uuid']
+                       for i in self.get_all_indexes()}
+
+        ordered = sorted(indexes)
+        if not ordered:
+            return {}
+
+        maximum = self.max_versions
+        surplus = ordered[:-maximum] if len(ordered) > maximum else []
+
+        retention = {i: {'retention': RETENTION_WITHIN_LIMIT} for i in ordered}
+        # The highest index is what resolve_to_blob() hands out, so it is
+        # never surplus and is named as what a new instance will get.
+        retention[ordered[-1]] = {'retention': RETENTION_CURRENT}
+
+        if surplus:
+            usage, uncertainty = self._trusted_blob_usage(usage=usage)
+            for index in surplus:
+                if usage is None:
+                    retention[index] = {
+                        'retention': RETENTION_UNDETERMINED,
+                        'reason': uncertainty
+                    }
+                    continue
+
+                retained_by = usage.get(indexes[index])
+                if retained_by:
+                    retention[index] = {
+                        'retention': RETENTION_IN_USE,
+                        'retained_by': retained_by
+                    }
+                else:
+                    retention[index] = {'retention': RETENTION_EVICTABLE}
+
+        return retention
+
     def delete_old_versions(self, usage=None, audit=True):
         """Count versions and if necessary remove the oldest versions.
 
@@ -740,59 +867,37 @@ class Artifact(dbowo):
         above its maximum until those instances go away: disk is
         recoverable, an instance is not.
 
-        Usage comes from the instances rather than from the reference
-        table, because the instance most in need of protection is exactly
-        the one whose reference was never recorded. It is read lazily
-        unless the caller already holds it: a caller visiting many
-        artifacts passes `usage` so one instance walk serves the whole
-        pass. Only healthy instances count; whether an errored one should
-        pin its version is undecided, so such an instance can lose its
-        version.
+        Which versions those are is version_retention()'s answer rather
+        than a second reading of the same evidence, so that what the API
+        reports and what this evicts cannot disagree.
 
         `audit=False` silences the retention event for the periodic pass,
         which would otherwise repeat an unchanged decision every minute.
         """
-        indexes = {i['index']: i['blob_uuid'] for i in self.get_all_indexes()}
-        maximum = self.max_versions
-        if len(indexes) <= maximum:
+        retention = self.version_retention(usage=usage)
+        surplus = {
+            index: entry for index, entry in retention.items()
+            if entry['retention'] not in (
+                RETENTION_CURRENT, RETENTION_WITHIN_LIMIT)}
+        if not surplus:
             return
 
-        # Imported here rather than at the top of the file: shakenfist.instance
-        # imports this module, so a module level import is a cycle.
-        from shakenfist import instance as instance_module
-
-        if usage is None:
-            try:
-                usage = instance_module.instance_blob_usage()
-            except exceptions.DatabaseUnavailable as e:
-                # An unreadable answer is not an answer of "no instance needs
-                # these" (issue 5181). Eviction waits for the next caller.
-                self.log.with_fields({'error': str(e)}).warning(
-                    'Could not read which blobs instances are using, not '
-                    'evicting artifact versions')
-                self.update_billing()
-                return
-
-        # A direct database connection turns a failed query into an empty
-        # walk, so an empty map is only believable if no healthy instance
-        # exists for it to have missed. Instances in other states
-        # legitimately contribute nothing.
-        if not usage:
-            healthy = mariadb.get_objects_by_state(
-                ObjectType.INSTANCE,
-                list(instance_module.Instance.HEALTHY_STATES))
-            if healthy is None or healthy:
-                self.log.warning(
-                    'No blob usage found although healthy instances may '
-                    'exist, not evicting artifact versions')
-                self.update_billing()
-                return
+        undetermined = [
+            entry for entry in surplus.values()
+            if entry['retention'] == RETENTION_UNDETERMINED]
+        if undetermined:
+            # Eviction waits for the next caller rather than acting on an
+            # answer which did not arrive.
+            self.log.with_fields({'reason': undetermined[0]['reason']}).warning(
+                'Cannot tell which blobs instances are using, not evicting '
+                'artifact versions')
+            self.update_billing()
+            return
 
         retained = {}
-        for index in sorted(indexes)[:-maximum]:
-            in_use = usage.get(indexes[index])
-            if in_use:
-                retained[str(index)] = in_use
+        for index in sorted(surplus):
+            if surplus[index]['retention'] == RETENTION_IN_USE:
+                retained[str(index)] = surplus[index]['retained_by']
                 continue
             self.del_index(index, update_billing=False)
 
@@ -802,8 +907,8 @@ class Artifact(dbowo):
                 'retained artifact versions in use by instances rather than '
                 'evicting them', extra={'versions': retained})
 
-        # Stored bytes changed if anything was evicted. The early returns
-        # above also bill, as eviction was already due when they were taken.
+        # Stored bytes changed if anything was evicted. The early return
+        # above also bills, as eviction was already due when it was taken.
         self.update_billing()
 
     def del_index(self, index, update_billing=True):

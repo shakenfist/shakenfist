@@ -473,7 +473,16 @@ API_CAPABILITIES = {
         'agentoperations-octal-mode'],
     'artifacts': [
         'artifact-metadata', 'artifact-upload-types',
-        'artifact-clusteroperations'],
+        'artifact-clusteroperations',
+        # artifact-version-retention says that every entry of an
+        # artifact's blobs dict, and every entry of its versions
+        # listing, carries a retention value -- and so that an artifact
+        # holding more versions than its max_versions says why: whether
+        # healthy instances pin the surplus (naming them in retained_by)
+        # or the cluster could not tell. A client which does not see
+        # this token has only reference_count to reason with, which
+        # reads zero for exactly the version retention is protecting.
+        'artifact-version-retention'],
     'auth': [
         'trusted-issuers',
         'generated-key-secrets',
