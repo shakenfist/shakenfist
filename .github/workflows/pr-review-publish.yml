@@ -8,7 +8,8 @@
 # No `branches:` filter: a fork's branch is named by the contributor, so one
 # would drop the pull requests this exists for.
 # The bundle is untrusted (a fork controls the run that wrote it): this stub
-# runs no step of its own and the callee validates it; see the template README.
+# runs no step of its own and the callee validates it; docs/developer_guide/ci.md
+# ("Publishing a fork's review") lists the checks.
 # Template source: shakenfist/development/templates/ci-review-automation/
 
 name: Publish the automated review
@@ -32,7 +33,8 @@ on:
 # A called workflow cannot hold more scope than its caller, so these are
 # the scopes shakenfist/actions' pr-review-publish.yml asks for. Granting
 # less here fails the call with an error that points at that file.
-# issues: write is what `gh pr comment` posts the explanation through.
+# pull-requests: write posts the review; issues: write is for the
+# explanation comment and the issues a review files for its actionable items.
 permissions:
   actions: read
   contents: read
@@ -46,14 +48,18 @@ jobs:
     # pull request's run can have staged a review. A dispatch has no
     # triggering event and always proceeds. Every conclusion is accepted on
     # purpose: a review staged before a later job failed should still post,
-    # and a run that staged no bundle is a green no-op in the callee.
+    # and a run that staged no bundle is a green no-op in the callee. A
+    # re-run or repeat dispatch is safe: the callee serialises per run id and
+    # posts nothing if the pull request already carries that review.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.workflow_run.event == 'pull_request'
     uses: shakenfist/actions/.github/workflows/pr-review-publish.yml@main
     with:
       run_id: ${{ github.event.workflow_run.id || inputs.run_id }}
-      # Empty on a dispatch, which has no workflow_run payload. The callee
-      # then skips the head comparison and relies on the bundle's commit
-      # being in the pull request's commit list.
+      # For a pull_request run this is the pull request head, which is also
+      # what the bundle records (not the merge commit the staging run checked
+      # out). Empty on a dispatch, which has no workflow_run payload: the
+      # callee then skips the head comparison and relies on the bundle's
+      # commit being in the pull request's commit list.
       event_head_sha: ${{ github.event.workflow_run.head_sha }}

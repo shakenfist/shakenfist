@@ -1822,6 +1822,16 @@ The trigger lives in this repository because `workflow_run` fires only
 from a workflow on the default branch. The posting is the reusable
 `pr-review-publish.yml` in `shakenfist/actions`, which validates the
 bundle before posting it, because a fork controls the run that wrote it.
+It refuses, posting nothing, a bundle that names another repository, whose
+body path escapes the bundle directory, is empty or over 65,536 bytes,
+records a head that is not a commit of the pull request, or disagrees with
+the head the triggering run carried (for a pull request run, the pull
+request head, not the merge commit). It also refuses a body that still holds
+a live `@` mention, so a publication cannot notify anyone; and it posts
+nothing if the pull request already carries that review, so a re-run is
+harmless. The source is `publish-pr-review.sh` under `tools/` in
+`shakenfist/actions`, with the design in
+`shakenfist/development/templates/ci-review-automation/`.
 The one line to keep in step is `workflows:`, which names `Functional
 tests` literally: `workflow_run` accepts no expression there, so
 renaming that workflow stops the publisher firing, silently. A run that
