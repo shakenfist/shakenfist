@@ -184,6 +184,7 @@ nav:
                 - "Audit: Push audit phase in master plans": components/development/audits/plan-audit-phase.md
                 - "Audit: pyproject.toml usage": components/development/audits/pyproject-usage.md
                 - "Audit: Python version and type hints": components/development/audits/python-version.md
+                - "Audit: Reading guide": components/development/audits/reading-guide.md
                 - "Audit: README absolute links": components/development/audits/readme-absolute-links.md
                 - "Audit: README structure": components/development/audits/readme-structure.md
                 - "Audit: Release artifacts exclude docs/plans": components/development/audits/release-artifacts-exclude-plans.md
@@ -216,21 +217,19 @@ nav:
                 - "Contributor review posture": components/development/plans/PLAN-contributor-review-posture.md
                 - "External audit targets": components/development/plans/PLAN-external-audit-targets.md
                 - "Fork guards across the audited fleet": components/development/plans/PLAN-fork-guards.md
+                - "Metric naming: a contract, and a criterion that enforces it": components/development/plans/PLAN-metric-naming.md
                 - "Plan references in code": components/development/plans/PLAN-plan-references-in-code.md
                 - "Plan retirement": components/development/plans/PLAN-plan-retirement.md
                 - "Plan: a ratchet on source size": components/development/plans/PLAN-size-ratchet.md
-                - "Plan: give the pre-push audit a trigger": components/development/plans/PLAN-push-audit-phase.md
                 - "Plan: onboarding hunkydory, and what TypeScript means for the fleet": components/development/plans/PLAN-typescript-onboarding.md
                 - "Plan: shared blocks for PLAN-TEMPLATE.md, and a managed sub-agent model roster": components/development/plans/PLAN-plan-template-blocks.md
                 - "Plan: split the generated compliance tables out of the audit specifications": components/development/plans/PLAN-audit-compliance-split.md
                 - "Plan: stestr / testtools version pin": components/development/plans/PLAN-stestr-testtools.md
                 - "Plan: the image supply chain, from end-of-life migration to production that reports its own failures": components/development/plans/PLAN-image-supply-chain.md
-                - "Plan: the size of a review unit": components/development/plans/PLAN-review-unit-size.md
                 - "Protect development's default branch": components/development/plans/PLAN-protect-development-main.md
                 - "Release gating": components/development/plans/PLAN-release-gating.md
                 - "Renovate cadence": components/development/plans/PLAN-renovate-cadence.md
                 - "Require the shellcheck-py versioning rule": components/development/plans/PLAN-renovate-shellcheck-audit.md
-                - "Review coverage steady state": components/development/plans/PLAN-review-coverage.md
                 - "Review import": components/development/plans/PLAN-review-import.md
                 - "Size audit": components/development/plans/PLAN-size-audit.md
                 - "Systematic whole-codebase review tracking": components/development/plans/PLAN-code-review-tracking.md

@@ -968,8 +968,9 @@ IANA special-purpose IPv4 ranges, the reading of
 and the line it prints about having replaced the public roots -- the
 refusal the fetcher owes a peer whose init datagram the socket layer
 would not take, and the shift that chooses the bit a
-reported failure class is recorded by. It is the cheapest of the four
-to run: every guard it breaks is reachable from a Rust unit test, so a
+reported failure class is recorded by. It is, with the
+descriptor-bound harness below, one of the two cheapest to run: every
+guard it breaks is reachable from a Rust unit test, so a
 case is a crate rebuild and one test module, with no `instar` binary, no
 integration suite and no `/dev/kvm`. It shares
 `tools/mutate/backups.sh` with the others and has the same
@@ -990,7 +991,7 @@ refusal marker. Some of its cases exist because a weaker check passes
 against the broken tree: a test matching the message's first words
 passes against a Rust `Custom { .. }` dump, and a documented count of
 lock sites goes stale without any test noticing.
-It shares `tools/mutate/backups.sh` with the other three and has the
+It shares `tools/mutate/backups.sh` with the other four and has the
 same `--check-patterns`, which pre-commit and CI run.
 
 One of its cases mutates `docs/security.md` rather than source, and is
@@ -1002,8 +1003,29 @@ it. The `warn!` on a filesystem that cannot lock has no case, because
 reaching it needs a mount whose `fcntl` answers ENOLCK or EOPNOTSUPP
 and the suite has none to offer.
 
+`tools/mutate/descriptor-bound.sh` is a fifth harness, for the bound
+on the VMDK descriptor the host reads (#1158): the comparison that
+refuses a descriptor longer than `MAX_DESCRIPTOR_BYTES`, its direction,
+the cap's own value, the check that the path is a regular file, and the
+one byte read past the bound that tells "longer than it" from "exactly
+on it". Most of its fixtures are sized off that one constant, which is
+the shape whose tests stop discriminating: a guard refusing everything
+satisfies the two over-the-bound cases, and one refusing nothing
+satisfies the case on the bound, so the direction gets a mutant of its
+own. The cap's value needs the one fixture that is not sized off it -- a
+fixed 16 KiB descriptor with an extent line past the old 8 KiB cap,
+which is the shape #1158 was reported as -- because every fixture that
+scales with the constant survives a cap put back to 8 KiB. The
+regular-file check needs its message asserted rather than its refusal,
+since a FIFO reads as an empty descriptor and is refused for declaring
+no extents either way. That the read runs to EOF rather than trusting
+one `read` has no case, because a read of a regular file returns the
+whole request and no unit test can tell the two apart.
+It shares `tools/mutate/backups.sh` with the other four, and
+`--check-patterns` is run by pre-commit and CI.
+
 `tools/check-no-capability-claims.py` is a related but separate tool,
-not one of the four above: it fails, naming the line, if anything in
+not one of the five above: it fails, naming the line, if anything in
 the tree says instar cannot read or compose a differencing image — a
 claim that was true when it was written and became false once
 five operations learned to compose one. It runs in the `ci-tooling`

@@ -242,7 +242,7 @@ phase 3 corrects prose that phase 1 makes wrong: `7843932` is the
 merge commit of pull request 57, whose diff against its first
 parent is the whole of this plan's work. The `Merged` cells were
 filled by backfill, in step 4b of
-`docs/plans/PLAN-push-audit-phase.md`, rather than as the phases
+[`docs/plans/PLAN-push-audit-phase.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md), rather than as the phases
 landed.
 
 Phases 1 and 2 have a hard ordering dependency:

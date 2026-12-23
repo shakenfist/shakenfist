@@ -161,7 +161,7 @@ unrelated code, while the function it was in is still findable.
 | qcow2: L1/L2 index calculations | `as u32` | Guarded | Preceded by checked arithmetic |
 | qcow2: refcount_bits | `as u32` | Bounded | Derived from refcount_order (0..=6) |
 | vmdk: grain marker fields | `as u32` | Bounded | Grain size constant (128 sectors) |
-| vmdk: descriptor parsing | `as u32` | Bounded | Descriptor limited to 20KB |
+| vmdk: descriptor parsing | `as u32` | Bounded | Descriptor limited to `MAX_DESCRIPTOR_BYTES` (64 KiB); a longer one is refused |
 | vhd: CHS geometry | `as u16`, `as u8` | Bounded | Algorithm caps to CHS limits before cast |
 | vhdx: BAT entries | `as u32` | **Fixed** | Was truncating; now uses `u32::try_from()` |
 
@@ -222,15 +222,17 @@ These architectural properties are verified during every audit:
    host memory, files, or network. Two groups of exceptions run on
    the host. The first is for VMDK descriptors, which are text files
    with no binary header for the guest to find: the descriptor text
-   itself (at most 8 KiB, `MAX_DESCRIPTOR_BYTES`), parsed to resolve
-   and validate the extent paths before anything is attached; and
-   the first 79 bytes of each sparse extent, parsed for the grain
-   size `info` reports as a cluster size and for the metadata length
-   the extent's file must be at least as long as. Both are bounded by
-   construction -- fixed-size buffers, magic checked before
-   decoding, safe-Rust parsers over slices, and results that are
-   reported or compared with a file's length to refuse a damaged
-   image, never used to compute a host-side offset or length. See
+   itself (at most 64 KiB, `MAX_DESCRIPTOR_BYTES`, a longer one
+   refused rather than read as a prefix), parsed to resolve and
+   validate the extent paths before anything is attached; and the
+   first 79 bytes of each sparse extent, parsed for the grain size
+   `info` reports as a cluster size and for the metadata length the
+   extent's file must be at least as long as. Both are bounded by
+   construction -- a read that stops at the bound whatever the file
+   holds, magic checked before decoding, safe-Rust parsers over
+   slices, and results that are reported or compared with a file's
+   length to refuse a damaged image, never used to compute a
+   host-side offset or length. See
    [vmdk/vmdk-extents.md](/components/instar/vmdk/vmdk-extents/#instar-support). The
    second is the pre-launch probes of `rebase`, `resize`, `amend`
    and `bitmap`, which parse the image's header (and for a VHDX its

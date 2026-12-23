@@ -146,9 +146,9 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   The `ci-tooling` job runs the same check, but a refactor should not
   have to learn this from CI; see [the differencing mutation harness](/components/instar/testing/differencing/).
 - `output-integrity-mutation-patterns`,
-  `address-policy-mutation-patterns` and
-  `image-lock-mutation-patterns`, which run the same
-  `--check-patterns` over the three per-change mutation harnesses under
+  `address-policy-mutation-patterns`, `image-lock-mutation-patterns`
+  and `descriptor-bound-mutation-patterns`, which run the same
+  `--check-patterns` over the four per-change mutation harnesses under
   `tools/mutate/`, for exactly the same reason, on any `.rs` change and
   on the harness itself. Each is a separate hook because each is a
   separate set of cases, kept for one change rather than for the

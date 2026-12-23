@@ -9,9 +9,10 @@ Repositories that carry a pre-push audit runbook must:
   before pushing rather than a template that gets copied, and
   `-TEMPLATE` is reserved for true templates like `PLAN-TEMPLATE.md`;
 * embed the current **`readme-discipline`**, **`llm-doc-discipline`**,
-  **`diagram-discipline`** and **`plan-phase-references`** shared
-  blocks in its documentation-review section (see the
-  `readme-structure`, `llm-doc-structure`, `diagram-format` and
+  **`diagram-discipline`**, **`reading-guide-discipline`** and
+  **`plan-phase-references`** shared blocks in its
+  documentation-review section (see the `readme-structure`,
+  `llm-doc-structure`, `diagram-format`, `reading-guide` and
   `plan-phase-references` audits for the policies they enforce);
 * embed the current **`comment-proportion`** shared block in its
   code-quality review section;
@@ -30,6 +31,10 @@ Repositories that carry a pre-push audit runbook must:
   stand in for; a plan link survives only for work not yet built
   (see the [plan-source-references](/components/development/audits/plan-source-references/) audit,
   which checks that such links resolve);
+* embed the current **`log-context`** shared block in the same section
+  -- a warning or error about a request, connection or object says
+  which one it was and who asked, as structured fields bound once
+  where the request arrives;
 * embed the current **`path-traversal-review`**,
   **`python-version-discipline`** and **`functional-test-coverage`**
   shared blocks, which carry the three criteria delegated to the
@@ -85,6 +90,14 @@ code-quality judgment agent, which is why `comment-proportion` is
 shared wording for a sub-agent brief rather than a check in
 `audit-check.py`.
 
+### Why log context is a judgment check
+
+A grep can find a log call with no structured fields, but not whether
+it had any context to give: a refused connection which does not name
+the client is a defect, and a startup error about a configuration file
+is not, and the two calls look alike. `log-context` therefore puts the
+question to the code-quality agent, which can see what was in scope.
+
 ### Shared blocks
 
 Shared blocks are canonical wording embedded verbatim across
@@ -109,6 +122,33 @@ documentation reviewer that "`README.md` reflects any new features",
 which is the exact feedback loop that bloats READMEs.
 
 ### Recently enforced
+
+**`log-context` became a required block on 2026-12-23.** It was
+prompted by kerbside's gRPC servicer, which was handed the client's
+address and connection reference with every authorization request and
+logged its denials without them, so the log said that somebody had been
+refused and not who. Every repository with a `PUSH-AUDIT.md` is
+non-compliant from the next run, and the fix is a verbatim copy of
+`templates/shared-blocks/log-context.md`. The block applies to the
+change under review; it does not ask for a sweep of existing log calls.
+
+**`reading-guide-discipline` became a required block on 2026-12-23**,
+with the [reading-guide](/components/development/audits/reading-guide/) criterion that it carries
+the judgment half of. That criterion can see whether
+`docs/reading-guide.md` exists and whether `README.md` links it; it
+cannot see whether the guide still describes the code, and a guide
+describing files a branch moved is worse than none. So the block
+puts the guide in front of the documentation reviewer on every push,
+and carries one rule that is not about documentation at all: if the
+guide has to explain something that makes no sense, the finding is in
+the code, and the refactor is raised as a finding of its own rather
+than written around. A reading guide is the cheapest structural
+review a project gets, and that is the point at which the review
+happens. The fix for a non-compliant repository is a verbatim copy of
+`templates/shared-blocks/reading-guide-discipline.md`, and a
+repository too small for the `reading-guide` criterion still carries
+the block: the push audit is where it would find out that it has
+grown past it.
 
 **`comment-proportion` moved to v2** under
 [PLAN-comment-discipline.md](/components/development/plans/PLAN-comment-discipline/).
@@ -182,10 +222,26 @@ generated compliance page from that date rather than from any change
 of their own. The fix is a verbatim copy of
 `templates/shared-blocks/source-file-size.md` from
 `shakenfist/development`, markers included;
-`templates/shared-blocks/README.md` describes the copy
-discipline, and the reasoning for enforcing it with a backlog
-open rather than after the sweep is D1 and D2 of
-[PLAN-review-unit-size.md](/components/development/plans/PLAN-review-unit-size/).
+`templates/shared-blocks/README.md` describes the copy discipline, and
+says under *Requiring a block in a document* why a block here is
+enforced with a backlog open rather than after a sweep.
+
+**Where 800 and 1,500 came from.** Both were read off the fleet's own
+distribution in September 2026 rather than taken from a style guide:
+across the five repositories cloned locally then -- `actions`,
+`development`, `divergulent`, `kerbside` and `ryll` -- 58 source files
+were longer than 800 lines, 18 longer than 1,500 and 9 longer than
+2,000, the largest being ryll's `src/app.rs` at 6,131. 800 is low
+enough to reach the real cases and high enough that a reviewer is not
+raising it weekly; 1,500 is where a file is unusual enough to owe a
+reason. The cost those figures stand for was measured here over the
+six months to 2026-09: the 56 Python files under `scripts/` carried
+268,288 line-reads of re-review obligation at length times landings,
+and the eight files over 1,000 lines carried 63% of it, from 14% of
+the files. A survey of this kind has to exclude vendored and generated
+trees, and that is not a detail -- the first pass of that one
+surfaced a 114,409-line `encoding_rs/data.rs` out of a `.cargo-cache/`,
+which is nobody's review unit.
 
 ## Template
 

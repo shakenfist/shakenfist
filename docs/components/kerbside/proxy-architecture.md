@@ -476,6 +476,15 @@ that does not. `relay ended with error`, at WARN with an `error=` field, is
 therefore a relay fault: a write that failed, a frame the policy refused, or
 a stream that broke in some other way.
 
+The daemon's side of the same connection is logged as JSON, and
+`connection_ref` joins the two. Every line `AuthorizeConnection` and
+`RegisterChannel` log about a request carries `node`, `connection_ref`,
+`client_ip`, `client_port`, `connection_id`, `channel_type` and
+`channel_id`, so a denial says who was denied. Once the client's token has
+resolved, `source`, `uuid` and `session_id` are there too; a denial without
+them is one where the token itself was invalid or expired. The token is
+never logged.
+
 ## Security Considerations
 
 ### Token Validation
@@ -584,6 +593,10 @@ State-changing events (channel created/removed, firewall verdicts, session
 termination) are recorded as audit events through the control-plane RPCs
 (`RecordAuditEvent`, and the channel register/deregister calls), so the audit
 trail is owned by the Python side and consistent across proxy nodes.
+
+Each event is also logged as an `Audit:` line carrying whichever of
+`source`, `uuid`, `session_id`, `channel_type`, `node` and `connection_ref`
+the event has, under the same names as the daemon's other log lines.
 
 ### Process and Blast-Radius
 

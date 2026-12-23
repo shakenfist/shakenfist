@@ -40,6 +40,45 @@ verdict: the open issue, if there is one, is left as it is. See "What
 each status means" in
 [docs/consistency-audits.md](/components/development/consistency-audits/).
 
+**Why five, and why a count rather than a percentage.** The
+threshold answers "how much review work has piled up before a
+session is warranted", which is naturally an absolute number: a
+percentage at ryll's size when this was set, 145 in-scope files,
+implied a buffer of about fourteen files before anyone was told,
+which is most of a session's work. A count also survives a
+repository growing and an adopter of a different size, where a
+percentage has to be retuned for both.
+
+Hysteresis -- opening at five and closing lower -- is deliberately
+absent, and the evidence that looks like an argument for it is the
+argument against. In September 2026 ryll and kerbside each sat
+twenty times over the threshold with an issue permanently open,
+which reads as an alert that has stopped carrying signal. It was
+not: both backlogs grew because the *scope* grew, driven by
+`review-scope-completeness` and by hand, and 120 files genuinely is
+work piled up. Opening at five and closing at two would not have
+closed either issue. The case hysteresis was written for is the
+opposite one -- an issue that lives a day or two because a single
+feature pull request touched five in-scope files, as ryll#242, #275
+and #282 each did -- and that is the evidence that would justify
+adding it.
+
+**An audited repository can end its own obligation, and that is not
+treated as a defect.** One `exclude` entry covering the source tree
+takes the in-scope count to zero, so the backlog is zero and this
+criterion passes; `review-scope-completeness` passes too, because
+`scope_orphans()` skips excluded files by design and says so in its
+docstring -- an `exclude` is a decision somebody made and can defend
+in a comment beside it, where the `include` route, which is not a
+decision, is caught. Deleting `.vscode/review-scope.toml` does the
+same thing more quietly, through `not_applicable`. The mitigating
+control is human review of the pull request that narrows the scope,
+which is circular, since human review is what this criterion
+measures. That circularity is recorded rather than dismissed:
+closing it means noticing a sharp drop in a repository's in-scope
+count between runs, and the audit keeps no state from one run to
+the next.
+
 Expect routine churn near the threshold: a single feature PR can
 touch five in-scope files, so the issue this audit files acts as a
 standing work-queue nudge -- it lists the files needing review,

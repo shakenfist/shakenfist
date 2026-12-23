@@ -91,7 +91,7 @@ landed; how is under *Push audit*.
 
 | Phase | Status | Merged |
 |-------|--------|--------|
-| 1. Implementation: blocks, check and spec | Complete | `2468dda`, `5918f5b` direct; `5b1fb74` (#49) and `ff92357` (#50) are recorded and audited under `PLAN-push-audit-phase` |
+| 1. Implementation: blocks, check and spec | Complete | `2468dda`, `5918f5b` direct; `5b1fb74` (#49) and `ff92357` (#50) are recorded and audited under [`PLAN-push-audit-phase`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md) |
 | 2. Migration | Complete | shakenfist `0f21df0` (#3785), ryll `1a7b47e` (#281), kerbside `b29e01f` (#327), divergulent `70b2a8f` (#67), instar `cbcdd2a` (#500), uncalibrated-sextant `d81eb69` (#5), occystrap `b1438e9` (#115), client-python-k3s `12dbacd` (#30) |
 | 3. Verification | Complete | n/a -- confirmations against scratch copies, no commit |
 | 4. Push audit | Complete | `1fc93d7` (#312) |
@@ -122,7 +122,7 @@ ten blocks since `plan-phase-landing` joined it on 2026-09-19.
 
 This started as seven. `plan-status-vocabulary` was added when the
 `plan-index` audit needed the same wording on both sides, and
-`plan-push-audit-phase` by `PLAN-push-audit-phase.md`, which needed
+`plan-push-audit-phase` by [`PLAN-push-audit-phase.md`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md), which needed
 somewhere to put the pre-push audit's trigger and found that this
 plan's migration was the only pass that would carry it into eight
 templates without editing them twice. The migration below carried
@@ -361,10 +361,10 @@ as work below.
   titles frozen at `scripts/tests/test_metadata.py:359` and `:362`.
   [`PLAN-audit-scripts-restructure`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md) did that move and is `Complete`.
 * **The block list is ten, not nine.** `plan-phase-landing` was
-  added on 2026-09-19 (`9bfc0e8`), by `PLAN-review-unit-size`.
+  added on 2026-09-19 (`9bfc0e8`), by [`PLAN-review-unit-size`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-review-unit-size.md).
 * **#49 and #50 are already audited.** They are phases 1 and 2 of
-  `PLAN-push-audit-phase`, whose own push audit read both
-  (`PLAN-push-audit-phase.md:239-240` and its decision 1).
+  [`PLAN-push-audit-phase`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md), whose own push audit read both
+  ([`PLAN-push-audit-phase.md:239-240`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md#L239) and its decision 1).
 * **Fleet state on 2026-10-24**, from `audit-check.py` against the
   clones: andris, development, kerbside-patches, occystrap,
   private-ci and shakenfist pass `plan-template`; client-python-k3s,
@@ -388,7 +388,7 @@ as work below.
    repository keeps phases inline (`docs/plans/index.md`, and the
    note under `plan-file-conventions` in `PLAN-TEMPLATE.md`), and a
    seven-step audit is not large enough to argue with that.
-2. **#49 and #50 are cited, not re-audited.** `PLAN-push-audit-phase`
+2. **#49 and #50 are cited, not re-audited.** [`PLAN-push-audit-phase`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md)
    ran this repository's runbook over both. Running it again would
    spend four wave 2 agents re-reading `plan-push-audit-phase` and
    `plan-audit-phase`, which are that plan's work rather than this
@@ -454,8 +454,8 @@ contiguous, so there is no single range.
 |---------|------|------|-------|
 | `2468dda` | direct, 2026-08-16 | +628 -4, 14 files | this phase, 4a and wave 2 |
 | `5918f5b` | direct, 2026-08-19 | +696 -4, 9 files | this phase, 4a and wave 2 |
-| `5b1fb74` (#49) | merge | | `PLAN-push-audit-phase` phase 5 |
-| `ff92357` (#50) | merge | | `PLAN-push-audit-phase` phase 5 |
+| `5b1fb74` (#49) | merge | | [`PLAN-push-audit-phase`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md) phase 5 |
+| `ff92357` (#50) | merge | | [`PLAN-push-audit-phase`](https://github.com/shakenfist/development/blob/98d88b3b19e9ec3791a2d98aa0fe87457feb7132/docs/plans/PLAN-push-audit-phase.md) phase 5 |
 | shakenfist `0f21df0` (#3785) | merge | +230 -167, 1 file | none ran; 4b |
 | ryll `1a7b47e` (#281) | merge | +225 -168, 1 file | none ran; 4b |
 | kerbside `b29e01f` (#327) | merge | +235 -174, 1 file | none ran; 4b |
