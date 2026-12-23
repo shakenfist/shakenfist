@@ -254,11 +254,7 @@ class IPAM(dbo):
             existing = self.__in_memory_store.get(address)
             # The same two takeovers the reserve statement allows, so an
             # in-memory IPAM answers a reserve as a stored one would.
-            if existing is not None and not (
-                    (evict_halo and existing.reservation_type ==
-                     ReservationType.DELETION_HALO)
-                    or self._should_free(
-                        existing, config.IP_DELETION_HALO_DURATION)):
+            if existing and not self._halo_is_takeable(existing, evict_halo):
                 return False
             self.__in_memory_store[address] = reservation
             return True
@@ -319,6 +315,14 @@ class IPAM(dbo):
             EVENT_TYPE_AUDIT, 'released address to deletion-halo',
             extra=original_reservation.to_legacy_dict())
         return True
+
+    def _halo_is_takeable(self, existing: IPAMReservation, evict_halo: bool) -> bool:
+        """Whether a reserve may replace this existing reservation."""
+        if existing.reservation_type != ReservationType.DELETION_HALO:
+            return False
+        if evict_halo:
+            return True
+        return self._should_free(existing, config.IP_DELETION_HALO_DURATION)
 
     @staticmethod
     def _should_free(reservation: IPAMReservation, duration: float | int) -> bool:
