@@ -331,7 +331,7 @@ class Monitor(daemon.Daemon):
             if not util_general.valid_uuid4(blob_uuid):
                 continue
 
-            log = LOG.with_fields({'blob_uuid': ent})
+            log = LOG.with_fields({'blob_uuid': blob_uuid, 'cache_entry': ent})
             # Broken symlinks will report an error here that we have to catch
             try:
                 st = os.stat(entpath)
@@ -372,8 +372,8 @@ class Monitor(daemon.Daemon):
 
                 this_node = len(instance.instance_usage_for_blob_uuid(
                     b.uuid, node=config.NODE_UUID))
-                log = LOG.with_fields({'blob_uuid': blob_uuid})
-                log.with_fields({'this_node': this_node}).info('Blob users on this node')
+                log.with_fields({'this_node': this_node}).info(
+                    'Blob users on this node')
                 if this_node == 0:
                     log.warning('Deleting unused image cache entry')
                     os.unlink(entpath)

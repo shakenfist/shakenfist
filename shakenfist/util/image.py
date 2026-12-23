@@ -166,7 +166,7 @@ def snapshot(source: str, destination: str, thin: bool = False) -> str | None:
     """Convert a possibly COW layered disk file into a snapshot."""
     backing_file = identify(source).get('backing file')
     log = LOG.with_fields({'source': source})
-    log.with_fields({'backing file': backing_file}).debug('Detecting backing file for snapshot')
+    log.with_fields({'backing_file': backing_file}).debug('Detecting backing file for snapshot')
 
     if thin and backing_file:
         # NOTE(mikal): we use relative paths for the backing file when we create

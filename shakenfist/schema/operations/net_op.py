@@ -383,7 +383,7 @@ def create_and_enqueue(network_uuid, tasks, priority, request_id=None,
         )
     except ValidationError as exc:
         log.with_fields({
-            'uuid': operation_uuid,
+            'operation_uuid': operation_uuid,
             'node_uuid': node_uuid,
             'floating_address': floating_address,
             'inner_address': inner_address,

@@ -131,9 +131,13 @@ The full set of JSON field names (the base fields plus the
 `with_fields` conventions) is documented as a stable contract in
 the `shakenfist_utilities` library, in
 [`docs/log-record-fields.md`](https://github.com/shakenfist/library-utilities/blob/develop/docs/log-record-fields.md).
-Object identifiers are named `<type>_uuid` in every record: `instance_uuid`,
+Object identifiers are named `<type>_uuid` (for example `instance_uuid`,
 `network_uuid`, `blob_uuid`, `node_uuid`, `interface_uuid`, `artifact_uuid`,
-`issuer_uuid`. Trusted issuers looked up by name use `issuer`, and by URL
+`issuer_uuid`, `operation_uuid`, `claim_uuid`, `key_uuid`), and the value is
+always the uuid itself. Field names contain no spaces. Conversion from the
+older bare keys (`blob`, `instance`, `node`, ...) is in progress, so some
+records still use them; the library document above is the reference for the
+full set. A node identified only by its name is logged as `node_name`. Trusted issuers looked up by name use `issuer`, and by URL
 `issuer_url`. Identifiers that used to be interpolated into the message
 text (for example the queue, blob or network a MariaDB failure concerned) are
 now fields, so a saved LogQL query that matched on message text should match

@@ -386,7 +386,7 @@ class NamespaceKey(dbo):
         log = LOG.with_fields({
             'namespace': self.namespace,
             'key': self.name,
-            'uuid': str(self.uuid)
+            'key_uuid': str(self.uuid)
         })
         if not readable:
             log.warning('Could not tell whether a rotated key has a state '
