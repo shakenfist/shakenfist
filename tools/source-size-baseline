@@ -10,16 +10,16 @@
 # pull request description why the file should grow rather than split.
 # Comments here are not preserved when the tool rewrites this file.
 
-1666 shakenfist/blob.py
+1664 shakenfist/blob.py
 1772 shakenfist/config.py
-1639 shakenfist/daemons/cluster/main.py
-2750 shakenfist/daemons/cluster/scheduled_tasks.py
-7735 shakenfist/daemons/database/main.py
+1637 shakenfist/daemons/cluster/main.py
+2742 shakenfist/daemons/cluster/scheduled_tasks.py
+7734 shakenfist/daemons/database/main.py
 3204 shakenfist/daemons/sidechannel/main.py
 1930 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2385 shakenfist/deploy/shakenfist_ci/base.py
-4139 shakenfist/external_api/auth.py
-3921 shakenfist/external_api/base.py
+4133 shakenfist/external_api/auth.py
+3914 shakenfist/external_api/base.py
 3382 shakenfist/external_api/instance.py
 4376 shakenfist/instance.py
 35430 shakenfist/mariadb.py
@@ -35,7 +35,7 @@
 3245 shakenfist/tests/test_ci_headroom_report.py
 1592 shakenfist/tests/test_cluster_operation_targets.py
 2928 shakenfist/tests/test_daemon_cleaner.py
-4547 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
+4548 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
 2432 shakenfist/tests/test_daemon_network_maintain.py
 1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py
 2763 shakenfist/tests/test_daemon_sidechannel_executor.py

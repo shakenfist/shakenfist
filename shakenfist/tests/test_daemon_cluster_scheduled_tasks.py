@@ -4216,8 +4216,10 @@ class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
                 mock.patch.object(st.LOG, 'with_fields') as with_fields:
             st.reconcile_scheduler_capacity()
 
-        gone = [c[0][0] for c in with_fields.return_value.warning.call_args_list]
-        self.assertEqual(['Cannot record an overbooked node: the node has gone'], gone)
+        self.assertEqual(
+            ['Cannot record an overbooked node: the node has gone'],
+            [c[0][0] for c in with_fields.return_value.warning.call_args_list])
+        self.assertIn({'node_uuid': NODE_UUID_1}, [c[0][0] for c in with_fields.call_args_list])
         self.assertIsNotNone(
             _sample('scheduler_capacity_reconcile_last_success_timestamp'))
 

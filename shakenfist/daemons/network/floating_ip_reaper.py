@@ -324,8 +324,7 @@ def reap_floating_ips():
         })
         if reservation.user_type != ObjectType.NETWORK:
             log.with_fields({'user_type': reservation.user_type}).error(
-                'Objects of type %s should not be routing floating IPs!'
-                % reservation.user_type)
+                'Objects of this type should not be routing floating IPs')
             continue
 
         n = network.Network.from_db(str(reservation.user_uuid))

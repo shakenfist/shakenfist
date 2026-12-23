@@ -265,7 +265,7 @@ class Job(util_concurrency.Job):
             (queue_name, jobname, op, batch_size,
              dequeued_at, deliveries) = item
             util_concurrency.set_thread_name(jobname)
-            log = LOG.with_fields({'jobname': jobname})
+            log = LOG.with_fields({'queue': queue_name, 'job': jobname})
             log.with_fields({'worker': index}).debug(
                 'Network worker is now processing job')
             resolve = True

@@ -240,7 +240,7 @@ class EnqueueClusterOperationTestCase(base.ShakenFistTestCase):
         self.assertEqual('node_inst_op', fields['operation_type'])
         self.assertEqual(
             f'{NODE_UUID}-clusteroperation-user_waiting',
-            fields['queue_name'])
+            fields['queue'])
         self.assertEqual(
             [f'instance:{INSTANCE_UUID}'], fields['targets'])
         self.assertFalse(fields['observational'])

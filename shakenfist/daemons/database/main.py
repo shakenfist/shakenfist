@@ -209,7 +209,7 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             lengths = mariadb._direct_work_queue_length(
                 request.queue_name)
             if lengths is None:
-                LOG.with_fields({'queue_name': request.queue_name}).warning(
+                LOG.with_fields({'queue': request.queue_name}).warning(
                     'GetQueueLength hit a transient MariaDB error')
                 context.set_code(grpc.StatusCode.UNAVAILABLE)
                 context.set_details('work queue length read failed')

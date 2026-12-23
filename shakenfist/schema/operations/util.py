@@ -160,7 +160,7 @@ def enqueue_cluster_operation(
     if not success:
         log.with_fields({
             'operation_type': object_type_str,
-            'queue_name': queue_name,
+            'queue': queue_name,
             'targets': [
                 f'{ot.name.lower()}:{u}' for ot, u in op_targets],
             'observational': observational,
@@ -170,7 +170,7 @@ def enqueue_cluster_operation(
             f'{object_type_str} operation {metadata["uuid"]} was not '
             f'enqueued to {queue_name}: {error}')
 
-    log.with_fields({'queue_name': queue_name}).info('Enqueued cluster operation')
+    log.with_fields({'queue': queue_name}).info('Enqueued cluster operation')
 
     # Build the audit event targets: the operation itself plus
     # every object referenced in the metadata via an _uuid key.

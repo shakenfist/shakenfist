@@ -24301,8 +24301,8 @@ def _grpc_work_queue_resolve(
     reply = _grpc_call(stub.Resolve, request)
     if not reply.success:
         LOG.with_fields({
-            'queue_name': queue_name,
-            'job_name': job_name
+            'queue': queue_name,
+            'job': job_name
         }).error(f'gRPC Resolve failed: {reply.error}')
 
 
@@ -24333,7 +24333,7 @@ def _grpc_work_queue_restart(queue_name: str) -> None:
     request = database_pb2.RestartQueueRequest(queue_name=queue_name)
     reply = _grpc_call(stub.RestartQueue, request)
     if not reply.success:
-        LOG.with_fields({'queue_name': queue_name}).error(
+        LOG.with_fields({'queue': queue_name}).error(
             f'gRPC RestartQueue failed: {reply.error}')
 
 
@@ -24347,7 +24347,7 @@ def _grpc_work_queue_restart_claims_by(
     this exists to avoid (issue 4652). The claims are left to the reaper
     instead, as they were before. Returns whether the claims were cleared.
     """
-    log = LOG.with_fields({'queue_name': queue_name})
+    log = LOG.with_fields({'queue': queue_name})
     try:
         stub = _get_database_stub()
         request = database_pb2.RestartQueueClaimsByRequest(
@@ -25038,7 +25038,7 @@ def _direct_work_queue_enqueue(
             conn.execute(stmt)
             conn.commit()
     except OperationalError as e:
-        LOG.with_fields({'queue_name': queue_name}).warning(
+        LOG.with_fields({'queue': queue_name}).warning(
             f'MariaDB insert failed for work_queue: {e}')
         raise exceptions.CannotEnqueueWork(
             f'work_queue insert failed for {queue_name}') from e
@@ -25140,7 +25140,7 @@ def _direct_work_queue_resolve(
     engine = _get_engine()
     table = _get_work_queue_table()
 
-    log = LOG.with_fields({'queue_name': queue_name, 'job_name': job_name})
+    log = LOG.with_fields({'queue': queue_name, 'job': job_name})
     try:
         job_id = int(job_name)
     except ValueError:
@@ -25208,7 +25208,7 @@ def _direct_work_queue_length(
                 conn.execute(deferred_stmt).scalar() or 0)
             return processing, queued, deferred
     except OperationalError as e:
-        LOG.with_fields({'queue_name': queue_name}).warning(
+        LOG.with_fields({'queue': queue_name}).warning(
             f'MariaDB length query failed for work_queue: {e}')
         return None
 
@@ -25246,7 +25246,7 @@ def _direct_work_queue_restart(
             conn.commit()
             return int(result.rowcount or 0)
     except OperationalError as e:
-        LOG.with_fields({'queue_name': queue_name}).warning(
+        LOG.with_fields({'queue': queue_name}).warning(
             f'MariaDB restart failed for work_queue: {e}')
         return 0
 

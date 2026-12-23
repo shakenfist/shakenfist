@@ -775,8 +775,8 @@ class DatabaseBackedObject:
                     {
                         'uuid': self.uuid,
                         'object_type': self.object_type,
-                        'original state': orig,
-                        'new state': new_value
+                        'original_state': orig,
+                        'new_state': new_value
                     }).warn('Objects do not undelete')
                 raise exceptions.InvalidStateException(
                     'Invalid state change from %s to %s for '
@@ -838,8 +838,8 @@ class DatabaseBackedObject:
             LOG.with_fields({
                 'uuid': self.uuid,
                 'object_type': self.object_type,
-                'original state': orig.value,
-                'new state': new_value,
+                'original_state': orig.value,
+                'new_state': new_value,
                 'caller': caller
             }).error('Error state entered with no reason recorded')
             message = NO_REASON_RECORDED
@@ -933,7 +933,7 @@ class DatabaseBackedObject:
         LOG.with_fields({
             'uuid': self.uuid,
             'object_type': self.object_type,
-            'new state': new_value,
+            'new_state': new_value,
             'caller': util_callstack.get_caller_outside(
                 ERROR_STATE_ENTRY_FUNCTIONS)
         }).error('Error state entered with no reason recorded')

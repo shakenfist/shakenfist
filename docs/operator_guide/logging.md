@@ -134,14 +134,17 @@ the `shakenfist_utilities` library, in
 Object identifiers are named `<type>_uuid` (for example `instance_uuid`,
 `network_uuid`, `blob_uuid`, `node_uuid`, `interface_uuid`, `artifact_uuid`,
 `issuer_uuid`, `operation_uuid`, `claim_uuid`, `key_uuid`), and the value is
-always the uuid itself. Field names contain no spaces. Conversion from the
-older bare keys (`blob`, `instance`, `node`, ...) is in progress, so some
-records still use them; the library document above is the reference for the
-full set. A node identified only by its name is logged as `node_name`. Trusted issuers looked up by name use `issuer`, and by URL
-`issuer_url`. Identifiers that used to be interpolated into the message
-text (for example the queue, blob or network a MariaDB failure concerned) are
-now fields, so a saved LogQL query that matched on message text should match
-on the field instead, for example `| json | blob_uuid="<uuid>"`.
+always the uuid itself. New field names contain no spaces. Conversion
+from the older bare keys (`blob`, `instance`, `node`, ...) is in progress,
+so some records still use them; the library document above is the
+reference for the full set. A node identified only by its name is logged
+as `node_name`. Work queues are logged as `queue` and jobs as `job`.
+Trusted issuers looked up by name use `issuer`, and by URL `issuer_url`.
+Identifiers that used to be interpolated into the message text (for
+example the queue, blob or network a MariaDB failure concerned) are now
+fields, so a saved LogQL query that matched on message text should match
+on the field instead, for example `| json | blob_uuid="<uuid>"`. The
+state-transition records use `original_state` and `new_state`.
 
 That document also covers how a field value that JSON cannot encode
 natively (raw bytes, an enum member, a model object such as a

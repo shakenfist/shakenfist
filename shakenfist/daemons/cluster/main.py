@@ -723,7 +723,7 @@ class Monitor(daemon.Daemon):
                 for node in overreplicated[blob_uuid]:
                     LOG.with_fields({
                         'blob_uuid': str(b.uuid),
-                        'node': node
+                        'node_name': node
                     }).info('Blob over replicated, removing from node with no users')
                     b.drop_node_location(node)
 

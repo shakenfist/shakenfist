@@ -1218,7 +1218,7 @@ def reap_stuck_cluster_operation_jobs():
 
         log = LOG.with_fields({
             'row_id': row_id,
-            'queue_name': queue_name,
+            'queue': queue_name,
             'attempts': attempts,
             'claimed_by': row.get('claimed_by'),
             'claimed_at': row.get('claimed_at')
@@ -2523,7 +2523,8 @@ def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
         dimensions = node['dimensions']
         over = frozenset(dimensions)
         log = LOG.with_fields({'node_uuid': node_uuid})
-        log.with_fields({'dimensions': dimensions}).warning('Node capacity counters exceed its limits')
+        log.with_fields({'dimensions': dimensions}).warning(
+            'Node capacity counters exceed its limits')
 
         if _OVERBOOKED_EVENTED.get(node_uuid) == over:
             # The same condition as last pass, already in the node's
