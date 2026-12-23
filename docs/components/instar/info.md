@@ -549,6 +549,11 @@ If a read fails while `instar info` parses an image, the command fails and
 names the read, even when the parse still produced a result. `qemu-img info`
 may print what it could read from a damaged but parsable file.
 
+A failure discovered after the description was written leaves that
+description on stdout, complete, and still exits non-zero (under
+`--output json` too). Scripted callers must test the exit status, not the
+presence of output.
+
 ### A Windows-convention parent has no "actual path"
 
 `info` shows where a relative backing reference resolves, joined onto

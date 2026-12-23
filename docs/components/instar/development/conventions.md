@@ -162,6 +162,19 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   failing guard cannot report the other forty as skipped. It runs on a
   change to `functional-tests.yml` or to the check; see "CI tooling
   guards" below.
+- `artifact-cleanup`, which runs
+  `tools/ci/check-artifact-cleanup.py`: every path
+  `test-drift-fix.yml` uploads must also be removed by the step that
+  clears the previous run's, because that workflow's runner keeps its
+  workspace between jobs and the upload is unconditional. It runs on a
+  change to `test-drift-fix.yml` or to the check.
+- `container-limits`, which runs
+  `tools/ci/check-container-limits.sh`: `make test-rust` and
+  `make test-rust-one` must still render `--memory`, an equal
+  `--memory-swap` and `--pids-limit` onto their `docker run`, because a
+  container without them has no cgroup limit for the kernel to enforce
+  and a runaway test takes the host instead. It runs on a change to the
+  `Makefile` or to the check.
 - `source-size-ratchet`, which fails when a source file over 1,500
   lines has grown past its entry in `tools/source-size-baseline`, or
   has crossed 1,500 without one, or a comment block over fifteen lines
@@ -516,11 +529,14 @@ suite). See [running the tests](/components/instar/testing/running/).
 
 - `tools/ci/check-doc-order.py` - Holds each `docs/` directory's `order.yml` to the pages beside it (the `doc-order` hook); its tests, `tools/ci/test_check_doc_order.py`, run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
 - `tools/ci/check-test-modules.py` - Holds the "Test modules" list in `docs/testing/harness.md` to the `tests/test_*.py` files on disk (the `test-module-list` hook); its tests, `tools/ci/test_check_test_modules.py`, run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
+- `tools/ci/check-artifact-cleanup.py` - Holds the drift-fix workflow's artifact-cleanup list to its upload list, and the cleanup to being the first step with `if: always()` (the `artifact-cleanup` hook); its tests, `tools/ci/test_check_artifact_cleanup.py`, run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
+- `tools/ci/check-container-limits.sh` - Asserts `make -n` renders `--memory`, an equal `--memory-swap` and `--pids-limit` on the containerised Rust test targets (see [running the tests](/components/instar/testing/running/)); `ci-tooling` runs it
+- `tools/ci/test-check-container-limits.sh` - Tests that guard against throwaway Makefiles that lose each flag; the `ci-tooling` CI job runs it
 - `scripts/differential-fuzz.py` - Differential fuzzing script (instar vs qemu-img + libyal)
 - `scripts/extract-fuzz-corpus.py` - Seeds + restores the coverage-fuzz corpus from instar-testdata
-- `tools/ci/apt-get.sh` - Runs `sudo apt-get`, waiting for apt's locks rather than failing on them; every host-side `apt-get` in CI goes through it (see [apt and its locks](/components/instar/development/ci/#apt-and-its-locks))
+- `tools/ci/apt-get.sh` - Runs `apt-get`, waiting for apt's locks and retrying a distro mirror that is mid-push rather than failing on either; every `apt-get` in CI goes through it, host-side and in the container legs (see [apt and its locks](/components/instar/development/ci/#apt-and-its-locks) and [Distro mirrors, apt and dnf](/components/instar/development/ci/#distro-mirrors-apt-and-dnf))
 - `tools/ci/test-apt-get.sh` - Tests for that wrapper against a fake `apt-get`; the `ci-tooling` CI job runs it
-- `tools/ci/dnf.sh` - Runs `dnf`, retrying a repository-metadata failure rather than failing the job on it; every dnf that resolves against a distro repository goes through it (see [Distro mirrors and dnf](/components/instar/development/ci/#distro-mirrors-and-dnf))
+- `tools/ci/dnf.sh` - Runs `dnf`, retrying a repository-metadata failure rather than failing the job on it; every dnf that resolves against a distro repository goes through it (see [Distro mirrors, apt and dnf](/components/instar/development/ci/#distro-mirrors-apt-and-dnf))
 - `tools/ci/test-dnf.sh` - Tests for that wrapper against a fake `dnf`, and that nothing in `tools/` or the workflows calls dnf around it; the `ci-tooling` CI job runs it
 - `tools/ci/install-docker.sh` - Installs the Docker client and daemon on a self-hosted runner, plus any extra packages passed as arguments (see [Self-hosted runners and Docker](/components/instar/development/ci/#self-hosted-runners-and-docker))
 - `tools/ci/install-gh-cli.sh` - Installs the GitHub CLI on a self-hosted runner if absent (see [Self-hosted runners and the GitHub CLI](/components/instar/development/ci/#self-hosted-runners-and-the-github-cli))
