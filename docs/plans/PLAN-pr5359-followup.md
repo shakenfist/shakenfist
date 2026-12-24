@@ -344,7 +344,7 @@ maintainer commit added to the contributor's branch) and #5360, and phase
 |-------|------|--------|--------|
 | 1. The regression, the audit and the documentation | - | Complete | fa59e3dea4 (#5372) |
 | 2. One predicate, and the test gaps | - | Complete | c0f06c3893 (#5359), 9f5abc31af (#5362) |
-| 3. Push audit, and two small test gaps | - | Not started | |
+| 3. Push audit, and two small test gaps | [PLAN-pr5359-followup-phase-03-push-audit.md](PLAN-pr5359-followup-phase-03-push-audit.md) | In progress | |
 
 The `Merged` column records what put each phase on `develop`: the merge
 commit of its pull request, or several where the phase landed over more
@@ -358,9 +358,9 @@ Each numbered item above, as found on `develop` at `e89bf72a4d`.
 
 | Item | State | Evidence |
 |------|-------|----------|
-| 1. Dead node accepted as a source | Done | `3cfb14790b`; `blob.py:879` and `:885` test node state and the `transfers` daemon; pinned by `tests/test_blob_transfer_sources.py:130` |
+| 1. Dead node accepted as a source | Done | `3cfb14790b`; `blob.py:879` and `:885` test node state and the `transfers` daemon; pinned by `shakenfist/tests/test_blob_transfer_sources.py:130` |
 | 2. Absent versus unreadable daemon-state read | Done, as an audit | `10d957824b`; `PLAN-grpc-bounded-replies.md:317-335`; the `baseobject.py` comment rewritten |
-| 3. One predicate | Done | `Node.in_service` at `node.py:859-871` (#5360, `9866c5b97a`); callers at `blob.py:470`, `:879` and `:1055` |
+| 3. One predicate | Done | `Node.in_service` at `node.py:859-871` (#5360, `9866c5b97a`); the property is called at `blob.py:879` and `:1055`, and `incomplete_healthy_locations` at `:470` reaches the same active-state predicate through `in_service_fqdn_by_mesh_ip()` and `Nodes([], prefilter='active')` rather than through the property |
 | 4. `suppress_failure_audit` | Done | `3cfb14790b`, `blob.py:873` |
 | 5. `request_replication()` two-query mutation | Done | `blob.py:1051-1056` builds a fresh list from one read |
 | 6. Source size baseline | Done | `269740f6d0`; `tools/source-size-baseline` agrees and the ratchet exits zero |
@@ -402,13 +402,23 @@ The push audit runs `PUSH-AUDIT.md` over the `Merged` range of each phase
 above, one pass per recorded merge rather than over a union of the ranges:
 `c0f06c3893`, `9f5abc31af` and `fa59e3dea4`. The range comes from the
 `Merged` column and not from `develop...HEAD`, which is empty once a phase
-has merged. No audit file exists for this plan yet.
+has merged.
+
+Those ranges hold four commits this plan does not claim, and the audit
+reads them because the audit reads the range rather than the plan's claims
+about it. `fa59e3dea4` carries `7a74c7b17b` and `7fa8e85d21`, which are
+unrelated bidi and wave 0 tooling work -- and which are the only shell
+scripts anywhere in the audit. `c0f06c3893` carries the contributor's own
+`22288fc820`, whose tests `3cfb14790b` then moved, and `09196c2a55`, an
+empty `ci: trigger checks` commit which is now part of `develop`'s history
+and cannot be taken back.
 
 Two gaps from phase 2 are carried here, each small enough that an issue
 may serve better than a plan step:
 
 - **The shuffle is never exercised.** `random.shuffle` is patched out at
-  `tests/test_blob_transfer_sources.py:80`, and the test at `:141` says in
+  `shakenfist/tests/test_blob_transfer_sources.py:80`, and the test at `:141`
+  says in
   its own comment (`:142-144`) that it shows nothing about the shuffle.
   Closing it means letting one test run the real shuffle, or asserting
   that the list handed to `shuffle()` is the filtered one, with two online
