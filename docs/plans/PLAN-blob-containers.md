@@ -343,10 +343,13 @@ These were leanings from the discussion that produced this placeholder. Phase
    reaper deleting a blob with a cluster operation pending against it, which
    is the 300-second window an in-flight extraction would fall into.
 
-   #5181 is a **prerequisite** of this plan's phase 2 rather than a
+   #5181 was a **prerequisite** of this plan's phase 2 rather than a
    neighbour of it, per `D28`: every argument that the rolling-upgrade
-   hazard is narrow assumes a count of zero means zero. If #5181 has not
-   landed when phase 2 starts, phase 2's first commit is that fix.
+   hazard is narrow assumes a count of zero means zero. It is discharged.
+   `_direct_count_references_to()` now raises `DatabaseUnavailable` rather
+   than answering a failed read with a number, landed as `b65a784abc`
+   (#5212) on 2026-12-08, and the reason is written into its own docstring.
+   Phase 2 therefore starts on the table work rather than on that fix.
 8. **Capability `blob-extract`.** *Confirmed, and narrowed.* Clients detect
    support and fall back: the OVA plugin keeps today's per-disk upload,
    without entries, against a server that does not offer it. `D29` narrows
@@ -616,8 +619,8 @@ where a question's own framing turned out to be wrong, that is said.
 >    [#5181](https://github.com/shakenfist/shakenfist/issues/5181). What
 >    remains is the entries table's own garbage collection, which is phase 2's
 >    deletion work, so this phase dissolves into phase 2 rather than being
->    planned. #5181 is a prerequisite of phase 2 (sketch point 7), and if it
->    has not landed by then, phase 2's first commit is that fix.
+>    planned. #5181 was a prerequisite of phase 2 (sketch point 7) and is
+>    discharged: it landed as `b65a784abc` (#5212) on 2026-12-08.
 > 2. The two tables of `D10`, their three-layer access functions, `ref_count`
 >    integration, and deletion. Specifically: `blob_entries` hand-built with
 >    its own `_check_table_limits()` call and `blob_chunks` builder-made,
@@ -661,7 +664,7 @@ where a question's own framing turned out to be wrong, that is said.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 0. Decisions pass | [phase 0](PLAN-blob-containers-phase-00-decisions.md) | In progress | — |
+| 0. Decisions pass | [phase 0](PLAN-blob-containers-phase-00-decisions.md) | Complete | `0212701d0ba7019bcb707272958d4e3ada826c9a` (#5184) |
 | (later phases) | _to be created_ | Not started | — |
 
 The `Merged` column records what put each phase on `develop`: the merge commit

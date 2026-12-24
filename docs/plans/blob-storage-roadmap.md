@@ -129,11 +129,14 @@ The migration command is idempotent and can be run multiple times safely.
 parts-table shape this phase was blocked on has been decided: it belonged to
 [blobs as containers](PLAN-blob-containers.md) open question 1, that plan's phase 0 decisions pass
 ran on 2026-12-03, and the answer is written into *Chunk Storage* below. Chunks get their own
-`blob_chunks` table rather than `object_references` rows, so this phase can now be planned. Two
-things it should settle before it is: the ownership question under *Open Questions*, which the
-decisions pass deliberately did not answer, and whether it still wants
-[#5181](https://github.com/shakenfist/shakenfist/issues/5181) fixed first — the containers plan
-treats that fix as a hard prerequisite of its own table for the same reason this phase should.
+`blob_chunks` table rather than `object_references` rows, so this phase can now be planned. One
+thing it should settle before it is: the ownership question under *Open Questions*, which the
+decisions pass deliberately did not answer.
+[#5181](https://github.com/shakenfist/shakenfist/issues/5181) is no longer a prerequisite of
+either plan. It is fixed — `_direct_count_references_to()` raises `DatabaseUnavailable` rather
+than answering a failed read with a number, landed as `b65a784abc` (#5212) on 2026-12-08 — so the
+hold is discharged rather than merely satisfied, and this phase should not be re-planned around
+it.
 
 **What it enables**:
 - Storage savings when identical content is uploaded multiple times
