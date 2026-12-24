@@ -481,9 +481,10 @@ Run on 2026-12-24, AEDT (+1100), over `c0f06c3893^1..c0f06c3893`,
 
 ## Findings
 
-Fifteen, pooled across the three ranges and the four lenses, plus one
-the audit's own procedure produced. One is blocking. Each was re-derived in the management session before being
-written here; where a lens's framing did not survive that, the entry
+Sixteen, pooled across the three ranges and the four lenses: finding 15
+came from the audit's own procedure and finding 16 from re-deriving a lens
+report. One is blocking. Each was re-derived in the management session
+before being written here; where a lens's framing did not survive that, the entry
 says so.
 
 ### In range, blocking
@@ -507,7 +508,7 @@ says so.
 ### In range, advisory
 
 2. **The reconcile mechanism is described wrongly, though the
-   conclusion holds.** `state_machine.md:617-620`, range `fa59e3dea4`.
+   conclusion holds.** `state_machine.md:634-635`, range `fa59e3dea4`.
    It says the reconcile in `set_daemon_state()` "cannot do this on a
    fresh node: `get_degraded_daemons()` only sees rows which exist". On
    a deploy-managed node the reconcile is what moves it out of
@@ -594,28 +595,6 @@ says so.
     anything unscanned, and `wave0-scan.sh` plants two credentials as a
     control and fails if gitleaks reports none.
 
-### Found by the audit's own procedure, in no range
-
-15. **`tox -edocs` makes a tree-scanning guard fail.** Decision 6 adds
-    `tox -edocs` to wave 1, which writes 223 MB of rendered HTML to
-    `site/`. `shakenfist/tests/tools/test_network_node_not_elected.py`'s
-    `test_nothing_in_the_tree_claims_an_election` then fails:
-    `scan_tree(repository_root())` walks the filesystem rather than git,
-    so it reads `site/developer_guide/gotchas/index.html` and flags
-    `elected">The network node` -- mkdocs' own heading-anchor markup
-    around the sentence on the page which *denies* that the role is
-    elected, and which the same test file's
-    `test_the_scanner_accepts_a_denial` exists to keep writable. `site/`
-    is gitignored at `.gitignore:124`, and the guard does not honour
-    that. So the repository has a unit test which passes only while
-    nobody has built the documentation, and the two are wired into the
-    same `pre-commit` run.
-
-    Reproduced and cleared in the management session: with `site/`
-    present the suite fails that one test; with it removed `tox -e py3`
-    is `OK` in 120s. The pr5321 precedent ran `tox -edocs` too and did
-    not hit this, because the guard is newer than that audit.
-
 ### Predating the plan, to be filed as issues rather than fixed
 
 12. **`request_replication()` adds in-flight transfers where it should
@@ -660,6 +639,44 @@ says so.
     so predicting it reveals nothing a caller cannot read from
     `locations`.
 
+### Found by the audit's own procedure, in no range
+
+15. **`tox -edocs` makes a tree-scanning guard fail.** Decision 6 adds
+    `tox -edocs` to wave 1, which writes 223 MB of rendered HTML to
+    `site/`. `shakenfist/tests/tools/test_network_node_not_elected.py`'s
+    `test_nothing_in_the_tree_claims_an_election` then fails:
+    `scan_tree(repository_root())` walks the filesystem rather than git,
+    so it reads `site/developer_guide/gotchas/index.html` and flags
+    `elected">The network node` -- mkdocs' own heading-anchor markup
+    around the sentence on the page which *denies* that the role is
+    elected, and which the same test file's
+    `test_the_scanner_accepts_a_denial` exists to keep writable. `site/`
+    is gitignored at `.gitignore:124`, and the guard does not honour
+    that. So the repository has a unit test which passes only while
+    nobody has built the documentation, and the two are wired into the
+    same `pre-commit` run.
+
+    Reproduced and cleared in the management session: with `site/`
+    present the suite fails that one test; with it removed `tox -e py3`
+    is `OK` in 120s. The pr5321 precedent ran `tox -edocs` too and did
+    not hit this, because the guard is newer than that audit.
+
+### Predating the ranges, live inside them
+
+16. **A failed `node_daemon_states` read looks like "the blob has no
+    sources".** Graded advisory, security severity medium. The swallow at
+    `mariadb.py:13135-13138` predates every range; range `c0f06c3893`
+    made it matter, because `_attempt_transfer()` now drops a location
+    whose node's transfers daemon is not running. The exposure is live on
+    every deployment shape (see "What the lenses got wrong"): a transient
+    database read failure drops every location, raises `BlobMissing`,
+    which `ensure_local()` does not retry, and writes a durable audit
+    event asserting the blob has no sources anywhere. The three
+    fail-closed read reports in the security lens (two medium, one low)
+    are this one conflation seen from three angles. Filed as
+    [#5419](https://github.com/shakenfist/shakenfist/issues/5419):
+    `get_daemon_state()` must distinguish "no row" from "unreadable".
+
 ## What the lenses got wrong
 
 Recorded because the correction is the interesting part, and because a
@@ -700,41 +717,43 @@ future reader should not take a lens report as a verdict.
 
 | # | Grade | Range | Disposition |
 |---|-------|-------|-------------|
-| 1 | Blocking | `9f5abc31af` | Findings pull request, per decision 7. Phase 3 stays `In progress` until it lands. |
+| 1 | Blocking | `9f5abc31af` | Closed in place: it is one sentence of prose with no code, so decision 7's concern about grading the audit's own repairs does not apply. `docs/user_guide/artifacts.md` now says the copy stops counting once its destination is no longer in service. Phase 3 stays `In progress` until the findings pull request fills the `Merged` cell. |
 | 2 | Advisory | `fa59e3dea4` | Findings pull request. |
 | 3 | Advisory | `fa59e3dea4` | Findings pull request. |
 | 4 | Advisory | `fa59e3dea4` | Findings pull request. |
 | 5 | Nit | `fa59e3dea4` | Findings pull request, with 2-4. |
 | 6 | Advisory | `fa59e3dea4` | Findings pull request, with 2-4. |
-| 7 | Advisory | `c0f06c3893` | Findings pull request: one test case. |
+| 7 | Advisory | `c0f06c3893` | Closed in place: a three-line test, killed by changing the `!= DAEMON_STATE_RUNNING` predicate at `blob.py:884` to `is None`. |
 | 8 | Advisory | `9f5abc31af` | Findings pull request, with 7. |
 | 9 | Advisory | `9f5abc31af` | Findings pull request: one keyword argument. |
 | 10 | Fact | `c0f06c3893` | Recorded here. Nothing to do. |
 | 11 | Fact | `fa59e3dea4` | Recorded here. Clean. |
-| 15 | Advisory | none | Issue, against the guard rather than against `tox -edocs`: a tree walk which ignores `.gitignore` will keep finding generated text. Worked around here by removing `site/`. |
-| 12 | Predating | none | Issue. Not this plan's to fix, and it needs a decision about the intended arithmetic. |
-| 13 | Predating | none | Issue. A multi-tenancy question, not a defect of this change. |
-| 14 | Predating | none | Issue, or a declined entry against the existing threat model. Michael's call. |
+| 12 | Predating | none | [#5416](https://github.com/shakenfist/shakenfist/issues/5416). Not this plan's to fix, and it needs a decision about the intended arithmetic. |
+| 13 | Predating | none | [#5417](https://github.com/shakenfist/shakenfist/issues/5417). A multi-tenancy question, not a defect of this change. |
+| 14 | Predating | none | Not filed: an issue, or a declined entry against the existing threat model, is Michael's call. |
+| 15 | Advisory | none | [#5418](https://github.com/shakenfist/shakenfist/issues/5418), against the guard rather than against `tox -edocs`: a tree walk which ignores `.gitignore` will keep finding generated text. Worked around here by removing `site/`. |
+| 16 | Advisory | `c0f06c3893` | [#5419](https://github.com/shakenfist/shakenfist/issues/5419). Needs a change to `get_daemon_state()`, not a patch to this phase. |
 
-Findings 1 to 9 are one pull request against `develop`, which also fills
-this phase's `Merged` cell and sets the plan to `Complete`. Findings 12
-to 14 are issues; none is this phase's to fix, and 12 and 14 each need a
-decision rather than a patch.
+Findings 1 and 7 are closed in this pull request. Findings 2 to 6, 8 and 9 are
+one pull request against `develop`, which also fills this phase's `Merged` cell
+and sets the plan to `Complete`. Findings 12, 13, 15 and 16 are issues;
+none is this phase's to fix, 12 and 14 each need a decision rather than a
+patch, and 14 is not filed.
 
 ## `PUSH-AUDIT.md` management checklist
 
 - **Wave 1 passed** -- `pre-commit`, `tox`, `tox -edocs`, the mermaid
   render, the five style greps per range. Proto stubs: not applicable,
   no proto in range.
-- **Wave 2 findings reviewed** -- all fourteen above, each re-derived in
+- **Wave 2 findings reviewed** -- all sixteen above, each re-derived in
   the management session.
-- **Blocking findings fixed and re-verified** -- *not met, by design.*
-  Finding 1 goes to the findings pull request under decision 7, and this
-  phase does not close until it lands.
+- **Blocking findings fixed and re-verified** -- finding 1 is closed in
+  this pull request (prose only, nothing to self-grade). The phase does
+  not close until the findings pull request for 2 to 9 lands.
 - **Security findings assessed** -- no critical and no high. Three
-  fail-closed read findings, two medium and one low, all of which are
-  the single recorded `node_daemon_states` conflation seen from three
-  angles; two predating notes, 13 and 14.
+  fail-closed read reports, two medium and one low, all of which are
+  finding 16, the single `node_daemon_states` conflation seen from three
+  angles, graded medium; two predating notes, 13 and 14.
 - **Commit history clean** -- *no,* and unfixably so: finding 10.
 - **Branch up to date with the target branch** -- vacuous. All three
   ranges merged into `develop` between 2026-12-20 and 2026-12-22; there

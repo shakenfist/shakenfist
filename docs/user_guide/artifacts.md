@@ -235,9 +235,9 @@ removed, because that instance could not start again without it.
 A copy which is still arriving counts towards the target while it is on
 its way, so a large blob is not copied to three nodes at once when two
 were asked for. It stops counting the moment the node it was going to
-leaves the cluster -- is deleted, errored or goes missing -- because a
-transfer to a node which is no longer there will never produce a copy,
-and the blob is genuinely short of one again.
+is no longer in service -- deleted, errored, missing, stopping or
+stopped -- because a transfer to a node which is no longer there will
+never produce a copy, and the blob is genuinely short of one again.
 
 The target is also not a promise. A cluster with fewer nodes than the
 replication factor -- a single machine deployment being the obvious case --

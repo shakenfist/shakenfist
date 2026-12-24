@@ -55,11 +55,17 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         n.in_service = node_state in blob.Node.ACTIVE_STATES
         return n
 
+    def setUp(self):
+        super().setUp()
+        self.shuffle_saw = []
+
     def _run(self, locations, nodes):
-        """nodes maps an fqdn to the node the database would return."""
+        """nodes maps an fqdn to the node the database would return.
+
+        Each list handed to random.shuffle() is appended to self.shuffle_saw.
+        """
         b = self._blob()
         written = []
-        self.shuffle_saw = []
 
         def record_shuffle(candidates):
             # A copy, because shuffle() works in place; the order is left
@@ -122,6 +128,16 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         self.assertIn(
             'there are no online sources for this blob',
             [c[0][2] for c in events.call_args_list])
+        self.assertFalse(os.path.exists(partial))
+
+    def test_an_in_service_node_with_a_stopped_transfers_daemon_is_not_a_source(self):
+        # What Daemon.record_exit() writes on a graceful stop.
+        raised, events, written, partial = self._run(
+            ['sf-11'],
+            {'sf-11': self._node('sf-11', 'created', 'daemon-stopped')})
+        self.assertIsInstance(raised, exceptions.BlobMissing)
+        self.assertIn('no online sources', str(raised))
+        self.assertEqual([], written)
         self.assertFalse(os.path.exists(partial))
 
     def test_a_degraded_node_whose_transfers_daemon_runs_is_used(self):
