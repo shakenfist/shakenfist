@@ -451,6 +451,10 @@ class BlobEntryCommitConcurrencyLiveTestCase(BlobEntryCommitLiveTestBase):
         # The same property without the choreography: nothing here makes
         # the threads collide at the window, so this is the one which
         # would catch a guard that is exact only under the barrier.
+        #
+        # Offsets here and in the byte burst differ by one: an identical
+        # range would reuse the earlier member and cost no bytes, and a
+        # stride of a whole member would run off the container.
         members = [self._new_member() for _ in range(BURST_THREADS)]
         results = {}
         start = threading.Barrier(BURST_THREADS)
@@ -459,8 +463,7 @@ class BlobEntryCommitConcurrencyLiveTestCase(BlobEntryCommitLiveTestBase):
             start.wait(timeout=60)
             results[index] = mariadb._direct_complete_blob_extraction(
                 str(self.container), 'ns', f'name-{index}',
-                str(members[index]), index * MEMBER_LENGTH, MEMBER_LENGTH,
-                2, 3)
+                str(members[index]), index, MEMBER_LENGTH, 2, 3)
 
         threads = [threading.Thread(target=_run, args=(index,))
                    for index in range(BURST_THREADS)]
@@ -497,7 +500,7 @@ class BlobEntryCommitConcurrencyLiveTestCase(BlobEntryCommitLiveTestBase):
             start.wait(timeout=60)
             results[index] = mariadb._direct_complete_blob_extraction(
                 str(self.container), 'ns', f'name-{index}',
-                str(members[index]), index * length, length, 2, 0)
+                str(members[index]), index, length, 2, 0)
 
         threads = [threading.Thread(target=_run, args=(index,))
                    for index in range(BURST_THREADS)]
