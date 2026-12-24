@@ -587,7 +587,8 @@ asked through `Node.in_service` by the blob replicator, the fetch path and the
 transfer accounting rather than each listing the states it excludes. A few
 callers still test `ACTIVE_STATES` directly and have not been converted: the
 floating IP reaper, `net_op`, and `sf-ctl`, which reads an API dict and has no
-`Node` to ask.
+`Node` to ask. `noderesourcehealthtests.py` re-declares the literal set for
+the same reason, with a comment pointing back at the constant.
 `degraded` is in the set deliberately -- a node with one daemon down still
 schedules, and still serves the blobs it holds -- and `initial` is in it
 because a node which has a UUID but has not finished checking in is on its way
@@ -608,10 +609,15 @@ state is in large part what the *cluster* concluded about the node: the
 cluster daemon writes `missing` when a node misses `NODE_CHECKIN_MAXIMUM`,
 and that write happens whether or not the node is in a position to agree. The
 `node_daemon_states` rows under `Node.get_daemon_state()` are the opposite:
-they are only ever written by the node they describe, by
-`Daemon.record_start()` and `record_exit()`, the sentinels, `sf-queues` and
-`sf-ctl`, all of which run node-local. Nothing cluster-side ever rewrites
-another node's daemon rows.
+they are written by the node they describe, by `Daemon.record_start()` and
+`record_exit()`, the sentinels, `sf-queues`, `net`, the database daemon and
+`sf-ctl`, all of which run node-local and key on `config.NODE_NAME`. No
+cluster-side pass rewrites another node's daemon rows. The one exception
+proves the rule rather than breaking it: `sf-ctl register-daemon --node-name
+<other>` creates another node's first row, for bootstrapping from a node with
+direct database access, and it only ever creates that row at
+`daemon-stopped`. Nothing anywhere asserts on another node's behalf that a
+daemon is *running*, which is the claim the fetch path relies on.
 
 So each half is blind to one failure:
 
@@ -628,11 +634,15 @@ A question like "may this node serve a copy of this blob?" therefore takes
 both tests, which is what `Blob._attempt_transfer()` asks: `Node.in_service`,
 and then `get_daemon_state('transfers')`. `initial` passes the first and is
 refused by the second, since a node with no daemon row has not said anything
-about itself yet -- and in practice the start order closes that window
-anyway, because `sf-sentinel-first` reports itself running before any other
-daemon and then asks for `degraded` through `set_lifecycle_state()`, which
-moves the node out of `initial`. The reconcile in `set_daemon_state()` cannot
-do this on a fresh node: `get_degraded_daemons()` only sees rows which exist.
+about itself yet -- and in practice a node is out of `initial` before any
+daemon starts at all. Registration is what does it: `register_daemon()`
+creates each row at `daemon-stopped`, and `set_daemon_state()` reconciles on
+that very write, finding `initial` in `RECONCILE_FROM_STATES` and a
+non-empty degraded set. A deploy runs `sf-ctl register-daemon` for every
+daemon before it starts the first unit, so the window is closed by the time
+anything could publish `daemon-running`. `sf-sentinel-first` then reports
+itself running and asks for `degraded` through `set_lifecycle_state()`, which
+keeps the node there rather than moving it.
 
 Both reads distinguish "absent" from "unreadable" wherever they can, because
 the two have opposite safe answers. `get_daemon_state()` returns

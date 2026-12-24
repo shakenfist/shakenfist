@@ -151,6 +151,11 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
                   for fqdn, ip, in_service in cluster]
         by_fqdn = {n.fqdn: n for n in roster}
         in_service = [n for n in roster if n.in_service]
+        self.from_db_audit_flags = []
+
+        def fake_from_db(fqdn, suppress_failure_audit=False):
+            self.from_db_audit_flags.append((fqdn, suppress_failure_audit))
+            return by_fqdn.get(fqdn)
 
         with mock.patch('shakenfist.blob.config',
                         FakeConfig(BLOB_REPLICATION_FACTOR=2)), \
@@ -161,7 +166,7 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
                 mock.patch('shakenfist.blob.Nodes',
                            return_value=in_service), \
                 mock.patch('shakenfist.blob.Node.from_db',
-                           side_effect=lambda i: by_fqdn.get(i)), \
+                           side_effect=fake_from_db), \
                 mock.patch('shakenfist.blob.nodes_by_free_disk_descending',
                            return_value=free_disk or ['sf-2']), \
                 mock.patch('shakenfist.blob.nbo_create_and_enqueue') as nbo, \
@@ -196,6 +201,23 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
                      ('sf-3', '10.0.0.3', True)],
             locations=['sf-1', 'sf-2'], free_disk=['sf-3'])
         nbo.assert_called_once()
+
+    def test_a_location_naming_a_node_which_is_gone_is_not_a_replica(self):
+        # A node which has been deleted outright, rather than one which is
+        # merely out of service: from_db() answers None for it, and the
+        # guard has to read that as "no copy here" rather than tripping.
+        nbo = self._request_replication(
+            [],
+            cluster=[('sf-1', '10.0.0.1', True), ('sf-3', '10.0.0.3', True)],
+            locations=['sf-1', 'sf-9'], free_disk=['sf-3'])
+        nbo.assert_called_once()
+
+        # Looking a gone node up must not file an audit event against it on
+        # every maintenance pass, which is what the flag is for. The fetch
+        # path passes it for the same reason.
+        self.assertEqual(
+            [('sf-1', True), ('sf-9', True)],
+            [f for f in self.from_db_audit_flags if f[0] in ('sf-1', 'sf-9')])
 
     def test_a_copy_on_a_node_in_service_is_a_replica(self):
         # The same shape with the second node still in service: two copies

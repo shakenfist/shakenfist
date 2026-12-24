@@ -1049,8 +1049,13 @@ class Blob(dbowo):
             # fetch path skips when it picks a source.
             locations: list[str] = []
             for node_name in self.locations:
-                n = Node.from_db(node_name)
-                if n and n.in_service:
+                # Audit suppressed for the reason _attempt_transfer()
+                # gives: a node which is gone holds no copy.
+                n = Node.from_db(node_name, suppress_failure_audit=True)
+                if not n:
+                    self.log.with_fields({'node': node_name}).debug(
+                        'Node no longer exists, ignoring blob location')
+                elif n.in_service:
                     locations.append(node_name)
 
             replica_count = len(locations)

@@ -1351,9 +1351,11 @@ class DatabaseBackedObjectIterator:
             # anything else that is not worth a retry) still truncates
             # to an empty iteration here, so a caller which reads
             # absence from the result reads a query which did not happen
-            # as a fact. node.in_service_fqdn_by_mesh_ip() is the one
-            # which does; it costs replication arithmetic, not data. The
-            # caller audit in PLAN-grpc-bounded-replies.md has the rest.
+            # as a fact. A hydration miss below does the same, so the
+            # map such a caller builds can be short rather than empty.
+            # node.in_service_fqdn_by_mesh_ip() is the caller which does;
+            # the audit in PLAN-grpc-bounded-replies.md records what it
+            # and any other such caller costs.
             LOG.with_fields({
                 'object_type': self.base_object.object_type
             }).warning('get_objects_by_state returned None')
