@@ -672,7 +672,7 @@ where a question's own framing turned out to be wrong, that is said.
 |-------|------|--------|--------|
 | 0. Decisions pass | [phase 0](PLAN-blob-containers-phase-00-decisions.md) | Complete | 0212701d0b (#5184) |
 | 1. Garbage-collection groundwork | — | Superseded | — |
-| 2. The entries and chunks tables | _to be created_ | Not started | — |
+| 2. The entries and chunks tables | [phase 2](PLAN-blob-containers-phase-02-tables.md) | In progress | — |
 | 3. Extraction and `Blob.from_range()` | _to be created_ | Not started | — |
 | 4. The REST API and the client | _to be created_ | Not started | — |
 | 5. The OVA plugin | _to be created_ | Not started | — |
