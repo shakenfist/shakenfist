@@ -250,6 +250,18 @@ the topology and
 [state_machine.md](state_machine.md#namespaces) for what an unfilled role
 does to a network delete.
 
+## A whole-tree guard lists its files with git, not `os.walk()`
+
+The two unit tests which scan the whole working tree for a string -- the
+committed-credential guard and the network node one above -- take their
+file list from `shakenfist/tests/tools/tracked_files.py`, which asks git.
+`os.walk()` reads build output, so `tox -edocs` writing `site/` made the
+network node guard fail on mkdocs' heading anchors wrapped around the
+page that denies the role is elected, and both are wired into the same
+`pre-commit` run (issue #5418). A new guard of this shape uses the same
+listing; see
+[standards.md](standards.md#a-whole-tree-guard-reads-the-files-git-tracks).
+
 ## Only a commit whose merge queue run passed can be released
 
 Merge through the queue, never around it; see

@@ -526,6 +526,42 @@ A test which genuinely needs a large allocation should release it before
 it returns, rather than holding it on the test instance -- the instance
 is still alive when the sample is taken.
 
+### A whole-tree guard reads the files git tracks
+
+Two unit tests scan the entire working tree for a string:
+`shakenfist/tests/tools/test_no_committed_credentials.py` for a
+checksum-valid key secret, and
+`shakenfist/tests/tools/test_network_node_not_elected.py` for a comment
+which claims that role is filled by an election. Both get their file
+list from
+`shakenfist/tests/tools/tracked_files.py`, and a new guard of this shape
+should too.
+
+The list is `git ls-files --cached --others --exclude-standard`, which
+is everything git would show minus what it is told to ignore, and the
+reason is that `os.walk()` reads build output. `tox -edocs` writes
+223 MB of rendered HTML to `site/`, where mkdocs wraps a heading anchor
+around the prose -- so the page which *denies* it renders that heading's
+anchor id hard against the sentence below, and the guard matched its own
+documentation. The suite passed only while nobody had built the docs,
+and `pre-commit` runs both (issue #5418). Pruning a directory list per
+guard does not fix that: the generated trees a developer has are
+whatever they last ran, and `.gitignore` is the only authority on which
+of them is generated.
+
+Untracked files are deliberately included. The phrase a guard exists to
+catch is usually in a file which has not been `git add`ed yet, and a
+listing of the index alone would pass on the change which introduced it
+and fail on whatever landed next. The caller's own skip list still
+applies, to the git listing as well as to the fallback walk, because an
+untracked directory nobody thought to ignore -- `node_modules` -- is
+listed file by file.
+
+The fallback walk is for a root which is not a checkout, which is every
+guard's own fixtures, rather than for a machine without git. Each guard
+asserts a floor on the number of files it read: a guard which silently
+scanned nothing passes for ever.
+
 ### A test's log output is captured, and reported only if it fails
 
 `tox.ini` sets `SHAKENFIST_LOG_TO_STDOUT=1`, so
