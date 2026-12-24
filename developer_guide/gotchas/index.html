@@ -16064,6 +16064,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-whole-tree-guard-lists-its-files-with-git-not-oswalk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A whole-tree guard lists its files with git, not os.walk()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#only-a-commit-whose-merge-queue-run-passed-can-be-released" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16294,6 +16305,16 @@ is used literally elsewhere will believe it here. See
 the topology and
 <a href="../state_machine/#namespaces">state_machine.md</a> for what an unfilled role
 does to a network delete.</p>
+<h2 id="a-whole-tree-guard-lists-its-files-with-git-not-oswalk">A whole-tree guard lists its files with git, not <code>os.walk()</code><a class="headerlink" href="#a-whole-tree-guard-lists-its-files-with-git-not-oswalk" title="Permanent link">&para;</a></h2>
+<p>The two unit tests which scan the whole working tree for a string -- the
+committed-credential guard and the network node one above -- take their
+file list from <code>shakenfist/tests/tools/tracked_files.py</code>, which asks git.
+<code>os.walk()</code> reads build output, so <code>tox -edocs</code> writing <code>site/</code> made the
+network node guard fail on mkdocs' heading anchors wrapped around the
+page that denies the role is elected, and both are wired into the same
+<code>pre-commit</code> run (issue #5418). A new guard of this shape uses the same
+listing; see
+<a href="../standards/#a-whole-tree-guard-reads-the-files-git-tracks">standards.md</a>.</p>
 <h2 id="only-a-commit-whose-merge-queue-run-passed-can-be-released">Only a commit whose merge queue run passed can be released<a class="headerlink" href="#only-a-commit-whose-merge-queue-run-passed-can-be-released" title="Permanent link">&para;</a></h2>
 <p>Merge through the queue, never around it; see
 <a href="../release_process/#the-ci-gate">release_process.md</a>.</p>

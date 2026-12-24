@@ -17592,8 +17592,8 @@ it.</p>
   out of <code>.gitleaks.toml</code> and assert it matches what
   <code>credentials.generate()</code> actually produces, so the format and the
   scanner cannot drift apart silently.</li>
-<li><code>shakenfist/tests/tools/test_no_committed_credentials.py</code> walks the working
-  tree for the same format but <em>verifies the checksum</em>, which
+<li><code>shakenfist/tests/tools/test_no_committed_credentials.py</code> scans every
+  file git tracks for the same format but <em>verifies the checksum</em>, which
   distinguishes a real credential from a documented example. It runs in
   the unit suite and needs no allowlist at all.</li>
 </ul>

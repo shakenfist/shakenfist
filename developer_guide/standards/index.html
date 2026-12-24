@@ -16290,6 +16290,37 @@ direct reclaim for an hour before it was killed by hand (issue #4928).</p>
 <p>A test which genuinely needs a large allocation should release it before
 it returns, rather than holding it on the test instance -- the instance
 is still alive when the sample is taken.</p>
+<h3 id="a-whole-tree-guard-reads-the-files-git-tracks">A whole-tree guard reads the files git tracks<a class="headerlink" href="#a-whole-tree-guard-reads-the-files-git-tracks" title="Permanent link">&para;</a></h3>
+<p>Two unit tests scan the entire working tree for a string:
+<code>shakenfist/tests/tools/test_no_committed_credentials.py</code> for a
+checksum-valid key secret, and
+<code>shakenfist/tests/tools/test_network_node_not_elected.py</code> for a comment
+which claims that role is filled by an election. Both get their file
+list from
+<code>shakenfist/tests/tools/tracked_files.py</code>, and a new guard of this shape
+should too.</p>
+<p>The list is <code>git ls-files --cached --others --exclude-standard</code>, which
+is everything git would show minus what it is told to ignore, and the
+reason is that <code>os.walk()</code> reads build output. <code>tox -edocs</code> writes
+223 MB of rendered HTML to <code>site/</code>, where mkdocs wraps a heading anchor
+around the prose -- so the page which <em>denies</em> it renders that heading's
+anchor id hard against the sentence below, and the guard matched its own
+documentation. The suite passed only while nobody had built the docs,
+and <code>pre-commit</code> runs both (issue #5418). Pruning a directory list per
+guard does not fix that: the generated trees a developer has are
+whatever they last ran, and <code>.gitignore</code> is the only authority on which
+of them is generated.</p>
+<p>Untracked files are deliberately included. The phrase a guard exists to
+catch is usually in a file which has not been <code>git add</code>ed yet, and a
+listing of the index alone would pass on the change which introduced it
+and fail on whatever landed next. The caller's own skip list still
+applies, to the git listing as well as to the fallback walk, because an
+untracked directory nobody thought to ignore -- <code>node_modules</code> -- is
+listed file by file.</p>
+<p>The fallback walk is for a root which is not a checkout, which is every
+guard's own fixtures, rather than for a machine without git. Each guard
+asserts a floor on the number of files it read: a guard which silently
+scanned nothing passes for ever.</p>
 <h3 id="a-tests-log-output-is-captured-and-reported-only-if-it-fails">A test's log output is captured, and reported only if it fails<a class="headerlink" href="#a-tests-log-output-is-captured-and-reported-only-if-it-fails" title="Permanent link">&para;</a></h3>
 <p><code>tox.ini</code> sets <code>SHAKENFIST_LOG_TO_STDOUT=1</code>, so
 <code>shakenfist_utilities.logs.setup()</code> installs a
