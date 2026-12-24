@@ -878,7 +878,9 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
         self.db.set_state.return_value = True
         self.db.get_state.return_value = State(
             value='created', update_time=1234567890.0)
-        for name in ('get_state', 'set_state', 'remove_all_references_from'):
+        for name in ('get_state', 'set_state', 'remove_all_references_from',
+                     'delete_blob_entries_for_blob',
+                     'delete_blob_chunks_for_blob'):
             patcher = mock.patch(
                 f'shakenfist.mariadb.{name}', getattr(self.db, name))
             patcher.start()
@@ -895,6 +897,40 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
         # blob to blob relationship it did not name behind.
         self.db.remove_all_references_from.assert_called_once_with(
             ObjectType.BLOB, self.blob.uuid)
+
+    def test_delete_removes_the_container_entries_and_chunks(self):
+        self.blob.state = blob.Blob.STATE_DELETED
+
+        # Both sides of an entry go in the one call, and the uuid crosses
+        # as a UUID because those columns are CHAR(32) hex: a string bind
+        # matches no row, and the removal would silently remove nothing.
+        self.db.delete_blob_entries_for_blob.assert_called_once_with(
+            UUID(str(self.blob.uuid)))
+        self.db.delete_blob_chunks_for_blob.assert_called_once_with(
+            UUID(str(self.blob.uuid)))
+
+    def test_other_transitions_keep_the_entries_and_chunks(self):
+        self.blob.state = blob.Blob.STATE_ERROR
+
+        self.db.delete_blob_entries_for_blob.assert_not_called()
+        self.db.delete_blob_chunks_for_blob.assert_not_called()
+
+    def test_an_in_memory_blob_removes_nothing(self):
+        # An in-memory object has no rows at all, so the whole hook is
+        # skipped for one. The removals are keyed on a uuid which would
+        # match another object's rows only by collision, but the skip is
+        # the contract and a database call from an in-memory object is
+        # the defect (issue 3532).
+        self.blob._DatabaseBackedObject__in_memory_only = True
+        self.blob._DatabaseBackedObject__in_memory_values = {}
+        self.blob._DatabaseBackedObject__in_memory_state = State(
+            value='created', update_time=1234567890.0)
+
+        self.blob.state = blob.Blob.STATE_DELETED
+
+        self.db.remove_all_references_from.assert_not_called()
+        self.db.delete_blob_entries_for_blob.assert_not_called()
+        self.db.delete_blob_chunks_for_blob.assert_not_called()
 
     def test_references_are_removed_after_the_state_is_written(self):
         self.blob.state = blob.Blob.STATE_DELETED
@@ -977,6 +1013,10 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
 
         self.db.remove_all_references_from.assert_called_once_with(
             ObjectType.BLOB, str(self.blob.uuid))
+        self.db.delete_blob_entries_for_blob.assert_called_once_with(
+            UUID(str(self.blob.uuid)))
+        self.db.delete_blob_chunks_for_blob.assert_called_once_with(
+            UUID(str(self.blob.uuid)))
         mock_delete.assert_called_once_with(self.blob.uuid)
         mock_targets.assert_called_once_with(
             ObjectType.BLOB, str(self.blob.uuid))

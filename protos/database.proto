@@ -225,6 +225,17 @@ service DatabaseService {
   // records any state event from the reply fields; sf-database emits none.
   rpc CompleteBlobExtraction (CompleteBlobExtractionRequest) returns (CompleteBlobExtractionReply) {}
 
+  // Blob Entry and Chunk Deletion (MariaDB)
+  // An entry names two blobs and dies with either of them: the container
+  // whose view the name lives in, and the member holding the named bytes.
+  // A chunk row belongs to the blob whose bytes it describes. Entries also
+  // die with the namespace whose view their name belongs to, because a
+  // namespace name can be reused once its row goes and the next owner of
+  // the name must not inherit the old one's entries.
+  rpc DeleteBlobEntriesForBlob (DeleteBlobEntriesForBlobRequest) returns (DeleteCountReply) {}
+  rpc DeleteBlobChunksForBlob (DeleteBlobChunksForBlobRequest) returns (DeleteCountReply) {}
+  rpc DeleteBlobEntriesForNamespace (DeleteBlobEntriesForNamespaceRequest) returns (DeleteCountReply) {}
+
   // NetworkInterface Operations (MariaDB)
   // These manage NetworkInterface static values in MariaDB.
   rpc CreateNetworkInterface (CreateNetworkInterfaceRequest) returns (StatusReply) {}
@@ -3815,4 +3826,17 @@ message CompleteBlobExtractionReply {
   uint64 bytes_limit = 8;
   uint32 entries_used = 9;
   uint32 entries_limit = 10;
+}
+
+message DeleteBlobEntriesForBlobRequest {
+  // Deletes the rows naming this blob as container and as member alike.
+  string blob_uuid = 1;
+}
+
+message DeleteBlobChunksForBlobRequest {
+  string blob_uuid = 1;
+}
+
+message DeleteBlobEntriesForNamespaceRequest {
+  string namespace = 1;
 }

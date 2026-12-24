@@ -507,6 +507,15 @@ class Namespace(dbo):
                     'outlived its namespace', log_as_error=True)
                 n.delete_on_network_node()
 
+        # Blob container entries name their namespace by name, and the
+        # name becomes available for reuse once the row below goes, so
+        # an entry left behind would be inherited by whoever creates the
+        # name next -- they would see names in a container which nobody
+        # in their namespace ever extracted. This is the only path which
+        # removes them: the entries belong to the namespace rather than
+        # to any object the loops above delete.
+        mariadb.delete_blob_entries_for_namespace(self.uuid)
+
         mariadb.delete_namespace_attributes(self.uuid)
         mariadb.delete_namespace(self.uuid)
         super().hard_delete()

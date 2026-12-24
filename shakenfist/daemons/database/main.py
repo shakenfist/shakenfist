@@ -5752,6 +5752,65 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             return database_pb2.CompleteBlobExtractionReply(
                 success=False, error=_rpc_error('CompleteBlobExtraction'))
 
+    def DeleteBlobEntriesForBlob(
+        self,
+        request: database_pb2.DeleteBlobEntriesForBlobRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.DeleteCountReply:
+        """Delete every entry naming a blob, as container or as member.
+
+        A count reply has nowhere to say that the delete failed, so a
+        failure sets a status rather than answering with a count the
+        caller would read as rows removed (issue 5186).
+        """
+        try:
+            self.monitor.counters['delete_blob_entries_for_blob'].inc()
+            count = mariadb._direct_delete_blob_entries_for_blob(
+                UUID(request.blob_uuid))
+            return database_pb2.DeleteCountReply(count=count)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database DeleteBlobEntriesForBlob failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('DeleteBlobEntriesForBlob'))
+            return database_pb2.DeleteCountReply(count=-1)
+
+    def DeleteBlobChunksForBlob(
+        self,
+        request: database_pb2.DeleteBlobChunksForBlobRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.DeleteCountReply:
+        """Delete the chunk rows describing a blob's own bytes."""
+        try:
+            self.monitor.counters['delete_blob_chunks_for_blob'].inc()
+            count = mariadb._direct_delete_blob_chunks_for_blob(
+                UUID(request.blob_uuid))
+            return database_pb2.DeleteCountReply(count=count)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database DeleteBlobChunksForBlob failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('DeleteBlobChunksForBlob'))
+            return database_pb2.DeleteCountReply(count=-1)
+
+    def DeleteBlobEntriesForNamespace(
+        self,
+        request: database_pb2.DeleteBlobEntriesForNamespaceRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.DeleteCountReply:
+        """Delete every entry row belonging to a namespace's view."""
+        try:
+            self.monitor.counters['delete_blob_entries_for_namespace'].inc()
+            count = mariadb._direct_delete_blob_entries_for_namespace(
+                request.namespace)
+            return database_pb2.DeleteCountReply(count=count)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database DeleteBlobEntriesForNamespace failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('DeleteBlobEntriesForNamespace'))
+            return database_pb2.DeleteCountReply(count=-1)
+
     def CreateArtifactIndex(
         self,
         request: database_pb2.CreateArtifactIndexRequest,
@@ -7482,6 +7541,8 @@ class Monitor(daemon.WorkerPoolDaemon):
             # MariaDB blob entry operations
             'get_blob_entries', 'get_blob_containers',
             'complete_blob_extraction', 'complete_blob_extraction_refused',
+            'delete_blob_entries_for_blob', 'delete_blob_chunks_for_blob',
+            'delete_blob_entries_for_namespace',
             # MariaDB DnsMasq operations
             'create_dnsmasq', 'get_dnsmasq', 'get_dnsmasqs', 'delete_dnsmasq',
             'update_dnsmasq',

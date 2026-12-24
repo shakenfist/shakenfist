@@ -370,10 +370,19 @@ values follow `AUTH_RATE_LIMIT_PER_MINUTE`'s convention that `0` disables
 `blob_entries` gets a third index on `(namespace)` to make that possible.**
 This resolves the first half of `F6`. Sketch point 6 requires it and phase 0
 left it unowned, and this is the phase that creates the table, so leaving
-it would ship a table with a known leak. The two paths are the API delete
-(`external_api/auth.py:468-547`) and `Namespace.hard_delete()`
-(`namespace.py:389`); the latter is the one to hook, as the API path goes
-through it.
+it would ship a table with a known leak. The hook is `Namespace.hard_delete()`
+(`namespace.py:389`).
+
+**Corrected during step 2e: the API delete does not reach that method
+directly.** `external_api/auth.py` ends at
+`namespace_from_db.state = dbo.STATE_DELETED` (`:547`), and the hard delete
+arrives later from the deleted-object sweep
+(`daemons/cluster/scheduled_tasks.py:1931`), because a namespace is not
+batch-hard-deleted. The conclusion this decision drew is unaffected -- one
+hook, no API change -- but the removal is *deferred* rather than immediate,
+so a deleted namespace's entries, and the members they keep alive, survive
+until the sweep runs. That is the conservative direction and no data is
+lost, but it is a fact the operator documentation should state.
 
 The index is the part worth arguing about. Neither the primary key nor
 `D19`'s index leads with `namespace`, so a delete by namespace is a table
@@ -617,6 +626,17 @@ tests against a local throwaway container rather than any real cluster.
 * **The limits ride in on the request**, following `AdmitInstancePlacement`.
   Nothing but tests calls the RPC in this phase; **phase 4 must read them
   from config in sf-api rather than accepting them from an API caller**.
+* **`D36`'s claim that the API delete route reaches `Namespace.hard_delete()`
+  was wrong** and is corrected above. It reaches it through the
+  deleted-object sweep, so a namespace's entries go on a delay. Step 2f
+  documents the delay.
+* **The chunk delete is keyed on `blob_uuid` alone**, deliberately asymmetric
+  with the entry delete, which matches either of its two blobs. Deleting the
+  composite removes its chunk rows; deleting a blob that *holds* a run does
+  not remove the rows naming it, because a composite whose surviving rows
+  still claim to tile it completely is a worse lie than one naming a blob a
+  reader can see is gone. Nothing should reach that state anyway, since such
+  rows make the holder's reference count non-zero.
 * An earlier `pre-commit` run reported a hook modifying files while another
   session's `pre-commit` ran in a different worktree of this repository. The
   hooks share state across worktrees, so the two cannot overlap.

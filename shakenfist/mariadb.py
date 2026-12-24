@@ -11521,6 +11521,100 @@ def _direct_get_blob_containers_page(
         return None
 
 
+def _direct_delete_blob_entries_for_blob(blob_uuid: UUID) -> int:
+    """Delete every entry row naming a blob, on either side of the name.
+
+    A blob is on one of two sides of an entry: the container whose view
+    the name belongs to, or the member holding the bytes the name points
+    at. The row goes with either. A container's names mean nothing once
+    the container has gone, and a name whose member has gone would be
+    handed out for bytes which are no longer there.
+
+    This is the direct access version used by the database daemon.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    engine = _get_engine()
+    table = _get_blob_entries_table()
+
+    try:
+        with engine.connect() as conn:
+            stmt = sa.delete(table).where(sa.or_(
+                table.c.container_blob_uuid == blob_uuid,
+                table.c.member_blob_uuid == blob_uuid))
+            result = conn.execute(stmt)
+            conn.commit()
+            return result.rowcount
+    except OperationalError as e:
+        LOG.with_fields({'blob_uuid': str(blob_uuid)}).warning(
+            f'MariaDB delete_blob_entries_for_blob failed: {e}')
+        return -1
+
+
+def _direct_delete_blob_chunks_for_blob(blob_uuid: UUID) -> int:
+    """Delete the chunk rows describing a blob's own bytes.
+
+    Keyed on the blob the chunks compose, and not on ``chunk_blob_uuid``
+    as well, which is the asymmetry with the entries delete above. A
+    chunk row is one run of a composite blob's bytes, so a row removed
+    because the blob holding that run has gone leaves a composite whose
+    remaining rows claim to describe it completely. A row kept names a
+    blob which is not there, which a reader can see.
+
+    This is the direct access version used by the database daemon.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    engine = _get_engine()
+    table = _get_blob_chunks_table()
+
+    try:
+        with engine.connect() as conn:
+            stmt = sa.delete(table).where(table.c.blob_uuid == blob_uuid)
+            result = conn.execute(stmt)
+            conn.commit()
+            return result.rowcount
+    except OperationalError as e:
+        LOG.with_fields({'blob_uuid': str(blob_uuid)}).warning(
+            f'MariaDB delete_blob_chunks_for_blob failed: {e}')
+        return -1
+
+
+def _direct_delete_blob_entries_for_namespace(namespace: str) -> int:
+    """Delete every entry row belonging to a namespace's view.
+
+    An entry names its namespace by name rather than by uuid, and a
+    namespace name becomes available for reuse once the namespace row is
+    hard deleted, so an entry left behind would be inherited by whoever
+    creates the name next: they would see names in a container which
+    nobody in their namespace ever extracted.
+
+    ``idx_blob_entries_namespace`` exists for this statement alone --
+    neither the primary key nor either other index leads with the column
+    -- so without it this is a table scan inside the namespace delete.
+
+    This is the direct access version used by the database daemon.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    engine = _get_engine()
+    table = _get_blob_entries_table()
+
+    try:
+        with engine.connect() as conn:
+            stmt = sa.delete(table).where(table.c.namespace == namespace)
+            result = conn.execute(stmt)
+            conn.commit()
+            return result.rowcount
+    except OperationalError as e:
+        LOG.with_fields({'namespace': namespace}).warning(
+            f'MariaDB delete_blob_entries_for_namespace failed: {e}')
+        return -1
+
+
 # =============================================================================
 # Blob Entry Commit (MariaDB)
 #
@@ -12336,6 +12430,50 @@ def _grpc_complete_blob_extraction(
         return result
 
 
+def _grpc_delete_blob_entries_for_blob(blob_uuid: UUID) -> int:
+    """Delete a blob's entry rows via the database microservice."""
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.DeleteBlobEntriesForBlobRequest(
+            blob_uuid=str(blob_uuid)
+        )
+        reply = _grpc_call(stub.DeleteBlobEntriesForBlob, request)
+        return int(reply.count)
+    except exceptions.DatabaseCallFailed as e:
+        # -1 is not a possible count, so this reports a failed call
+        # rather than a delete which found nothing (issue 3373).
+        LOG.error(f'gRPC DeleteBlobEntriesForBlob failed: {e}')
+        return -1
+
+
+def _grpc_delete_blob_chunks_for_blob(blob_uuid: UUID) -> int:
+    """Delete a blob's chunk rows via the database microservice."""
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.DeleteBlobChunksForBlobRequest(
+            blob_uuid=str(blob_uuid)
+        )
+        reply = _grpc_call(stub.DeleteBlobChunksForBlob, request)
+        return int(reply.count)
+    except exceptions.DatabaseCallFailed as e:
+        LOG.error(f'gRPC DeleteBlobChunksForBlob failed: {e}')
+        return -1
+
+
+def _grpc_delete_blob_entries_for_namespace(namespace: str) -> int:
+    """Delete a namespace's entry rows via the database microservice."""
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.DeleteBlobEntriesForNamespaceRequest(
+            namespace=namespace
+        )
+        reply = _grpc_call(stub.DeleteBlobEntriesForNamespace, request)
+        return int(reply.count)
+    except exceptions.DatabaseCallFailed as e:
+        LOG.error(f'gRPC DeleteBlobEntriesForNamespace failed: {e}')
+        return -1
+
+
 # =============================================================================
 # Blob Transfer gRPC Client Functions
 # These call the database microservice for blob transfer operations.
@@ -12626,6 +12764,56 @@ def complete_blob_extraction(
         container_blob_uuid, namespace, name, member_blob_uuid, offset,
         length, config.BLOB_EXTRACT_BYTES_MULTIPLE,
         config.BLOB_EXTRACT_MAX_ENTRIES)
+
+
+def delete_blob_entries_for_blob(blob_uuid: UUID) -> int:
+    """Delete every entry row naming a blob, as container or as member.
+
+    Called on a blob's transition to deleted, and again by the hard
+    delete as the backstop for one deleted before this existed or whose
+    removal failed then.
+
+    Args:
+        blob_uuid: The UUID of the blob.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    if _use_database_service():
+        return _grpc_delete_blob_entries_for_blob(blob_uuid)
+    return _direct_delete_blob_entries_for_blob(blob_uuid)
+
+
+def delete_blob_chunks_for_blob(blob_uuid: UUID) -> int:
+    """Delete the chunk rows describing a blob's own bytes.
+
+    Args:
+        blob_uuid: The UUID of the blob the chunks compose.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    if _use_database_service():
+        return _grpc_delete_blob_chunks_for_blob(blob_uuid)
+    return _direct_delete_blob_chunks_for_blob(blob_uuid)
+
+
+def delete_blob_entries_for_namespace(namespace: str) -> int:
+    """Delete every entry row belonging to a namespace's view.
+
+    Called from Namespace.hard_delete(), which is where a namespace's
+    rows go: the REST delete handler only moves the namespace to deleted,
+    and the deleted object sweep hard deletes it later.
+
+    Args:
+        namespace: The name of the namespace.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    if _use_database_service():
+        return _grpc_delete_blob_entries_for_namespace(namespace)
+    return _direct_delete_blob_entries_for_namespace(namespace)
 
 
 # =============================================================================

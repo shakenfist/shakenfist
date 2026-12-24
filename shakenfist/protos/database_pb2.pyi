@@ -11812,3 +11812,61 @@ class CompleteBlobExtractionReply(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___CompleteBlobExtractionReply: _TypeAlias = CompleteBlobExtractionReply  # noqa: Y015
+
+@_typing.final
+class DeleteBlobEntriesForBlobRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BLOB_UUID_FIELD_NUMBER: _builtins.int
+    blob_uuid: _builtins.str
+    """Deletes the rows naming this blob as container and as member alike."""
+    def __init__(
+        self,
+        *,
+        blob_uuid: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["blob_uuid", b"blob_uuid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DeleteBlobEntriesForBlobRequest: _TypeAlias = DeleteBlobEntriesForBlobRequest  # noqa: Y015
+
+@_typing.final
+class DeleteBlobChunksForBlobRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BLOB_UUID_FIELD_NUMBER: _builtins.int
+    blob_uuid: _builtins.str
+    def __init__(
+        self,
+        *,
+        blob_uuid: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["blob_uuid", b"blob_uuid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DeleteBlobChunksForBlobRequest: _TypeAlias = DeleteBlobChunksForBlobRequest  # noqa: Y015
+
+@_typing.final
+class DeleteBlobEntriesForNamespaceRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    namespace: _builtins.str
+    def __init__(
+        self,
+        *,
+        namespace: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["namespace", b"namespace"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DeleteBlobEntriesForNamespaceRequest: _TypeAlias = DeleteBlobEntriesForNamespaceRequest  # noqa: Y015

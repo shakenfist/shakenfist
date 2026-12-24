@@ -197,6 +197,21 @@ def _remove_all_references_from_objects(
         _uuids_in(table.c.source_uuid, uuids)))
 
 
+def _delete_blob_entries_for_blobs(
+        object_type: ObjectType, uuids: list[str]) -> sa.Delete:
+    """As mariadb._direct_delete_blob_entries_for_blob(), for many blobs.
+
+    One statement over both of the table's blob columns rather than two
+    declarations, because a HardDeleteStatement is one DELETE and one
+    public function: an entry names a container and a member, and the
+    row goes with whichever of them is being deleted.
+    """
+    table = mariadb._get_blob_entries_table()
+    return sa.delete(table).where(sa.or_(
+        _uuids_in(table.c.container_blob_uuid, uuids),
+        _uuids_in(table.c.member_blob_uuid, uuids)))
+
+
 def _delete_object_metadata_for_objects(
         object_type: ObjectType, uuids: list[str]) -> sa.Delete:
     # As mariadb._direct_delete_object_metadata().
@@ -270,6 +285,14 @@ HARD_DELETE_STATEMENTS: dict[str, HardDeleteStatement] = {
         _delete_where_uuid_in(mariadb._get_networks_table, 'uuid'),
         lambda t, u: mariadb.delete_network(UUID(u)),
         evicts='network'),
+    # mariadb._direct_delete_blob_entries_for_blob()
+    'delete_blob_entries_for_blob': HardDeleteStatement(
+        _delete_blob_entries_for_blobs,
+        lambda t, u: mariadb.delete_blob_entries_for_blob(UUID(u))),
+    # mariadb._direct_delete_blob_chunks_for_blob()
+    'delete_blob_chunks_for_blob': HardDeleteStatement(
+        _delete_where_uuid_in(mariadb._get_blob_chunks_table, 'blob_uuid'),
+        lambda t, u: mariadb.delete_blob_chunks_for_blob(UUID(u))),
     # mariadb._direct_delete_blob_hashes()
     'delete_blob_hashes': HardDeleteStatement(
         _delete_where_uuid_in(mariadb._get_blob_hashes_table, 'blob_uuid'),
@@ -390,13 +413,16 @@ HARD_DELETE_BATCH_FUNCTIONS: dict[ObjectType, tuple[str, ...]] = {
         'delete_network',
         'delete_cluster_operation_targets_for_object',
     ),
-    # The references a blob holds first: a blob removes them on its
-    # transition to deleted, and this is the backstop for one deleted
-    # before it did, or whose removal failed then (issue 4558). Then
-    # Blob's own rows, then the targets every
-    # DatabaseBackedObjectWithOperations has.
+    # What a blob removes on its own transition to deleted first -- the
+    # references it holds, and the container entries and chunks which
+    # name it -- because this is the backstop for one deleted before it
+    # did that, or whose removal failed then (issue 4558). Then Blob's
+    # own rows, then the targets every DatabaseBackedObjectWithOperations
+    # has.
     ObjectType.BLOB: (
         'remove_all_references_from',
+        'delete_blob_entries_for_blob',
+        'delete_blob_chunks_for_blob',
         'delete_blob_hashes',
         'delete_blob_transfers_for_blob',
         'delete_blob_attributes',

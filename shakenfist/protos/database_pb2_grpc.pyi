@@ -242,6 +242,17 @@ class DatabaseServiceStub:
     request, so the database daemon needs no copy of it. The caller
     records any state event from the reply fields; sf-database emits none.
     """
+    DeleteBlobEntriesForBlob: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForBlobRequest, _database_pb2.DeleteCountReply]
+    """Blob Entry and Chunk Deletion (MariaDB)
+    An entry names two blobs and dies with either of them: the container
+    whose view the name lives in, and the member holding the named bytes.
+    A chunk row belongs to the blob whose bytes it describes. Entries also
+    die with the namespace whose view their name belongs to, because a
+    namespace name can be reused once its row goes and the next owner of
+    the name must not inherit the old one's entries.
+    """
+    DeleteBlobChunksForBlob: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobChunksForBlobRequest, _database_pb2.DeleteCountReply]
+    DeleteBlobEntriesForNamespace: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForNamespaceRequest, _database_pb2.DeleteCountReply]
     CreateNetworkInterface: _grpc.UnaryUnaryMultiCallable[_database_pb2.CreateNetworkInterfaceRequest, _database_pb2.StatusReply]
     """NetworkInterface Operations (MariaDB)
     These manage NetworkInterface static values in MariaDB.
@@ -716,6 +727,17 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     request, so the database daemon needs no copy of it. The caller
     records any state event from the reply fields; sf-database emits none.
     """
+    DeleteBlobEntriesForBlob: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForBlobRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
+    """Blob Entry and Chunk Deletion (MariaDB)
+    An entry names two blobs and dies with either of them: the container
+    whose view the name lives in, and the member holding the named bytes.
+    A chunk row belongs to the blob whose bytes it describes. Entries also
+    die with the namespace whose view their name belongs to, because a
+    namespace name can be reused once its row goes and the next owner of
+    the name must not inherit the old one's entries.
+    """
+    DeleteBlobChunksForBlob: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobChunksForBlobRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
+    DeleteBlobEntriesForNamespace: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForNamespaceRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
     CreateNetworkInterface: _aio.UnaryUnaryMultiCallable[_database_pb2.CreateNetworkInterfaceRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     """NetworkInterface Operations (MariaDB)
     These manage NetworkInterface static values in MariaDB.
@@ -1955,6 +1977,35 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
         request, so the database daemon needs no copy of it. The caller
         records any state event from the reply fields; sf-database emits none.
         """
+
+    @_abc_1.abstractmethod
+    def DeleteBlobEntriesForBlob(
+        self,
+        request: _database_pb2.DeleteBlobEntriesForBlobRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.DeleteCountReply, _abc.Awaitable[_database_pb2.DeleteCountReply]]:
+        """Blob Entry and Chunk Deletion (MariaDB)
+        An entry names two blobs and dies with either of them: the container
+        whose view the name lives in, and the member holding the named bytes.
+        A chunk row belongs to the blob whose bytes it describes. Entries also
+        die with the namespace whose view their name belongs to, because a
+        namespace name can be reused once its row goes and the next owner of
+        the name must not inherit the old one's entries.
+        """
+
+    @_abc_1.abstractmethod
+    def DeleteBlobChunksForBlob(
+        self,
+        request: _database_pb2.DeleteBlobChunksForBlobRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.DeleteCountReply, _abc.Awaitable[_database_pb2.DeleteCountReply]]: ...
+
+    @_abc_1.abstractmethod
+    def DeleteBlobEntriesForNamespace(
+        self,
+        request: _database_pb2.DeleteBlobEntriesForNamespaceRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.DeleteCountReply, _abc.Awaitable[_database_pb2.DeleteCountReply]]: ...
 
     @_abc_1.abstractmethod
     def CreateNetworkInterface(
