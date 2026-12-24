@@ -9,6 +9,7 @@ import grpc
 from sqlalchemy.exc import DataError
 from sqlalchemy.exc import OperationalError
 
+from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.config import BaseSettings
 from shakenfist.daemons.database import main as daemons_database_main
@@ -159,6 +160,50 @@ class GetNodeDaemonStateTestCase(base.ShakenFistTestCase):
         self.assertIsNone(result)
 
     @mock.patch('shakenfist.mariadb._get_engine')
+    def test_failed_read_raises_rather_than_reading_as_absent(
+            self, mock_get_engine):
+        """A read which did not happen is not a row which is not there.
+
+        Both used to be None, and every caller reads an absent row as
+        "that daemon is not running" -- so one transient failure dropped
+        every source for a blob and said so in a durable audit event
+        (issue 5419).
+        """
+        mock_engine = mock.MagicMock()
+        mock_conn = mock.MagicMock()
+        mock_conn.execute.side_effect = OperationalError(
+            'statement', {}, Exception('connection refused'))
+        mock_engine.connect.return_value.__enter__ = mock.Mock(
+            return_value=mock_conn)
+        mock_engine.connect.return_value.__exit__ = mock.Mock(
+            return_value=False)
+        mock_get_engine.return_value = mock_engine
+
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            mariadb._direct_get_node_daemon_state, NODE_UUID, 'net')
+
+    @mock.patch('shakenfist.mariadb._get_bounded_engine')
+    def test_bounded_read_raises_too(self, mock_get_bounded_engine):
+        # The bounded engine reports its timeout as an OperationalError, and
+        # Daemon.check_daemon_state() catches DatabaseUnavailable to back its
+        # poll off -- so raising here is what makes that backoff reachable.
+        mock_engine = mock.MagicMock()
+        mock_conn = mock.MagicMock()
+        mock_conn.execute.side_effect = OperationalError(
+            'statement', {}, Exception('query timed out'))
+        mock_engine.connect.return_value.__enter__ = mock.Mock(
+            return_value=mock_conn)
+        mock_engine.connect.return_value.__exit__ = mock.Mock(
+            return_value=False)
+        mock_get_bounded_engine.return_value = mock_engine
+
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            mariadb._direct_get_node_daemon_state, NODE_UUID, 'net',
+            bounded=True)
+
+    @mock.patch('shakenfist.mariadb._get_engine')
     @mock.patch('shakenfist.mariadb._get_bounded_engine')
     def test_bounded_read_uses_bounded_engine(
             self, mock_get_bounded_engine, mock_get_engine):
@@ -223,6 +268,17 @@ class GetNodeDaemonStateTestCase(base.ShakenFistTestCase):
         self.assertEqual(kwargs['timeout'], mariadb.BOUNDED_QUERY_TIMEOUT)
         self.assertEqual(kwargs['max_slow_failures'], 1)
 
+    @mock.patch('shakenfist.mariadb._grpc_call',
+                side_effect=exceptions.DatabaseCallFailed('refused'))
+    @mock.patch('shakenfist.mariadb._get_database_stub')
+    def test_grpc_read_does_not_flatten_a_failed_call(
+            self, mock_get_stub, mock_grpc_call):
+        # The client half of the same rule: this wrapper has no except arm
+        # turning a failed call into the None it uses for an absent row.
+        self.assertRaises(
+            exceptions.DatabaseCallFailed,
+            mariadb._grpc_get_node_daemon_state, NODE_UUID, 'net')
+
 
 class GetNodeDaemonStateServicerTestCase(base.ShakenFistTestCase):
     """The servicer must not run reads for callers which have given up.
@@ -272,6 +328,42 @@ class GetNodeDaemonStateServicerTestCase(base.ShakenFistTestCase):
         self.assertTrue(reply.found)
         self.assertEqual('daemon-running', reply.data.value)
         context.set_code.assert_not_called()
+
+    @mock.patch('shakenfist.mariadb._direct_get_node_daemon_state',
+                side_effect=exceptions.DatabaseUnavailable('down'))
+    def test_failed_read_is_an_error_status_not_a_found_false(
+            self, mock_direct):
+        """The servicer is a direct caller, so it has to say the read failed.
+
+        found=False is the reply's only way to say "no such row", and the
+        client maps it back to None, so a handler which answered OK here
+        carried the conflation straight through the gRPC tier (issue 5419).
+        UNAVAILABLE is what _grpc_call retries and then raises as
+        DatabaseUnavailable.
+        """
+        context = self._context(9.5)
+
+        reply = self.servicer.GetNodeDaemonState(self.request, context)
+
+        self.assertFalse(reply.found)
+        context.set_code.assert_called_once_with(
+            grpc.StatusCode.UNAVAILABLE)
+        # Never str(e): a SQLAlchemy error renders the statement and its
+        # bound parameters, and a status detail leaves this node.
+        context.set_details.assert_called_once_with(
+            'daemon state read failed')
+
+    @mock.patch('shakenfist.mariadb._direct_get_node_daemon_state',
+                side_effect=ValueError('handler bug'))
+    def test_unexpected_exception_is_internal(self, mock_direct):
+        # The negative control for the arm above: a handler bug is not
+        # transient, so it must not be retried as one.
+        context = self._context(9.5)
+
+        reply = self.servicer.GetNodeDaemonState(self.request, context)
+
+        self.assertFalse(reply.found)
+        context.set_code.assert_called_once_with(grpc.StatusCode.INTERNAL)
 
     @mock.patch('shakenfist.mariadb._direct_get_node_daemon_state',
                 return_value=None)

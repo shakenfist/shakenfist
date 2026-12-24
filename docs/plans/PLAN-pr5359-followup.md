@@ -199,7 +199,10 @@ done. Each of these was a finding on revision 1 which revision 2 closed:
    `sf-database` and answered as a successful reply with `found=False`,
    which the client maps back to `None`. `_grpc_call()` never sees a
    failure to raise on, so the sentinel survives the tier and the
-   exposure is live on every deployment shape.
+   exposure was live on every deployment shape. Both halves are now
+   fixed under [#5419](https://github.com/shakenfist/shakenfist/issues/5419),
+   which phase 3's audit filed: the accessor raises
+   `DatabaseUnavailable` and the servicer answers `UNAVAILABLE`.
    It is the same trap the next person will fall into. Record it where
    [PLAN-grpc-bounded-replies.md](PLAN-grpc-bounded-replies.md)'s caller
    audit records the `_find()` one, since it is the same family and that

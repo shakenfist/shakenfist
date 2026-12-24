@@ -2999,6 +2999,20 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                     message=row.message or '',
                 ),
             )
+        except exceptions.DatabaseUnavailable as e:
+            # found=False is this reply's only way to say "no row", so a
+            # transient MariaDB failure has to be said on the status or the
+            # client reads it as the daemon not running (issue 5419).
+            # UNAVAILABLE is retried by _grpc_call and then raised as
+            # DatabaseUnavailable; INTERNAL below is not retried, because no
+            # retry improves a handler bug.
+            LOG.with_fields({
+                'node_uuid': request.node_uuid,
+                'daemon': request.daemon
+            }).warning(f'GetNodeDaemonState transient MariaDB error: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('daemon state read failed')
+            return database_pb2.GetNodeDaemonStateReply(found=False)
         except Exception as e:
             util_exceptions.ignore_exception(
                 'database GetNodeDaemonState failed', e)

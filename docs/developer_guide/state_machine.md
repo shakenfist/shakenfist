@@ -644,18 +644,24 @@ anything could publish `daemon-running`. `sf-sentinel-first` then reports
 itself running and asks for `degraded` through `set_lifecycle_state()`, which
 keeps the node there rather than moving it.
 
-Both reads distinguish "absent" from "unreadable" wherever they can, because
-the two have opposite safe answers. `get_daemon_state()` returns
+Both reads distinguish "absent" from "unreadable", because the two have
+opposite safe answers. `get_daemon_state()` returns
 `State(value=None, update_time=0)` for a row which is not there, which reads
-as not running -- and for a row which could not be read, which it does not
-distinguish from an absent one, so a database error reading the daemon rows
-also reads as not running. That is recorded in the audit in
-[`PLAN-grpc-bounded-replies.md`](../plans/PLAN-grpc-bounded-replies.md). `get_degraded_daemons()` returns `None` when the rows could
+as not running, and raises `DatabaseUnavailable` for a row which could not be
+read. It used to answer both with that same `State`, so a database error read
+as not running: the fetch path dropped every location, raised `BlobMissing`
+-- which `ensure_local()` does not retry -- and wrote a durable audit event
+saying the blob had no sources anywhere. Closing it took both ends of the
+wire, because the servicer is itself a direct caller and turned the
+accessor's sentinel into an OK reply with `found=False`, which the client maps
+back to the same `None` (issue 5419). `get_degraded_daemons()` returns `None` when the rows could
 not be read at all, on the direct read and on a gRPC transport failure, so
 that a database error cannot make the positive claim that nothing is
-degraded. A database error behind the gRPC servicer is currently flattened to
-an empty reply and so does make that claim; that is recorded with the rest of
-the family in the same audit.
+degraded. A database error behind the gRPC servicer is still flattened to
+an empty reply there and so does make that claim -- the all-rows read has not
+had the same treatment -- and that half is recorded with the rest of the
+family in the audit in
+[`PLAN-grpc-bounded-replies.md`](../plans/PLAN-grpc-bounded-replies.md).
 
 The following transitions are possible:
 

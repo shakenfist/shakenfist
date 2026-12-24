@@ -453,6 +453,18 @@ class NodeDaemonStateTestCase(base.ShakenFistTestCase):
         self.assertEqual(state.value, 'daemon-running')
         self.assertEqual(state.update_time, 1234567890.0)
 
+    @mock.patch('shakenfist.node.mariadb.get_node_daemon_state',
+                side_effect=DatabaseUnavailable('down'))
+    def test_get_daemon_state_unreadable_is_not_a_state(self, mock_get_state):
+        """An unreadable read must not arrive as the absent row's State.
+
+        value=None reads as "that daemon is not running" everywhere it is
+        asked, which a failed read does not get to assert (issue 5419).
+        """
+        n = self._make_node()
+        self.assertRaises(
+            DatabaseUnavailable, n.get_daemon_state, 'api')
+
     def test_get_daemon_state_invalid_daemon(self):
         """Test get_daemon_state raises for invalid daemon."""
         n = self._make_node()
