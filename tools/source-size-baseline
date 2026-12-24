@@ -14,7 +14,7 @@
 1772 shakenfist/config.py
 1637 shakenfist/daemons/cluster/main.py
 2742 shakenfist/daemons/cluster/scheduled_tasks.py
-7734 shakenfist/daemons/database/main.py
+7821 shakenfist/daemons/database/main.py
 3204 shakenfist/daemons/sidechannel/main.py
 1930 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2385 shakenfist/deploy/shakenfist_ci/base.py

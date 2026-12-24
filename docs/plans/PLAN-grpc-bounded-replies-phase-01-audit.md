@@ -754,7 +754,43 @@ understanding of this phase and how the work aligns with it.
 
 ## Execution notes
 
-(Filled in as steps run.)
+**2026-12-24 (AEDT), back brief.** All three gates were put to the
+operator and all three were agreed as proposed: D4's ratchet is taken
+forward into this phase, D3's four-term disposition vocabulary stands
+with `capped` included, and D2's eleven bucket boundaries are as
+written. The operator also granted this session permission to push the
+branch and open the pull request when the definition of done passes.
+
+**Step 1a.** Two findings worth carrying forward.
+
+grpcio's behaviour around a failed call was measured rather than
+assumed, as the step brief required. It **does** call the response
+serialiser when a handler sets a non-OK code with `set_code()` and
+returns — including when it returns `None` — so the reply behind a
+failed read is measured like any other. It does **not** when the
+handler calls `context.abort()` or raises, because there is then no
+reply. Both halves are asserted. The consequence is operator-facing
+and step 1f must state it: `database_reply_bytes` counts replies
+*sent*, not calls served, so its count reads lower than
+`database_requests_total` by the number of aborted calls, and a reader
+comparing the two should not treat the difference as lost samples.
+
+The interceptor's registration position is defended by a comment and
+by nothing else. Moving `_ReplySizeInterceptor` to first in the list
+leaves the whole 10,600-test suite green. On review the comment's
+original justification was also wrong — it claimed an earlier position
+would miss replies served through `_CallRefInterceptor`'s exception
+escape, but that escape returns the real handler, whose serialiser is
+the real one, so those replies would still be measured. The comment
+has been rewritten to the accurate reason: last is the only position
+handed the real handler, so it is the only one guaranteed to measure
+what the tier actually sent rather than what an interceptor added
+later might produce. A source-inspection guard was considered and
+declined as disproportionate to a risk no present code creates.
+
+`tools/source-size-baseline` was raised for
+`shakenfist/daemons/database/main.py`, which the ratchet hook requires
+and which the pull request description must justify.
 
 ## Results
 
