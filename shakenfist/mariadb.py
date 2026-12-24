@@ -28213,6 +28213,15 @@ def _reconcile_fetch_usage(
 # are only consistent while both round one instance's disks the same
 # way.
 #
+# The deleted-instance filter is there for the same reason, one step
+# further on. The usage fold counts an instance only while its state is
+# not 'deleted', so the residue has to stop netting that instance's
+# request out at the same moment or ``used + held`` understates the node
+# by one instance for the whole delete backlog -- long enough to admit
+# another namespace into room this claim is still owed. It guards the
+# two joins rather than the WHERE clause on purpose: a hold whose
+# instance is deleted contributes its *whole* size, not nothing at all.
+#
 # Format note, and it is the opposite of pitfall 6 rather than another
 # instance of it. Every uuid column joined here -- the hold's claim and
 # instance uuids, namespace_claims.uuid and instances.uuid -- is a
@@ -28224,6 +28233,12 @@ def _reconcile_fetch_usage(
 # looks entirely successful overwrites every booked counter with zero.
 # The live suite is where that shows, because a mock will return
 # whatever rows the test handed it whatever the join says.
+#
+# object_states is the exception, and needs pitfall 6 run backwards: its
+# object_uuid is dashed, so the hold's undashed uuid is reassembled
+# rather than object_uuid being stripped. REPLACE() there would read the
+# same and scan, where a per-row constant leaves (object_type,
+# object_uuid) usable as the primary key it is.
 #
 # GREATEST(0, ...) clamps each hold's residue rather than the node's
 # total, so an instance which somehow consumes more than was booked for
@@ -28257,8 +28272,17 @@ _RECONCILE_HELD_SQL = sa.text('''
       FROM namespace_claim_holds h
       JOIN namespace_claims c
         ON c.uuid = h.claim_uuid
+      LEFT JOIN object_states s
+        ON s.object_uuid = CONCAT_WS('-',
+               SUBSTRING(h.instance_uuid, 1, 8),
+               SUBSTRING(h.instance_uuid, 9, 4),
+               SUBSTRING(h.instance_uuid, 13, 4),
+               SUBSTRING(h.instance_uuid, 17, 4),
+               SUBSTRING(h.instance_uuid, 21, 12))
+       AND s.object_type = :instance_object_type
       LEFT JOIN instances i
         ON i.uuid = h.instance_uuid
+       AND (s.state_value IS NULL OR s.state_value != 'deleted')
       LEFT JOIN (
                SELECT i2.uuid AS instance_uuid,
                       COALESCE(SUM(jt.size_gb), 0) AS disk_gb
@@ -28270,6 +28294,7 @@ _RECONCILE_HELD_SQL = sa.text('''
                 WHERE JSON_TYPE(i2.disk_spec) = 'ARRAY'
                 GROUP BY i2.uuid) d
         ON d.instance_uuid = h.instance_uuid
+       AND (s.state_value IS NULL OR s.state_value != 'deleted')
      WHERE c.state = :claim_state
        AND h.node_uuid IS NOT NULL
      GROUP BY h.node_uuid
@@ -28294,10 +28319,18 @@ def _reconcile_fetch_held(
 
     A node uuid that does not parse is skipped with a warning, like the
     usage fold's: it cannot be attributed to a capacity row anyway.
+
+    The instance object type is bound from the same helper the usage
+    fold binds it from, because the two statements must agree about
+    which instances count and a second spelling of the enum is a second
+    chance to disagree -- silently, under a case-insensitive collation.
     """
     held: dict[UUID, tuple[int, int, int]] = {}
     rows = conn.execute(
-        _RECONCILE_HELD_SQL, {'claim_state': CLAIM_STATE_ACTIVE}).fetchall()
+        _RECONCILE_HELD_SQL,
+        {'claim_state': CLAIM_STATE_ACTIVE,
+         'instance_object_type':
+             _reconcile_reference_params()['instance_object_type']}).fetchall()
     for row in rows:
         try:
             node_uuid = UUID(str(row.node_uuid))

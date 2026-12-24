@@ -546,6 +546,51 @@ class FetchHeldTestCase(base.ShakenFistTestCase):
         self.assertIn('ON i.uuid = h.instance_uuid', text)
         self.assertIn('ON d.instance_uuid = h.instance_uuid', text)
 
+    def test_a_deleted_instance_stops_netting_out_of_the_residue(self):
+        text, params = self._statement()
+        # Issue 5390. The usage fold counts an instance only while its
+        # state is not 'deleted', so the residue must stop subtracting
+        # it at the same moment or ``used + held`` understates the node
+        # by one instance for the whole of the delete backlog -- long
+        # enough to admit another namespace into room this claim is
+        # still owed. Spelt identically on both joins it guards so the
+        # pair is found together.
+        condition = "AND (s.state_value IS NULL OR s.state_value != 'deleted')"
+        self.assertEqual(2, text.count(condition))
+        self.assertIn(
+            'LEFT JOIN instances i\n        ON i.uuid = h.instance_uuid\n'
+            '       ' + condition, text)
+        self.assertIn(
+            'ON d.instance_uuid = h.instance_uuid\n       ' + condition, text)
+        # On the joins and not in the WHERE clause: a hold whose
+        # instance is deleted contributes its whole size here, not
+        # nothing at all.
+        self.assertNotIn(condition.replace('AND ', 'WHERE '), text)
+        # Bound from the helper the usage fold binds from, because the
+        # two statements must agree about which instances count and the
+        # enum has two spellings that differ only in case.
+        self.assertEqual(
+            mariadb._reconcile_reference_params()['instance_object_type'],
+            params['instance_object_type'])
+
+    def test_the_state_join_reassembles_the_dashed_uuid(self):
+        text, _ = self._statement()
+        # object_states is the one table joined here whose object_uuid
+        # is the dashed 36-character form, so this is pitfall 6 run
+        # backwards: the hold's undashed uuid is reassembled rather than
+        # object_uuid being stripped. REPLACE() on object_uuid would
+        # read the same and scan, where a per-row constant leaves
+        # (object_type, object_uuid) usable as the primary key it is.
+        self.assertIn("CONCAT_WS('-',", text)
+        self.assertIn('SUBSTRING(h.instance_uuid, 1, 8)', text)
+        self.assertIn('SUBSTRING(h.instance_uuid, 21, 12)', text)
+        self.assertIn('AND s.object_type = :instance_object_type', text)
+        self.assertNotIn('REPLACE(s.object_uuid', text)
+        # And the state join has to come before the two joins whose
+        # conditions read s.state_value, or the name does not resolve.
+        self.assertLess(text.index('LEFT JOIN object_states s'),
+                        text.index('LEFT JOIN instances i'))
+
     def test_disk_is_aggregated_exactly_as_recomputed_usage_is(self):
         text, _ = self._statement()
         usage = str(mariadb._RECONCILE_USAGE_SQL)
