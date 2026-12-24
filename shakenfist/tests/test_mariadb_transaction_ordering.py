@@ -83,6 +83,15 @@ PINNED = {
         'test_mariadb_capacity_holds.py',
         'ReleaseClaimHoldsTestCase',
         'test_nothing_reads_inside_the_transaction_before_the_guard'),
+    # This one has a second ordering rule on top of the invariant: every
+    # plain read must also come after the container's locking read,
+    # because the first plain SELECT is what pins the consistent-read
+    # snapshot the capacity guard is evaluated against. The live
+    # counterpart demonstrates what a read hoisted above that lock costs.
+    '_direct_complete_blob_extraction._commit': (
+        'test_mariadb_blob_entries_commit.py',
+        'BlobEntryCommitTransactionTestCase',
+        'test_the_transaction_opens_with_the_guarded_update'),
 }
 
 # A transaction with no guarded UPDATE in it, and why it has none. The

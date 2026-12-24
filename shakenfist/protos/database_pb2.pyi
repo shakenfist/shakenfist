@@ -11701,3 +11701,114 @@ class GetBlobContainersReply(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___GetBlobContainersReply: _TypeAlias = GetBlobContainersReply  # noqa: Y015
+
+@_typing.final
+class CompleteBlobExtractionRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    CONTAINER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    NAME_FIELD_NUMBER: _builtins.int
+    MEMBER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    OFFSET_FIELD_NUMBER: _builtins.int
+    LENGTH_FIELD_NUMBER: _builtins.int
+    BYTES_MULTIPLE_FIELD_NUMBER: _builtins.int
+    MAX_ENTRIES_FIELD_NUMBER: _builtins.int
+    container_blob_uuid: _builtins.str
+    namespace: _builtins.str
+    name: _builtins.str
+    member_blob_uuid: _builtins.str
+    """The blob the caller extracted the bytes into. The reply may name a
+    different one, which means an entry for this exact range already
+    existed and was adopted instead, so this one holds a surplus copy.
+    """
+    offset: _builtins.int
+    length: _builtins.int
+    bytes_multiple: _builtins.int
+    """The byte budget, as a multiple of the container's own size, and the
+    entry cap. Both come from the calling process's configuration, so the
+    database daemon needs no copy of it. 0 disables either.
+    """
+    max_entries: _builtins.int
+    def __init__(
+        self,
+        *,
+        container_blob_uuid: _builtins.str = ...,
+        namespace: _builtins.str = ...,
+        name: _builtins.str = ...,
+        member_blob_uuid: _builtins.str = ...,
+        offset: _builtins.int = ...,
+        length: _builtins.int = ...,
+        bytes_multiple: _builtins.int = ...,
+        max_entries: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bytes_multiple", b"bytes_multiple", "container_blob_uuid", b"container_blob_uuid", "length", b"length", "max_entries", b"max_entries", "member_blob_uuid", b"member_blob_uuid", "name", b"name", "namespace", b"namespace", "offset", b"offset"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___CompleteBlobExtractionRequest: _TypeAlias = CompleteBlobExtractionRequest  # noqa: Y015
+
+@_typing.final
+class CompleteBlobExtractionReply(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SUCCESS_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    COMMITTED_FIELD_NUMBER: _builtins.int
+    MEMBER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    REUSED_FIELD_NUMBER: _builtins.int
+    FAILING_STAGE_FIELD_NUMBER: _builtins.int
+    BYTES_USED_FIELD_NUMBER: _builtins.int
+    BYTES_LIMIT_FIELD_NUMBER: _builtins.int
+    ENTRIES_USED_FIELD_NUMBER: _builtins.int
+    ENTRIES_LIMIT_FIELD_NUMBER: _builtins.int
+    success: _builtins.bool
+    """The RPC ran; false means an error, see error"""
+    error: _builtins.str
+    committed: _builtins.bool
+    """An entry for this name now names this range"""
+    member_blob_uuid: _builtins.str
+    """The member the entry names, which differs from the request's when an
+    existing entry for the range was adopted.
+    """
+    reused: _builtins.bool
+    """True when it differs: no copy was needed"""
+    failing_stage: _builtins.str
+    """'' when committed. Otherwise which test refused, so a caller can say
+    why without guessing: 'name' (unusable name), 'member' (the member is
+    neither initial nor created, so it was reaped or errored), 'container'
+    (gone mid-copy), 'bytes' (the byte budget), 'entries' (the entry cap)
+    or 'conflict' (this name already names a different range).
+    """
+    bytes_used: _builtins.int
+    """What the two caps were measured against, whenever the guard ran, for
+    both the refusal detail and an operator deciding what to raise. The
+    used figures are the state before this entry; a limit of 0 under a
+    disabled cap means "not enforced", not "nothing allowed".
+    """
+    bytes_limit: _builtins.int
+    entries_used: _builtins.int
+    entries_limit: _builtins.int
+    def __init__(
+        self,
+        *,
+        success: _builtins.bool = ...,
+        error: _builtins.str = ...,
+        committed: _builtins.bool = ...,
+        member_blob_uuid: _builtins.str = ...,
+        reused: _builtins.bool = ...,
+        failing_stage: _builtins.str = ...,
+        bytes_used: _builtins.int = ...,
+        bytes_limit: _builtins.int = ...,
+        entries_used: _builtins.int = ...,
+        entries_limit: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bytes_limit", b"bytes_limit", "bytes_used", b"bytes_used", "committed", b"committed", "entries_limit", b"entries_limit", "entries_used", b"entries_used", "error", b"error", "failing_stage", b"failing_stage", "member_blob_uuid", b"member_blob_uuid", "reused", b"reused", "success", b"success"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___CompleteBlobExtractionReply: _TypeAlias = CompleteBlobExtractionReply  # noqa: Y015

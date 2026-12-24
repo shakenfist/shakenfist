@@ -669,6 +669,11 @@ class DatabaseServiceStub:
                 request_serializer=database__pb2.GetBlobContainersRequest.SerializeToString,
                 response_deserializer=database__pb2.GetBlobContainersReply.FromString,
                 _registered_method=True)
+        self.CompleteBlobExtraction = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/CompleteBlobExtraction',
+                request_serializer=database__pb2.CompleteBlobExtractionRequest.SerializeToString,
+                response_deserializer=database__pb2.CompleteBlobExtractionReply.FromString,
+                _registered_method=True)
         self.CreateNetworkInterface = channel.unary_unary(
                 '/shakenfist.protos.DatabaseService/CreateNetworkInterface',
                 request_serializer=database__pb2.CreateNetworkInterfaceRequest.SerializeToString,
@@ -2092,6 +2097,21 @@ class DatabaseServiceServicer:
 
     def GetBlobContainers(self, request, context):
         """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CompleteBlobExtraction(self, request, context):
+        """Blob Entry Commit (MariaDB)
+        Record a named member of a blob container, atomically: the member's
+        state transition, the write lock that orders this against the
+        container's deletion, the budget guard and the entry row are one
+        transaction. Composed here rather than in Python, for the same reason
+        as AdmitInstancePlacement: a guard taken in one call and a row written
+        in another is not a guard. The budget configuration rides in on the
+        request, so the database daemon needs no copy of it. The caller
+        records any state event from the reply fields; sf-database emits none.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -3564,6 +3584,11 @@ def add_DatabaseServiceServicer_to_server(servicer, server):
                     servicer.GetBlobContainers,
                     request_deserializer=database__pb2.GetBlobContainersRequest.FromString,
                     response_serializer=database__pb2.GetBlobContainersReply.SerializeToString,
+            ),
+            'CompleteBlobExtraction': grpc.unary_unary_rpc_method_handler(
+                    servicer.CompleteBlobExtraction,
+                    request_deserializer=database__pb2.CompleteBlobExtractionRequest.FromString,
+                    response_serializer=database__pb2.CompleteBlobExtractionReply.SerializeToString,
             ),
             'CreateNetworkInterface': grpc.unary_unary_rpc_method_handler(
                     servicer.CreateNetworkInterface,
@@ -7595,6 +7620,33 @@ class DatabaseService:
             '/shakenfist.protos.DatabaseService/GetBlobContainers',
             database__pb2.GetBlobContainersRequest.SerializeToString,
             database__pb2.GetBlobContainersReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CompleteBlobExtraction(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/CompleteBlobExtraction',
+            database__pb2.CompleteBlobExtractionRequest.SerializeToString,
+            database__pb2.CompleteBlobExtractionReply.FromString,
             options,
             channel_credentials,
             insecure,

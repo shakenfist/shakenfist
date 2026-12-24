@@ -1441,6 +1441,39 @@ class SFConfig(BaseSettings):
             'reaping.'
         )
     )
+    BLOB_EXTRACT_BYTES_MULTIPLE: int = Field(
+        2,
+        ge=0,
+        description=(
+            'The byte budget for extracting members out of one blob, as a '
+            'multiple of that blob\'s own size, per namespace. 0 disables '
+            'it, as 0 disables AUTH_RATE_LIMIT_PER_MINUTE. A namespace may '
+            'hold extracted members summing to at most this multiple of the '
+            'size of the blob they came out of, counting each member once '
+            'however many names it has. It is a multiple rather than a size '
+            'because the legitimate demand scales with the thing being '
+            'extracted and nothing else does: a faithful extraction of an '
+            'archive\'s members sums to slightly less than the archive, so '
+            'the default of 2 admits that with headroom for a member whose '
+            'first extraction failed and was reaped. The budget is spent '
+            'permanently while the container lives, because entries are '
+            'append-only, so raise this rather than expecting a namespace '
+            'to free its own room and retry.'
+        )
+    )
+    BLOB_EXTRACT_MAX_ENTRIES: int = Field(
+        500,
+        ge=0,
+        description=(
+            'How many named members one namespace may have in one blob. 0 '
+            'disables it. This bounds rows where the byte budget bounds '
+            'stored bytes, and the two are not the same bound: a member '
+            'named a million times costs one copy and a million rows. 500 '
+            'is chosen as the largest round number a single page of a '
+            'listing always shows, whatever the names cost, so an operator '
+            'can always see the whole of what a namespace has.'
+        )
+    )
 
     # Other options
     ZONE: str = Field(

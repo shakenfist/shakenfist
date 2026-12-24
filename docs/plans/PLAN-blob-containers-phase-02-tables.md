@@ -267,6 +267,18 @@ SELECT
       AND namespace = :namespace)
 ```
 
+**Amended during step 2d: there is a third subquery, and without it the
+budget still double-charges.** The two above measure the rows already in the
+table, which are the state *before* the insert, so charging the new row as
+`bytes_used + length` re-charges a member that is already in the sum -- the
+same double-charge in a new place. With a multiple of 1 it refuses the second
+of five names, which is exactly the case `D24` adopted reuse to make free. So
+a third subquery counts this pair's existing rows for *this member*, and the
+new row is charged `0 if that count else length`. The entry cap still adds 1
+per row, because the cap counts names. This was a defect in this decision
+rather than in phase 0's, and step 2d's
+`test_a_member_under_five_names_costs_bytes_once` is what holds it.
+
 Both subqueries read the same left prefix of the primary key, so phase 0's
 exactness argument is untouched: the statement is taken after the
 container's state row is locked, every entry commit for one container
@@ -570,6 +582,44 @@ phase that adds the API cannot close without closing it.
     fixed in all five places, the Execution table carries real phase rows
     with phase 0 `Complete` at `0212701d0b`, and Future work carries
     `D23`'s completeness marker and `D26`'s rate limiting.
+
+## Execution notes
+
+**2026-12-24 (AEDT), steps 2a to 2d.** Run with `/implement-phase` after the
+back brief was answered: steps sequential, one sub-agent each, live MariaDB
+tests against a local throwaway container rather than any real cluster.
+
+* **The live suite needs MariaDB 11.8, not 10.11.**
+  `tools/ci-enum-widening-test.sh` hard-fails unless
+  `innodb_snapshot_isolation` is ON, which is the default only from 11.6.2,
+  and that setting is what makes the guarded-write concurrency test mean
+  anything. Every live test in this phase ran against 11.8.10 with it ON.
+* **`D31` was incomplete** and is amended above: the two subqueries measure
+  the state before the insert, so the new row needed a third subquery to
+  avoid being charged for a member already in the sum. Found by step 2d.
+* **A second ordering rule was found by measurement in step 2d**, and
+  `docs/developer_guide/standards.md` stated its mechanism backwards. What
+  opens a consistent-read snapshot is the first plain `SELECT`; neither a DML
+  statement nor a locking read pins one. A guard which is an aggregate over
+  rows the transaction has not written therefore depends on every plain read
+  sitting below the lock that makes it exact, and hoisting one above was
+  measured letting 2 commits pass a cap of 1, 12 pass a cap of 3, and 12,288
+  bytes stored against a budget of 8,192. The page is corrected, and
+  `test_a_hoisted_plain_read_is_what_the_order_is_defending` holds it.
+* **This connection reports matched rows, not changed rows**
+  (`CLIENT_FOUND_ROWS`), pinned by a live test. `D32` writes `update_time` so
+  that correctness does not rest on the answer, but a later reader would have
+  assumed one.
+* **Step 2d also implements `D16` step 3's duplicate-key handling**, which is
+  not a `DoD` item: the same name with the same range is idempotent, a
+  different range refuses at a `conflict` stage. Without it a repeat
+  extraction surfaces as a 500.
+* **The limits ride in on the request**, following `AdmitInstancePlacement`.
+  Nothing but tests calls the RPC in this phase; **phase 4 must read them
+  from config in sf-api rather than accepting them from an API caller**.
+* An earlier `pre-commit` run reported a hook modifying files while another
+  session's `pre-commit` ran in a different worktree of this repository. The
+  hooks share state across worktrees, so the two cannot overlap.
 
 ## Back brief
 

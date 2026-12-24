@@ -5703,6 +5703,55 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             context.set_details(_rpc_error('GetBlobContainers'))
             return database_pb2.GetBlobContainersReply()
 
+    def CompleteBlobExtraction(
+        self,
+        request: database_pb2.CompleteBlobExtractionRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.CompleteBlobExtractionReply:
+        """Record one named member of a blob container, atomically.
+
+        The whole point of this RPC is that the member's state
+        transition, the lock which orders the write against the
+        container's deletion, both capacity caps and the entry row are
+        one MariaDB transaction, so there is no Python-side composition
+        to fall back to and nothing here to do but hand the request to
+        the direct implementation.
+
+        An unexpected exception answers ``success=False`` with no stage,
+        which is the shape a caller must not read as a refusal: a
+        refusal names the test which refused, and a caller which
+        confused the two would retire a member whose commit was only
+        over budget.
+        """
+        try:
+            self.monitor.counters['complete_blob_extraction'].inc()
+            result = mariadb._direct_complete_blob_extraction(
+                request.container_blob_uuid, request.namespace, request.name,
+                request.member_blob_uuid, request.offset, request.length,
+                request.bytes_multiple, request.max_entries)
+            if result['failing_stage']:
+                # Counted apart from the calls, and by stage, because a
+                # cap which is refusing everything and a cap which is
+                # never reached look the same in the call count.
+                self.monitor.counters[
+                    'complete_blob_extraction_refused'].inc()
+            return database_pb2.CompleteBlobExtractionReply(
+                success=result['success'],
+                error=result['error'],
+                committed=result['committed'],
+                member_blob_uuid=result['member_blob_uuid'],
+                reused=result['reused'],
+                failing_stage=result['failing_stage'],
+                bytes_used=result['bytes_used'],
+                bytes_limit=result['bytes_limit'],
+                entries_used=result['entries_used'],
+                entries_limit=result['entries_limit'])
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database CompleteBlobExtraction failed', e)
+            return database_pb2.CompleteBlobExtractionReply(
+                success=False, error=_rpc_error('CompleteBlobExtraction'))
+
     def CreateArtifactIndex(
         self,
         request: database_pb2.CreateArtifactIndexRequest,
@@ -7432,6 +7481,7 @@ class Monitor(daemon.WorkerPoolDaemon):
             'update_blob',
             # MariaDB blob entry operations
             'get_blob_entries', 'get_blob_containers',
+            'complete_blob_extraction', 'complete_blob_extraction_refused',
             # MariaDB DnsMasq operations
             'create_dnsmasq', 'get_dnsmasq', 'get_dnsmasqs', 'delete_dnsmasq',
             'update_dnsmasq',

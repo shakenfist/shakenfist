@@ -11522,6 +11522,397 @@ def _direct_get_blob_containers_page(
 
 
 # =============================================================================
+# Blob Entry Commit (MariaDB)
+#
+# Recording one named member of a blob container. The member's state
+# transition, the write lock which orders this against the container's
+# deletion, both budget caps and the entry row are one transaction, because
+# a cap read in one call and a row written in another is not a cap. There
+# is deliberately no fallback Python composition of the single-table calls,
+# for the same reason AdmitInstancePlacement has none: the whole point is
+# that these are one transaction. The shared transaction machinery it
+# borrows -- _retry_transaction() and the transient errno set -- is defined
+# with that primitive, further down this file.
+#
+# THE STATEMENT ORDER IS LOAD BEARING, FOR TWO REASONS RATHER THAN ONE.
+#
+# The first is the invariant every guarded write in this file keeps: the
+# transaction opens with a guarded UPDATE and never with a plain SELECT,
+# or a transaction which loses a race dies of ER_CHECKREAD (1020) instead
+# of blocking and re-evaluating its guard. The block comment above
+# _probe_admission_rows() is the long form.
+#
+# The second belongs to this transaction alone, and it is what makes the
+# caps exact rather than advisory. InnoDB pins a REPEATABLE READ
+# transaction's consistent-read snapshot at its first *plain* SELECT:
+# neither the opening UPDATE nor a locking read pins one. So every plain
+# read here runs after the container's state row is locked, which is the
+# point every commit for one container serialises at, and the snapshot
+# therefore cannot predate it. Hoist any of them above that lock -- a
+# reuse lookup moved up to save a round trip, say -- and the snapshot is
+# pinned before the serialisation point, so the guard counts a world in
+# which the transaction this one queued behind had not committed yet, and
+# two commits for one container both pass a cap of one.
+#
+# That was measured rather than reasoned about, against MariaDB 11.8 with
+# innodb_snapshot_isolation ON: with one plain read hoisted above the
+# lock, the second transaction's guard reads zero entries after the first
+# has committed one. Adding FOR UPDATE to the guard does not rescue it,
+# because the aggregate reads its rows through subqueries the locking
+# clause does not reach -- which is why the guard below is a plain read
+# whose safety rests on its position.
+# =============================================================================
+
+# Which test refused a commit, in the vocabulary the reply publishes.
+EXTRACTION_STAGE_NAME = 'name'
+EXTRACTION_STAGE_MEMBER = 'member'
+EXTRACTION_STAGE_CONTAINER = 'container'
+EXTRACTION_STAGE_BYTES = 'bytes'
+EXTRACTION_STAGE_ENTRIES = 'entries'
+EXTRACTION_STAGE_CONFLICT = 'conflict'
+
+# The member states a commit will accept. 'initial' is the fresh member the
+# extraction just copied; 'created' is a member being adopted under a second
+# name, which is the whole of reuse and the reason this is not the single
+# value the transition would suggest. Anything else -- error, deleted, or no
+# row at all -- means the member was reaped or failed while the bytes were
+# being copied.
+COMMITTABLE_MEMBER_STATES = ('initial', 'created')
+
+
+class CompleteExtractionResult(TypedDict):
+    """The reply _direct_complete_blob_extraction builds."""
+
+    # The transaction ran. False is a database problem, not a refusal.
+    success: bool
+    error: str
+    # An entry for this (container, namespace, name) names this range.
+    # True for a repeat of a commit which already happened, which writes
+    # nothing and is not an error.
+    committed: bool
+    # The member the entry names, dashed. It differs from the one the
+    # caller offered when an entry for this exact range already existed
+    # and was adopted instead, which is what reused reports.
+    member_blob_uuid: str
+    reused: bool
+    # Empty when committed; otherwise one of the EXTRACTION_STAGE_*
+    # values above. Separate from success because a refusal is an answer
+    # and a failed transaction is not.
+    failing_stage: str
+    # What the caps were measured against, whenever the guard ran. The
+    # used figures are the state *before* this entry, and a limit of zero
+    # under a disabled cap means "not enforced" rather than "nothing
+    # allowed" -- which is why the enforcement test below reads the
+    # configured value and not the product.
+    bytes_used: int
+    bytes_limit: int
+    entries_used: int
+    entries_limit: int
+
+
+def _empty_extraction_result() -> CompleteExtractionResult:
+    """A successful commit reply which has not decided anything yet."""
+    return {
+        'success': True,
+        'error': '',
+        'committed': False,
+        'member_blob_uuid': '',
+        'reused': False,
+        'failing_stage': '',
+        'bytes_used': 0,
+        'bytes_limit': 0,
+        'entries_used': 0,
+        'entries_limit': 0,
+    }
+
+
+class _ExtractionRefused(Exception):
+    """A commit was refused, so the transaction must abort.
+
+    Raised inside the ``engine.begin()`` block, which rolls back on the
+    way out, so a refusal writes nothing at all -- not the entry and not
+    the member's state transition either. Carries the stage and, for the
+    two caps, what they were measured against: unlike an admission's
+    per-dimension detail, these figures are read inside the transaction
+    under the container's lock, so re-reading them after the rollback
+    would report a different and less relevant moment.
+    """
+
+    def __init__(self, stage: str, bytes_used: int = 0, bytes_limit: int = 0,
+                 entries_used: int = 0, entries_limit: int = 0) -> None:
+        super().__init__(stage)
+        self.stage = stage
+        self.bytes_used = bytes_used
+        self.bytes_limit = bytes_limit
+        self.entries_used = entries_used
+        self.entries_limit = entries_limit
+
+
+def _reusable_member_for_range(
+        conn: sa.Connection, container: UUID, offset: int,
+        length: int) -> Optional[UUID]:
+    """Find a usable member already holding an exact byte range.
+
+    Two extractions of the same range of the same immutable blob produce
+    the same bytes, so the second is asking for a member the cluster
+    already has, whatever the name and whatever namespace extracted it
+    first. Runs on the range index, and inside the transaction under the
+    container's lock: a reuse decided only before the copy would race a
+    concurrent commit of the same range and produce two copies.
+
+    A matched member whose state row is not ``created`` is not returned.
+    It was reaped, or its own extraction failed, so adopting it would
+    hand the caller a name pointing at bytes which are not there.
+
+    The candidate members are read first and their states second rather
+    than as one join, because ``object_states`` keys on the dashed uuid
+    text while ``blob_entries`` binds CHAR(32) hex: a column-to-column
+    comparison across those two forms has no bind processor and silently
+    matches nothing (see docs/developer_guide/coding_rules.md). The
+    candidate set is one member per distinct range by construction --
+    this lookup is what keeps it so -- which is why reading them all
+    costs nothing.
+    """
+    entries = _get_blob_entries_table()
+    states = _get_object_states_table()
+
+    candidates = [row.member_blob_uuid for row in conn.execute(
+        sa.select(entries.c.member_blob_uuid).where(sa.and_(
+            entries.c.container_blob_uuid == container,
+            entries.c.offset == offset,
+            entries.c.length == length)).distinct()).fetchall()]
+    if not candidates:
+        return None
+
+    usable = conn.execute(sa.select(states.c.object_uuid).where(sa.and_(
+        states.c.object_type == ObjectType.BLOB,
+        states.c.object_uuid.in_([str(c) for c in candidates]),
+        states.c.state_value == 'created'))).fetchall()
+    for row in usable:
+        return UUID(str(row.object_uuid))
+    return None
+
+
+def _direct_complete_blob_extraction(
+        container_blob_uuid: str, namespace: str, name: str,
+        member_blob_uuid: str, offset: int, length: int,
+        bytes_multiple: int, max_entries: int) -> CompleteExtractionResult:
+    """Record one named member of a blob container, atomically.
+
+    One transaction on one connection, in this order, and see the block
+    comment above for why the order cannot be rearranged:
+
+    1. The guarded UPDATE of the *member's* state row, which is the
+       transaction's first statement. It accepts ``initial`` or
+       ``created`` so that one code path serves a member this extraction
+       just copied and a member being adopted under a second name; the
+       states it refuses are exactly "reaped, errored, or deleted". It
+       writes ``update_time`` as well as the state, which for an already
+       ``created`` member is the only thing it changes -- deliberately,
+       so the statement is a real write whatever a driver reports for a
+       row it matched without changing. The member's state row ageing
+       from its last entry write is wanted rather than tolerated: a
+       member's recency should reflect use.
+    2. A locking read of the *container's* state row. Anything but
+       ``created``, or no row at all, means the container went away
+       while the bytes were being copied. It is a locking read and not a
+       plain one because a consistent read would answer ``created`` from
+       this transaction's snapshot for a container another transaction
+       has already deleted -- and because holding that lock is what
+       orders this insert against the deletion. A container deletion
+       writes ``object_states`` first and removes what the container
+       holds afterwards, so either this commits first and the deletion's
+       own sweep removes the entry, or the deletion commits first and
+       this sees ``deleted`` and refuses.
+
+       The container's size is read next, from ``blob_attributes``. A
+       container with no attributes row is refused at the same stage: a
+       blob with no recorded size is not a blob anything can be
+       extracted out of, and the byte budget has nothing to be a
+       multiple of.
+    3. Whether this name already exists, and whether the range already
+       has a usable member. An existing name over the *same* range is a
+       repeat of a commit which already happened: it answers committed
+       with that row's member and writes nothing. Over a different range
+       it is a conflict, because a name means one thing in one
+       namespace's view. An existing member for the same range is
+       adopted in place of the one the caller offered, which leaves the
+       caller holding a surplus copy -- the reply says so, and the
+       surplus member has no entry, so nothing holds it alive.
+    4. The two caps, as one statement so both read one moment. They
+       count different things and must: the byte budget sums over the
+       pair's *distinct* members, so a member named five times is
+       charged once, while the entry cap counts rows, because five names
+       are five rows however many copies they cost. A third subquery
+       says whether this member is already charged to this pair, which
+       is what stops the budget charging it again at the margin -- the
+       same double-charge in a different place.
+    5. The entry row.
+
+    Returns a CompleteExtractionResult. A refusal is ``success`` True
+    with a ``failing_stage``, because a refusal is an answer; a failed
+    transaction is ``success`` False with no stage.
+
+    The reply carries no event. Writing ``object_states`` directly
+    bypasses ``BaseObject._state_update()``, so the member's state event
+    is the caller's to record from these fields -- this tier emits none.
+    """
+    result = _empty_extraction_result()
+    result['member_blob_uuid'] = member_blob_uuid
+
+    if not name:
+        # An entry named the empty string is unreachable: the entries
+        # cursor reads an empty after_name as "start from the
+        # beginning", so such a row could never be paged past and the
+        # walk would return it forever. Refused here rather than at the
+        # API, because the cursor is this layer's.
+        result['failing_stage'] = EXTRACTION_STAGE_NAME
+        return result
+
+    engine = _get_engine()
+    entries = _get_blob_entries_table()
+    states = _get_object_states_table()
+    attributes = _get_blob_attributes_table()
+
+    container_key = str(UUID(container_blob_uuid))
+    member_key = str(UUID(member_blob_uuid))
+    container = UUID(container_blob_uuid)
+    member = UUID(member_blob_uuid)
+
+    def _commit() -> CompleteExtractionResult:
+        outcome = _empty_extraction_result()
+        outcome['member_blob_uuid'] = member_key
+        now = time.time()
+
+        with engine.begin() as conn:
+            # (1) INVARIANT: the first statement executed on this
+            # connection must be the guarded UPDATE. See the block
+            # comment above this function.
+            guarded = conn.execute(sa.update(states).where(sa.and_(
+                states.c.object_type == ObjectType.BLOB,
+                states.c.object_uuid == member_key,
+                states.c.state_value.in_(COMMITTABLE_MEMBER_STATES),
+            )).values(state_value='created', update_time=now))
+            if guarded.rowcount == 0:
+                raise _ExtractionRefused(EXTRACTION_STAGE_MEMBER)
+
+            # (2) The container, under a write lock.
+            container_state = conn.execute(
+                sa.select(states.c.state_value).where(sa.and_(
+                    states.c.object_type == ObjectType.BLOB,
+                    states.c.object_uuid == container_key,
+                )).with_for_update()).scalar_one_or_none()
+            if container_state != 'created':
+                raise _ExtractionRefused(EXTRACTION_STAGE_CONTAINER)
+
+            container_size = conn.execute(sa.select(attributes.c.size).where(
+                attributes.c.uuid == container)).scalar_one_or_none()
+            if container_size is None:
+                raise _ExtractionRefused(EXTRACTION_STAGE_CONTAINER)
+
+            # (3) This name, and then the range.
+            existing = conn.execute(sa.select(
+                entries.c.member_blob_uuid, entries.c.offset,
+                entries.c.length).where(sa.and_(
+                    entries.c.container_blob_uuid == container,
+                    entries.c.namespace == namespace,
+                    entries.c.name == name))).first()
+            if existing is not None:
+                if (existing.offset, existing.length) != (offset, length):
+                    raise _ExtractionRefused(EXTRACTION_STAGE_CONFLICT)
+                held = UUID(str(existing.member_blob_uuid))
+                outcome['member_blob_uuid'] = str(held)
+                outcome['reused'] = held != member
+                outcome['committed'] = True
+                return outcome
+
+            adopted = _reusable_member_for_range(
+                conn, container, offset, length)
+            charged = member if adopted is None else adopted
+            outcome['member_blob_uuid'] = str(charged)
+            outcome['reused'] = charged != member
+
+            # (4) Both caps, one statement, one moment.
+            distinct_members = sa.select(
+                entries.c.member_blob_uuid, entries.c.length).where(sa.and_(
+                    entries.c.container_blob_uuid == container,
+                    entries.c.namespace == namespace)).distinct().subquery()
+            measured = conn.execute(sa.select(
+                sa.select(sa.func.coalesce(
+                    sa.func.sum(distinct_members.c.length), 0)
+                ).scalar_subquery(),
+                sa.select(sa.func.count()).where(sa.and_(
+                    entries.c.container_blob_uuid == container,
+                    entries.c.namespace == namespace)).scalar_subquery(),
+                sa.select(sa.func.count()).where(sa.and_(
+                    entries.c.container_blob_uuid == container,
+                    entries.c.namespace == namespace,
+                    entries.c.member_blob_uuid == charged,
+                )).scalar_subquery())).one()
+            bytes_used = int(measured[0])
+            entries_used = int(measured[1])
+            # Zero bytes when the member is already charged to this pair,
+            # which is reuse under a second name doing what reuse is for.
+            adding = 0 if int(measured[2]) else length
+            bytes_limit = bytes_multiple * int(container_size)
+
+            outcome['bytes_used'] = bytes_used
+            outcome['bytes_limit'] = bytes_limit
+            outcome['entries_used'] = entries_used
+            outcome['entries_limit'] = max_entries
+
+            # Enforcement is decided by the configured value, never by the
+            # product: a zero multiple disables the budget, while a zero
+            # *limit* under a non-zero multiple is a container of no
+            # recorded size, which admits nothing.
+            if bytes_multiple and bytes_used + adding > bytes_limit:
+                raise _ExtractionRefused(
+                    EXTRACTION_STAGE_BYTES, bytes_used=bytes_used,
+                    bytes_limit=bytes_limit, entries_used=entries_used,
+                    entries_limit=max_entries)
+            if max_entries and entries_used + 1 > max_entries:
+                raise _ExtractionRefused(
+                    EXTRACTION_STAGE_ENTRIES, bytes_used=bytes_used,
+                    bytes_limit=bytes_limit, entries_used=entries_used,
+                    entries_limit=max_entries)
+
+            # (5) The entry.
+            conn.execute(entries.insert().values(
+                container_blob_uuid=container, namespace=namespace,
+                name=name, member_blob_uuid=charged, offset=offset,
+                length=length, created_at=now))
+            outcome['committed'] = True
+            return outcome
+
+    try:
+        return _retry_transaction(
+            _commit, f'complete_blob_extraction({container_blob_uuid})')
+    except _ExtractionRefused as refusal:
+        result['failing_stage'] = refusal.stage
+        result['bytes_used'] = refusal.bytes_used
+        result['bytes_limit'] = refusal.bytes_limit
+        result['entries_used'] = refusal.entries_used
+        result['entries_limit'] = refusal.entries_limit
+        return result
+    except IntegrityError:
+        # The name lookup above already answers a repeat and a conflict,
+        # and the container's lock keeps another commit out, so reaching
+        # here means a writer this transaction does not order against.
+        # Report it as the conflict it is rather than as a failure.
+        result['failing_stage'] = EXTRACTION_STAGE_CONFLICT
+        return result
+    except OperationalError as e:
+        LOG.with_fields({
+            'container_blob_uuid': container_blob_uuid,
+            'namespace': namespace,
+            'name': name
+        }).warning(f'MariaDB blob entry commit failed: {e}')
+        result['success'] = False
+        result['error'] = _RESULT_ERROR_DATABASE
+        return result
+
+
+# =============================================================================
 # Blob Transfer Direct Access Functions
 # These provide direct MariaDB access for the database daemon.
 # =============================================================================
@@ -11888,6 +12279,63 @@ def _grpc_get_blob_containers_page(
         return None
 
 
+def _grpc_complete_blob_extraction(
+        container_blob_uuid: str, namespace: str, name: str,
+        member_blob_uuid: str, offset: int, length: int,
+        bytes_multiple: int, max_entries: int) -> CompleteExtractionResult:
+    """Record a named member of a blob container via the microservice.
+
+    The default call budget rather than the bounded one: this runs at the
+    end of a copy which has already taken as long as the bytes took, so a
+    few more seconds of retry is cheap beside losing the copy. A timeout
+    is ambiguous here in a way an admission's is not -- the entry may have
+    committed before the reply was lost -- but the commit is idempotent,
+    because a repeat of the same name over the same range answers with the
+    entry which is already there and writes nothing. So a caller which
+    cannot tell may simply ask again.
+    """
+    result = _empty_extraction_result()
+    result['member_blob_uuid'] = member_blob_uuid
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.CompleteBlobExtractionRequest(
+            container_blob_uuid=container_blob_uuid,
+            namespace=namespace,
+            name=name,
+            member_blob_uuid=member_blob_uuid,
+            offset=offset,
+            length=length,
+            bytes_multiple=bytes_multiple,
+            max_entries=max_entries)
+        reply = _grpc_call(stub.CompleteBlobExtraction, request)
+        result['success'] = bool(reply.success)
+        result['error'] = reply.error
+        result['committed'] = bool(reply.committed)
+        result['member_blob_uuid'] = reply.member_blob_uuid
+        result['reused'] = bool(reply.reused)
+        result['failing_stage'] = reply.failing_stage
+        result['bytes_used'] = int(reply.bytes_used)
+        result['bytes_limit'] = int(reply.bytes_limit)
+        result['entries_used'] = int(reply.entries_used)
+        result['entries_limit'] = int(reply.entries_limit)
+        return result
+    except exceptions.DatabaseUnavailable as e:
+        LOG.error(f'gRPC CompleteBlobExtraction failed: {e}')
+        result['success'] = False
+        if (isinstance(e, exceptions.DatabaseCallFailed) and
+                e.code() == grpc.StatusCode.UNIMPLEMENTED):
+            # A mixed-version window. This RPC has no Python fallback --
+            # a guard read in one call and a row written in another is
+            # not a guard -- so an old sf-database refuses every
+            # extraction until it is upgraded. Name the cause.
+            result['error'] = (
+                'database service predates CompleteBlobExtraction; '
+                'upgrade sf-database before sf-api')
+        else:
+            result['error'] = _RESULT_ERROR_UNAVAILABLE
+        return result
+
+
 # =============================================================================
 # Blob Transfer gRPC Client Functions
 # These call the database microservice for blob transfer operations.
@@ -12129,6 +12577,55 @@ def get_blob_containers_page(
     return _direct_get_blob_containers_page(
         member_blob_uuid, namespace, page_size,
         after_container_blob_uuid=after_container_blob_uuid)
+
+
+def complete_blob_extraction(
+        container_blob_uuid: str, namespace: str, name: str,
+        member_blob_uuid: str, offset: int, length: int
+) -> CompleteExtractionResult:
+    """Record one named member of a blob container, atomically.
+
+    The member's state transition to ``created``, the write lock which
+    orders this against the container's deletion, both of the namespace's
+    capacity caps and the entry row are one transaction. They are not
+    separable: a cap read in one call and a row written in another is not
+    a cap, which is why this has no composed fallback and why an
+    sf-database which predates it fails loudly rather than degrading.
+
+    The caps come from this process's configuration, as the scheduler's
+    guards do, so the database daemon needs no copy of it.
+
+    Returns:
+
+        {'success': bool, 'error': str,
+         'committed': bool, 'member_blob_uuid': str, 'reused': bool,
+         'failing_stage': '' | 'name' | 'member' | 'container' | 'bytes'
+                             | 'entries' | 'conflict',
+         'bytes_used': int, 'bytes_limit': int,
+         'entries_used': int, 'entries_limit': int}
+
+    ``success`` says the transaction ran; ``committed`` says what it
+    decided, and ``failing_stage`` why. A caller which read a refusal as
+    a failure would error a member whose commit was merely over budget,
+    and one which read a failure as a refusal would do the same on a
+    database blip, so the two are deliberately separate.
+
+    ``reused`` with a different ``member_blob_uuid`` means an entry for
+    this exact range already existed and was adopted: the member the
+    caller offered is a surplus copy, holds no entry, and is the caller's
+    to retire. ``committed`` with no write at all is a repeat of a commit
+    which already happened, which is not an error -- it is what makes the
+    call safe to retry after an ambiguous timeout.
+    """
+    if _use_database_service():
+        return _grpc_complete_blob_extraction(
+            container_blob_uuid, namespace, name, member_blob_uuid, offset,
+            length, config.BLOB_EXTRACT_BYTES_MULTIPLE,
+            config.BLOB_EXTRACT_MAX_ENTRIES)
+    return _direct_complete_blob_extraction(
+        container_blob_uuid, namespace, name, member_blob_uuid, offset,
+        length, config.BLOB_EXTRACT_BYTES_MULTIPLE,
+        config.BLOB_EXTRACT_MAX_ENTRIES)
 
 
 # =============================================================================
@@ -29951,7 +30448,8 @@ def reconcile_scheduler_capacity() -> Optional[dict[str, Any]]:
 # single-table RPCs: the whole point is that these are one transaction.
 # =============================================================================
 
-# MariaDB errnos on which the entire admission transaction is retried.
+# MariaDB errnos on which a whole guarded transaction is retried: the two
+# admission shapes below, and the blob entry commit further up this file.
 # 1213 ER_LOCK_DEADLOCK is the InnoDB deadlock victim, 1205
 # ER_LOCK_WAIT_TIMEOUT is the same contention resolved by the timeout
 # rather than the detector, and 1020 ER_CHECKREAD is "record has changed
@@ -30463,7 +30961,8 @@ def _retry_transaction(fn: Callable[[], _T], op_name: str) -> _T:
     """Run a whole transaction, retrying it on transient contention.
 
     Bounded attempts with jittered exponential backoff, so a burst of
-    concurrent admissions against one node does not synchronise on the
+    transactions contending for one row -- admissions against one node,
+    entry commits against one container -- does not synchronise on the
     next round. Re-raises the last error if every attempt fails, so the
     caller's OperationalError handling still runs.
     """

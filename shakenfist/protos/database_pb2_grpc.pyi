@@ -231,6 +231,17 @@ class DatabaseServiceStub:
     Keyset paged reads of the named members of blob containers.
     """
     GetBlobContainers: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetBlobContainersRequest, _database_pb2.GetBlobContainersReply]
+    CompleteBlobExtraction: _grpc.UnaryUnaryMultiCallable[_database_pb2.CompleteBlobExtractionRequest, _database_pb2.CompleteBlobExtractionReply]
+    """Blob Entry Commit (MariaDB)
+    Record a named member of a blob container, atomically: the member's
+    state transition, the write lock that orders this against the
+    container's deletion, the budget guard and the entry row are one
+    transaction. Composed here rather than in Python, for the same reason
+    as AdmitInstancePlacement: a guard taken in one call and a row written
+    in another is not a guard. The budget configuration rides in on the
+    request, so the database daemon needs no copy of it. The caller
+    records any state event from the reply fields; sf-database emits none.
+    """
     CreateNetworkInterface: _grpc.UnaryUnaryMultiCallable[_database_pb2.CreateNetworkInterfaceRequest, _database_pb2.StatusReply]
     """NetworkInterface Operations (MariaDB)
     These manage NetworkInterface static values in MariaDB.
@@ -694,6 +705,17 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     Keyset paged reads of the named members of blob containers.
     """
     GetBlobContainers: _aio.UnaryUnaryMultiCallable[_database_pb2.GetBlobContainersRequest, _database_pb2.GetBlobContainersReply]  # type: ignore[assignment]
+    CompleteBlobExtraction: _aio.UnaryUnaryMultiCallable[_database_pb2.CompleteBlobExtractionRequest, _database_pb2.CompleteBlobExtractionReply]  # type: ignore[assignment]
+    """Blob Entry Commit (MariaDB)
+    Record a named member of a blob container, atomically: the member's
+    state transition, the write lock that orders this against the
+    container's deletion, the budget guard and the entry row are one
+    transaction. Composed here rather than in Python, for the same reason
+    as AdmitInstancePlacement: a guard taken in one call and a row written
+    in another is not a guard. The budget configuration rides in on the
+    request, so the database daemon needs no copy of it. The caller
+    records any state event from the reply fields; sf-database emits none.
+    """
     CreateNetworkInterface: _aio.UnaryUnaryMultiCallable[_database_pb2.CreateNetworkInterfaceRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     """NetworkInterface Operations (MariaDB)
     These manage NetworkInterface static values in MariaDB.
@@ -1916,6 +1938,23 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _database_pb2.GetBlobContainersRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_database_pb2.GetBlobContainersReply, _abc.Awaitable[_database_pb2.GetBlobContainersReply]]: ...
+
+    @_abc_1.abstractmethod
+    def CompleteBlobExtraction(
+        self,
+        request: _database_pb2.CompleteBlobExtractionRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.CompleteBlobExtractionReply, _abc.Awaitable[_database_pb2.CompleteBlobExtractionReply]]:
+        """Blob Entry Commit (MariaDB)
+        Record a named member of a blob container, atomically: the member's
+        state transition, the write lock that orders this against the
+        container's deletion, the budget guard and the entry row are one
+        transaction. Composed here rather than in Python, for the same reason
+        as AdmitInstancePlacement: a guard taken in one call and a row written
+        in another is not a guard. The budget configuration rides in on the
+        request, so the database daemon needs no copy of it. The caller
+        records any state event from the reply fields; sf-database emits none.
+        """
 
     @_abc_1.abstractmethod
     def CreateNetworkInterface(
