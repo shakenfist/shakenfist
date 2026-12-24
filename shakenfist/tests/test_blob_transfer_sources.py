@@ -35,6 +35,10 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
 
     BLOB_UUID = '3f1c8b7e-5a2d-4c9e-8b61-2d7e4f9a0c33'
 
+    def setUp(self):
+        super().setUp()
+        self.shuffle_saw = []
+
     def _blob(self):
         return blob.Blob(BlobData(
             uuid=self.BLOB_UUID,
@@ -56,9 +60,17 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         return n
 
     def _run(self, locations, nodes):
-        """nodes maps an fqdn to the node the database would return."""
+        """nodes maps an fqdn to the node the database would return.
+
+        Each list handed to random.shuffle() is appended to self.shuffle_saw.
+        """
         b = self._blob()
         written = []
+
+        def record_shuffle(candidates):
+            # A copy, because shuffle() works in place; the order is left
+            # alone so each test stays deterministic.
+            self.shuffle_saw.append(list(candidates))
 
         tempdir = tempfile.TemporaryDirectory()
         self.addCleanup(tempdir.cleanup)
@@ -77,7 +89,8 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
                 mock.patch.object(blob.Node, 'from_db',
                                   side_effect=fake_from_db), \
                 mock.patch.object(blob.Blob, 'ensure_filedir'), \
-                mock.patch('shakenfist.blob.random.shuffle'), \
+                mock.patch('shakenfist.blob.random.shuffle',
+                           side_effect=record_shuffle), \
                 mock.patch('shakenfist.blob.add_event_multi') as events, \
                 mock.patch('shakenfist.blob.mariadb.create_blob_transfer',
                            side_effect=record_transfer):
@@ -100,6 +113,34 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         # The refusal happens before the file is created, so it does not
         # leave a zero byte .partial behind for ensure_local() to read as
         # a download in progress.
+        self.assertFalse(os.path.exists(partial))
+
+    def test_a_stopping_node_is_not_a_source_even_with_its_daemon_running(self):
+        # A stopping node is in neither ACTIVE_STATES nor INACTIVE_STATES
+        # and its transfers daemon may still say daemon-running, so only
+        # the node state can refuse it.
+        raised, events, written, partial = self._run(
+            ['sf-10'],
+            {'sf-10': self._node('sf-10', 'stopping', 'daemon-running')})
+        self.assertIsInstance(raised, exceptions.BlobMissing)
+        self.assertIn('no online sources', str(raised))
+        self.assertEqual([], written)
+        self.assertIn(
+            'there are no online sources for this blob',
+            [c[0][2] for c in events.call_args_list])
+        self.assertFalse(os.path.exists(partial))
+
+    def test_a_stopped_transfers_daemon_is_not_a_source(self):
+        # What Daemon.record_exit() writes on a graceful stop.
+        raised, events, written, partial = self._run(
+            ['sf-11'],
+            {'sf-11': self._node('sf-11', 'created', 'daemon-stopped')})
+        self.assertIsInstance(raised, exceptions.BlobMissing)
+        self.assertIn('no online sources', str(raised))
+        self.assertEqual([], written)
+        self.assertIn(
+            'there are no online sources for this blob',
+            [c[0][2] for c in events.call_args_list])
         self.assertFalse(os.path.exists(partial))
 
     def test_a_degraded_node_whose_transfers_daemon_runs_is_used(self):
@@ -139,9 +180,9 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         self.assertEqual([], written)
 
     def test_two_online_sources_beside_an_offline_one_are_both_candidates(self):
-        # shuffle() is patched out, so locations[0] is whatever survived the
-        # filter first: the assertion is that the offline node is not it,
-        # which is the only thing this fixture can show about the shuffle.
+        # shuffle() is replaced by a recorder which leaves the order alone,
+        # so locations[0] is whatever survived the filter first, and the
+        # list handed to shuffle() shows exactly what the filter kept.
         raised, events, written, partial = self._run(
             ['sf-3', 'sf-4', 'sf-8'], {
                 'sf-3': self._node('sf-3', 'created', 'daemon-running'),
@@ -149,3 +190,4 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
                 'sf-8': self._node('sf-8', 'created', 'daemon-running')})
         self.assertIsInstance(raised, _TransferAttempted)
         self.assertIn(written[0].source_node, ['sf-3', 'sf-8'])
+        self.assertEqual(['sf-3', 'sf-8'], self.shuffle_saw[-1])
