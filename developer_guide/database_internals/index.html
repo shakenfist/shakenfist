@@ -16994,7 +16994,7 @@ propagates from all of them.</p>
 <tr>
 <td><code>TrustedIssuers()</code></td>
 <td>gate</td>
-<td>Three call sites on the base <code>_find()</code>, and the one that matters is not a listing. <code>federation.py:461</code> (<code>issuer_claiming_url()</code>) scans the issuers to find the one claiming a token's <code>iss</code>, and it is asked from two directions. On the exchange path (<code>federation.py:479</code>) an empty iteration refuses the token as <code>UntrustedIssuer</code>, which is the safe polarity but is still "this cluster trusts nobody" asserted from a read which did not happen -- the defect <code>_grpc_get_all_trusted_issuers()</code> raises to prevent, reached through <code>get_objects_by_state()</code> instead. On the create path (<code>external_api/auth.py:1374</code>) the same answer means no issuer claims this URL, which admits a second record for one <code>iss</code>; the function's own docstring says that makes verification depend on listing order, so this direction is not safe. <code>external_api/auth.py:1517</code> publishes who the cluster trusts, and <code>:3699</code> is the unauthenticated login metadata endpoint, where an empty iteration tells a client the cluster offers no way to log in.</td>
+<td>Three call sites, none of them on the base <code>_find()</code>: the class overrides <code>get_iterator()</code> (<code>trusted_issuer.py:494</code>), so the read is <code>get_all_trusted_issuers()</code>, which raises on both transports, and the handler sets <code>INTERNAL</code> before its empty reply (<code>daemons/database/main.py:4786</code>). An empty iteration is therefore not reachable from a failed read, and this entry records a polarity rather than a present defect. <code>federation.py:461</code> (<code>issuer_claiming_url()</code>) scans the issuers to find the one claiming a token's <code>iss</code>, and it is asked from two directions. On the exchange path (<code>federation.py:479</code>) an empty iteration refuses the token as <code>UntrustedIssuer</code>, which is the safe direction. On the create path (<code>external_api/auth.py:1374</code>) the same answer means no issuer claims this URL, which admits a second record for one <code>iss</code>; the function's own docstring says that makes verification depend on listing order. A partial listing is therefore unsafe in a way an unreadable one is not, which is the constraint a paginated <code>GetAllTrustedIssuers</code> would inherit. <code>external_api/auth.py:1517</code> publishes who the cluster trusts, and <code>:3699</code> is the unauthenticated login metadata endpoint, where an empty iteration tells a client the cluster offers no way to log in.</td>
 </tr>
 </tbody>
 </table>
@@ -17273,11 +17273,19 @@ an entry whose field no longer exists, and a negative control fails if the walk
 ever stops matching anything. Adding a <code>repeated</code> reply field therefore means
 adding an entry and, for anything but <code>inherent</code>, owning the exposure it
 records. Most of the reply surface is <code>unbounded</code> today.</p>
-<p>The caller table above is an inventory and not a repair list. Two defects it
-records are still present: <code>get_uploads()</code> (<code>upload.py:176</code>, issue 5425) deletes a node's
-upload spool when a direct read fails with an <code>OperationalError</code>, and
-<code>issuer_claiming_url()</code> admits a second trusted issuer for one <code>iss</code> when its
-read is truncated (issue 5426). Neither has been fixed.</p>
+<p>The caller table above is an inventory and not a repair list. One defect it
+records is still present: <code>get_uploads()</code> (<code>upload.py:176</code>, issue 5425) deletes
+a node's upload spool when the read behind it answers <code>[]</code>. Both deployment
+modes reach it. <code>_direct_get_uploads()</code> is the arm which swallows the
+<code>OperationalError</code>, and the handler calls it, so the service mode inherits the
+same empty list; the <code>GetUploads</code> failure arm then returns an empty reply
+without setting a status (<code>daemons/database/main.py:1433</code>), which reports an
+unreadable database as a successful answer of none. It is registered in
+<code>SILENT_FAILURE_ARMS</code> as unconverted for that reason.</p>
+<p><code>issuer_claiming_url()</code> (issue 5426) is a constraint rather than a defect. A
+partial issuer listing would admit a second trusted issuer for one <code>iss</code>, but
+every read behind it raises today, so pagination is what would make it
+reachable.</p>
 <p><code>GetObjectsByState</code> is the worked pagination precedent
 (<code>protos/database.proto</code>, the <code>page_size</code>, <code>after_uuid</code> and <code>more_available</code>
 fields). A caller passes <code>page_size</code>, the reply is ordered, and
