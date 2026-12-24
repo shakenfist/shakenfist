@@ -248,9 +248,11 @@ These architectural properties are verified during every audit:
    The host resolves, screens and pins the address and connects;
    the fetcher, `instar-fetch`, speaks HTTP and TLS to the server
    over that one connected socket and is treated as hostile. It is
-   started before `/dev/kvm` is opened, so it inherits no handle to
-   it, and it reaches the host only through a length-checked
-   `SOCK_SEQPACKET` protocol. See
+   started before the VM it serves opens `/dev/kvm`; where a subcommand
+   has already opened one (`compare` resolves two inputs), that handle is a
+   local that has dropped, and the KVM crate's close-on-exec default is the
+   backstop. It reaches the
+   host only through a length-checked `SOCK_SEQPACKET` protocol. See
    [the partition](/components/instar/security/#the-hostfetcher-partition).
 
 3. **Rust memory safety:** The codebase is written in Rust with

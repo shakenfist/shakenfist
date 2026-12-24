@@ -592,12 +592,20 @@ user gave, so a bad input is reported as a sentence and never as a dead
 socket. For a remote input it parses the URL, resolves the host name, screens
 every address the name resolves to, pins one and connects to it — all before
 the child exists, and all in terms the user can act on. It then
-creates the socketpair and spawns the child, **before it opens `/dev/kvm`**. A
-child cannot inherit a descriptor its parent has not opened yet, so the order
-is a guarantee that holds whatever flags anyone else's `open` uses. It is the
-second protection and not the only one: kvm-ioctls opens `/dev/kvm` with
-`O_CLOEXEC`, but that is a default in a dependency, and the ordering is the
-part instar keeps itself.
+creates the socketpair and spawns the child, **before it opens the
+`/dev/kvm` of the VM that child will serve**. A child cannot inherit a
+descriptor its parent has not opened yet, so the order is a guarantee that
+holds whatever flags anyone else's `open` uses. It is the second protection
+and not the only one: kvm-ioctls opens `/dev/kvm` with `O_CLOEXEC`, but that
+is a default in a dependency, and the ordering is the part instar keeps
+itself.
+
+One subcommand does not get the ordering. `compare` resolves two inputs, and
+resolving the first runs an info VM, so the second input's fetcher is spawned
+after a `/dev/kvm` has been opened and closed. Nothing crosses that `exec` --
+the handle is a local that drops, and the `O_CLOEXEC` default holds -- but
+for that fetcher the dependency's default is what carries it, which is the
+reverse of the order of protections above.
 
 **What crosses the `exec`.** For a file input the child holds exactly
 descriptors 0, 1, 2, 3 and 4, and a test reads `/proc/<pid>/fd` of a live
@@ -613,11 +621,16 @@ fetcher and asserts that whole set rather than the absence of one descriptor:
 
 For a remote input, four cross the `exec` — there is no file — and the fifth
 is the connection, which arrives over the socket afterwards rather than
-across the `exec`. So the high-water mark is five either way, which is why
-`RLIMIT_NOFILE` stays at 8 for both backends: a failed connection is closed
-*before* a replacement is asked for, so two network descriptors never
-coexist. It was measured rather than argued, and raising the limit would have
-loosened the sandbox for nothing.
+across the `exec`. So the high-water mark is five for an ordinary read of
+either backend, and **six while a `--spool` drain is in flight**, because the
+spool file arrives over the socket as well and is held alongside the
+connection. `RLIMIT_NOFILE` stays at 8 for both backends and covers both
+cases: a failed connection is closed *before* a replacement is asked for, so
+two network descriptors never coexist, and the loader has finished before a
+drain asks for the sixth. The five was measured rather than argued, by serving
+every read with the limit lowered to five and to four; the sixth is counted
+and not measured. Raising the limit would have loosened the sandbox for
+nothing.
 
 The socketpair and `File::open` both set close-on-exec, so the two the child
 needs are placed with `dup2` in a `pre_exec` closure, which clears the flag on
@@ -894,16 +907,18 @@ would have taken about 260 requests can take about 4,000.
 
 The privileged side waits **60 seconds** for a reply (`DEFAULT_REPLY_TIMEOUT`
 in the client). The figure is not a round number chosen to be generous; it is
-what the fetcher's own limits leave. One request is given 45 seconds over all
+what the fetcher's own limits leave. One *read* is given 45 seconds over all
 its attempts, pauses and replacement connections (`Limits::PRODUCTION`'s
-`operation`), and it stops starting new work once that is spent. The longest
+`operation`), and it stops starting new work once that is spent. The
+fifteen seconds above is the other limit, `attempt`, which bounds one HTTP
+request rather than the read that may take several of them. The longest
 thing it can then still be waiting for is one replacement connection, which
 the privileged side spends at most 10 seconds making (`CONNECT_TIMEOUT`).
 45 plus 10 is 55, and the remaining 5 seconds of the 60 cover the request
 reaching the fetcher and the reply coming back.
 
-That sum holds only because the budget is charged against the request and not
-against each call into the source, of which one request can take several: the
+That sum holds only because the budget is charged against the read and not
+against each call into the source, of which one read can take several: the
 cache narrows a window it could not get, and a request that crosses a cached
 block's boundary comes back short for the serving loop to finish. A budget per
 call would let one request spend 45 seconds for each call it took, and overrun

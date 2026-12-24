@@ -1,6 +1,6 @@
 # Streaming image input over HTTP and HTTPS
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 
@@ -601,7 +601,7 @@ there is a confined process to put it in.
 | 10. Documentation and threat model | [PLAN-http-input-phase-10-docs.md](/components/instar/plans/PLAN-http-input-phase-10-docs/) | Complete | 17ee09e4 |
 | 11. Chain fetcher reuse | [PLAN-http-input-phase-11-reuse.md](/components/instar/plans/PLAN-http-input-phase-11-reuse/) | Complete | 669488f6 |
 | 12. Whole-body sources and `--spool` | [PLAN-http-input-phase-12-spool.md](/components/instar/plans/PLAN-http-input-phase-12-spool/) | Complete | 7f9264da |
-| 13. Push audit | [PLAN-http-input-phase-13-push-audit.md](/components/instar/plans/PLAN-http-input-phase-13-push-audit/) | Complete | |
+| 13. Push audit | [PLAN-http-input-phase-13-push-audit.md](/components/instar/plans/PLAN-http-input-phase-13-push-audit/) | Complete | e3b164c1 |
 
 A `Merged` cell naming more than one commit means the phase landed in
 more than one pull request, and the push audit reads every commit it
@@ -2091,7 +2091,7 @@ chosen to defer to here, so that we do not forget them.
   per-read deadline, so a retry inside a decorator starts a fresh
   budget (#1072).
 * **The fetcher has no `RLIMIT_AS`, so the block cache's bound is the
-  only thing holding its memory down.** Phase 6 enforced the bound in
+  only thing holding its memory down** (#1181). Phase 6 enforced the bound in
   `CachingSource` and measured peak `VmRSS` at 35-40 MB across replays
   that evict many times, and declined `RLIMIT_AS` because it would have
   to be measured against `ureq` and `rustls` allocation first. That
@@ -2398,7 +2398,7 @@ chosen to defer to here, so that we do not forget them.
   judgement about what a legitimate fetcher needs at peak, which wants
   measuring rather than guessing, and the readahead cache's own bound
   is the obvious starting point.
-* **Nothing reads a remote fetcher's descriptor set.** The test that
+* **Nothing reads a remote fetcher's descriptor set** (#1182). The test that
   reads `/proc/<pid>/fd` of a live fetcher and asserts the whole set
   rather than the absence of one descriptor covers the file backend
   only. A remote fetcher receives its connection over the socket after
@@ -2422,10 +2422,12 @@ chosen to defer to here, so that we do not forget them.
   by a test. The second fires as a signal, which is awkward to provoke
   from the integration harness. Deferred by phase 12.
 * **The windowed tests' server rig should come out of
-  `src/fetch/src/remote/tests.rs`.** Drain and window cases now share
-  one file large enough that the source-size ratchet carries a raised
-  baseline for it; extracting the rig would let both shrink. Deferred
-  by phase 12.
+  `src/fetch/src/remote/tests.rs`** (#1183). Drain and window cases now
+  share one file large enough that the source-size ratchet carries a
+  raised baseline for it; extracting the rig would let both shrink.
+  Deferred by phase 12, and phase 13's audit then found the same rig
+  hand-rolled in four places across two crates, which is the same
+  extraction seen from the other end and is why the two share an issue.
 
 ### Bugs fixed during this work
 

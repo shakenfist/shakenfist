@@ -387,7 +387,7 @@ build because its compression dependency's `encode` feature builds
 openh264 from source. A productised transcoder would first split that feature
 (ryll#499), so that the JPEG and LZ4 encoders build without openh264.
 It would then be in the release wheel, either as a default feature or
-enabled by `tools/build-proxy-wheel.sh`. The existing `Rust proxy`
+enabled by `tools/release/build-proxy-wheel.sh`. The existing `Rust proxy`
 workflow job would then build, lint and test it with no new lane and
 no new gate job.
 
