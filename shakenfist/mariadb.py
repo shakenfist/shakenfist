@@ -11854,12 +11854,11 @@ def _direct_complete_blob_extraction(
     result = _empty_extraction_result()
     result['member_blob_uuid'] = member_blob_uuid
 
-    if not name:
-        # An entry named the empty string is unreachable: the entries
-        # cursor reads an empty after_name as "start from the
-        # beginning", so such a row could never be paged past and the
-        # walk would return it forever. Refused here rather than at the
-        # API, because the cursor is this layer's.
+    # An empty name cannot be paged past (an empty after_name means
+    # "start"), and a blob as its own member leaves an unreapable entry.
+    if (not name or len(name) > constants.BLOB_ENTRY_NAME_MAX_LENGTH
+            or length <= 0 or offset < 0
+            or member_blob_uuid == container_blob_uuid):
         result['failing_stage'] = EXTRACTION_STAGE_NAME
         return result
 
@@ -12731,7 +12730,8 @@ def complete_blob_extraction(
     sf-database which predates it fails loudly rather than degrading.
 
     The caps come from this process's configuration, as the scheduler's
-    guards do, so the database daemon needs no copy of it.
+    guards do, so the database daemon needs no copy of it. Never take
+    them from an API request body: 0 disables both caps.
 
     Returns:
 

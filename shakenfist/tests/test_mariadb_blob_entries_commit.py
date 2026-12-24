@@ -197,6 +197,20 @@ class BlobEntryCommitTestCase(BlobEntryCommitTestBase):
         self.assertEqual([], self._rows())
         self.assertEqual('initial', self._state_of(self.member))
 
+    def test_malformed_requests_are_refused_before_anything_is_written(self):
+        cases = {
+            'self': dict(member=self.container),
+            'long name': dict(name='x' * 513),
+            'zero length': dict(length=0),
+            'negative offset': dict(offset=-1),
+        }
+        for label, kwargs in cases.items():
+            kwargs.setdefault('name', 'disk1.vmdk')
+            result = self._commit(**kwargs)
+            self.assertFalse(result['committed'], label)
+            self.assertEqual('name', result['failing_stage'], label)
+            self.assertEqual([], self._rows(), label)
+
 
 class BlobEntryCommitCapsTestCase(BlobEntryCommitTestBase):
     def test_a_member_under_five_names_costs_bytes_once_and_five_rows(self):

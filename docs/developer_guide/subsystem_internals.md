@@ -1193,7 +1193,10 @@ as a backstop for blobs deleted before that was the case: it is the first of
 the blob's entries in `mariadb.HARD_DELETE_BATCH_FUNCTIONS`, so the batch,
 its per-call fallback and the deleted-object sweep all make it. A blob's
 [container entries and chunk rows](#blob-containers) are cleared in the same
-two places, as anything else a blob comes to hold has to be.
+two places, as anything else a blob comes to hold has to be:
+`Blob._remove_references_held()` on the transition to deleted, and the
+`ObjectType.BLOB` tuple in `mariadb.HARD_DELETE_BATCH_FUNCTIONS` as the
+backstop. Member reuse crosses namespace boundaries by design.
 
 ### What stops a reaper deleting work in flight
 

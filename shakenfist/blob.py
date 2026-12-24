@@ -750,8 +750,8 @@ class Blob(dbowo):
 
         # A container entry names two blobs and dies with either: this
         # blob as the container whose view the name belongs to, or as the
-        # member holding the named bytes. The chunk rows are the runs of
-        # this blob's own bytes, and mean nothing once it has gone.
+        # member holding the named bytes; chunk rows are this blob's own
+        # runs. A failed removal is left to the hard delete backstop.
         blob_uuid = as_uuid(self.uuid)
         mariadb.delete_blob_entries_for_blob(blob_uuid)
         mariadb.delete_blob_chunks_for_blob(blob_uuid)

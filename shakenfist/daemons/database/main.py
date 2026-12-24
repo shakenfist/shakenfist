@@ -5759,9 +5759,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
     ) -> database_pb2.DeleteCountReply:
         """Delete every entry naming a blob, as container or as member.
 
-        A count reply has nowhere to say that the delete failed, so a
-        failure sets a status rather than answering with a count the
-        caller would read as rows removed (issue 5186).
+        A database error arrives as a -1 count from the direct layer; the
+        status is set only for an unexpected exception (issue 5186).
         """
         try:
             self.monitor.counters['delete_blob_entries_for_blob'].inc()
