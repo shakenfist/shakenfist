@@ -131,9 +131,11 @@ parts-table shape this phase was blocked on has been decided: it belonged to
 ran on 2026-12-03, and the answer is written into *Chunk Storage* below. Chunks get their own
 `blob_chunks` table rather than `object_references` rows, so this phase can now be planned. Two
 things it should settle before it is: the ownership question under *Open Questions*, which the
-decisions pass deliberately did not answer, and whether it still wants
-[#5181](https://github.com/shakenfist/shakenfist/issues/5181) fixed first — the containers plan
-treats that fix as a hard prerequisite of its own table for the same reason this phase should.
+decisions pass deliberately did not answer, and how its chunk count term raises rather than
+returning zero when the count fails.
+[#5181](https://github.com/shakenfist/shakenfist/issues/5181), which the containers plan treated
+as a hard prerequisite of its own table for the same reason this phase should, is fixed and on
+`develop` (PR #5189), so what is left here is the obligation rather than the fix.
 
 **What it enables**:
 - Storage savings when identical content is uploaded multiple times
