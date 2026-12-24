@@ -149,6 +149,17 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         self.assertIsInstance(raised, _TransferAttempted)
         self.assertEqual('sf-7', written[0].source_node)
 
+    def test_an_in_service_node_whose_transfers_daemon_stopped_is_not_used(self):
+        # The daemon half of the predicate, reached with a real retracted
+        # value rather than an absent row: record_exit() writes
+        # daemon-stopped on a graceful stop, so this is what an in-service
+        # node whose transfers daemon is down actually looks like.
+        raised, events, written, partial = self._run(
+            ['sf-11'],
+            {'sf-11': self._node('sf-11', 'created', 'daemon-stopped')})
+        self.assertIsInstance(raised, exceptions.BlobMissing)
+        self.assertEqual([], written)
+
     def test_an_online_source_beside_a_stopped_one_is_used(self):
         raised, events, written, partial = self._run(
             ['sf-4', 'sf-6'], {
