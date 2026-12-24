@@ -209,6 +209,70 @@ targeted is skipped by reconciliation for as long as that lasts. An aborted
 operation is not retried in place; the thing which wanted it notices the
 drift again and asks the node which now holds the role.
 
+## Network link health
+
+Storage is not the only resource a node can degrade without dying. A
+node's network is in its storage path — blobs replicate node to node, a
+running instance's backing file is read over the network whenever this
+node holds no replica, volumes can come from NFS, and on a deployment
+whose database tier is off the hypervisors every database round trip
+crosses the management interface. A NIC which has renegotiated to 100
+Mbps, or which is dropping frames, is a poor place for new work, and
+node liveness cannot see it: the node still checks in.
+
+sf-resources therefore publishes the network's *health* alongside the
+byte counters it has always published, as metrics on each node's
+resources port and in its `node_metrics` row:
+
+| Metric | Meaning |
+|--------|---------|
+| `network_read_errors`, `network_write_errors` | Interface errors, summed across the node's interfaces, as counters. Each also carries a `_delta` and a `_delta_per_second` beside it, like the byte counters. |
+| `network_read_drops`, `network_write_drops` | Dropped packets, on the same terms. |
+| `network_mesh_up`, `network_egress_up` | `1` if the interface named by `NODE_MESH_NIC` or `NODE_EGRESS_NIC` is up, else `0`. |
+| `network_mesh_speed_mbits`, `network_egress_speed_mbits` | Negotiated link speed in Mbit/s, or `0` if the driver does not report one. |
+| `network_mesh_duplex`, `network_egress_duplex` | `0` unknown, `1` half, `2` full. |
+| `network_mesh_mtu`, `network_egress_mtu` | The interface MTU, which the mesh needs headroom in for the VXLAN encapsulation. |
+
+Two things about that table are deliberate.
+
+The error and drop counters are **node-wide sums**, because
+`net_io_counters()` is read without `pernic=True`. A node's mesh and
+management traffic are summed into one figure, which is enough to say
+"this node is losing frames" and not enough to say which interface is
+losing them. Splitting them would change the shape of the two byte
+counters consumers already read, so it is a separate change.
+
+The link figures are published **per role, not per device**. A
+hypervisor's tap and bridge devices come and go with its instances, so a
+gauge per device would name a Prometheus metric after a device which no
+longer exists and go on reporting its last reading forever. Where
+`NODE_MESH_NIC` and `NODE_EGRESS_NIC` name the same device — the default
+— both roles report the same figures. Where either names a device this
+node does not have, **its keys are absent entirely** rather than
+published as zero, on the same reasoning as a `disk_free_*` for an
+unreadable path: a published `up` of `0` would read as a NIC which had
+fallen over, when what has actually happened is that the node's
+configuration names the wrong device. If a role's keys are missing from
+a node, check that setting against `ip link show`.
+
+A change in any of these link figures writes one audit event on the node
+(`network mesh link state changed`, `network egress link speed changed`,
+and so on, each carrying the device name and the before and after
+values), and a link going down also logs a warning. The event is written
+on the transition only, not every cycle, so a node with a dead NIC
+carries one findable event rather than one a minute — read them with
+`sf-client node show <node>`. The first publish after the daemon
+restarts has nothing to compare against and so announces nothing; the
+metric still says what the link is doing.
+
+**None of this takes a node out of scheduling.** Unlike a failed storage
+path, a NIC which is down or slow does not error the node and does not
+remove it from the candidate list — the figures are there to be alerted
+on and to diagnose with. Shedding work from a node because of its error
+rate is a less safe inference than shedding it for disk busy time, and
+there is no tuned threshold for it yet (issue 5383). A node whose
+network is genuinely gone is still caught by liveness.
+
 ## Configuration
 
 | Setting | Default | Purpose |
