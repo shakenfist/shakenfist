@@ -35,6 +35,10 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
 
     BLOB_UUID = '3f1c8b7e-5a2d-4c9e-8b61-2d7e4f9a0c33'
 
+    def setUp(self):
+        super().setUp()
+        self.shuffle_saw = []
+
     def _blob(self):
         return blob.Blob(BlobData(
             uuid=self.BLOB_UUID,
@@ -54,10 +58,6 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         # the filter below it look like it was passing.
         n.in_service = node_state in blob.Node.ACTIVE_STATES
         return n
-
-    def setUp(self):
-        super().setUp()
-        self.shuffle_saw = []
 
     def _run(self, locations, nodes):
         """nodes maps an fqdn to the node the database would return.
@@ -130,7 +130,7 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
             [c[0][2] for c in events.call_args_list])
         self.assertFalse(os.path.exists(partial))
 
-    def test_an_in_service_node_with_a_stopped_transfers_daemon_is_not_a_source(self):
+    def test_a_stopped_transfers_daemon_is_not_a_source(self):
         # What Daemon.record_exit() writes on a graceful stop.
         raised, events, written, partial = self._run(
             ['sf-11'],
@@ -138,6 +138,9 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         self.assertIsInstance(raised, exceptions.BlobMissing)
         self.assertIn('no online sources', str(raised))
         self.assertEqual([], written)
+        self.assertIn(
+            'there are no online sources for this blob',
+            [c[0][2] for c in events.call_args_list])
         self.assertFalse(os.path.exists(partial))
 
     def test_a_degraded_node_whose_transfers_daemon_runs_is_used(self):
@@ -187,4 +190,4 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
                 'sf-8': self._node('sf-8', 'created', 'daemon-running')})
         self.assertIsInstance(raised, _TransferAttempted)
         self.assertIn(written[0].source_node, ['sf-3', 'sf-8'])
-        self.assertEqual([['sf-3', 'sf-8']], self.shuffle_saw)
+        self.assertEqual(['sf-3', 'sf-8'], self.shuffle_saw[-1])

@@ -361,7 +361,7 @@ Each numbered item above, as found on `develop` at `e89bf72a4d`.
 |------|-------|----------|
 | 1. Dead node accepted as a source | Done | `3cfb14790b`; `blob.py:879` and `:885` test node state and the `transfers` daemon; pinned by `shakenfist/tests/test_blob_transfer_sources.py:130` |
 | 2. Absent versus unreadable daemon-state read | Done, as an audit | `10d957824b`; `PLAN-grpc-bounded-replies.md:317-335`; the `baseobject.py` comment rewritten |
-| 3. One predicate | Done | `Node.in_service` at `node.py:859-871` (#5360, `9866c5b97a`); the property is called at `blob.py:879` and `:1055`, and `incomplete_healthy_locations` at `:470` reaches the same active-state predicate through `in_service_fqdn_by_mesh_ip()` and `Nodes([], prefilter='active')` rather than through the property |
+| 3. One predicate | Done | `Node.in_service` at `node.py:859-871` (#5360, `9866c5b97a`); the property is called from `_attempt_transfer()` and from the location loop in `request_replication()`, and `incomplete_healthy_locations` at `:470` reaches the same active-state predicate through `in_service_fqdn_by_mesh_ip()` and `Nodes([], prefilter='active')` rather than through the property |
 | 4. `suppress_failure_audit` | Done | `3cfb14790b`, `blob.py:873` |
 | 5. `request_replication()` two-query mutation | Done | `blob.py:1051-1056` builds a fresh list from one read |
 | 6. Source size baseline | Done | `269740f6d0`; `tools/source-size-baseline` agrees and the ratchet exits zero |

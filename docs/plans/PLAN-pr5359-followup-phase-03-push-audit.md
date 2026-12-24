@@ -407,7 +407,10 @@ alongside it, which is a different checkout and so outside that stash.
   including a statement of which items a merged range makes vacuous.
 - The master plan's Phase 3 section records the audit's outcome, phase 3
   reads `Complete` with no `Merged` cell, the index row reads `Complete`
-  / `3 of 3`, and `python3 tools/check-plan-status.py` exits 0.
+  / `3 of 3`, and `python3 tools/check-plan-status.py` exits 0 -- unless
+  finding 1 grades blocking, in which case decision 8's other branch
+  applies and both stay `In progress` / `2 of 3` (it did; see the
+  Disposition table).
 - `pre-commit run --all-files` passes.
 
 ## Back brief
@@ -723,7 +726,7 @@ future reader should not take a lens report as a verdict.
 | 4 | Advisory | `fa59e3dea4` | Findings pull request. |
 | 5 | Nit | `fa59e3dea4` | Findings pull request, with 2-4. |
 | 6 | Advisory | `fa59e3dea4` | Findings pull request, with 2-4. |
-| 7 | Advisory | `c0f06c3893` | Closed in place: a three-line test, killed by changing the `!= DAEMON_STATE_RUNNING` predicate at `blob.py:884` to `is None`. |
+| 7 | Advisory | `c0f06c3893` | Closed in place: a three-line test, killed (run, not inferred) by changing the `!= DAEMON_STATE_RUNNING` predicate at `blob.py:884` to `is None`: only the new test fails. |
 | 8 | Advisory | `9f5abc31af` | Findings pull request, with 7. |
 | 9 | Advisory | `9f5abc31af` | Findings pull request: one keyword argument. |
 | 10 | Fact | `c0f06c3893` | Recorded here. Nothing to do. |
