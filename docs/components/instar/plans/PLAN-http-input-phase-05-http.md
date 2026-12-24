@@ -1152,9 +1152,10 @@ knowledge.
 
 * **Every address a server can be bound to on this machine is on the deny
   list, so without an opt-in the happy path cannot be exercised at all.**
-  `ip -o addr` on this host offers loopback, `192.168.1.7`, three `172.x`
-  container bridges and a dozen `fe80::` link-locals: private, loopback or
-  link-local without exception, and CI is no different. Decision 7 refuses
+  `ip -o addr` on this host offers loopback, one RFC1918 address on the
+  local network, three `172.x` container bridges and a dozen `fe80::`
+  link-locals: private, loopback or link-local without exception, and CI is
+  no different. Decision 7 refuses
   each of them, which is right, and the consequence is that step 5g's
   happy-path tests and this step's own proof have nowhere to put a server.
   The step added one escape hatch, `INSTAR_FETCH_ALLOW_LOOPBACK`, which

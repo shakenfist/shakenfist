@@ -188,9 +188,13 @@ Others rest on state read back from `/proc`, which shows a policy is in
 force and not what the policy prevents: the set of descriptors a live
 fetcher holds, the lowered resource limits, the installed filter and
 `no_new_privs`. And some rest on the absence of code, which no test can
-demonstrate. That the fetcher is started before `/dev/kvm` is opened is an
-ordering the code keeps and the descriptor read-back is consistent with, but
-nothing asserts the ordering itself. That a hostile response header cannot
+demonstrate. That the fetcher is started before the VM it serves opens
+`/dev/kvm` is an ordering the code keeps and the descriptor read-back is
+consistent with, but nothing asserts the ordering itself -- and it is the
+whole guarantee only for a subcommand that resolves one input. `compare`
+resolves two, so its second fetcher starts after a `/dev/kvm` has been
+opened and closed, and there the close-on-exec default in the KVM crate is
+what prevents inheritance. That a hostile response header cannot
 reach the privileged process is an argument of the same kind: that process
 never parses an HTTP response, so there is no parser for a header to
 exploit, and every message it does parse from the fetcher is a fixed-size

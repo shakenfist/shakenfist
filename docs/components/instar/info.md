@@ -127,8 +127,9 @@ What instar reads, it reads with ranged GETs. The first request is a one-byte
 and records the validator the source is pinned to. Every later read is a
 ranged GET carrying `If-Range` with that validator, so a source replaced
 under the read is noticed rather than silently stitched together out of two
-images. Nothing is written to disk and no part of the image is kept between
-runs.
+images. A ranged read of this kind writes nothing to disk and keeps no part
+of the image between runs; `--spool`, described below, is the exception, and
+it writes a copy you asked for to a directory you named.
 
 ### How fast it is
 
@@ -363,32 +364,39 @@ Chain discovery opens the image and each of its parents itself, so it would
 need a second remote object and a policy for which remote objects may be
 read.
 
-### Known limitation: a failure part-way through a read says less than it should
+### A failure part-way through a read names the read
 
 A failure at **open** — any of the refusals listed above — renders its own
 sentence, because the status travels back on the reply that opens the source.
-A failure **part-way through a read** does not. A source whose validator
-changes under the read, or a body that stops early, is detected and the read
-fails, but the operation fails from inside the sandbox and the default output
-is the generic
+A failure **part-way through a read** is named too: where the backing
+store recorded a reason, `info` reports that reason in place of the generic
+no-result message.
+
+The generic
 
 ```
 Error: "No info result received from guest"
 ```
 
-The sentence saying what actually happened is on the fetcher's own stderr,
-which is inherited only under `--verbose`:
+is reported only for the narrower case it describes: a guest that sent no
+result and a backing store with no recorded reason to offer.
+
+The fetcher's own account of a changed or truncated source stays on its
+stderr, which is inherited only under `--verbose`, and carries detail the
+host's sentence does not:
 
 ```
 instar-fetch: the source is no longer the one that was pinned when it was opened (HTTP status 200); this is reported once, however often it happens
 ```
 
-So a default run of a changed or truncated source learns that something went
-wrong and not what. Run it again with `--verbose` to find out. Making the
-cause reach the default output means teaching the host to prefer a
-backing-store failure over its generic no-result message, which is an error
-path every operation shares; it is tracked in
-[the remote-input plan](/components/instar/plans/PLAN-http-input/).
+A run whose parse *did* produce a result is covered by the same rule. The
+recorded reason is consulted at the result rather than after the run loop, so
+a source whose later reads fail exits non-zero and prints nothing, instead of
+describing the image and exiting 0. That matters because the guest can reach
+a complete-looking description over a failed read: it bails only on a failed
+read of sector zero, and the VHD footer and DMG trailer probes both fall
+through when their read fails, so a result can describe a truncated tail as
+`file format: raw`.
 
 ### Known limitation: a source pinned by its modification date has one-second resolution
 

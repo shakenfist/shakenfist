@@ -545,8 +545,11 @@ corrections and land in the follow-up pull request itself.
    attacker boundary, and what `create` then does with the value was
    not traced. Filed as **#1167**.
 
-10. **Nine smaller contradictions and duplications**, all fixed in the
-    follow-up: the `--chain` refusal is "permanent" in
+10. **Nine smaller contradictions and duplications**, eight fixed in
+    the follow-up and the ninth deferred to **#1183**, because the four
+    copies of the range responder span two crates and sharing them needs
+    a new test-support workspace member: the `--chain` refusal is
+    "permanent" in
     `docs/remote-input.md:92-97` but "yet" in `docs/info.md:358-363`
     and the code; `docs/remote-input.md:98-103` omits `compare` from
     the differencing-refusal list although it takes the same path

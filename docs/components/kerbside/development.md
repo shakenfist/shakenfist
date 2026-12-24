@@ -708,7 +708,7 @@ markup. The only safety net for a converted page's chrome is a human
 looking at rendered pixels, in both palettes, without having to stand
 up a deployed kerbside first.
 
-`tools/preview-templates.py` renders a converted page through
+`tools/dev/preview-templates.py` renders a converted page through
 `kerbside.api`'s own Flask test client -- so routing, context and
 Jinja rendering are exactly what a real request would produce -- and
 writes it next to a symlink of the real static tree, because the
@@ -731,7 +731,7 @@ just as well. A bare system `python3` will not.
 
 ```shell
 tox -epy3  # only if .tox/py3 does not exist yet
-.tox/py3/bin/python tools/preview-templates.py login /tmp/preview
+.tox/py3/bin/python tools/dev/preview-templates.py login /tmp/preview
 (cd /tmp/preview && python3 -m http.server 8099) &
 
 chromium --headless --disable-gpu --no-sandbox \
@@ -818,7 +818,7 @@ The image is `rust:slim-trixie`, so that floor is glibc 2.41. On a host
 older than that -- Debian 12 is 2.36, Ubuntu 24.04 LTS is 2.39 -- the
 build succeeds and the daemon's child then dies with `version
 GLIBC_2.4x not found`. Build the manylinux wheel with
-`tools/build-proxy-wheel.sh` instead: zig pins it to glibc 2.28, which
+`tools/release/build-proxy-wheel.sh` instead: zig pins it to glibc 2.28, which
 runs everywhere the image's output does and then some. That is the same
 property that makes the CI wheel correct for the oVirt lane's Rocky 8
 target, which is glibc 2.28 exactly.
@@ -860,11 +860,11 @@ Three things about it only matter while developing:
   version opts pip into pre-release resolution, so a git install
   resolves the newest proxy wheel on PyPI — a tagged release or a
   rolling dev wheel published by `dev-proxy-wheel.yml` when the
-  binary's inputs change. `tools/stamp-proxy-version.sh <version>`
+  binary's inputs change. `tools/release/stamp-proxy-version.sh <version>`
   REPLACES the floor with the exact `kerbside-proxy==<version>` pin at
   release time (anchored on the `# KERBSIDE_PROXY_PIN` marker), and
   also writes a static version into the crate's pyproject — which is
-  how `tools/build-proxy-wheel.sh` knows not to dev-stamp a
+  how `tools/release/build-proxy-wheel.sh` knows not to dev-stamp a
   release-stamped tree. All three scripts derive the version and read
   and write that marker through `tools/lib/proxy-version.sh`, so they
   cannot disagree about whether a tree is stamped. A unit test pins the
@@ -876,7 +876,7 @@ Three things about it only matter while developing:
   and the proxy binary are upgraded together: a binary built from a
   different proto is refused at launch.
 - **`rust.yml` verifies wheel stamping on pull requests as a packaging
-  guard** (`tools/verify-wheel-stamping.sh`: an unstamped tree must
+  guard** (`tools/release/verify-wheel-stamping.sh`: an unstamped tree must
   produce a dev-versioned wheel, or the release's own version when it
   sits on a `v*` tag, and a release-stamped tree an exactly-versioned
   one), so a change that breaks the maturin build or
@@ -925,14 +925,14 @@ Do not rely on a file being tracked in git to make it ship.
 setuptools_scm's git file finder adds every tracked file beneath a
 package directory, but only when git metadata is present, so a build
 from a container context without `.git` or a vendored copy would
-silently lose anything not declared (issue #326). `tools/check-wheel.py`,
+silently lose anything not declared (issue #326). `tools/release/check-wheel.py`,
 run in CI, builds the wheel both with and without git metadata and fails
 if the two differ. Run it locally after changing the layout:
 
 ```bash
 python3 -m venv /tmp/wheelcheck
 /tmp/wheelcheck/bin/pip install build
-/tmp/wheelcheck/bin/python tools/check-wheel.py
+/tmp/wheelcheck/bin/python tools/release/check-wheel.py
 ```
 
 CI and the release also run
@@ -1049,6 +1049,20 @@ Running `release.yml` by hand with `workflow_dispatch` skips the gate
 and the publishing jobs, and only builds and checks the packages. The
 one-time setup, and how to verify a release, are in
 [`RELEASE-SETUP.md`](https://github.com/shakenfist/kerbside/blob/develop/RELEASE-SETUP.md).
+
+## Scripts in tools/
+
+[`tools/README.md`](https://github.com/shakenfist/kerbside/blob/develop/tools/README.md)
+lists every script in `tools/` with what it is for and what runs it.
+`kerbside/tests/unit/tools/test_tools_index.py` holds the list to the
+directory, in both directions, so a new script needs a row and a removed
+one takes its row with it.
+
+Shell which more than one script needs lives in `tools/lib/`, and
+`kerbside/tests/unit/tools/test_shell_libs.py` runs those functions and
+refuses a second copy in the scripts which source them. The scripts at
+the top level of `tools/` are found there by path from outside this
+repository, so they cannot move without a change on the other side.
 
 ## Source file size
 
@@ -1190,8 +1204,8 @@ still matches a tracked source file, which the script itself reports
 as a note and does not fail on: a stale exclusion is a hole that hides
 holes.
 
-`tools/mutate-source-size-ratchet.py` is what proves that test, in the
-same way `tools/mutate-backend-tls-claims.py` proves the documentation
+`tools/lint/mutate-source-size-ratchet.py` is what proves that test, in the
+same way `tools/lint/mutate-backend-tls-claims.py` proves the documentation
 guard's. It breaks each property in turn -- in the working tree, with
 a restore that survives `SIGTERM` -- and asserts the suite notices
 each one. Thirteen mutations now; add one whenever a file starts
@@ -1329,7 +1343,7 @@ than a `uses:` — so a `customManagers` regex picks each one up, and the
 pull request.
 
 Grouping only proposes the two halves together, though; it does not
-enforce that they agree. So `tools/shellcheck-wrap.sh` checks the hook
+enforce that they agree. So `tools/lint/shellcheck-wrap.sh` checks the hook
 revision against the `shellcheck-py` pin before it lints anything, and
 `tox -e shellcheck` fails in the smoke tier if they have drifted apart —
 which is what happened when the tag lookup above silently stopped

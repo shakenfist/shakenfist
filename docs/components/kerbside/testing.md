@@ -47,7 +47,7 @@ Test locations:
   argument is a regex matched against test ids, not a path).
 - Functional tests: `kerbside/tests/functional/`
 - Tempest plugin: `tempest-plugin/kerbside_tempest_plugin/` (a separate
-  releasable, driven via `tools/run-tempest-tests` and the
+  releasable, driven via `tools/kolla-e2e/run-tempest-tests` and the
   `openstack_matrix` job in `.github/workflows/functional-tests.yml`)
   - `tests/api/test_spice_via_kerbside.py` — OpenStack lane only;
     requires a live cloud.
@@ -174,7 +174,7 @@ It is path-filtered to markdown, and a path-filtered workflow that
 the ruleset requires never reports on a pull request that touches
 no markdown, blocking that pull request forever — the same trap
 the `check_paths` filter jobs exist to avoid, and the one
-`tools/check-required-checks.sh` catches after the fact. Adding
+`tools/ci/check-required-checks.sh` catches after the fact. Adding
 `merge_group:` to its triggers is no better: `paths` is not
 supported on that event, so every merge would spin a virtual
 machine to re-lint diagrams the pull request already linted. If
@@ -344,7 +344,7 @@ The job id is not available for this: GitHub job ids conventionally
 carry underscores and the provisioner's token grammar admits only
 lowercase letters, digits and hyphens, so `${{ github.job }}` yields a
 token that is rejected and a job that never gets a runner.
-`tools/check-bound-runners.py` asserts both invariants, along with the
+`tools/ci/check-bound-runners.py` asserts both invariants, along with the
 token grammar and the actionlint declarations, over every workflow in
 the tree; it runs as a unit test, so `tox -epy3` and the `sanity_checks`
 gate both enforce it. It compares labels the way GitHub schedules them
@@ -397,7 +397,7 @@ still blocks a head whose run someone cancelled by hand.
 The binding between a required check and the job that satisfies it
 is the job's display name, matched as a string. **Renaming a gate
 job without updating the ruleset blocks every merge in the
-repository.** `sanity_checks` runs `tools/check-required-checks.sh`
+repository.** `sanity_checks` runs `tools/ci/check-required-checks.sh`
 to catch that as a red smoke check rather than as an outage: it
 asserts every required context in the exported ruleset
 (`.github/exported-config/ruleset-*.json`, archived daily by
@@ -517,7 +517,7 @@ a dispatched run never attaches to the pull request's checks.
 
 ### Documentation checks
 
-`docs_checks` runs `tools/check-backend-tls-claims.py`, which fails
+`docs_checks` runs `tools/lint/check-backend-tls-claims.py`, which fails
 when a sentence in `docs/use-cases/` or the Use Cases table in
 `docs/index.md` claims the Kerbside-to-hypervisor leg is TLS'd or
 certificate-pinned without naming the condition that makes it so.
@@ -554,7 +554,7 @@ needs a case in
 `kerbside/tests/unit/tools/test_check_backend_tls_claims.py` that fails
 without it. That file is the reason a regex edit here cannot quietly
 neuter the check: it asserts the known-bad sentences still fail and
-the current tree still passes. `tools/mutate-backend-tls-claims.py`
+the current tree still passes. `tools/lint/mutate-backend-tls-claims.py`
 is what proves that file -- it breaks the guard once per rule and
 asserts the suite notices each one, so a vocabulary change is only
 covered once a mutation for it fails without the test. Four of its
@@ -769,7 +769,7 @@ There are two mechanisms and they are not interchangeable:
 The history is clean as scanned: `.gitleaksignore` does not exist,
 because no credential has ever had to be accepted, and the
 `.gitleaks.toml` allowlist holds nothing but the invented secrets
-`tools/ci-test-ansible-role.sh` plants to prove the ansible role leaks
+`tools/ansible/role-test/harness.sh` plants to prove the ansible role leaks
 none of them. Those are listed in full rather than one at a time,
 because which of them `generic-api-key` reports turns on its entropy
 threshold and gitleaks' stopword list rather than on anything visible
@@ -801,7 +801,7 @@ Security for custom patterns. The fleet audit behind this lane is
 
 A nightly lane reports its own failures, and nothing reported its
 silence. `nightly-watchdog.yml` (07:00 UTC, a `static` runner, minutes
-of compute) is what closes that: `tools/check-nightly-staleness.py`
+of compute) is what closes that: `tools/nightly/check-nightly-staleness.py`
 asks for the newest run of each lane against develop and, when there
 is not one inside 48 hours, files the lane's own `Nightly <lane> lane
 failing` issue with `--stale`. The title is deliberately identical to
@@ -843,7 +843,7 @@ coverage had stopped, and since the release gate greps for the title,
 the stale claim was holding a tag. The check reports a
 `RECOVERED_LANES=` line -- a lane whose newest run of develop is both
 inside the window and a success -- and `recovered_issue` runs
-`tools/close-nightly-failure-issues.sh` over it, which closes each
+`tools/nightly/close-nightly-failure-issues.sh` over it, which closes each
 lane's open issue with a comment naming the run that closed it.
 
 Both halves of "recovered" are load-bearing. A green run from outside
@@ -858,7 +858,7 @@ exactly as it does after a human closes one by hand.
 [i713]: https://github.com/shakenfist/kerbside/issues/713
 
 The workflow itself holds almost no shell.
-`tools/run-nightly-staleness-check.sh` runs the check, maps its three
+`tools/nightly/run-nightly-staleness-check.sh` runs the check, maps its three
 exit codes to the step outputs the filing and closing jobs key on, and
 extracts the three machine-readable lines; it lives in `tools/` so that
 the parsing between a verdict and the issues filed from it can be
@@ -882,7 +882,7 @@ whose silence nothing notices is a cron whose silence nothing notices.
 That is survivable only because **this workflow gates nothing** --
 losing it loses the watchdog rather than hiding a broken lane behind a
 green check. Do not make it a required check or a release gate; a unit
-test asserts it is not in `tools/check-required-checks.sh`. Its
+test asserts it is not in `tools/ci/check-required-checks.sh`. Its
 `broken_monitor` job covers the other failure, a watchdog that runs and
 crashes, which would otherwise be a silence indistinguishable from
 "every lane is running".
@@ -890,7 +890,7 @@ crashes, which would otherwise be a silence indistinguishable from
 That job files under a deliberately different title, `Nightly watchdog
 broken`, through the filer's `--broken` mode rather than `--stale`. A
 crashed run *happened*; no lane has stopped, and
-`tools/check-nightly-staleness.py` exited with neither 0 nor 1, so it
+`tools/nightly/check-nightly-staleness.py` exited with neither 0 nor 1, so it
 reached no verdict and filed nothing about any lane. Reporting it as
 staleness would claim a run had not happened, title the watchdog as one
 of the lanes it watches, and send the reader off to re-dispatch a lane
@@ -902,7 +902,7 @@ The stale issue's triage advice depends on the lane, because the lanes
 no longer share a dispatcher. `LANES` carries a `dispatch` per entry,
 the check reports the cron-dispatched stale lanes on a
 `STALE_CRON_LANES=` line (a subset of `STALE_LANES=`), and
-`tools/file-stale-nightly-issues.sh` passes it through as
+`tools/nightly/file-stale-nightly-issues.sh` passes it through as
 `--dispatch cron`. Without it a `Nightly demo-compose lane failing`
 issue would tell its reader to check the conductor's target list, which
 does not carry that lane. One lane's filing failing does not abandon
@@ -1076,7 +1076,7 @@ the guest, and change the guest's display device:
 
 ## Testing the SPICE console of an oVirt VM
 
-`tools/test-ovirt-console.py` is Kerbside's oVirt SPICE console probe.
+`tools/ovirt-e2e/test-ovirt-console.py` is Kerbside's oVirt SPICE console probe.
 It connects to the oVirt engine API, finds the booted test VM (by
 default any VM named `smoke-test-*`), checks that SPICE display is
 configured, and performs a SPICE protocol handshake against the
@@ -1084,7 +1084,7 @@ console port. This is the Kerbside-specific check and lives here
 because we iterate on it alongside the proxy.
 
 ```bash
-python tools/test-ovirt-console.py \
+python tools/ovirt-e2e/test-ovirt-console.py \
     --url https://ovirt-engine.example/ovirt-engine/api \
     --password secret \
     --ca-file /path/to/ca.pem
@@ -1466,7 +1466,7 @@ Three details:
 
 The engine also holds a second VM, `no-spice-test`: diskless,
 network-boot, with a VNC display and therefore no SPICE console
-(`tools/create-ovirt-vnc-vm.py`). It exists to be ignored. Discovery
+(`tools/ovirt-e2e/create-ovirt-vnc-vm.py`). It exists to be ignored. Discovery
 has to skip a VM it cannot broker and carry on scraping, and every
 other VM in every lane has a SPICE display, so that branch had never
 run in CI — which is how a missing `continue` in
@@ -1550,7 +1550,7 @@ touch any of:
 - `kerbside/rpc/**`, which includes `kerbside.proto`;
 - the proxy's backend leg and relay, `rust/kerbside-proxy/src/backend.rs`
   and `relay.rs`, its `Cargo.toml` and `Cargo.lock`, which pin the ryll
-  crate whose log lines the lane reads, and `tools/build-proxy-wheel.sh`,
+  crate whose log lines the lane reads, and `tools/release/build-proxy-wheel.sh`,
   which builds the wheel the lane installs;
 - `docs/console-sources.md`, whose account block the lane runs;
 - the workflow itself and `tools/proxmox-e2e/**`;
@@ -1634,7 +1634,7 @@ The `tempest-plugin/` directory is a separate releasable that
 contributes Kerbside-specific Tempest tests; see
 `tempest-plugin/README.md` for what it covers.
 
-`tools/run-tempest-tests` drives a curated subset of those tests
+`tools/kolla-e2e/run-tempest-tests` drives a curated subset of those tests
 against a running Kolla-Ansible deployment. It is invoked
 automatically by the `openstack_matrix` job in
 `.github/workflows/functional-tests.yml` after the `test-console`
@@ -1657,10 +1657,10 @@ The script:
    regex — pass `--regex` to opt back in if you want it.
 
 Run it manually on a deployed all-in-one node with
-`sudo bash tools/run-tempest-tests`; pass `--help` to see knobs
+`sudo bash tools/kolla-e2e/run-tempest-tests`; pass `--help` to see knobs
 (regex, workspace location, CA bundle path, etc.).
 
-The job's log bundle comes from `tools/gather-kolla-logs.sh`, which
+The job's log bundle comes from `tools/kolla-e2e/gather-kolla-logs.sh`, which
 runs `kerbside-patches`' `tools/gather-logs` on the guest and adds the
 Tempest logs. Like the oVirt lane's `gather-diagnostics.sh`, it always
 leaves a bundle and exits 0: when the under-cloud never created the

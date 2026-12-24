@@ -397,7 +397,7 @@ It needs two things, both off by default:
 - **The `transcode` cargo feature.** It pulls in ryll's renderer and the
   compression crate's image encoders, whose `encode` feature also builds
   openh264 from source. Release wheels never enable it
-  (`tools/build-proxy-wheel.sh` builds with default features), so a released
+  (`tools/release/build-proxy-wheel.sh` builds with default features), so a released
   `kerbside-proxy` has neither the flags below nor openh264. Build it with
   `make -C rust/kerbside-proxy build FEATURES=transcode`.
 - **`--transcode-display`.** A process-wide proxy flag: every session's first
@@ -900,8 +900,8 @@ is what `.github/workflows/dev-proxy-wheel.yml` provides: it builds and
 publishes a PEP 440 dev wheel of `kerbside-proxy` (e.g. `0.4.1.dev163`,
 versioned by `setuptools_scm`) to PyPI, unattended, on pushes to
 `develop` that are path-filtered to the binary's inputs (`rust/**`,
-`kerbside/rpc/kerbside.proto`, `tools/build-proxy-wheel.sh`,
-`tools/stamp-dev-proxy-version.sh`, `tools/gen-protos.sh`, and the
+`kerbside/rpc/kerbside.proto`, `tools/release/build-proxy-wheel.sh`,
+`tools/release/stamp-dev-proxy-version.sh`, `tools/dev/gen-protos.sh`, and the
 workflow file itself) — minus `rust/kerbside-proxy/Cargo.lock`, since a
 lockfile-only bump cannot change the binary's interface or contract
 hash. Dev wheels carry build provenance attestations, the same as
@@ -913,11 +913,11 @@ in `RELEASE-SETUP.md`.
 
 At release time the two packages release in lockstep from a single `v*`
 tag: `setuptools_scm` gives `kerbside` its version, and
-`tools/stamp-proxy-version.sh` stamps that same version into the crate
+`tools/release/stamp-proxy-version.sh` stamps that same version into the crate
 (for maturin) and REPLACES the committed floor line in `pyproject.toml`
 with the exact `kerbside-proxy==<version>` pin. A stamped release tree
 is exact-pinned; the `develop` branch is not.
-`tools/build-proxy-wheel.sh` builds prebuilt manylinux_2_28 wheels for
+`tools/release/build-proxy-wheel.sh` builds prebuilt manylinux_2_28 wheels for
 **x86_64 and aarch64** (the latter cross-compiled with maturin `--zig`, so
 no aarch64 build host is required); no source distribution is published, so
 an unsupported platform gets a clean pip error rather than a doomed source
@@ -934,7 +934,7 @@ that at release time. The handshake is the backstop for every other
 case (dev installs, a stale local build, an operator mismatching
 versions by hand):
 
-- `tools/gen-protos.sh` (run via `tox -egenprotos`, whenever
+- `tools/dev/gen-protos.sh` (run via `tox -egenprotos`, whenever
   `kerbside/rpc/kerbside.proto` changes) writes the sha256 of the
   proto's raw bytes to a generated constant, `CONTRACT_HASH`, in the
   committed `kerbside/rpc/contract.py`.

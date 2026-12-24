@@ -85,13 +85,15 @@ is asked, such as serving no byte ranges or no length, is refused when the
 source is opened and in different words; the ones that `--spool` bears on are
 under [a source that cannot serve byte ranges](#a-source-that-cannot-serve-byte-ranges).
 
-**The refusals are permanent.** None of them says "yet", because none of them
-is waiting on something. An operation that writes cannot write to a URL, and
+**The refusals above are permanent.** None of them says "yet", because none
+of them is waiting on something. An operation that writes cannot write to a URL, and
 instar does not intend to learn to. A backing reference stays local whatever
 it came from, so `create --backing`, `rebase`'s new backing, `commit --base`
 and `bitmap --source-file` refuse a URL even though a read-only operation
 might have accepted that URL as an input. (The refusals that do say "not yet",
 such as `s3://` and `nbd://`, are about schemes instar does not serve at all.)
+The one input refusal that is deferred rather than permanent is `--chain`,
+below, whose `info` message says so.
 
 The reason is deliberate and not a missing feature. The only URL instar ever
 fetches is the one you typed as an input. A URL that came out of an image's
@@ -100,15 +102,19 @@ followed.
 
 ## What a remote input cannot do
 
-* **No backing chain over a URL.** `info --chain` and `check --chain` are
-  refused for a URL, as for `file://`. A backing reference is resolved
-  against the directory of the image that names it, and a URL has no
-  directory. This applies to `file://` as much as to `https://`: a chain that
-  succeeded over `file://` would never read a byte through the fetcher, and
-  would look like a supported feature when it is not.
+* **No backing chain over a URL, yet.** `info --chain` and `check --chain`
+  are refused for a URL, as for `file://`. `info --chain`'s message says
+  `yet`: this is the one input refusal here that is waiting on something
+  rather than settled. A backing reference is resolved against the directory
+  of the image that names it, and a URL has no directory, so discovery would need a second
+  remote object and a policy for which remote objects may be read. This
+  applies to `file://` as much as to `https://`: a chain that succeeded over
+  `file://` would never read a byte through the fetcher, and would look like
+  a supported feature when it is not.
 * **A differencing image is refused, not read as if it stood alone.**
-  `bench`, `convert` and `dd` read a remote image on its own, and an overlay
-  read without its backing image reports its unwritten clusters as zeros.
+  `bench`, `compare`, `convert` and `dd` read a remote image on its own, and
+  an overlay read without its backing image reports its unwritten clusters as
+  zeros.
   Rather than exit 0 on numbers belonging to the wrong image, they refuse a
   remote image whose header names a backing file or an external data file,
   and say which. Give them a local path to have the chain composed.
