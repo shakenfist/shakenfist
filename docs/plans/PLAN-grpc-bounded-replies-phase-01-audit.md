@@ -868,6 +868,68 @@ Three findings to carry:
   `blob.py:393`, so the row belongs to step 1d; recorded here so it is
   not lost between passes.
 
+**Step 1d.** 82 call sites read across the API, the client and the
+remaining daemons. Split: **35 iterate, 12 complement, 34 gate**, plus
+one wrapper (`overbooked_dimensions`, `scheduler.py:924`) which is
+annotated to return a list but reads no reply at all, recorded so a
+later sweep does not mistake it for unclassified.
+
+**The site arithmetic reconciles exactly**: F8's 106 production call
+sites = 18 (step 1c) + 82 (step 1d) + 6 left to step 1e. A bare
+attribute grep inflates that by ten, all of them
+`shakenfist_client.apiclient` calls in `deploy/collection` and the CI
+tests rather than `mariadb` calls, so the count holds only when the
+receiver is checked.
+
+**`get_references_from()`'s docstring claim does not hold, and was
+verified in this session rather than taken from the report.** It says
+the `or []` "is only safe because every caller of this function
+iterates the result", and names four: `hard_delete()` reference
+cleanup, `Blob.depends_on`, `Blob.transcoded`, `Node.instances`. There
+are **eleven** production call sites, across `artifact.py:668`,
+`node.py:614`, `:615`, `:902`, `:921`, `agentoperation.py:323`,
+`instance.py:1078`, `blob.py:301`, `:356` and `:515`. No `hard_delete`
+implementation in the tree reaches the accessor at all -- checked
+against all ten `hard_delete` definitions. And of the three named
+callers that do exist, two do not iterate in the sense the claim needs:
+`Node.instances` (`node.py:921`) is the sole record of placement, so an
+empty answer says the node holds nothing, and `Blob.depends_on`
+(`blob.py:356`) feeds `_blob_dependency_chain()` (`instance.py:4306`)
+and thence the in-use map the cluster daemon's artifact retention
+decides against, so a truncated chain drops a base image out of it.
+Only `Blob.transcoded` holds. Which failure arrives decides whether it
+bites: `DatabaseUnavailable` raises through every caller, and it is the
+in-band `None` from an `OperationalError` that the `or []` erases.
+
+Correcting that docstring is **added to step 1f's scope**. It is a
+documentation defect rather than a call site, so it does not breach
+this phase's "no fixes" scope boundary, and leaving a false safety
+claim in the code while publishing a table that contradicts it would be
+worse than either.
+
+**A new defect of the motivating class, out of scope and to be filed as
+an issue.** `get_uploads()` at `upload.py:176` is an unhardened
+complement of exactly the `get_active_blob_uuids()` shape:
+`remove_stale_uploads_for_this_node()` unlinks every upload file whose
+uuid is absent from the list, the gRPC path raises, but
+`_direct_get_uploads()` ends `except OperationalError: return []`
+(`mariadb.py:8754`). On a node reading MariaDB directly, a lock wait
+timeout therefore deletes that node's entire upload spool. Both halves
+were verified in this session. Two lesser ones alongside it:
+`external_api/clusteroperation.py:109` reads `[]` as
+`HIDDEN_UNRECORDED` on both transports, hiding a live operation from
+its owning namespace; and `get_consumed_ports_for_node()` is the only
+wrapper in this pass whose direct accessor carries no
+`except OperationalError` clause at all.
+
+**Classification line, settled here so step 1e draws it the same way.**
+A list rendered to a human is a **gate** where its emptiness *is* the
+published answer that something concludes from -- daemon states, object
+events -- and **iterate** where it is one field among many in a view,
+such as the `references_to`/`references_from` pairs and the artifact
+indexes. The test is whether a reader or a caller acts on the absence,
+not whether a human can see it.
+
 ## Results
 
 (Added at close-out.)
