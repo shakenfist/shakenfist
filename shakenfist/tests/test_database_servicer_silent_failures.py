@@ -141,8 +141,6 @@ SILENT_FAILURE_ARMS: dict[str, str] = {
         'unconverted: an empty list reads as nothing needing reverification',
     'GetStaleTranscodedBlobUuids':
         'unconverted: an empty list reads as no stale transcode',
-    'GetUploads':
-        'unconverted: an empty list reads as no uploads',
     'IsVsockCidInUse':
         'fail-safe: in_use=True, so an unreadable allocation table '
         'never hands out a CID which may be taken',
@@ -164,9 +162,12 @@ SILENT_FAILURE_ARMS: dict[str, str] = {
         'it from a delete transition, so each needs its own review',
 }
 
-# The two handlers this change converted. Deliberately absent from the
-# registry above, and proven below to set a status instead.
-CONVERTED_BY_THIS_CHANGE = ('GetReferencesTo', 'GetStaleReferences')
+# Handlers which have been converted, and must stay converted.
+# Deliberately absent from the registry above, and proven below to set a
+# status instead. GetReferencesTo and GetStaleReferences came with the
+# test; GetUploads followed in #5425, where an empty list read as a node
+# with no uploads and the cleaner deleted its whole upload spool.
+CONVERTED_HANDLERS = ('GetReferencesTo', 'GetStaleReferences', 'GetUploads')
 
 
 def _sets_a_status(node: ast.AST) -> bool:
@@ -260,15 +261,15 @@ class ServicerSilentFailureInventoryTestCase(base.ShakenFistTestCase):
                 f'"unconverted:"')
 
     def test_the_converted_handlers_set_a_status(self):
-        # The positive half of the ratchet: the two RPCs this change
-        # moved must stay moved. Without this, reverting their status
-        # handling would only need a registry entry to pass.
+        # The positive half of the ratchet: an RPC which has been moved
+        # must stay moved. Without this, reverting its status handling
+        # would only need a registry entry to pass.
         arms = _handler_arms()
-        for name in CONVERTED_BY_THIS_CHANGE:
+        for name in CONVERTED_HANDLERS:
             self.assertNotIn(
                 name, arms,
                 f'{name} has gone back to answering a failed call with '
-                f'an empty reference list (#5186)')
+                f'an empty list (#5186)')
             self.assertNotIn(name, SILENT_FAILURE_ARMS)
 
     def test_the_reader_finds_something(self):

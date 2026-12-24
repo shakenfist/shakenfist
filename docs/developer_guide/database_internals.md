@@ -798,6 +798,18 @@ shape a new accessor should have, and
 [`PLAN-grpc-bounded-replies.md`](../plans/PLAN-grpc-bounded-replies.md)
 for the reply-size work this came out of.
 
+`get_uploads()` is the third, and it is the same defect on another
+object type (issue 5425). `remove_stale_uploads_for_this_node()` unlinks
+every UUID-named file in a node's upload spool whose uuid is absent from
+the node-filtered list, so that list is a complement set too. Here there
+is no tolerant twin: `_direct_get_uploads()` answers `None` on an
+`OperationalError`, `GetUploads` turns that into `UNAVAILABLE`, and the
+wrapper raises on both transports, because neither of the two callers
+wants a collapsed failure. The abandoned-upload sweep only iterates its
+result, but a sweep which reports a healthy pass over a queue it could
+not read is the quieter half of the same defect, so it catches and logs
+a skipped pass rather than being handed an empty list.
+
 The credential readers are the other exception, and there the reason
 is authentication rather than deletion. A read which decides whether a
 caller authenticates must not answer "no such issuer" when what

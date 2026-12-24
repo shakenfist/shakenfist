@@ -466,6 +466,14 @@ which is the same shape as the fix for issue 3373 (an unreachable database must
 not be indistinguishable from a missing object) and gets the REST path a clean
 503 for free via `handle_database_unavailable`.
 
+The blob store was not the only spool with a complement-set sweep over it.
+`get_uploads()` had the same `except OperationalError: return []` on its direct
+path, and the cleaner unlinks every file in a node's upload directory whose
+uuid is not in the node-filtered list, so a lock wait timeout deleted the whole
+spool (issue 5425). Finding the second one took an audit rather than an
+outage, which is the argument for auditing the rest: the pattern is a *shape*,
+not a fact about blobs.
+
 A sweep that reads a work list has a quieter version of the same problem: it
 does not delete anything wrongly, it just does nothing, reports a healthy pass
 over an empty queue, and lets the backlog grow -- which in issue 3638 grew the

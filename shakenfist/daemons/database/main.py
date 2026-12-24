@@ -1413,13 +1413,32 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
         request: database_pb2.GetUploadsRequest,
         context: grpc.ServicerContext
     ) -> database_pb2.GetUploadsReply:
-        """Get uploads from MariaDB with optional filters."""
+        """Get uploads from MariaDB with optional filters.
+
+        GetUploadsReply carries a repeated field and nothing else, so an
+        empty reply must mean "no upload matched" and never "the read
+        failed". The node-filtered form is the cleaner's complement set
+        and it unlinks every upload file not named in the reply, so an OK
+        status over an empty list condemns the node's whole upload spool
+        (#5425). Statuses as GetReferencesFrom: UNAVAILABLE for a
+        transient MariaDB failure, which _grpc_call retries and then
+        surfaces as DatabaseUnavailable, and INTERNAL for an unexpected
+        exception, which is a handler bug and not retryable.
+        """
         try:
             self.monitor.counters['get_uploads'].inc()
             # Convert empty string/zero to None for optional filters
             node = request.node if request.node else None
             created_before = request.created_before if request.created_before else None
             uploads_data = mariadb._direct_get_uploads(node, created_before)
+            if uploads_data is None:
+                LOG.with_fields({
+                    'node': node,
+                    'created_before': created_before
+                }).warning('GetUploads transient MariaDB error')
+                context.set_code(grpc.StatusCode.UNAVAILABLE)
+                context.set_details('upload read failed')
+                return database_pb2.GetUploadsReply(uploads=[])
             uploads = [
                 database_pb2.UploadData(
                     uuid=str(u.uuid),
@@ -1432,6 +1451,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             return database_pb2.GetUploadsReply(uploads=uploads)
         except Exception as e:
             util_exceptions.ignore_exception('database GetUploads failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('GetUploads'))
             return database_pb2.GetUploadsReply(uploads=[])
 
     def DeleteUpload(
