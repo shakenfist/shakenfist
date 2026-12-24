@@ -15958,6 +15958,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Phase 3: push audit, and two small test gaps">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#audit-of-phases-1-and-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Audit of phases 1 and 2
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -16184,13 +16201,14 @@ done. Each of these was a finding on revision 1 which revision 2 closed:</p>
    <code>OperationalError</code> and returns <code>None</code>, which is also what it returns
    when the row does not exist. <code>Node.get_daemon_state()</code> turns <code>None</code>
    into <code>State(value=None, update_time=0)</code>, which reads as not-running, so
-   on the direct path a failed read drops the location exactly as revision
-   1 did. It is latent rather than live — <code>_use_database_service()</code> sends
-   every caller but <code>sf-database</code> and <code>sf-ctl</code> through the gRPC tier,
-   where <code>_grpc_call()</code> raises <code>DatabaseUnavailable</code> instead, and the
-   transfers daemon is not one of the direct callers — but it is live for
-   a deployment with no <code>MARIADB_GATEWAY_HOSTS</code> configured, and it is the
-   same trap the next person will fall into. Record it where
+   a failed read drops the location exactly as revision 1 did. The gRPC
+   tier does not close it: the <code>GetNodeDaemonState</code> servicer is itself a
+   direct caller, so the <code>OperationalError</code> is swallowed inside
+   <code>sf-database</code> and answered as a successful reply with <code>found=False</code>,
+   which the client maps back to <code>None</code>. <code>_grpc_call()</code> never sees a
+   failure to raise on, so the sentinel survives the tier and the
+   exposure is live on every deployment shape.
+   It is the same trap the next person will fall into. Record it where
    <a href="../PLAN-grpc-bounded-replies/">PLAN-grpc-bounded-replies.md</a>'s caller
    audit records the <code>_find()</code> one, since it is the same family and that
    audit is the thing a future allowlist author will read.</p>
@@ -16365,8 +16383,8 @@ maintainer commit added to the contributor's branch) and #5360, and phase
 </tr>
 <tr>
 <td>3. Push audit, and two small test gaps</td>
-<td>-</td>
-<td>Not started</td>
+<td><a href="../PLAN-pr5359-followup-phase-03-push-audit/">PLAN-pr5359-followup-phase-03-push-audit.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 </tbody>
@@ -16390,7 +16408,7 @@ carried its documentation and audit items.</p>
 <tr>
 <td>1. Dead node accepted as a source</td>
 <td>Done</td>
-<td><code>3cfb14790b</code>; <code>blob.py:879</code> and <code>:885</code> test node state and the <code>transfers</code> daemon; pinned by <code>tests/test_blob_transfer_sources.py:130</code></td>
+<td><code>3cfb14790b</code>; <code>blob.py:879</code> and <code>:885</code> test node state and the <code>transfers</code> daemon; pinned by <code>shakenfist/tests/test_blob_transfer_sources.py:130</code></td>
 </tr>
 <tr>
 <td>2. Absent versus unreadable daemon-state read</td>
@@ -16400,7 +16418,7 @@ carried its documentation and audit items.</p>
 <tr>
 <td>3. One predicate</td>
 <td>Done</td>
-<td><code>Node.in_service</code> at <code>node.py:859-871</code> (#5360, <code>9866c5b97a</code>); callers at <code>blob.py:470</code>, <code>:879</code> and <code>:1055</code></td>
+<td><code>Node.in_service</code> at <code>node.py:859-871</code> (#5360, <code>9866c5b97a</code>); the property is called from <code>_attempt_transfer()</code> and from the location loop in <code>request_replication()</code>, and <code>incomplete_healthy_locations</code> at <code>:470</code> reaches the same active-state predicate through <code>in_service_fqdn_by_mesh_ip()</code> and <code>Nodes([], prefilter='active')</code> rather than through the property</td>
 </tr>
 <tr>
 <td>4. <code>suppress_failure_audit</code></td>
@@ -16469,12 +16487,21 @@ in #5359 and #5360, with the tests moved to
 above, one pass per recorded merge rather than over a union of the ranges:
 <code>c0f06c3893</code>, <code>9f5abc31af</code> and <code>fa59e3dea4</code>. The range comes from the
 <code>Merged</code> column and not from <code>develop...HEAD</code>, which is empty once a phase
-has merged. No audit file exists for this plan yet.</p>
+has merged.</p>
+<p>Those ranges hold four commits this plan does not claim, and the audit
+reads them because the audit reads the range rather than the plan's claims
+about it. <code>fa59e3dea4</code> carries <code>7a74c7b17b</code> and <code>7fa8e85d21</code>, which are
+unrelated bidi and wave 0 tooling work -- and which are the only shell
+scripts anywhere in the audit. <code>c0f06c3893</code> carries the contributor's own
+<code>22288fc820</code>, whose tests <code>3cfb14790b</code> then moved, and <code>09196c2a55</code>, an
+empty <code>ci: trigger checks</code> commit which is now part of <code>develop</code>'s history
+and cannot be taken back.</p>
 <p>Two gaps from phase 2 are carried here, each small enough that an issue
 may serve better than a plan step:</p>
 <ul>
 <li><strong>The shuffle is never exercised.</strong> <code>random.shuffle</code> is patched out at
-  <code>tests/test_blob_transfer_sources.py:80</code>, and the test at <code>:141</code> says in
+  <code>shakenfist/tests/test_blob_transfer_sources.py:80</code>, and the test at <code>:141</code>
+  says in
   its own comment (<code>:142-144</code>) that it shows nothing about the shuffle.
   Closing it means letting one test run the real shuffle, or asserting
   that the list handed to <code>shuffle()</code> is the filtered one, with two online
@@ -16486,6 +16513,24 @@ may serve better than a plan step:</p>
 <p>Definition of done: the audit has run over each recorded range with
 nothing blocking, its findings are fixed or recorded, and both gaps above
 are closed or filed.</p>
+<h4 id="audit-of-phases-1-and-2">Audit of phases 1 and 2<a class="headerlink" href="#audit-of-phases-1-and-2" title="Permanent link">&para;</a></h4>
+<p>Run on 2026-12-24 over all three ranges. Wave 1 passed on every range and
+no style grep was vacuous, because every range contains Python. Sixteen
+findings, pooled: one blocking, nine advisory, one nit, two facts of
+record and three predating the plan. Both carried test gaps are closed, and the
+shuffle assertion was mutation-tested twice.</p>
+<p>The blocking one is the plan's own defect shape reproduced by the commits
+which closed it: <code>docs/user_guide/artifacts.md:235-240</code> says an arriving
+copy stops counting when its destination "is deleted, errored or goes
+missing", enumerating <code>INACTIVE_STATES</code>, where the code filters
+positively on the active set and <code>state_machine.md:596-602</code> -- from the
+same series -- says never to subtract the inactive one.</p>
+<p>The findings are in
+<a href="../PLAN-pr5359-followup-phase-03-push-audit/">PLAN-pr5359-followup-phase-03-push-audit.md</a>,
+with a disposition for each. Findings 1 and 7 are closed in the audit's own pull
+request; findings 2 to 6, 8 and 9 are one more, which will also fill this phase's
+<code>Merged</code> cell and set the plan <code>Complete</code>; findings 12 to 14 predate the
+plan and are issues, as are 15 and 16.</p>
 <h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
 <p>Not in scope, recorded so it is not rediscovered:</p>
 <ul>
