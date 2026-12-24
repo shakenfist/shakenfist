@@ -833,6 +833,41 @@ in code is rejected by the "nothing cites plan phases, decisions or
 steps" hook, so every one of the 52 names `#3638` and describes the
 remaining work in prose.
 
+**Step 1c.** 18 syntactic call sites in `daemons/cluster/` and
+`daemons/cleaner/`, classified as 20 reads (one site serves two sweeps,
+and `get_objects_by_state_page()` was added although it is not
+annotated to return a list, because it reads the same reply field and
+is a named sweep's work-list read). Split: **8 iterate, 5 complement,
+7 gate**. The enumeration was done by an AST walk rather than a grep
+and found 59 public list-returning wrappers, 58 excluding
+`ensure_schema` -- matching F8 exactly.
+
+Three findings to carry:
+
+- **One wrapper is hardened at one call site and not at the other, one
+  argument apart.** `get_cluster_operation_targets_for_object()` is
+  called with `raise_on_error=True` from `daemons/cleaner/main.py:117`,
+  which answers "busy" when the read fails, and with the default from
+  `daemons/cluster/scheduled_tasks.py:890`, where the same read is used
+  as a complement and a failure schedules duplicate checksum requests.
+  Verified in this session against both call sites. The cluster side's
+  error direction is benign -- duplicated I/O, not lost data -- so it is
+  recorded rather than fixed here.
+- **`get_references_from()`'s docstring names an incomplete caller
+  list.** It claims its `or []` is safe because four named callers
+  iterate; production callers also include `Node.blobs`
+  (`node.py:902`), `Node.external_view()`'s pair (`node.py:614-615`),
+  `agentoperation.py:323`, `instance.py:1078`, `blob.py:301` and
+  `artifact.py:668`. A safety claim resting on an enumeration of
+  callers is only as good as the enumeration. Step 1d owns the verdict,
+  because none of the four named callers has a call site in 1c's scope.
+- **`Blob.locations` gates on length.** It routes through
+  `get_references_to()`, which raises rather than tolerating since
+  issue 5186, and its consumer at `daemons/cluster/main.py:589` gates
+  on `len(locations)` for the replication arithmetic. The call site is
+  `blob.py:393`, so the row belongs to step 1d; recorded here so it is
+  not lost between passes.
+
 ## Results
 
 (Added at close-out.)

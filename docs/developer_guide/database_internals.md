@@ -545,6 +545,55 @@ these wrappers grows an `except` clause which returns, and its
 allow-list carries a negative control so a renamed or deleted wrapper
 cannot silently drop off the list.
 
+### Reply fields and their callers
+
+Whether a list-shaped reply may be shortened — or may arrive empty because the
+read failed — is a property of the caller and not of the accessor, which is
+what the ["`or []` is a decision"](coding_rules.md) rule says. This table
+records a verdict for every production call site of a `mariadb.py` wrapper
+annotated to return a list, in that rule's three terms:
+
+- **iterate** — the caller walks the list, and a short one costs a skipped pass
+  and nothing else.
+- **complement** — the list names what to keep, or what is live, so an entry
+  missing from it is an instruction to act on something.
+- **gate** — a decision branches on the list's contents, its length or its
+  emptiness.
+
+A wrapper all of whose callers iterate names no callers. Anything which
+complements or gates names its caller and says what the absence decides.
+
+| Wrappers | Verdict | What an absent entry means at each call site |
+|---|---|---|
+| `dequeue_work_items` | gate | `daemons/cluster/main.py:821` drains a deleted node's queues with `while items := ...`, so an empty page ends the drain. `Dequeue` caps its reply with `limit` and carries no more-available field, so emptiness is the only end-of-queue signal there is and a page which stops short cannot be told from a drained queue. The gRPC path raises; the direct path logs an `OperationalError` and answers `[]`, which ends the drain early and leaves work items on the queues of a node nothing else drains (issue 5281). |
+| `get_active_blob_uuids` | complement, iterate | `daemons/cleaner/main.py:244` is the complement set this rule was written for: every blob file on disk whose uuid is absent is unlinked, so an empty answer is an instruction to delete the node's entire blob store (issue 3638). `daemons/cluster/main.py:454` only iterates the same list — it catches `DatabaseUnavailable`, substitutes `[]` and carries a `blobs_readable` flag, because the loop it feeds is the only thing that refreshes `last_used` for a blob nothing reopens and the transcode reaper later in the same pass selects on exactly that column. |
+| `get_all_instance_uuids` | complement | `daemons/cleaner/scheduled_tasks.py:887` deletes every libvirt log whose uuid is not in the list, a running instance's included. The direct path answers `[]` on an `OperationalError`, so the sweep guards itself with `if not all_instances: return` — sound here, because a cluster with no instances has no logs to match either, and it is the only protection this complement has. |
+| `get_all_namespace_names` | gate | `daemons/cluster/main.py:344` abandons the whole cluster maintenance pass on an empty answer. The system namespace always exists, so empty means the read failed, and this caller's reaction to "no namespaces" would be to delete every artifact in the cluster. The pass is abandoned rather than the section skipped: the artifact loop is what records artifact-backed blobs in `in_use_blobs`, and `record_usage()` below it is the only thing that refreshes `last_used` for a blob nothing reopens. |
+| `get_all_node_metrics` | gate | `daemons/cluster/main.py:1217`: `_unguarded_hypervisors()` answers `None` for an empty list rather than the empty set, which leaves the capacity reconcile on its anchored cadence instead of forcing a pass. A running cluster does not produce that answer — sf-resources publishes from every node whatever its roles — and reading it as the empty set would clear the once-per-condition memory, so a genuine unguarded hypervisor plus a flapping read would re-force the five minute pass on every flap. |
+| `get_blob_hashes` | complement | `daemons/cluster/scheduled_tasks.py:874` builds "when did each node last verify this blob" out of the list, and a node absent from it reads as never verified, which schedules a verification. A failed read therefore schedules one per location rather than deleting anything: this complement's cost is duplicated checksum I/O, not lost data. |
+| `get_cluster_operation_targets_for_object` | gate, complement | `daemons/cleaner/main.py:117` passes `raise_on_error=True` and answers "busy" when the read fails, because the function's whole return value is decided by the list's contents and being wrong the other way costs a second transfer of the same blob. `daemons/cluster/scheduled_tasks.py:890` takes the default and uses the same read as a complement — a node absent from `nodes_with_pending_ops` is sent a checksum request — so a failed read there schedules duplicates. One wrapper, one argument apart, opposite hardening. |
+| `get_expired_blob_uuids` | iterate | `daemons/cluster/main.py:711` moves each listed blob to `deleted`, so an entry missing from the list leaves a blob alive, which is the safe direction. The direct path still ends `except OperationalError: return []` (`mariadb.py:11959`), so a failed read is a silently skipped expiry pass — the quiet failure mode rather than the destructive one, and this sweep has no failure-streak metric behind it. |
+| `get_node_blob_uuids` | complement | `daemons/cleaner/main.py:265` is the second operand of the same unlink decision as `get_active_blob_uuids`, and the test is an OR, so an empty answer from *either* list unlinks the node's whole blob store. Hardening one operand alone left the defect fully reachable through the other, and this is the likelier of the two to fail: a MariaDB `OperationalError` — a lock wait timeout, a deadlock, a dropped connection — while sf-database itself is healthy. Both raise now, and the cleaner skips the pass on either. |
+| `get_objects_by_state` | gate, iterate | `daemons/cluster/scheduled_tasks.py:1362` reads the active namespace keys as a membership set and skips any key not in it, so an empty set reaps nothing — the safe polarity of a complement — while `None` skips the expiry sweep with a warning. `:435` is the shared work-list read behind the `per_blob` (`:695`) and `per_instance` (`:941`) sweeps, which only iterate; there it is `None` and not emptiness that increments `cluster_sweep_work_list_failure_streak`, so a genuinely empty queue still reports a healthy pass. |
+| `get_objects_by_state_page` | gate | Not annotated to return a list — it answers an `ObjectsByStatePage` — but it reads the same reply field and is the `per_deleted_object` sweep's work-list read. At `daemons/cluster/scheduled_tasks.py:468`, behind `:1867`, `more_available` decides whether that object type's cursor advances to the last uuid returned or resets to the top with a recheck deadline, and a `None` whose failure was tier-wide stops the pass outright rather than spending another retry budget on each remaining object type (issue 3533). |
+| `get_stale_transcoded_blob_uuids` | iterate | `daemons/cluster/main.py:745` removes each listed blob's transcodes, and runs only when `blobs_readable`. The direct path ends `except OperationalError: return []` (`mariadb.py:12010`), so, like the expired-blob read it sits beside in the same pass, a failed read is an unreported skipped pass. |
+| `get_stateless_object_uuids` | iterate | `daemons/cluster/scheduled_tasks.py:490`, behind the `reconcile_orphans` sweep at `:2367`. The same shape as `get_objects_by_state`: `None` for a failed read, `[]` for no orphans, accounted against the same failure streak, and the list itself is only walked. |
+| `list_orphaned_cluster_operations` | iterate | `daemons/cluster/scheduled_tasks.py:1282`. The `if orphans:` above the loop writes a log line and decides nothing. |
+| `list_stuck_work_queue_rows` | iterate | `daemons/cluster/scheduled_tasks.py:1205`, the same shape and the same log-only `if`. The reaper runs again a minute later, which is why the gRPC path logs a failed call and answers no rows for this caller, while `strict=True` exists for sf-queues' startup, which clears the claims it has listed. |
+| `list_unclaimed_work_queue_rows` | gate | `daemons/cluster/scheduled_tasks.py:1071`: an empty page sets `cluster_op_unclaimed_oldest_age_seconds` to zero and returns, which is the one place in these sweeps where emptiness itself publishes a number. `None` leaves the gauge holding the last successful pass's value and deliberately does not advance the window stamp, so the next pass which does read covers the whole gap. A deep backlog is both what this pass exists to report and what makes its read large enough to fail. |
+
+Two things the table's shape hides are worth saying in prose. The first is that
+the cleaner's unlink test is an OR over two complement sets, so the pair
+`get_active_blob_uuids()` and `get_node_blob_uuids()` has to be hardened
+together or not at all; a caller reading only one of them as authoritative
+still has the whole defect. The second is that the five sweep labels on
+`cluster_sweep_work_list_failure_streak` — `per_blob`, `per_instance`,
+`per_deleted_object`, `reconcile_orphans` and `unclaimed_work_items` — all
+account the *failed read* rather than the empty one, which is correct and is
+also why an empty work list is indistinguishable in that gauge from a drained
+queue. Only the unclaimed pass branches on emptiness at all, and it does so to
+publish a zero.
+
 ### A rolling upgrade now fails these calls rather than answering
 
 Raising on `UNIMPLEMENTED` is the one behaviour change issue 5019 made,
