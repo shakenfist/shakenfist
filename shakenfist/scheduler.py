@@ -368,6 +368,12 @@ class PlacementSnapshot:
         predates the snapshot -- it is not copied here, because a
         charge is answering what the node looks like afterwards rather
         than deciding a refusal.
+
+        The consuming-booking exemption has no mirror here, and needs
+        none: it is only ever granted to a single shape, and
+        find_candidates_for_shapes() raises ValueError on
+        ``consuming_holds`` for a set of more than one, so no charge
+        follows an exempted decision.
         """
         if shape.placed_on == node:
             return
@@ -1689,7 +1695,7 @@ class Scheduler:
             related_objects, f'schedule at stage {stage}',
             extra=extra, figures=figures)
 
-    def find_candidates(self, inst, candidates=None):
+    def find_candidates(self, inst, candidates=None, consuming_holds=False):
         """Candidate nodes for one instance, best first.
 
         The one-shape caller of find_candidates_for_shapes(). It turns
@@ -1700,12 +1706,13 @@ class Scheduler:
         Returns that one shape's PlacementCandidates, which carries the
         ordered candidate list and the stage each dropped node left at.
 
-        Every caller of this goes on to ``place_on_candidates()``, which
-        consumes a booking when one fits, so the capacity stages are
-        asked to charge this instance the way admission will charge it:
-        ``consuming_holds=True``. The multi-shape callers do not,
-        because neither of them consumes anything -- booking a claim's
-        holds places new ones, and the dry run places nothing at all.
+        ``consuming_holds`` is for a caller that goes on to
+        ``place_on_candidates()``, which consumes a booking when one
+        fits: the capacity stages are then asked to charge this instance
+        the way admission will. The self-preflight on start does not
+        consume anything, so it leaves this off; the multi-shape callers
+        of the core cannot set it, because booking a claim's holds
+        places new ones and the dry run places nothing at all.
         """
         related_objects = [inst]
         if candidates:
@@ -1724,7 +1731,7 @@ class Scheduler:
             assignment = self.find_candidates_for_shapes(
                 [PlacementShape.from_instance(inst)], candidates=candidates,
                 related_objects=related_objects,
-                consuming_holds=True,
+                consuming_holds=consuming_holds,
                 log_ctx=self.log.with_fields({'instance': inst}))
             return assignment[0]
 
@@ -2027,7 +2034,6 @@ class Scheduler:
         # measurement alone, which is otherwise invisible in the
         # instance's event trail.
         capacity_degraded = snapshot.ensure_capacity()
-
         if capacity_degraded:
             add_event_multi(
                 EVENT_TYPE_AUDIT, related_objects,

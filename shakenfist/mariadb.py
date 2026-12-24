@@ -31807,9 +31807,9 @@ def _direct_release_instance_placement(
     clear which runs with no reference row left is idempotent on the
     same guard and for the same reason, and it is the only work this
     function does which does not need one: see the backstop paragraph in
-    _probe_release_rows(). A
-    named node is a filter over those rows rather than an assertion
-    that they exist (see _probe_release_rows()), and a named release
+    _probe_release_rows(). A named node is a filter over those rows
+    rather than an assertion that they exist (see
+    _probe_release_rows()), and a named release
     leaves any row on *another* node alone, charge and all: the row and
     its charge always travel together, so a historical duplicate stays
     consistently charged until ``hard_delete()``'s unnamed sweep or the

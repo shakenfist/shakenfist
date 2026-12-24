@@ -925,7 +925,7 @@ def _hold_read_failure(inst, log, e):
             'Could not clean up instance after failed capacity '
             f'hold read: {cleanup_error}')
     return api_base.retryable_error(
-        503, f'could not read capacity holds for instance {inst.uuid}: {e}')
+        503, f'could not read capacity state for instance {inst.uuid}: {e}')
 
 
 def _hold_refusal(reason, hold=None):
@@ -1704,10 +1704,11 @@ class InstancesEndpoint(api_base.Resource):
         try:
             # Have we been placed?
             if not placed_on:
-                placement_candidates = SCHEDULER.find_candidates(inst)
+                placement_candidates = SCHEDULER.find_candidates(
+                    inst, consuming_holds=True)
             else:
                 placement_candidates = SCHEDULER.find_candidates(
-                    inst, candidates=[placed_on])
+                    inst, candidates=[placed_on], consuming_holds=True)
             candidates = placement_candidates.candidates
 
         # This clause must stay *above* the LowResourceException one:

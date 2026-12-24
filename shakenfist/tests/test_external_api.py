@@ -1098,7 +1098,7 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
         self.assertEqual(503, resp.status_code, resp.get_json())
         self.assertEqual('15', resp.headers.get('Retry-After'))
         self.assertIn(
-            'could not read capacity holds', resp.get_json()['error'])
+            'could not read capacity state', resp.get_json()['error'])
         # Nothing was placed: the read happens before the walk.
         self.assertFalse(place.called)
         delete.assert_called_once_with('placement hold read failed')
@@ -1121,7 +1121,7 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
         self.assertEqual(503, resp.status_code, resp.get_json())
         self.assertEqual('15', resp.headers.get('Retry-After'))
         self.assertIn(
-            'could not read capacity holds', resp.get_json()['error'])
+            'could not read capacity state', resp.get_json()['error'])
         # The body names the instance, because the cleanup is
         # best-effort: a caller whose instance survived this needs to be
         # able to delete it once the database returns.
@@ -1146,7 +1146,7 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
         self.assertEqual(503, resp.status_code, resp.get_json())
         self.assertEqual('15', resp.headers.get('Retry-After'))
         self.assertIn(
-            'could not read capacity holds', resp.get_json()['error'])
+            'could not read capacity state', resp.get_json()['error'])
 
     def test_a_database_failure_with_failed_cleanup_is_still_a_503(self):
         # The cleanup is itself a database write, so on the exact

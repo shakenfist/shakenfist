@@ -273,7 +273,7 @@ class NodeInstNetdescOp(BaseClusterOperation):
                     candidates.append(node)
 
             candidates = s.find_candidates(
-                inst, candidates=candidates).candidates
+                inst, candidates=candidates, consuming_holds=True).candidates
 
             # The scheduler's list is a preference; the guarded capacity
             # claim inside place_instance() is the admission, so

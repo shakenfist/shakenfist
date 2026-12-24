@@ -6,7 +6,7 @@
 # copy rather than with git checkout, which would discard uncommitted
 # work in the directory; every run is under timeout, and a timeout
 # counts as killed.
-set -u
+set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 # What tox.ini exports: without it logs.setup() installs a SysLogHandler
 # and every test in every mutant run logs to the host journal, which the
@@ -14,13 +14,26 @@ cd "$(dirname "$0")/.." || exit 1
 export SHAKENFIST_LOG_TO_STDOUT=1
 PY=.tox/py3/bin/python
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+CURRENT=''
+
+# Put back whatever file is mid-mutation before the backup goes, so an
+# interrupt cannot strand a mutant in the tree.
+cleanup() {
+    if [ -n "$CURRENT" ] && [ -f "$TMP/saved" ]; then
+        cp "$TMP/saved" "$CURRENT"
+    fi
+    rm -rf "$TMP"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 declare -i killed=0 survived=0
 
 mutate() {
     local name="$1" file="$2" test="$3" old="$4" new="$5"
     cp "$file" "$TMP/saved"
+    CURRENT="$file"
     "$PY" - "$file" <<PYEOF
 import io, sys
 p = sys.argv[1]
@@ -33,6 +46,7 @@ PYEOF
     if [ $? -ne 0 ]; then
         echo "ANCHOR FAILED: $name"
         cp "$TMP/saved" "$file"
+        CURRENT=''
         survived+=1
         return
     fi
@@ -41,6 +55,7 @@ PYEOF
         >"$TMP/out" 2>&1
     local rc=$?
     cp "$TMP/saved" "$file"
+    CURRENT=''
     find . -name '*.pyc' -path '*/shakenfist/*' -delete 2>/dev/null
     if [ $rc -ne 0 ]; then
         echo "KILLED   $name"

@@ -3412,9 +3412,22 @@ class ConsumingHoldPrefilterTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'held-create', cpus=8, memory=2048)
 
-        candidates = scheduler.Scheduler().find_candidates(inst).candidates
+        candidates = scheduler.Scheduler().find_candidates(
+            inst, consuming_holds=True).candidates
 
         self.assertIn(node, candidates)
+
+    def test_a_caller_which_consumes_nothing_gets_no_exemption(self):
+        # The start self-preflight asks whether an instance can stay
+        # where it is and consumes no booking, so the booking must not
+        # shrink what it is charged: 4 + 8 + 8 exceeds the limit.
+        node = self._booked_node()
+        inst = self.mock_mariadb.create_instance(
+            'held-create', cpus=8, memory=2048)
+
+        candidates = scheduler.Scheduler().find_candidates(inst).candidates
+
+        self.assertNotIn(node, candidates)
 
     def test_another_namespaces_create_is_still_dropped(self):
         # The same node and the same request from a namespace holding
@@ -3425,7 +3438,8 @@ class ConsumingHoldPrefilterTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'unheld-create', cpus=8, memory=2048, namespace='other')
 
-        result = scheduler.Scheduler().find_candidates(inst)
+        result = scheduler.Scheduler().find_candidates(
+            inst, consuming_holds=True)
 
         self.assertNotIn(node, result.candidates)
         self.assertEqual('sufficient_idle_cpu', result.dropped_at[node])
@@ -3439,7 +3453,8 @@ class ConsumingHoldPrefilterTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'too-big', cpus=12, memory=2048)
 
-        result = scheduler.Scheduler().find_candidates(inst)
+        result = scheduler.Scheduler().find_candidates(
+            inst, consuming_holds=True)
 
         self.assertNotIn(node, result.candidates)
 
@@ -3454,7 +3469,8 @@ class ConsumingHoldPrefilterTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'second-create', cpus=8, memory=2048)
 
-        result = scheduler.Scheduler().find_candidates(inst)
+        result = scheduler.Scheduler().find_candidates(
+            inst, consuming_holds=True)
 
         self.assertNotIn(node, result.candidates)
 
@@ -3490,12 +3506,14 @@ class ConsumingHoldPrefilterTestCase(SchedulerTestCase):
                         side_effect=exceptions.DatabaseUnavailable('nope')):
             self.assertRaises(
                 exceptions.DatabaseUnavailable,
-                scheduler.Scheduler().find_candidates, inst)
+                scheduler.Scheduler().find_candidates, inst,
+                consuming_holds=True)
 
         # And the booked node is a candidate when the read succeeds, so
         # it is the read that failed and not the fixture.
         self.assertIn(
-            node, scheduler.Scheduler().find_candidates(inst).candidates)
+            node, scheduler.Scheduler().find_candidates(
+                inst, consuming_holds=True).candidates)
 
     def test_a_degraded_capacity_read_resolves_no_bookings(self):
         # With the counters unreadable there is no held account to
@@ -3513,7 +3531,7 @@ class ConsumingHoldPrefilterTestCase(SchedulerTestCase):
                     return_value=mariadb.SchedulerNodeCapacityRead(
                         rows=[], degraded=True)):
                 candidates = scheduler.Scheduler().find_candidates(
-                    inst).candidates
+                    inst, consuming_holds=True).candidates
 
         holds.assert_not_called()
         # Nothing was pruned on a ledger, so the node is still a
