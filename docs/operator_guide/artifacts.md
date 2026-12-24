@@ -198,10 +198,14 @@ errored. The same outage now reads as four refusals inside two minutes, each
 naming the actual problem.
 
 Two things worth knowing when reading those events. The condition is a
-database answer rather than a network one, and a database error reading the
-daemon rows produces the same event as a stopped daemon, so a burst of it
-across the whole cluster points at the database tier rather than at the nodes
-holding the blob. It is also why the fetch does not
+database answer rather than a network one, so the event means the rows were
+read and said the sources are offline. A read which could not happen at all
+is a different failure and says so: the fetch raises a database error and the
+operation is retried, rather than recording that the blob has no sources
+anywhere, which it has no way to know. That distinction is why a burst of
+`there are no online sources for this blob` across the cluster points at the
+nodes holding the blob rather than at the database tier. It is also why the
+fetch does not
 retry it in a tight loop the way it retries a refused connection: ten seconds
 later the same rows say the same thing, and the retry which can help is the
 operation-level one, minutes apart, because what has to change is a node

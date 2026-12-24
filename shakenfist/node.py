@@ -817,6 +817,17 @@ class Node(dbo):
         return True
 
     def get_daemon_state(self, daemon):
+        """The state this node last reported for one of its daemons.
+
+        A State whose value is None means the row is not there: the daemon
+        is registered but has never said anything, or is not registered at
+        all. Every caller reads that as "not running", which is the safe
+        answer for an absent row and the wrong one for a read which did not
+        happen, so an unreadable read raises DatabaseUnavailable rather
+        than arriving here as the same None (issue 5419). Catching it is a
+        decision for the caller: Blob._attempt_transfer() lets it out,
+        because dropping a location on a failed read condemns the blob.
+        """
         if daemon not in self.VALID_DAEMONS:
             raise NoSuchDaemon(
                 f'Cannot get daemon state for "{daemon}" on node {self.fqdn}, '

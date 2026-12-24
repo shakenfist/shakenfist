@@ -179,6 +179,25 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
         self.assertIsInstance(raised, exceptions.BlobMissing)
         self.assertEqual([], written)
 
+    def test_an_unreadable_daemon_state_raises_rather_than_dropping_a_source(
+            self):
+        # The read which did not happen. Dropping the location on it would
+        # condemn the blob: BlobMissing is not in ensure_local()'s retry
+        # tuple, and the audit event is a durable claim that the blob has no
+        # sources anywhere (issue 5419). The transfer is attempted again by
+        # the operation-level retry instead.
+        n = self._node('sf-12', 'created', None)
+        n.get_daemon_state.side_effect = exceptions.DatabaseUnavailable(
+            'MariaDB read failed for node_daemon_states transfers')
+        raised, events, written, partial = self._run(['sf-12'], {'sf-12': n})
+
+        self.assertIsInstance(raised, exceptions.DatabaseUnavailable)
+        self.assertEqual([], written)
+        self.assertNotIn(
+            'there are no online sources for this blob',
+            [c[0][2] for c in events.call_args_list])
+        self.assertFalse(os.path.exists(partial))
+
     def test_two_online_sources_beside_an_offline_one_are_both_candidates(self):
         # shuffle() is replaced by a recorder which leaves the order alone,
         # so locations[0] is whatever survived the filter first, and the

@@ -374,18 +374,24 @@ Two further call sites belong in the same audit, both found while
 documenting the blob fetch path's version of this question (pull request
 5359).
 
-`mariadb._direct_get_node_daemon_state()` catches `OperationalError` and
-returns `None`, which is also what it returns for a row which is not
-there. `Node.get_daemon_state()` turns `None` into `State(value=None,
+`mariadb._direct_get_node_daemon_state()` caught `OperationalError` and
+returned `None`, which is also what it returns for a row which is not
+there. `Node.get_daemon_state()` turned `None` into `State(value=None,
 update_time=0)`, a value every caller reads as "that daemon is not
-running", so a read which failed asserts that a daemon is down. The gRPC
-tier does not close this: `_grpc_call()` raises only on a transport or
+running", so a read which failed asserted that a daemon is down. The gRPC
+tier did not close this: `_grpc_call()` raises only on a transport or
 status failure, and the `GetNodeDaemonState` servicer
-(`daemons/database/main.py:2958`, the hop at `:2988-2990`) is itself a direct caller, which
-turns the `None` into an OK reply with `found=False`. The client maps
-that to `None` as well, so the sentinel survives the tier and the audit
-covers both halves of the call site. The same servicer hop applies to
-`GetAllNodeDaemonStates` (`daemons/database/main.py:3008`, the flatten at `:3018-3019`), which
+(`daemons/database/main.py:2959`, the hop at `:2988-2991`) is itself a direct
+caller, which turned the `None` into an OK reply with `found=False`. The
+client maps that to `None` as well, so the sentinel survived the tier.
+**Both halves of that call site are now fixed** (issue 5419): the direct
+accessor raises `DatabaseUnavailable`, and the servicer answers
+`UNAVAILABLE`, which `_grpc_call` retries and then raises. It is kept in
+the audit as the worked example of a handler whose status arm was dead
+code because the accessor below it had already flattened the error. The
+same servicer hop applies to
+`GetAllNodeDaemonStates` (`daemons/database/main.py:3023`, the flatten at
+`:3033-3034`), which
 flattens an unreadable read to an empty reply, so
 `Node.get_degraded_daemons()` -- which returns `None` for an unreadable
 read on the direct path and on a transport failure -- returns an empty

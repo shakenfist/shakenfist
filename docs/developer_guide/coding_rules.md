@@ -656,6 +656,19 @@ the sentinel on the way out, and the handler's new status arm is dead code.
 `GetObjectsByState`, `ListUnclaimedWorkQueueRows` and `GetReferencesTo` are
 the worked examples.
 
+A handler which already sets a status is not thereby fixed, which is the half
+of "move the accessor in the same change" that is easy to read past.
+`GetNodeDaemonState` had an `INTERNAL` arm all along and so never appeared in
+the registry below, but `_direct_get_node_daemon_state()` returned `None` for
+an `OperationalError` *and* for a row which is not there, so the exception the
+arm exists to catch was never raised and the handler answered an OK
+`found=False`. The client maps that back to `None`, callers read an absent
+daemon row as "that daemon is not running", and the blob fetch path drops a
+location on it -- so one unreadable read condemned every copy of a blob
+(issue 5419). The registry is derived from the handlers' `except` arms, so it
+cannot see this shape: ask what the accessor below the handler returns, not
+what the handler would do with an exception.
+
 A deliberately *fail-safe* value is a legitimate answer and stays:
 `IsVsockCidInUse(in_use=True)` never hands out a CID which may be taken. The
 difference is recorded per handler in `SILENT_FAILURE_ARMS` in

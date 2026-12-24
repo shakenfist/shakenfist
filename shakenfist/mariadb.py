@@ -13107,12 +13107,21 @@ def _direct_get_node_daemon_state(
 ) -> Optional[NodeDaemonStateData]:
     """Read one (node, daemon) state row, or None if absent.
 
+    Raises exceptions.DatabaseUnavailable when the read failed, so None
+    means the row is not there and nothing else. Callers read an absent
+    row as "that daemon is not running", which a failed read must not
+    get to assert: Blob._attempt_transfer() drops a location whose
+    transfers daemon is not running, so one unreadable read used to drop
+    every location, raise BlobMissing -- which ensure_local() does not
+    retry -- and write a durable audit event saying the blob has no
+    sources anywhere (issue 5419).
+
     With bounded=True the read runs on the bounded engine: the caller
     is upstream of a systemd watchdog pet (Daemon.check_daemon_state's
     poll on the database daemon) and must not block on a stalled
-    server. A timeout surfaces as OperationalError and, as with any
-    database error here, returns None -- the poll just cannot check
-    right now and will again shortly.
+    server. A timeout surfaces as OperationalError and so raises here
+    too, which that poll catches to back off -- it cannot check right
+    now and will again shortly.
     """
     engine = _get_bounded_engine() if bounded else _get_engine()
     table = _get_node_daemon_states_table()
@@ -13138,7 +13147,8 @@ def _direct_get_node_daemon_state(
     except OperationalError as e:
         LOG.with_fields({'node_uuid': node_uuid, 'daemon': daemon}).warning(
             f'MariaDB read failed for node_daemon_states: {e}')
-        return None
+        raise exceptions.DatabaseUnavailable(
+            f'MariaDB read failed for node_daemon_states {daemon}: {e}') from e
 
 
 def _direct_get_all_node_daemon_states(
@@ -13661,6 +13671,12 @@ def _grpc_get_node_daemon_state(
 ) -> Optional[NodeDaemonStateData]:
     """Read one (node, daemon) state row via the database service.
 
+    Raises rather than returning None for a read which did not happen,
+    as the direct path does: the servicer answers UNAVAILABLE for a
+    transient MariaDB failure, which _grpc_call retries and then raises
+    as DatabaseUnavailable, and found=False therefore means the row is
+    not there (issue 5419).
+
     With bounded=True the call uses a short deadline and a single slow
     attempt: the caller is upstream of a systemd watchdog pet
     (Daemon.check_daemon_state's poll inside idle()) and the default
@@ -13756,6 +13772,11 @@ def get_node_daemon_state(
     node_uuid: UUID, daemon: str, bounded: bool = False,
 ) -> Optional[NodeDaemonStateData]:
     """Read one (node, daemon) state row, or None if absent.
+
+    Raises exceptions.DatabaseUnavailable on a failed read, on both
+    routes, so None is an absent row and never a read which did not
+    happen. Code which rides out a database that cannot answer catches
+    it explicitly -- Daemon.check_daemon_state() is the example.
 
     bounded=True promises the caller a bounded worst-case wall time
     (well inside the systemd WatchdogSec) on both the direct and gRPC
