@@ -87,6 +87,7 @@ from shakenfist.schema.node_data import NodeData
 from shakenfist.schema.trusted_issuer_attributes import (
     TrustedIssuerAttributesData)
 from shakenfist.schema.trusted_issuer_data import TrustedIssuerData
+from shakenfist.schema.blob_entry import BlobEntry
 from shakenfist.schema.blob_hash import BlobHash
 from shakenfist.schema.blob_transfer import BlobTransfer
 from shakenfist.schema.dnsmasq import DnsMasqData
@@ -11359,6 +11360,127 @@ def delete_blob_hashes(blob_uuid: str) -> bool:
 
 
 # =============================================================================
+# Blob Entry Direct Access Functions
+# Keyset paged reads of the named members of blob containers.
+# =============================================================================
+
+# The most rows either listing returns in one page, and the most UTF-8 bytes of
+# entry names. A name is many times wider than the rest of its row, so the row
+# limit alone does not bound the size of a reply. The budget is applied here
+# rather than in the servicer because a node with direct database access has no
+# servicer in the path.
+BLOB_ENTRY_PAGE_MAX_ROWS = 1000
+BLOB_ENTRY_PAGE_NAME_BYTES = 1024 * 1024
+
+
+class BlobEntriesPage(NamedTuple):
+    """One page of a keyset walk over a container's entries.
+
+    ``more_available`` is True when the walk stopped early, so the caller
+    should read again with ``after_name`` set to the last entry's name. A
+    page may be shorter than was asked for and still have it set.
+    """
+    entries: list[BlobEntry]
+    more_available: bool
+
+
+class BlobContainersPage(NamedTuple):
+    """One page of a keyset walk over the containers holding a member.
+
+    ``more_available`` is True when the walk stopped early, so the caller
+    should read again with ``after_container_blob_uuid`` set to the last uuid.
+    """
+    container_blob_uuids: list[UUID]
+    more_available: bool
+
+
+def _direct_get_blob_entries_page(
+        container_blob_uuid: UUID, namespace: str, page_size: int,
+        after_name: str = '') -> Optional[BlobEntriesPage]:
+    """Get one page of a container's entries in a namespace, in name order.
+
+    The page ends at ``page_size`` rows, or before the row which would take
+    the names past BLOB_ENTRY_PAGE_NAME_BYTES. It always holds at least one
+    row if there is one, so that a walk can advance.
+
+    Returns None on error (distinct from an empty page for no entries).
+    """
+    page_size = min(page_size, BLOB_ENTRY_PAGE_MAX_ROWS)
+    engine = _get_engine()
+    table = _get_blob_entries_table()
+
+    try:
+        with engine.connect() as conn:
+            where = [table.c.container_blob_uuid == container_blob_uuid,
+                     table.c.namespace == namespace]
+            if after_name:
+                where.append(table.c.name > after_name)
+            stmt = (sa.select(table)
+                    .where(sa.and_(*where))
+                    .order_by(table.c.name)
+                    .limit(page_size + 1))
+            rows = conn.execute(stmt).fetchall()
+
+        entries: list[BlobEntry] = []
+        name_bytes = 0
+        for row in rows:
+            name_bytes += len(row.name.encode('utf-8'))
+            if len(entries) == page_size or (
+                    entries and name_bytes > BLOB_ENTRY_PAGE_NAME_BYTES):
+                return BlobEntriesPage(entries=entries, more_available=True)
+            entries.append(BlobEntry(**row._mapping))
+        return BlobEntriesPage(entries=entries, more_available=False)
+    except OperationalError as e:
+        LOG.with_fields({
+            'container_blob_uuid': container_blob_uuid,
+            'namespace': namespace
+        }).warning(f'MariaDB paged query failed for blob entries: {e}')
+        return None
+
+
+def _direct_get_blob_containers_page(
+        member_blob_uuid: UUID, namespace: str, page_size: int,
+        after_container_blob_uuid: Optional[UUID] = None
+) -> Optional[BlobContainersPage]:
+    """Get one page of the containers holding a member in a namespace.
+
+    A member can have several names in one container, so the containers are
+    made distinct: a cursor which is a container uuid could not resume part
+    way through one container's rows. The member index serves the whole
+    read, in uuid order.
+
+    Returns None on error (distinct from an empty page for no containers).
+    """
+    page_size = min(page_size, BLOB_ENTRY_PAGE_MAX_ROWS)
+    engine = _get_engine()
+    table = _get_blob_entries_table()
+
+    try:
+        with engine.connect() as conn:
+            where = [table.c.member_blob_uuid == member_blob_uuid,
+                     table.c.namespace == namespace]
+            if after_container_blob_uuid:
+                where.append(
+                    table.c.container_blob_uuid > after_container_blob_uuid)
+            stmt = (sa.select(table.c.container_blob_uuid)
+                    .where(sa.and_(*where))
+                    .distinct()
+                    .order_by(table.c.container_blob_uuid)
+                    .limit(page_size + 1))
+            uuids = [row.container_blob_uuid
+                     for row in conn.execute(stmt).fetchall()]
+            return BlobContainersPage(
+                container_blob_uuids=uuids[:page_size],
+                more_available=len(uuids) > page_size)
+    except OperationalError as e:
+        LOG.with_fields({
+            'member_blob_uuid': member_blob_uuid,
+            'namespace': namespace
+        }).warning(f'MariaDB paged query failed for blob containers: {e}')
+        return None
+
+
+# =============================================================================
 # Blob Transfer Direct Access Functions
 # These provide direct MariaDB access for the database daemon.
 # =============================================================================
@@ -11663,6 +11785,69 @@ def _direct_delete_blob_transfers_for_blob(blob_uuid: str) -> int:
 
 
 # =============================================================================
+# Blob Entry gRPC Client Functions
+# =============================================================================
+
+def _grpc_get_blob_entries_page(
+        container_blob_uuid: UUID, namespace: str, page_size: int,
+        after_name: str = '') -> Optional[BlobEntriesPage]:
+    """Get one page of a container's entries via the database microservice.
+
+    Returns None on error (distinct from an empty page for no entries).
+    """
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.GetBlobEntriesRequest(
+            container_blob_uuid=str(container_blob_uuid),
+            namespace=namespace,
+            page_size=page_size,
+            after_name=after_name)
+        reply = _grpc_call(stub.GetBlobEntries, request)
+        return BlobEntriesPage(
+            entries=[
+                BlobEntry(
+                    container_blob_uuid=UUID(e.container_blob_uuid),
+                    namespace=e.namespace,
+                    name=e.name,
+                    member_blob_uuid=UUID(e.member_blob_uuid),
+                    offset=e.offset,
+                    length=e.length,
+                    created_at=e.created_at)
+                for e in reply.entries
+            ],
+            more_available=bool(reply.more_available))
+    except exceptions.DatabaseCallFailed as e:
+        _log_failed_read('GetBlobEntries', e,
+                         {'container_blob_uuid': container_blob_uuid})
+        return None
+
+
+def _grpc_get_blob_containers_page(
+        member_blob_uuid: UUID, namespace: str, page_size: int,
+        after_container_blob_uuid: Optional[UUID] = None
+) -> Optional[BlobContainersPage]:
+    """Get one page of a member's containers via the database microservice.
+
+    Returns None on error (distinct from an empty page for no containers).
+    """
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.GetBlobContainersRequest(
+            member_blob_uuid=str(member_blob_uuid),
+            namespace=namespace,
+            page_size=page_size,
+            after_container_blob_uuid=str(after_container_blob_uuid or ''))
+        reply = _grpc_call(stub.GetBlobContainers, request)
+        return BlobContainersPage(
+            container_blob_uuids=[UUID(u) for u in reply.container_blob_uuids],
+            more_available=bool(reply.more_available))
+    except exceptions.DatabaseCallFailed as e:
+        _log_failed_read('GetBlobContainers', e,
+                         {'member_blob_uuid': member_blob_uuid})
+        return None
+
+
+# =============================================================================
 # Blob Transfer gRPC Client Functions
 # These call the database microservice for blob transfer operations.
 # =============================================================================
@@ -11835,6 +12020,74 @@ def _grpc_delete_blob_transfers_for_blob(blob_uuid: str) -> int:
         # call rather than faking one (issue 3373).
         LOG.error(f'gRPC DeleteBlobTransfersForBlob failed: {e}')
         return -1
+
+
+# =============================================================================
+# Blob Entry Public API Functions
+# =============================================================================
+
+def get_blob_entries_page(
+        container_blob_uuid: UUID, namespace: str, page_size: int,
+        after_name: str = '') -> Optional[BlobEntriesPage]:
+    """Get one page of a container's entries in a namespace.
+
+    A page is never a complete answer: it can stop short of ``page_size``
+    at the server's byte budget, so only ``more_available`` says whether
+    the walk is finished. There is deliberately no wrapper which loops.
+
+    Entries are in ascending byte order of name. To walk them, start with
+    ``after_name`` '' and pass the last name of each page while
+    ``more_available`` is True.
+
+    Args:
+        container_blob_uuid: The blob whose members are wanted.
+        namespace: The namespace whose names are wanted.
+        page_size: The most entries to return, at least 1. Pages are never
+            larger than BLOB_ENTRY_PAGE_MAX_ROWS.
+        after_name: Only return names which sort after this one.
+
+    Returns:
+        A BlobEntriesPage, or None if the query failed (distinct from an
+        empty page, which means no matches).
+    """
+    if page_size < 1:
+        raise ValueError(f'page_size must be at least 1, not {page_size}')
+    if _use_database_service():
+        return _grpc_get_blob_entries_page(
+            container_blob_uuid, namespace, page_size, after_name=after_name)
+    return _direct_get_blob_entries_page(
+        container_blob_uuid, namespace, page_size, after_name=after_name)
+
+
+def get_blob_containers_page(
+        member_blob_uuid: UUID, namespace: str, page_size: int,
+        after_container_blob_uuid: Optional[UUID] = None
+) -> Optional[BlobContainersPage]:
+    """Get one page of the containers holding a member in a namespace.
+
+    Each container appears once. To walk them, pass the last uuid of each
+    page as ``after_container_blob_uuid`` while ``more_available`` is True.
+
+    Args:
+        member_blob_uuid: The member blob.
+        namespace: The namespace whose entries are considered.
+        page_size: The most uuids to return, at least 1. Pages are never
+            larger than BLOB_ENTRY_PAGE_MAX_ROWS.
+        after_container_blob_uuid: Only return uuids greater than this one.
+
+    Returns:
+        A BlobContainersPage, or None if the query failed (distinct from an
+        empty page, which means no matches).
+    """
+    if page_size < 1:
+        raise ValueError(f'page_size must be at least 1, not {page_size}')
+    if _use_database_service():
+        return _grpc_get_blob_containers_page(
+            member_blob_uuid, namespace, page_size,
+            after_container_blob_uuid=after_container_blob_uuid)
+    return _direct_get_blob_containers_page(
+        member_blob_uuid, namespace, page_size,
+        after_container_blob_uuid=after_container_blob_uuid)
 
 
 # =============================================================================

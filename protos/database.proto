@@ -209,6 +209,11 @@ service DatabaseService {
   rpc DeleteArtifactIndex (DeleteArtifactIndexRequest) returns (StatusReply) {}
   rpc DeleteAllArtifactIndexes (DeleteAllArtifactIndexesRequest) returns (DeleteCountReply) {}
 
+  // Blob Entry Listing Operations (MariaDB)
+  // Keyset paged reads of the named members of blob containers.
+  rpc GetBlobEntries (GetBlobEntriesRequest) returns (GetBlobEntriesReply) {}
+  rpc GetBlobContainers (GetBlobContainersRequest) returns (GetBlobContainersReply) {}
+
   // NetworkInterface Operations (MariaDB)
   // These manage NetworkInterface static values in MariaDB.
   rpc CreateNetworkInterface (CreateNetworkInterfaceRequest) returns (StatusReply) {}
@@ -3708,4 +3713,54 @@ message ReleaseNamespaceClaimHoldsReply {
   // per-dimension drift the clamp erased. Empty when nothing clamped, or
   // when the reply came from an sf-database predating the field.
   repeated CapacityClampDetail clamps = 5;
+}
+
+// Blob Entry and Chunk Operations (MariaDB)
+
+// One named member of a blob container, in one namespace's view.
+message BlobEntry {
+  string container_blob_uuid = 1;
+  string namespace = 2;
+  string name = 3;
+  string member_blob_uuid = 4;
+  uint64 offset = 5;
+  uint64 length = 6;
+  double created_at = 7;      // Unix timestamp
+}
+
+// One run of a composite blob's bytes which is stored as another blob.
+message BlobChunk {
+  string blob_uuid = 1;
+  uint64 offset = 2;
+  uint64 length = 3;
+  string chunk_blob_uuid = 4;
+}
+
+message GetBlobEntriesRequest {
+  string container_blob_uuid = 1;
+  string namespace = 2;
+  uint32 page_size = 3;       // Must be at least 1: there is no unbounded read
+  // Keyset cursor: return names after this one. '' means from the start.
+  string after_name = 4;
+}
+
+message GetBlobEntriesReply {
+  repeated BlobEntry entries = 1;   // In ascending byte order of name
+  // The page stopped early, at page_size rows or at the server's byte
+  // budget, so it may be shorter than page_size and still not be the last.
+  bool more_available = 2;
+}
+
+message GetBlobContainersRequest {
+  string member_blob_uuid = 1;
+  string namespace = 2;
+  uint32 page_size = 3;       // Must be at least 1: there is no unbounded read
+  // Keyset cursor: return containers after this one. '' means from the start.
+  string after_container_blob_uuid = 4;
+}
+
+message GetBlobContainersReply {
+  // Each container once, however many names the member has in it.
+  repeated string container_blob_uuids = 1;
+  bool more_available = 2;
 }

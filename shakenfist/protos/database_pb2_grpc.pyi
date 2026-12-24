@@ -226,6 +226,11 @@ class DatabaseServiceStub:
     GetAllArtifactIndexes: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetAllArtifactIndexesRequest, _database_pb2.GetAllArtifactIndexesReply]
     DeleteArtifactIndex: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteArtifactIndexRequest, _database_pb2.StatusReply]
     DeleteAllArtifactIndexes: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteAllArtifactIndexesRequest, _database_pb2.DeleteCountReply]
+    GetBlobEntries: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetBlobEntriesRequest, _database_pb2.GetBlobEntriesReply]
+    """Blob Entry Listing Operations (MariaDB)
+    Keyset paged reads of the named members of blob containers.
+    """
+    GetBlobContainers: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetBlobContainersRequest, _database_pb2.GetBlobContainersReply]
     CreateNetworkInterface: _grpc.UnaryUnaryMultiCallable[_database_pb2.CreateNetworkInterfaceRequest, _database_pb2.StatusReply]
     """NetworkInterface Operations (MariaDB)
     These manage NetworkInterface static values in MariaDB.
@@ -684,6 +689,11 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     GetAllArtifactIndexes: _aio.UnaryUnaryMultiCallable[_database_pb2.GetAllArtifactIndexesRequest, _database_pb2.GetAllArtifactIndexesReply]  # type: ignore[assignment]
     DeleteArtifactIndex: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteArtifactIndexRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     DeleteAllArtifactIndexes: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteAllArtifactIndexesRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
+    GetBlobEntries: _aio.UnaryUnaryMultiCallable[_database_pb2.GetBlobEntriesRequest, _database_pb2.GetBlobEntriesReply]  # type: ignore[assignment]
+    """Blob Entry Listing Operations (MariaDB)
+    Keyset paged reads of the named members of blob containers.
+    """
+    GetBlobContainers: _aio.UnaryUnaryMultiCallable[_database_pb2.GetBlobContainersRequest, _database_pb2.GetBlobContainersReply]  # type: ignore[assignment]
     CreateNetworkInterface: _aio.UnaryUnaryMultiCallable[_database_pb2.CreateNetworkInterfaceRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     """NetworkInterface Operations (MariaDB)
     These manage NetworkInterface static values in MariaDB.
@@ -1889,6 +1899,23 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _database_pb2.DeleteAllArtifactIndexesRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_database_pb2.DeleteCountReply, _abc.Awaitable[_database_pb2.DeleteCountReply]]: ...
+
+    @_abc_1.abstractmethod
+    def GetBlobEntries(
+        self,
+        request: _database_pb2.GetBlobEntriesRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.GetBlobEntriesReply, _abc.Awaitable[_database_pb2.GetBlobEntriesReply]]:
+        """Blob Entry Listing Operations (MariaDB)
+        Keyset paged reads of the named members of blob containers.
+        """
+
+    @_abc_1.abstractmethod
+    def GetBlobContainers(
+        self,
+        request: _database_pb2.GetBlobContainersRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.GetBlobContainersReply, _abc.Awaitable[_database_pb2.GetBlobContainersReply]]: ...
 
     @_abc_1.abstractmethod
     def CreateNetworkInterface(

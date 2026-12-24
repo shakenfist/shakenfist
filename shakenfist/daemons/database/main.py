@@ -5624,6 +5624,85 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
 
     # Artifact Index Operations (MariaDB)
 
+    def GetBlobEntries(
+        self,
+        request: database_pb2.GetBlobEntriesRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.GetBlobEntriesReply:
+        """Get one page of a blob container's entries.
+
+        An empty reply must mean "there are no entries", never "the read
+        failed", so a failure sets a status instead.
+        """
+        try:
+            self.monitor.counters['get_blob_entries'].inc()
+            if request.page_size < 1:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details('page_size must be at least 1')
+                return database_pb2.GetBlobEntriesReply()
+            page = mariadb._direct_get_blob_entries_page(
+                UUID(request.container_blob_uuid), request.namespace,
+                request.page_size, after_name=request.after_name)
+            if page is None:
+                context.set_code(grpc.StatusCode.UNAVAILABLE)
+                context.set_details('blob entry read failed')
+                return database_pb2.GetBlobEntriesReply()
+            return database_pb2.GetBlobEntriesReply(
+                entries=[
+                    database_pb2.BlobEntry(
+                        container_blob_uuid=str(e.container_blob_uuid),
+                        namespace=e.namespace,
+                        name=e.name,
+                        member_blob_uuid=str(e.member_blob_uuid),
+                        offset=e.offset,
+                        length=e.length,
+                        created_at=e.created_at)
+                    for e in page.entries
+                ],
+                more_available=page.more_available)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database GetBlobEntries failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('GetBlobEntries'))
+            return database_pb2.GetBlobEntriesReply()
+
+    def GetBlobContainers(
+        self,
+        request: database_pb2.GetBlobContainersRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.GetBlobContainersReply:
+        """Get one page of the containers holding a member blob.
+
+        As for GetBlobEntries, a failure sets a status rather than
+        answering with an empty page.
+        """
+        try:
+            self.monitor.counters['get_blob_containers'].inc()
+            if request.page_size < 1:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details('page_size must be at least 1')
+                return database_pb2.GetBlobContainersReply()
+            after = request.after_container_blob_uuid
+            page = mariadb._direct_get_blob_containers_page(
+                UUID(request.member_blob_uuid), request.namespace,
+                request.page_size,
+                after_container_blob_uuid=UUID(after) if after else None)
+            if page is None:
+                context.set_code(grpc.StatusCode.UNAVAILABLE)
+                context.set_details('blob container read failed')
+                return database_pb2.GetBlobContainersReply()
+            return database_pb2.GetBlobContainersReply(
+                container_blob_uuids=[
+                    str(u) for u in page.container_blob_uuids],
+                more_available=page.more_available)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database GetBlobContainers failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('GetBlobContainers'))
+            return database_pb2.GetBlobContainersReply()
+
     def CreateArtifactIndex(
         self,
         request: database_pb2.CreateArtifactIndexRequest,
@@ -7351,6 +7430,8 @@ class Monitor(daemon.WorkerPoolDaemon):
             # MariaDB blob operations
             'create_blob', 'get_blob', 'get_all_blob_uuids', 'delete_blob',
             'update_blob',
+            # MariaDB blob entry operations
+            'get_blob_entries', 'get_blob_containers',
             # MariaDB DnsMasq operations
             'create_dnsmasq', 'get_dnsmasq', 'get_dnsmasqs', 'delete_dnsmasq',
             'update_dnsmasq',

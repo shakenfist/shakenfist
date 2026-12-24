@@ -659,6 +659,16 @@ class DatabaseServiceStub:
                 request_serializer=database__pb2.DeleteAllArtifactIndexesRequest.SerializeToString,
                 response_deserializer=database__pb2.DeleteCountReply.FromString,
                 _registered_method=True)
+        self.GetBlobEntries = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/GetBlobEntries',
+                request_serializer=database__pb2.GetBlobEntriesRequest.SerializeToString,
+                response_deserializer=database__pb2.GetBlobEntriesReply.FromString,
+                _registered_method=True)
+        self.GetBlobContainers = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/GetBlobContainers',
+                request_serializer=database__pb2.GetBlobContainersRequest.SerializeToString,
+                response_deserializer=database__pb2.GetBlobContainersReply.FromString,
+                _registered_method=True)
         self.CreateNetworkInterface = channel.unary_unary(
                 '/shakenfist.protos.DatabaseService/CreateNetworkInterface',
                 request_serializer=database__pb2.CreateNetworkInterfaceRequest.SerializeToString,
@@ -2067,6 +2077,20 @@ class DatabaseServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def DeleteAllArtifactIndexes(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetBlobEntries(self, request, context):
+        """Blob Entry Listing Operations (MariaDB)
+        Keyset paged reads of the named members of blob containers.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetBlobContainers(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -3530,6 +3554,16 @@ def add_DatabaseServiceServicer_to_server(servicer, server):
                     servicer.DeleteAllArtifactIndexes,
                     request_deserializer=database__pb2.DeleteAllArtifactIndexesRequest.FromString,
                     response_serializer=database__pb2.DeleteCountReply.SerializeToString,
+            ),
+            'GetBlobEntries': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetBlobEntries,
+                    request_deserializer=database__pb2.GetBlobEntriesRequest.FromString,
+                    response_serializer=database__pb2.GetBlobEntriesReply.SerializeToString,
+            ),
+            'GetBlobContainers': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetBlobContainers,
+                    request_deserializer=database__pb2.GetBlobContainersRequest.FromString,
+                    response_serializer=database__pb2.GetBlobContainersReply.SerializeToString,
             ),
             'CreateNetworkInterface': grpc.unary_unary_rpc_method_handler(
                     servicer.CreateNetworkInterface,
@@ -7507,6 +7541,60 @@ class DatabaseService:
             '/shakenfist.protos.DatabaseService/DeleteAllArtifactIndexes',
             database__pb2.DeleteAllArtifactIndexesRequest.SerializeToString,
             database__pb2.DeleteCountReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetBlobEntries(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/GetBlobEntries',
+            database__pb2.GetBlobEntriesRequest.SerializeToString,
+            database__pb2.GetBlobEntriesReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetBlobContainers(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/GetBlobContainers',
+            database__pb2.GetBlobContainersRequest.SerializeToString,
+            database__pb2.GetBlobContainersReply.FromString,
             options,
             channel_credentials,
             insecure,
