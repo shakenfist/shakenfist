@@ -4142,6 +4142,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -16768,14 +16796,15 @@ index where an extent is at fault:</p>
   64 KiB and 1 MiB is refused here and converted there. The refusal
   replaces silent truncation, which dropped any extent line past
   the old 8 KiB cap (#1158).</li>
-<li><strong>A descriptor that is not a regular file.</strong> A path whose
-  descriptor text sits on a block or character device is refused
-  with "VMDK descriptor '<em>path</em>' is not a regular file", where
+<li><strong>A descriptor that is not a regular file.</strong> The descriptor peek
+  treats a block or character device as not a descriptor at all, so
+  one whose text sits on a device is not read as one: it falls
+  through to ordinary format detection and is refused there, where
   qemu-img reads the device. Only a regular file has the length
-  the bound above is measured against. This does not rescue a FIFO
-  named as the input: the input is opened twice before a
-  descriptor is looked for, so a FIFO blocks in <code>open</code> with no
-  timeout (#1173).</li>
+  the bound above is measured against. A FIFO named as the input is
+  a separate answer: it is refused before any open, by the argument
+  gate described in
+  <a href="/components/instar/security/#what-a-path-may-name">docs/security.md</a> (#1173).</li>
 </ul>
 <p>The other two are caught in the guest as the extent's own header
 is read, so the operation fails rather than printing a message

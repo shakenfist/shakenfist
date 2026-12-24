@@ -4142,6 +4142,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -16063,7 +16091,7 @@ refused command has touched nothing.</p>
 <tr>
 <td><a href="/components/instar/measure/"><code>measure</code></a></td>
 <td>the input image</td>
-<td></td>
+<td>a path-shaped <code>-o</code> key</td>
 </tr>
 <tr>
 <td><a href="/components/instar/map/"><code>map</code></a></td>
@@ -16093,7 +16121,7 @@ refused command has touched nothing.</p>
 <tr>
 <td><a href="/components/instar/create/"><code>create</code></a></td>
 <td></td>
-<td>the new image and <code>--backing</code></td>
+<td>the new image, <code>--backing</code>, and a path-shaped <code>-o</code> key</td>
 </tr>
 <tr>
 <td><a href="/components/instar/resize/"><code>resize</code></a></td>
@@ -16113,7 +16141,7 @@ refused command has touched nothing.</p>
 <tr>
 <td><a href="/components/instar/amend/"><code>amend</code></a></td>
 <td></td>
-<td>the image</td>
+<td>the image and a path-shaped <code>-o</code> key</td>
 </tr>
 <tr>
 <td><a href="/components/instar/bitmap/"><code>bitmap</code></a></td>
@@ -16131,6 +16159,16 @@ image it benches, so it is an in-place modification and is refused, while a
 read test is accepted. <code>check --repair</code> writes to the image it checked, so it
 is refused. <code>snapshot</code> accepts only when <code>--list</code> is given and none of the
 mutating flags are.</p>
+<p>A path-shaped <code>-o</code> key is one whose value names a file: <code>backing_file</code> and
+<code>data_file</code>, on the three subcommands that take <code>-o</code> at all. They are listed
+because <code>-o backing_file=</code> is merged over <code>--backing</code> after the command line
+has parsed, so the reference an operation ends up using is not on the command
+line as a flag. <code>data_file</code> is refused by each subcommand's own option parser
+today, as external data files are not implemented; the gate classifies it
+regardless, so that implementing it cannot quietly admit a URL. The
+neighbouring <code>data_file_raw</code> is not path-shaped -- in qcow2's option schema
+it is an on/off toggle saying whether the data file holds the raw image, so
+there is no path in it to refuse.</p>
 <p>Accepting is the whole of what this table says. It does not make a URL the
 right thing to pass: an operation that is not able to read a particular
 remote image still tells you why.</p>

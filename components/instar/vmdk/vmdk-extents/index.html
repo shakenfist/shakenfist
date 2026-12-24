@@ -4142,6 +4142,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -16987,8 +17015,10 @@ descriptor file is the only descriptor text a split image contains.</p>
   is decoded, a parser that is safe Rust over a slice, and a result
   that is only ever printed or compared with the file's length --
   never an offset or a length the host lays anything out with. Only a
-  regular file is opened, and with <code>O_NONBLOCK</code>, so a path the
-  descriptor named cannot block the host.
+  regular file is read, and the open carries <code>O_NONBLOCK</code>, so a path
+  the descriptor named cannot block the host. The file type comes from
+  an <code>fstat</code> of the descriptor the read uses, not from a <code>stat</code> of the
+  path before it, so the file examined is the file read.
   <code>read_sparse_extent_header</code> in <code>src/vmm/src/chain.rs</code> is the whole
   of it.
   The record of this as a deviation from "all format parsing runs

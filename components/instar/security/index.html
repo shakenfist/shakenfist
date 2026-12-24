@@ -4142,6 +4142,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -6134,6 +6162,17 @@
     <span class="md-ellipsis">
       
         The host/fetcher partition
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-a-path-may-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a path may name
       
     </span>
   </a>
@@ -16515,6 +16554,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#what-a-path-may-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a path may name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#concurrent-writers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -17138,6 +17188,7 @@ National Vulnerability Database record.</p>
 <li><a href="#the-kvm-sandbox">The KVM sandbox</a></li>
 <li><a href="#parser-vulnerability-containment">Parser vulnerability containment</a></li>
 <li><a href="#the-hostfetcher-partition">The host/fetcher partition</a></li>
+<li><a href="#what-a-path-may-name">What a path may name</a></li>
 <li><a href="#concurrent-writers">Concurrent writers</a></li>
 <li><a href="#format-auto-detection">Format auto-detection</a></li>
 <li><a href="#disclosed-vulnerabilities">Disclosed vulnerabilities</a></li>
@@ -17325,6 +17376,53 @@ resolution without anything noticing (see
 <a href="/components/instar/info/#known-limitation-a-source-pinned-by-its-modification-date-has-one-second-resolution">info.md</a>).
 And the partition says nothing about what the guest does with the bytes,
 which is the previous section's subject.</p>
+<h3 id="what-a-path-may-name">What a path may name<a class="headerlink" href="#what-a-path-may-name" title="Permanent link">&para;</a></h3>
+<p>Every path instar opens is either one the operator typed or one it read out
+of an image, and the two are trusted differently.</p>
+<p><strong>An argument must name something instar can read.</strong> A path naming a FIFO or
+a Unix socket is refused before anything is opened:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Error: "info: instar cannot read 'image.vmdk', because it is a named pipe: it holds no image, and opening one for reading waits for a writer with no timeout, so the command would hang rather than fail; pass a regular file or a device node"
+</code></pre></div>
+<p>The refusal is at the same gate that decides <a href="/components/instar/remote-input/#which-arguments-accept-a-url">which arguments accept a
+URL</a>, for the same reason and
+in the same place: before the first open. It is there rather than at any one
+open because a local input is opened three times over before a line of
+format code runs -- to measure it, to attach it, and to ask whether it is a
+VMDK descriptor -- and a read-only open of a FIFO waits for a writer with no
+timeout, so <code>instar info</code> on one used to hang with no output at all. A
+regular file and a device node both pass: <code>instar info /dev/sda</code> is a
+supported thing to do, and a device carries no length in its stat, which is
+why instar measures one by seeking it.</p>
+<p>Only the arguments an operation <em>reads</em> are tested. A FIFO named as an
+output is not refused here, because a read-write open of one returns rather
+than waiting: <code>create -f raw</code> on a FIFO fails at its <code>ftruncate</code> and leaves
+the node alone, which is behaviour the tests pin.</p>
+<p>A relative <code>-b</code> is tested where the operation will open it. <code>create</code>,
+<code>rebase</code> and <code>commit</code> each join one onto the directory of the image they
+work on, as <code>qemu-img</code> does, so the gate joins it the same way rather than
+stat'ing the cwd -- a file of that name in the cwd is not the file that will
+be opened, and the file beside the image is. Skipping the reference instead
+left <code>instar rebase -b base.qcow2 overlay.qcow2</code> hanging on a FIFO beside
+the overlay.</p>
+<p><strong>A path read out of an image is opened as the walk proved it.</strong> The
+allowlist walk establishes that every component of a backing path is
+symlink-free and inside the allowlist, and returns the physical path it
+proved. The open that follows is a second resolution of that name, so
+instar makes it with <code>openat2(RESOLVE_NO_SYMLINKS)</code>: a component that is a
+symlink by the time of the open fails the open instead of being followed
+out of the allowlist. The length the guest is given comes from that same
+descriptor rather than from another look at the path, so the geometry
+describes the file the guest reads. The default allowlist is the directory
+holding the image the operator pointed at, which in the "inspect an image
+someone sent me" case is a directory that whoever sent it may be able to
+write.</p>
+<p>The rule covers the chain's attachments, a VMDK descriptor read while the
+chain is discovered, the sparse extent headers a descriptor names, and the
+open <code>commit</code> writes a backing file through when it read the file out
+of the overlay rather than from <code>-b</code>. The
+rule's exception is the operator's own argument, which is opened as typed so
+that a symlinked image path keeps working. A kernel or sandbox policy that
+provides no <code>openat2</code> fails the open with an error saying so.</p>
 <h3 id="concurrent-writers">Concurrent writers<a class="headerlink" href="#concurrent-writers" title="Permanent link">&para;</a></h3>
 <p>The sandbox protects the host from an image's contents. It does not
 protect an image from a second writer, so every subcommand that writes
@@ -17333,7 +17431,7 @@ changes the image), <code>bitmap</code>, <code>check --repair</code>, <code>copy
 <code>create</code>, <code>convert</code>'s output and <code>dd</code>'s output -- takes an advisory
 write lock on it, as <code>qemu-img</code> does, and refuses to run when another
 process holds a conflicting lock:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Error: "Failed to get \"write\" lock on 'disk.qcow2': is another process using the image?"
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Error: "Failed to get \"write\" lock on 'disk.qcow2': is another process using the image?"
 </code></pre></div>
 <p>The quotes around the message, and the backslashes inside it, are how
 every fatal error leaves instar: it is printed escaped so that a name
@@ -17355,7 +17453,9 @@ for the same reason: a refusal on the last extent must not arrive with
 the first already destroyed.</p>
 <p>The list above is the set of subcommands that reach one of the five
 places the lock is taken, rather than a list maintained beside the code:
-<code>BackingStore::open</code> in write mode, <code>BackingStore::open_rw_existing</code>,
+<code>BackingStore::open</code> in write mode, <code>BackingStore::open_rw_file</code>
+(behind <code>open_rw_existing</code>, and called by <code>commit</code> with the descriptor
+its writability check opened),
 <code>BackingStore::open_concatenated_rw</code>, <code>CreatedOutputFiles::open_with</code>
 (behind <code>open</code> and <code>open_read_write</code>), and <code>run_resize_raw</code>, which
 resizes a raw image through its own descriptor because it preallocates
@@ -18035,7 +18135,7 @@ download arbitrary host files including <code>/etc/shadow</code> and authenticat
 pve(pmg)proxy and pve(pmg)daemon. Unprivileged accounts can achieve SSRF and
 file disclosure.</p>
 <p><strong>Verification:</strong>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pveversion<span class="w"> </span>-v<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>libpve-http-server-perl
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pveversion<span class="w"> </span>-v<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>libpve-http-server-perl
 </code></pre></div></p>
 <hr />
 <h3 id="cve-2023-43320-two-factor-authentication-bypass">CVE-2023-43320 - Two-Factor Authentication Bypass<a class="headerlink" href="#cve-2023-43320-two-factor-authentication-bypass" title="Permanent link">&para;</a></h3>
@@ -18090,7 +18190,7 @@ file disclosure.</p>
 <p><strong>Description:</strong> VM images built with Kubernetes Image Builder retain default
 credentials from the build process.</p>
 <p><strong>Mitigation:</strong>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>usermod<span class="w"> </span>-L<span class="w"> </span>builder
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>usermod<span class="w"> </span>-L<span class="w"> </span>builder
 </code></pre></div></p>
 <hr />
 <h2 id="image-format-specific-issues">Image Format Specific Issues<a class="headerlink" href="#image-format-specific-issues" title="Permanent link">&para;</a></h2>
@@ -18194,38 +18294,38 @@ option, <code>[conductor]conductor_always_validates_images</code>". It also adds
 conversion enabled are affected."</p>
 <hr />
 <h2 id="vulnerability-timeline">Vulnerability Timeline<a class="headerlink" href="#vulnerability-timeline" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>2008: CVE-2008-2004    - Format probing vulnerability (qemu-img)
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>2014: CVE-2014-0143    - Multiple block driver integer overflows
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>      CVE-2014-0144    - Block driver input validation
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>      CVE-2014-0145    - Block driver logic errors
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>      CVE-2014-0146    - QCOW2 NULL pointer dereference
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>      CVE-2014-0147    - QCOW2 snapshot crash
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>      CVE-2014-0148    - VHDX BAT entry flaw
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>      CVE-2014-0222/3  - QCOW1 integer overflows
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>2015: CVE-2015-1851    - Cinder format guessing
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>      CVE-2015-3456    - VENOM (qemu FDC buffer overflow)
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>      CVE-2015-5162    - Resource exhaustion DoS
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>      CVE-2015-5163    - QCOW2 backing file disclosure
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>2018: CVE-2018-10908   - VDSM qemu-img resource exhaustion
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>2019: CVE-2019-3831    - VDSM privilege escalation
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>      CVE-2019-3879    - oVirt API authorization bypass
-<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>
-<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>2022: CVE-2022-35507   - Proxmox CRLF injection
-<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>      CVE-2022-35508   - Proxmox SSRF
-<a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>      CVE-2022-47951   - VMDK flat descriptor file access
-<a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a>
-<a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a>2023: CVE-2023-43320   - Proxmox 2FA bypass
-<a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a>
-<a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a>2024: CVE-2024-4467    - qemu-img info json:{} vulnerability
-<a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a>      CVE-2024-21545   - Proxmox API file read
-<a id="__codelineno-3-29" name="__codelineno-3-29" href="#__codelineno-3-29"></a>      CVE-2024-32498   - QCOW2 external data file access
-<a id="__codelineno-3-30" name="__codelineno-3-30" href="#__codelineno-3-30"></a>      CVE-2024-40767   - Incomplete fix regression
-<a id="__codelineno-3-31" name="__codelineno-3-31" href="#__codelineno-3-31"></a>      CVE-2024-44082   - Ironic image processing
-<a id="__codelineno-3-32" name="__codelineno-3-32" href="#__codelineno-3-32"></a>      CVE-2024-9486    - K8s Image Builder default credentials
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>2008: CVE-2008-2004    - Format probing vulnerability (qemu-img)
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>2014: CVE-2014-0143    - Multiple block driver integer overflows
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>      CVE-2014-0144    - Block driver input validation
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>      CVE-2014-0145    - Block driver logic errors
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>      CVE-2014-0146    - QCOW2 NULL pointer dereference
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>      CVE-2014-0147    - QCOW2 snapshot crash
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>      CVE-2014-0148    - VHDX BAT entry flaw
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>      CVE-2014-0222/3  - QCOW1 integer overflows
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>2015: CVE-2015-1851    - Cinder format guessing
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>      CVE-2015-3456    - VENOM (qemu FDC buffer overflow)
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>      CVE-2015-5162    - Resource exhaustion DoS
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>      CVE-2015-5163    - QCOW2 backing file disclosure
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>2018: CVE-2018-10908   - VDSM qemu-img resource exhaustion
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>2019: CVE-2019-3831    - VDSM privilege escalation
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>      CVE-2019-3879    - oVirt API authorization bypass
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>2022: CVE-2022-35507   - Proxmox CRLF injection
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a>      CVE-2022-35508   - Proxmox SSRF
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a>      CVE-2022-47951   - VMDK flat descriptor file access
+<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a>
+<a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a>2023: CVE-2023-43320   - Proxmox 2FA bypass
+<a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a>
+<a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a>2024: CVE-2024-4467    - qemu-img info json:{} vulnerability
+<a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a>      CVE-2024-21545   - Proxmox API file read
+<a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a>      CVE-2024-32498   - QCOW2 external data file access
+<a id="__codelineno-4-30" name="__codelineno-4-30" href="#__codelineno-4-30"></a>      CVE-2024-40767   - Incomplete fix regression
+<a id="__codelineno-4-31" name="__codelineno-4-31" href="#__codelineno-4-31"></a>      CVE-2024-44082   - Ironic image processing
+<a id="__codelineno-4-32" name="__codelineno-4-32" href="#__codelineno-4-32"></a>      CVE-2024-9486    - K8s Image Builder default credentials
 </code></pre></div>
 <hr />
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>

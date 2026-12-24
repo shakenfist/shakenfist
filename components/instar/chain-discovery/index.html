@@ -4142,6 +4142,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -16367,7 +16395,37 @@ as the input image are allowed.</p>
    result is "outside allowed paths", even if the absolute path does not
    exist. <code>instar commit</code> never uses the fallback for the file it writes
    into; see <a href="/components/instar/commit/#-b-resolution">Commit</a>.</li>
+<li>The file is opened with <code>openat2(RESOLVE_NO_SYMLINKS)</code>, which repeats
+   step 2's finding as a condition the kernel enforces at the moment of
+   the open. Validation returns a path, and the open is a second
+   resolution of that name, so a component replaced by a symlink in
+   between would otherwise be followed out of the allowlist; this way the
+   open fails instead. A component replaced by a different <em>real</em>
+   directory is not refused, and does not need to be: the path is still
+   one the allowlist admits. The length instar gives the guest comes from
+   that descriptor rather than from a third look at the path. A reference
+   naming a FIFO or a socket is refused as what it is, from the
+   descriptor the open returned, since neither holds an image (a FIFO is
+   not waited on: the open does not block, and a socket cannot be opened
+   at all); see <a href="/components/instar/security/#what-a-path-may-name">Security</a>.</li>
 </ol>
+<p>Which of those two opens a path gets is carried rather than inferred.
+<code>discover_backing_chain</code> is told the origin of the image it was handed --
+an argument for every caller but <code>commit</code>, which hands it a backing
+reference it has already resolved -- and sets it to walked at each hop it
+takes. A hop left tagged as an argument opens the reference by name and
+blocking, which is how a FIFO named as a backing file waited for a writer
+that never came; <code>tools/mutate-differencing.sh</code> restores exactly that in
+<code>vmm-chain-hop-origin-not-carried</code>, and the test it names fails by
+timing out.</p>
+<p>A chain carries the origin of its own top image for the same reason, rather
+than letting a reader take index 0 for an argument. <code>rebase</code> and <code>commit</code>
+each attach a parents-only sub-chain, built by stripping the top off a
+discovered chain: every entry of one, the first included, is a reference an
+image named. A writable slot is the place where the two rules disagree
+visibly, because such a slot is opened by name and so may only ever hold a
+path the operator typed; <code>vmm-chain-top-origin-derived-from-position</code>
+restores the positional rule and that refusal is what catches it.</p>
 <h3 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h3>
 <p>The allowlist can be configured via the config file:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># ~/.config/instar/config</span>

@@ -4514,6 +4514,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -16638,7 +16666,7 @@ the evidence of <a href="/components/andris/plans/PLAN-x11-desktop/"><code>PLAN-
 several phases of implementation, not one.</p>
 <h3 id="what-a-backend-has-to-supply">What a backend has to supply<a class="headerlink" href="#what-a-backend-has-to-supply" title="Permanent link">&para;</a></h3>
 <p>A backend supplies seven things
-(<code>andris/src/platform/mod.rs:579-880</code>), and three of them may be
+(<code>andris/src/platform/mod.rs:612-905</code>), and four of them may be
 declined outright:</p>
 <table>
 <thead>
@@ -16667,7 +16695,7 @@ declined outright:</p>
 <tr>
 <td><code>CursorSource</code></td>
 <td>Yield the cursor shape as it changes</td>
-<td>Yes -- the receiver is <code>Option&lt;Arc&lt;CursorShape&gt;&gt;</code>, so a backend may report <code>None</code> forever</td>
+<td>Yes -- the field is not <code>Option</code>, but the receiver is <code>watch::Receiver&lt;Option&lt;Arc&lt;CursorShape&gt;&gt;&gt;</code>, so a backend may report <code>None</code> forever</td>
 </tr>
 <tr>
 <td><code>DisplayControl</code></td>
@@ -16805,7 +16833,7 @@ is a portal interface, it is designed to be composed onto an
 existing RemoteDesktop session, and the GNOME backend on this host
 implements it.</p>
 <p>It is also, as documented, a good fit for andris's existing seam.
-<code>Clipboard</code> in <code>platform/mod.rs:723</code> is already a lease --
+<code>Clipboard</code> in <code>platform/mod.rs:766</code> is already a lease --
 <code>follow</code> and <code>unfollow</code>, paired as a <code>ClipboardLease</code> the
 session's agent holds, so the desktop's clipboard is read only
 while a client is asking for it. The portal's
@@ -16922,24 +16950,25 @@ and the survey changes what we know about all three:</p>
 <tr>
 <td><code>gnome-remote-desktop</code> headless</td>
 <td>Installed; <code>gnome-remote-desktop-headless.service</code> exists as a user unit and is <code>disabled</code></td>
-<td>One <code>systemctl --user enable</code> away. Creates a <em>virtual monitor</em> session, which is where #4380 says damage works. In this version <code>grdctl</code> offers RDP subcommands only -- andris would use the session it creates, not its protocol</td>
+<td><strong>Not a session source at all</strong>, which phase 1 established: its daemon is itself a client of Mutter's private <code>org.gnome.Mutter.ScreenCast</code>, so it consumes a session rather than creating one (<code>docs/wayland.md:218</code>). Phase 1 used it only as an RDP <em>viewer</em>, to put a screen in front of the consent dialog</td>
 </tr>
 <tr>
-<td><code>mutter --headless --virtual-monitor</code></td>
-<td><strong>The binary is not installed</strong>; only <code>libmutter-16-0</code> is</td>
-<td>Needs <code>apt install mutter</code>. Also a virtual monitor. Makes andris responsible for creating a desktop, which is a different product</td>
+<td>A headless GNOME Shell</td>
+<td><strong>Needs no package.</strong> <code>gnome-shell --wayland --headless --no-x11 --virtual-monitor WxH</code> is served by the installed <code>gnome-shell</code>, so the <code>mutter</code> binary is not required</td>
+<td>A virtual monitor, and the only candidate phase 1 measured. Makes andris responsible for creating a desktop, which is a different product</td>
 </tr>
 </tbody>
 </table>
-<p>The convergence is the most useful thing in this survey: the
-<code>xdg-desktop-portal-gnome</code> binary carries <code>RecordMonitor</code>,
+<p>The <code>xdg-desktop-portal-gnome</code> binary carries <code>RecordMonitor</code>,
 <code>RecordVirtual</code> and <code>RecordWindow</code>, so Mutter distinguishes a
-virtual monitor stream from a physical one at the API level; the
-damage report says virtual monitors are the case that works; and
-the candidate that creates a virtual monitor session is the one
-already installed and one command from running. If #4380 holds,
-all three point the same way, and the recommendation is
-<code>gnome-remote-desktop</code> headless.</p>
+virtual monitor stream from a physical one at the API level, and
+phase 1 measured that distinction rather than inferring it: on one
+headless session the virtual source averaged 0.72 of the screen
+where the monitor source reported a flat 1.0000
+(<code>docs/wayland.md:416</code>). What phase 1 did <em>not</em> measure is the
+physical monitor, which is the case #4380 is about, so the table
+above still has one untested row and it is the row the product
+question turns on. Phase 2 opens gate 1 to fill it.</p>
 <p>But that answer costs something, and the cost should be stated
 before the spike rather than discovered after it. A headless
 virtual-monitor session is not the desktop Mikal is logged into.
@@ -17031,14 +17060,14 @@ failure.</p>
    headless virtual-monitor session, and the console case is
    untested. The choice decides whether andris is still "attaching
    to a desktop that exists" or has become responsible for creating
-   one; phase 2 is where Mikal decides. One
-   complication found on 2026-12-22: the only <code>seat0</code> session is
-   the lightdm greeter, and Mikal reaches this host over XRDP and
-   Kasm, which serve the xrdp X display rather than the console.
-   Whether a console GNOME Wayland login can be arranged at all
-   is itself open, and if it cannot then the physical-monitor
-   case is untestable here and the product question is settled by
-   what could be measured rather than by what is wanted.</li>
+   one; phase 2 is where Mikal decides. The complication
+   found on 2026-12-22 -- the only <code>seat0</code> session being the
+   lightdm greeter, and Mikal reaching this host over XRDP and
+   Kasm -- is a cost rather than a barrier: checked on 2026-12-23,
+   <code>lightdm</code> offers <code>gnome-wayland.desktop</code> and <code>card0-HDMI-A-1</code>
+   is connected with a 256-byte EDID advertising 3440x1440, so a
+   console Wayland login is arrangeable by being at the machine.
+   Phase 2 opens that gate rather than deciding without it.</li>
 <li><strong>Does a restore token survive a user-unit restart and a
    reboot, on this version?</strong> <code>persist_mode = 2</code> on
    <code>RemoteDesktop.SelectDevices</code>, the token stored and replayed.
@@ -17096,13 +17125,13 @@ and the phase that follows the verdict may renumber them.</p>
 <tr>
 <td>1. Spike: pixels, damage, input, consent</td>
 <td><a href="/components/andris/plans/PLAN-wayland-phase-01-spike/">PLAN-wayland-phase-01-spike.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>9093e4c</td>
 </tr>
 <tr>
 <td>2. The session source, and the verdict</td>
-<td>PLAN-wayland-phase-02-verdict.md</td>
-<td>Not started</td>
+<td><a href="/components/andris/plans/PLAN-wayland-phase-02-verdict/">PLAN-wayland-phase-02-verdict.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -17145,7 +17174,14 @@ can quietly be answered wrong.</p>
 <p>Open the RemoteDesktop and ScreenCast portals against a GNOME 48.7
 session, take a PipeWire stream, and answer, with a running
 program and against each of the three session sources in open
-question 3:</p>
+question 3.</p>
+<p><strong>What phase 1 actually did</strong>, recorded here because the list below
+is what it set out to do: it ran against one source, a headless
+<code>gnome-shell</code> virtual monitor of its own making. It eliminated
+<code>gnome-remote-desktop</code> by reading it rather than by measuring it,
+and never opened gate 1, so the physical monitor is untested. The
+answers are <a href="/components/andris/wayland/"><code>docs/wayland.md</code></a> and the gaps are
+phase 2's inputs. The questions as set:</p>
 <ul>
 <li><strong>Does <code>SPA_META_VideoDamage</code> arrive, are the regions real,
   and are they sound?</strong> The test that matters is not "is the
@@ -17183,8 +17219,11 @@ question 3:</p>
 <p>Output: a document in <code>docs/</code>, and for each question an answer
 that names what was run, on what version, on what date.</p>
 <h3 id="phase-2-the-session-source-and-the-verdict">Phase 2: The session source, and the verdict<a class="headerlink" href="#phase-2-the-session-source-and-the-verdict" title="Permanent link">&para;</a></h3>
-<p>The decision phase, and the one that needs Mikal. It takes phase
-1's findings and produces three things:</p>
+<p>The decision phase, and the one that needs Mikal. It was written
+as a phase that only weighs phase 1's findings; phase 1 left the
+physical-monitor case unmeasured, so phase 2 measures it first and
+then decides. It takes phase 1's findings plus its own measurement
+and produces three things:</p>
 <ol>
 <li>A recommendation on the session source, with the product
    consequence stated plainly: whether andris on Wayland shares
@@ -17198,7 +17237,11 @@ that names what was run, on what version, on what date.</p>
    <code>Complete</code> after the push audit rather than <code>Abandoned</code>: the
    verdict was the deliverable.</li>
 </ol>
-<p>No code. Phases 3 onwards are planned only if this phase says to.</p>
+<p>No <em>backend</em> code, and nothing under <code>andris/</code>. The phase does
+run the spike again, against a session source phase 1 never
+reached, which may need changes to <code>scripts/wayland-spike/</code>;
+those are the spike's, not andris's. Phases 3 onwards are planned
+only if this phase says to.</p>
 <h3 id="phase-3-capture-and-damage">Phase 3: Capture and damage<a class="headerlink" href="#phase-3-capture-and-damage" title="Permanent link">&para;</a></h3>
 <p><code>DisplayGeometry</code> and <code>ScreenSource</code>: open the portal session,
 take the PipeWire stream, copy each buffer into a framebuffer of
@@ -17238,7 +17281,7 @@ component table, and an e2e lane -- which per open question 8 may
 be the hardest part of this phase rather than an afterthought.</p>
 <p>As of 2026-12-22 there is nothing to mirror: that phase was
 planned but its code never landed, PR #173 having merged only its
-four planning commits, so <code>platform/mod.rs:66</code> still has
+four planning commits, so <code>platform/mod.rs:67</code> still has
 <code>pub mod x11;</code> unconditionally and <code>qemu</code> is the crate's only
 feature. Either this phase waits for it or it builds the seam
 itself, and whoever plans it decides which.</p>
@@ -17796,6 +17839,15 @@ deliverable.</p>
   platform tests the server against a backend; nothing tests a
   backend against the traits' contract. Three backends was
   tolerable, four is not.</li>
+<li><strong><code>InputSink::lock_state</code> has no answer on libei.</strong> Phase 1
+  injected Caps Lock and never received an <code>ei_keyboard.modifiers</code>
+  event, so the mask stayed zero, and Scroll Lock is bound to no
+  modifier at all (<code>docs/wayland.md:587</code>). The trait requires lock
+  state to be read, not just written, and <code>server/inputs.rs:89</code>
+  reads it. Whether this is a reis gap, a Mutter gap or a protocol
+  one was not established. Phase 4 either answers it or the backend
+  ships with lock state it cannot read, which is a named
+  limitation and not a silent one.</li>
 <li><strong>Sharing a session created by something else.</strong> If the verdict
   is that only virtual-monitor sessions give real damage, then
   "share the desktop I am logged into" stays unsolved on Wayland,
@@ -17803,12 +17855,19 @@ deliverable.</p>
   fix for #4380 is the obvious one.</li>
 </ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
-<p>None yet. The open issue list has not been scanned for this plan;
-it was scanned for
+<p>No pre-existing issue was adopted by this plan. The open issue list was scanned for this plan on
+2026-12-23, over 100 open issues: none concerns Wayland, the
+portals, PipeWire, libei or the cursor, and the only clipboard
+hits were #15 and three closed issues, none of them raised by
+this plan. It was scanned before for
 <a href="/components/andris/plans/PLAN-cross-platform/"><code>PLAN-cross-platform.md</code></a> on 2026-11-30,
 when none of the then-14 open issues was a portability bug. #15 is
 related and is recorded under <em>Future work</em> rather than adopted
 here.</p>
+<p>Phase 1 raised and fixed one: #217, "Nothing warns when the
+desktop's input method is advertised but dead", opened 2026-12-22
+while the spike was running and closed by #219
+(<code>docs/wayland.md:239</code>).</p>
 <p>Two upstream bugs are load-bearing for this plan and should be
 watched rather than fixed: Mutter #4380, the whole-screen damage
 report, and the KDE dropped-frame damage bug, which matters only
@@ -17823,15 +17882,23 @@ rather than to a repository. Each of these needs Mikal's go-ahead
 at the time, and none of them is implied by approval of the plan
 as a whole:</p>
 <ol>
-<li><strong>Starting a GNOME Wayland session on the host.</strong> The dogfood
+<li><strong>Starting a GNOME Wayland session at <code>seat0</code>.</strong> The dogfood
    desktop is an xrdp X11 session, and logging into a Wayland
-   session at the seat is not a thing a phase does on its own.</li>
+   session at the seat is not a thing a phase does on its own.
+   Phase 1 did not open this gate; phase 2 needs it, because it is
+   the only way to measure the physical-monitor case. It is
+   arrangeable rather than impossible: <code>lightdm</code> offers
+   <code>gnome-wayland.desktop</code>, and <code>card0-HDMI-A-1</code> is connected with
+   a valid EDID advertising 3440x1440. What it costs is Mikal
+   being at the machine, since XRDP and Kasm both serve the xrdp X
+   display and not the console.</li>
 <li><strong>Enabling <code>gnome-remote-desktop-headless.service</code></strong>, or any
    of the three <code>gnome-remote-desktop</code> user units, all of which
    are currently <code>disabled</code>.</li>
-<li><strong>Installing the <code>mutter</code> package</strong>, which phase 1 needs for
-   the third session-source candidate and which is not currently
-   installed.</li>
+<li>~~<strong>Installing the <code>mutter</code> package</strong>~~, which phase 1 turned
+   out not to need: <code>gnome-shell --wayland --headless --no-x11
+   --virtual-monitor</code> is served by the installed <code>gnome-shell</code>,
+   so this gate was never opened and is now redundant.</li>
 <li><strong>Rebooting the host</strong>, which is the only way to answer open
    question 4 honestly.</li>
 <li><strong>The verdict itself</strong>, in phase 2, including the product

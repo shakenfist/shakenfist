@@ -157,6 +157,10 @@
          <lastmod>2026-12-24</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-wayland-phase-02-verdict/</loc>
+         <lastmod>2026-12-24</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/andris/plans/PLAN-wayland/</loc>
          <lastmod>2026-12-24</lastmod>
     </url>
@@ -606,6 +610,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/development/audits/test-coverage/</loc>
+         <lastmod>2026-12-24</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/development/audits/test-tooling-separation/</loc>
          <lastmod>2026-12-24</lastmod>
     </url>
     <url>

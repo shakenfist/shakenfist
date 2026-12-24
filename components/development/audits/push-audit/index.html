@@ -4287,6 +4287,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../test-coverage/" class="md-nav__link">
         
   
@@ -16069,6 +16097,11 @@
   <a href="/components/development/audits/python-version/">python-version</a> and
   <a href="/components/development/audits/test-coverage/">test-coverage</a> audits for the policies they
   enforce);</li>
+<li>embed the current <strong><code>test-tooling-separation</code></strong> shared block beside
+  <code>functional-test-coverage</code> -- tests of a repository's own machinery
+  are kept apart from tests of what it ships (see the
+  <a href="/components/development/audits/test-tooling-separation/">test-tooling-separation</a> audit, which
+  measures the cases a parse can see);</li>
 <li>keep every embedded block verbatim and at the current version; and</li>
 <li>be <strong>referenced from <code>AGENTS.md</code></strong>, so a session can discover it.</li>
 </ul>
@@ -16136,6 +16169,14 @@ independently in each repository -- several still told the
 documentation reviewer that "<code>README.md</code> reflects any new features",
 which is the exact feedback loop that bloats READMEs.</p>
 <h3 id="recently-enforced">Recently enforced<a class="headerlink" href="#recently-enforced" title="Permanent link">&para;</a></h3>
+<p><strong><code>test-tooling-separation</code> became a required block on 2026-12-24</strong>,
+with the <a href="/components/development/audits/test-tooling-separation/">test-tooling-separation</a>
+criterion that it carries the judgment half of. Every repository with
+a <code>PUSH-AUDIT.md</code> is non-compliant from the next run, and the fix is a
+verbatim copy of
+<code>templates/shared-blocks/test-tooling-separation.md</code>. A repository the
+criterion does not apply to still carries the block, which says when
+it does not apply.</p>
 <p><strong><code>log-context</code> became a required block on 2026-12-23.</strong> It was
 prompted by kerbside's gRPC servicer, which was handed the client's
 address and connection reference with every authorization request and

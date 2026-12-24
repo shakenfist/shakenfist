@@ -4142,6 +4142,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -16044,7 +16072,7 @@ deliberately broken emitter is not guarding what its name says it
 guards. See the VHD and VHDX notes in
 <a href="/components/instar/chain-config/#format-specific-notes">chain-config.md</a> for the
 composing path being guarded.</p>
-<p>There are <strong>285 cases</strong>, in twenty-five groups. The prose below
+<p>There are <strong>294 cases</strong>, in twenty-six groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, <code>EXPECTED_CASES</code> and the case count the script itself reports
@@ -16105,6 +16133,10 @@ total, so it is the figure to re-derive if two numbers disagree.</p>
 <td style="text-align: right;">7</td>
 </tr>
 <tr>
+<td>host-side open discipline</td>
+<td style="text-align: right;">9</td>
+</tr>
+<tr>
 <td>split descriptor</td>
 <td style="text-align: right;">7</td>
 </tr>
@@ -16162,7 +16194,7 @@ total, so it is the figure to re-derive if two numbers disagree.</p>
 </tr>
 <tr>
 <td><strong>total</strong></td>
-<td style="text-align: right;"><strong>285</strong></td>
+<td style="text-align: right;"><strong>294</strong></td>
 </tr>
 </tbody>
 </table>
@@ -16460,6 +16492,58 @@ descriptor declares, so a FIFO, a block device or a character device
 among the extents would contribute its whole span as zero padding and
 the read would succeed -- a wrong answer reported as a success, where
 qemu-img cannot get the node's length and errors out.</p>
+<p>Then <strong>9 host-side open discipline cases</strong>, on the places where the
+host opens a path an image chose, and on the gate that stands in front of
+the ones it did not. The first restores the open-by-name of
+the backing file <code>commit</code> probes for writability, which with no <code>-b</code> is
+the overlay's own recorded reference: the probe then answers for
+whatever a symlink planted since the allowlist walk points at, and the
+commit writes somewhere else. The second drops the read side of the
+<code>data_file</code> classification, which is what keeps a FIFO named as an
+external data file from reaching the blocking open the argument gate
+exists to close; the key is refused by every parser today, so the case
+guards the classification rather than a live path. The third tags a hop
+the walk took <code>Argument</code> rather than <code>Walked</code>, which is how every path
+in a chain was treated before the origin was carried: the probe of that
+image opens the reference by name and blocking, so a FIFO named as a
+backing file waits there for a writer. It is the only case in the group
+caught by a hang rather than by a verdict -- the test's timeout is the
+assertion, which is also why it is the group's slowest.</p>
+<p>The fourth makes the argument gate skip a relative backing reference
+instead of stat'ing it beside the image the operation will resolve it
+against. That is the state in which <code>rebase -b base.qcow2 overlay.qcow2</code>
+reached the chain probe with a FIFO of that name beside the overlay and
+blocked there: the same hang as the third case, through the one argument
+shape the gate did not resolve. The fifth derives a chain image's origin
+from its position rather than reading it off the chain, which calls index
+0 an argument in every chain -- including the parents-only sub-chain
+<code>rebase</code> attaches, whose first entry is a reference an image named. Both
+are caught by a verdict, because the path a writable slot is refused on is
+where the position rule and the carried one disagree observably. The sixth
+zeroes the length a VMDK descriptor resolution reports for the descriptor
+itself, which is what a re-open of the name reported when it failed; nothing
+read that field before the case was written, because <code>info --chain</code>
+re-measures a descriptor where it prints it and the guest's own device table
+is the only other reader.</p>
+<p>The last three concern the open of a walked or argument path. The seventh canonicalises a
+walked top again inside chain discovery, which is the second,
+symlink-following resolution of the name the allowlist walk already proved
+and handed over physical; <code>commit</code> with no <code>-b</code> is the caller that arrives
+that way, so a symlink planted at the proved backing path between the walk
+and the discovery was followed and the file behind it attached for reading.
+The eighth flattens the descriptor peek's open failure back to "not a
+descriptor" for a walked path as well as an argument, which hides a kernel
+without <code>openat2</code>, a seccomp policy that blocks it, and that same planted
+symlink -- the caller then reads the path as an ordinary image and detects
+its format from bytes nothing managed to read. Both are caught by the same
+test, which separates them by the error it demands: the seventh reaches the
+guest probe at all, and the eighth reaches it with the peek's answer
+already thrown away. The ninth opens an argument's input by name again
+instead of through the shared image opener, so the file type is taken from
+the argument gate's earlier <code>stat</code> rather than from the descriptor; a
+regular file swapped for a FIFO in between then reaches a blocking open
+with the gate's protection already spent, and the test's timeout is again
+the assertion.</p>
 <p>Then <strong>7 split-descriptor cases</strong>, on the emitter that writes a
 <code>twoGbMaxExtentSparse</code> or <code>twoGbMaxExtentFlat</code> descriptor. The
 descriptor is compared byte for byte against what every pinned qemu-img

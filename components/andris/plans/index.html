@@ -4204,6 +4204,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -15916,7 +15944,7 @@ belongs in the plan itself rather than in this table.</p>
 <td><a href="/components/andris/plans/PLAN-wayland/">Serve a GNOME Wayland desktop</a></td>
 <td>Whether andris can serve a GNOME Wayland desktop, decided from a running program rather than from documentation -- the portal and PipeWire capture path, libei input, and the risks that decide it: whether Mutter reports damage that is fine-grained and, the survey having added this, sound rather than merely present, and whether a portal consent survives a reboot -- and then the backend if the verdict earns it</td>
 <td>In progress</td>
-<td><a href="/components/andris/plans/PLAN-wayland-phase-01-spike/">1. Spike: pixels, damage, input, consent</a> (a spike against the portal, PipeWire, libei and clipboard paths, answering open questions 1 to 6 from a running program; the survey recovered Mutter #4380 from search results -- whole-screen damage on a physical monitor, working on a virtual one, with a source-level mechanism in GNOME 48 -- and found a worse failure mode that FreeRDP reports, damage that omits changed regions, so the phase measures soundness and not only coarseness; still no Wayland session exists on the host and the portal exports no ScreenCast or RemoteDesktop interface at all until one does, so four of the master plan's five gates bear on this phase), 2. The session source, and the verdict (phase plan pending), 3. Capture and damage (phase plan pending), 4. Input through libei (phase plan pending), 5. The declinable three: cursor, clipboard, resize (phase plan pending), 6. Packaging, CI and the dogfood week (phase plan pending), 7. Push audit (phase plan pending)</td>
+<td><a href="/components/andris/plans/PLAN-wayland-phase-01-spike/">1. Spike: pixels, damage, input, consent</a> (complete, merged as 9093e4c: a spike against the portal, PipeWire, libei and clipboard paths, whose findings are <a href="/components/andris/wayland/">docs/wayland.md</a> and whose code merged as <code>scripts/wayland-spike/</code> outside the cargo workspace, andris itself unchanged. It created its own session rather than waiting for one -- <code>gnome-shell --wayland --headless --no-x11 --virtual-monitor</code>, which needs no package, so the master plan's third candidate and the gate to install <code>mutter</code> were both redundant -- and eliminated <code>gnome-remote-desktop</code> as a session source outright, its daemon being a client of Mutter's private <code>org.gnome.Mutter.ScreenCast</code> rather than a source. Damage on that headless session is sound, which was the risk that could have ended the plan: nothing changed outside a reported rectangle in either source, on 1,998 changed tiles for the virtual source and 3 for the monitor source. The two sources differ in coarseness exactly as the Mutter 48 source predicts, the virtual source averaging 0.72 of the screen against the monitor source's flat 1.0000. Restore tokens survive a capturing-process and a compositor restart, replaying in 10 ms against 13,978 ms for human consent. libei injection lands. Four questions were left open and are phase 2's inputs: the physical-monitor case, which is what #4380 is actually about and which went untested because gate 1 was never opened; the reboot half of the token question; <code>RequestClipboard</code> returning <code>Invalid state</code>; the cursor shape, whose metadata was negotiated on every buffer but never carried data; and libei reporting no <code>ei_keyboard.modifiers</code> event, so lock state cannot be read back), <a href="/components/andris/plans/PLAN-wayland-phase-02-verdict/">2. The session source, and the verdict</a> (the decision phase, replanned on 2026-12-23 as measure-then-decide rather than the pure weighing of phase 1's findings the master plan described, because phase 1 never opened gate 1 and so never measured the physical monitor -- the case Mutter #4380 is actually about and the only one that answers the product question of whether andris shares the operator's desktop or serves a parallel headless one. The planning session found that gate arrangeable rather than impossible, which the master plan had recorded as open: <code>lightdm</code> offers <code>gnome-wayland.desktop</code> and <code>card0-HDMI-A-1</code> is connected with a 3440x1440 EDID, so what it costs is Mikal being at the machine, and the reboot for open question 4 is combined into the same trip. It needs no new spike code, <code>--source monitor</code> and the subcommands already existing, only a way to run the spike in a session it did not create. The survey also corrected the <code>## Situation</code> text at source, which still recommended <code>gnome-remote-desktop</code> headless in one place while open question 3 ruled it out in another, and struck gate 3 as redundant. Phase 1's clipboard, cursor and lock-state gaps are carried as named limitations rather than answered here, and the verdict is not accepted unless each has a home), 3. Capture and damage (phase plan pending), 4. Input through libei (phase plan pending), 5. The declinable three: cursor, clipboard, resize (phase plan pending), 6. Packaging, CI and the dogfood week (phase plan pending), 7. Push audit (phase plan pending)</td>
 </tr>
 <tr>
 <td>2026-12-22</td>

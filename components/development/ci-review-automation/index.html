@@ -4429,6 +4429,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/test-coverage/" class="md-nav__link">
         
   
@@ -16620,7 +16648,7 @@ a review that ended unusably is the contributor's next push.</p>
 </tr>
 <tr>
 <td><code>pr-review-publish.yml</code></td>
-<td>The <code>workflows:</code> list must name this repository's CI workflow</td>
+<td>The <code>workflows:</code> list must name this repository's CI workflow (and the comment above it may be rewritten)</td>
 <td>Posts a review the CI run staged as an artifact</td>
 </tr>
 </tbody>
@@ -16628,7 +16656,7 @@ a review that ended unusably is the contributor's next push.</p>
 <p><code>pr-re-review.yml</code> and <code>pr-retest.yml</code> are project-agnostic and copy
 directly. <code>pr-review-publish.yml</code> carries one edit: a <code>workflow_run</code>
 trigger's <code>workflows:</code> list takes no expression or variable, so it has
-to name the CI workflow literally. It is only useful where the
+to name the CI workflow literally; the template README has the detail. It is only useful where the
 reviewer stages a review rather than posting it, which today means a
 pull request from a fork.</p>
 <p><code>pr-retest.yml</code> dispatches <code>functional-tests.yml</code> unless the <code>RETEST_WORKFLOW</code>

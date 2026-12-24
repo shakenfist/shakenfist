@@ -4142,6 +4142,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/test-coverage/" class="md-nav__link">
         
   
@@ -17566,7 +17594,8 @@ have already been rejected by the scratch memory bounds check.</p>
    writing, and refuse with <code>Failed to get "write" lock</code> when it
    is held. That list is auditable by grep rather than by reading
    it: the lock is taken in <code>BackingStore::open</code> (write mode),
-   <code>BackingStore::open_rw_existing</code>,
+   <code>BackingStore::open_rw_file</code> (behind <code>open_rw_existing</code>, and called by
+   <code>commit</code> with the descriptor its writability check opened),
    <code>BackingStore::open_concatenated_rw</code>,
    <code>CreatedOutputFiles::open_with</code> and <code>run_resize_raw</code>, so the
    subcommands that lock are the ones reaching those five places

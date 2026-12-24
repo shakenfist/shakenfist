@@ -4246,6 +4246,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/test-tooling-separation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Test and tooling separation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/test-coverage/" class="md-nav__link">
         
   
@@ -16024,11 +16052,11 @@ criterion that compares everything outside a delimited
 per-repository customisation region is the next best, and is the shape
 <code>release-process</code> uses for its Rust half. "It is reviewed when someone
 notices" is not an answer, and a template whose README says nothing is
-the state this convention exists to end. A caller stub with one per-adopter line
-(<code>pr-review-publish.yml</code>'s <code>workflows:</code>) is a hybrid: copies are not
-byte-identical, so the right measure is a criterion comparing
-everything outside that line, as above; until one exists its README
-says so. A third shape exists for a
+the state this convention exists to end. A caller stub with one
+per-adopter line (<code>pr-review-publish.yml</code>'s <code>workflows:</code>) is a hybrid:
+copies are not byte-identical, so the right measure is a criterion
+comparing everything outside that line and the comment above it, as
+above; until one exists its README says so. A third shape exists for a
 template that ships no document: a criterion comparing inside
 delimited shared-wording regions. It is weaker than both, because it
 says nothing about text no block covers;
