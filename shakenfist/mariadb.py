@@ -72,6 +72,7 @@ from shakenfist.schema.artifact_attributes import ArtifactAttributesData
 from shakenfist.schema.artifact_data import ArtifactData
 from shakenfist.schema.artifact_index import ArtifactIndexData
 from shakenfist.schema.blob_attributes import BlobAttributesData
+from shakenfist.schema.blob_chunk import BlobChunk
 from shakenfist.schema.blob_data import BlobData
 from shakenfist.schema.mapping_rule_attributes import (
     MappingRuleAttributesData)
@@ -109,6 +110,7 @@ from shakenfist.schema.object_types import ObjectType
 from shakenfist.schema.operations.baseclusteroperation import ACTIVE_OPERATION_STATES
 from shakenfist.schema.operations.baseclusteroperation import TERMINAL_OPERATION_STATES
 from shakenfist.schema.relationship_types import RelationshipType
+from shakenfist.schema.sqlalchemy import _check_table_limits
 from shakenfist.schema.sqlalchemy import get_table_columns
 from shakenfist.schema.sqlalchemy import pydantic_to_sqlalchemy_table
 from shakenfist.schema.sqlalchemy import TABLE_CREATION_LOCK
@@ -553,6 +555,8 @@ _blobs_table: Optional[sa.Table] = None
 _blob_hashes_table: Optional[sa.Table] = None
 _blob_transfers_table: Optional[sa.Table] = None
 _blob_attributes_table: Optional[sa.Table] = None
+_blob_entries_table: Optional[sa.Table] = None
+_blob_chunks_table: Optional[sa.Table] = None
 _nodes_table: Optional[sa.Table] = None
 _node_attributes_table: Optional[sa.Table] = None
 _artifacts_table: Optional[sa.Table] = None
@@ -602,6 +606,8 @@ BLOBS_VERSION = 2
 BLOB_HASHES_VERSION = 2
 BLOB_TRANSFERS_VERSION = 2
 BLOB_ATTRIBUTES_VERSION = 1
+BLOB_ENTRIES_VERSION = 1
+BLOB_CHUNKS_VERSION = 1
 NODES_VERSION = 2
 NODE_ATTRIBUTES_VERSION = 4
 NAMESPACES_VERSION = 2
@@ -736,6 +742,8 @@ EXPECTED_SCHEMA_VERSIONS: dict[str, int] = {
     'blob_hashes': BLOB_HASHES_VERSION,
     'blob_transfers': BLOB_TRANSFERS_VERSION,
     'blob_attributes': BLOB_ATTRIBUTES_VERSION,
+    'blob_entries': BLOB_ENTRIES_VERSION,
+    'blob_chunks': BLOB_CHUNKS_VERSION,
     'nodes': NODES_VERSION,
     'node_attributes': NODE_ATTRIBUTES_VERSION,
     'namespaces': NAMESPACES_VERSION,
@@ -4169,6 +4177,206 @@ def _ensure_blob_attributes_schema(engine: sa.Engine) -> dict[str, Any]:
     }
 
 
+def _get_blob_entries_table() -> sa.Table:
+    """Get or create the blob_entries table definition.
+
+    One row per named member of a blob container: the container, the
+    namespace whose view the name belongs to, the name, and the blob
+    which holds the member's bytes already extracted. The range the
+    member covers may overlap another member's or leave gaps, because a
+    container describes bytes which already exist rather than defining
+    what they are.
+
+    Only ``member_blob_uuid`` is a reference *to* a blob. A container's
+    own rows do not keep the container alive.
+
+    The table is built here rather than from its Pydantic model because
+    ``pydantic_to_sqlalchemy_table()`` takes no collation, and ``name``
+    needs one. ``shakenfist.schema.blob_entry.BlobEntry`` is therefore a
+    DTO describing the row rather than the source of this table, and the
+    two take their column widths from the same constants so they cannot
+    disagree.
+
+    ``name`` is declared ``utf8mb4_nopad_bin`` and ``namespace``
+    deliberately declares nothing, which is not an inconsistency:
+
+    * ``name`` is data, and a deployment may be running any utf8mb4
+      default, which is all the version check looks at. Under
+      ``utf8mb4_general_ci``, or ``utf8mb4_uca1400_ai_ci`` which is
+      MariaDB's default from 11.4, ``Disk1.vmdk`` and ``disk1.vmdk``
+      are one primary key, so the second extraction is either refused
+      as a duplicate or silently answered with the other member's
+      entry. Every utf8mb4 collation but the ``_nopad_`` family also
+      ignores trailing spaces, and a trailing space is legal in a tar
+      member name, so plain ``utf8mb4_bin`` is not enough either.
+      Comparing bytes is what "is this the same entry name" means.
+    * ``namespace`` is matched against ``namespaces.name``, whose own
+      column is under the database default. A ``_bin`` column here
+      would compare case sensitively against a key whose table does
+      not, so a namespace whose stored spelling differed in case from
+      the spelling in a request would silently match no rows.
+      Inheriting the default makes this column track that one whatever
+      a given deployment's default is, and two namespaces differing
+      only in case or a trailing space cannot both exist, so there is
+      only ever one spelling to match.
+
+    The three secondary indexes each serve one access path which the
+    primary key cannot: finding every container a blob is a member of,
+    finding an existing entry for an exact byte range so a repeated
+    extraction reuses its member rather than copying it again, and
+    deleting a namespace's entries when the namespace goes. The last is
+    the only path which leads with ``namespace``, and without it that
+    delete is a table scan inside the namespace delete's transaction --
+    defensible while entries are single digits per container, and a
+    landmine on the largest deployment.
+    """
+    global _blob_entries_table
+    if _blob_entries_table is None:
+        with TABLE_CREATION_LOCK:
+            if _blob_entries_table is not None:
+                return _blob_entries_table
+            metadata = _get_metadata()
+
+            columns: list[sa.Column[Any]] = [
+                sa.Column('container_blob_uuid', uuid_column_type(),
+                          nullable=False),
+                sa.Column('namespace',
+                          sa.String(constants.NAMESPACE_NAME_MAX_LENGTH),
+                          nullable=False),
+                sa.Column('name',
+                          sa.String(constants.BLOB_ENTRY_NAME_MAX_LENGTH,
+                                    collation='utf8mb4_nopad_bin'),
+                          nullable=False),
+                sa.Column('member_blob_uuid', uuid_column_type(),
+                          nullable=False),
+                sa.Column('offset', sa.BigInteger(), nullable=False),
+                sa.Column('length', sa.BigInteger(), nullable=False),
+                sa.Column('created_at', sa.Double(), nullable=False),
+            ]
+            primary_key: tuple[str, ...] = (
+                'container_blob_uuid', 'namespace', 'name')
+            indexes: list[tuple[str, tuple[str, ...]]] = [
+                ('idx_blob_entries_member',
+                 ('member_blob_uuid', 'namespace', 'container_blob_uuid')),
+                ('idx_blob_entries_range',
+                 ('container_blob_uuid', 'offset', 'length')),
+                ('idx_blob_entries_namespace', ('namespace',)),
+            ]
+
+            # pydantic_to_sqlalchemy_table() checks every table it builds
+            # against MariaDB's row size and InnoDB's index key limits; a
+            # hand-built table gets that verdict only by asking for it,
+            # and this primary key is the one in the tree near the limit.
+            # The key has to be in the list passed here, spelled
+            # 'PRIMARY', because the check looks at the indexes it is
+            # given and works nothing out for itself: a key left out of
+            # the list is a check which cannot fail.
+            _check_table_limits('blob_entries', columns,
+                                [('PRIMARY', primary_key)] + indexes)
+
+            _blob_entries_table = sa.Table(
+                'blob_entries',
+                metadata,
+                *columns,
+                sa.PrimaryKeyConstraint(*primary_key),
+                *[sa.Index(name, *index_columns)
+                  for name, index_columns in indexes],
+            )
+    return _blob_entries_table
+
+
+def _ensure_blob_entries_schema(engine: sa.Engine) -> dict[str, Any]:
+    """Ensure the blob_entries table schema is up to date."""
+    table_name = 'blob_entries'
+    current_ver = _get_table_version(engine, table_name)
+    start_ver = current_ver
+    table = _get_blob_entries_table()
+
+    if current_ver <= 0:
+        LOG.info(f'Creating {table_name} table '
+                 f'(version {BLOB_ENTRIES_VERSION})')
+        table.metadata.create_all(engine, tables=[table], checkfirst=True)
+
+        with engine.connect() as conn:
+            for idx in table.indexes:
+                try:
+                    idx.create(conn, checkfirst=True)
+                except Exception as e:
+                    LOG.debug(f'Index {idx.name} creation skipped: {e}')
+
+        current_ver = BLOB_ENTRIES_VERSION
+        _set_table_version(engine, table_name, current_ver)
+
+    return {
+        'table': table_name,
+        'start_version': start_ver,
+        'end_version': current_ver,
+        'target_version': BLOB_ENTRIES_VERSION,
+        'migrated': start_ver != current_ver
+    }
+
+
+def _get_blob_chunks_table() -> sa.Table:
+    """Get or create the blob_chunks table definition.
+
+    The positional chunk list of a composite blob: one row per run of
+    bytes, saying which blob holds them. See ``BlobChunk`` for why the
+    rows of one blob tile it exactly where a container's entries do not,
+    and why the key is the byte offset itself.
+
+    Nothing writes a row yet. The table, its reverse index and the
+    reference count term which reads that index land together because a
+    blob named only by a chunk list must not be reapable the moment the
+    first writer appears, and a count term served by a table scan is not
+    a thing to put on the reaper's path later.
+    """
+    global _blob_chunks_table
+    if _blob_chunks_table is None:
+        with TABLE_CREATION_LOCK:
+            if _blob_chunks_table is not None:
+                return _blob_chunks_table
+            metadata = _get_metadata()
+            _blob_chunks_table = pydantic_to_sqlalchemy_table(
+                BlobChunk,
+                'blob_chunks',
+                metadata,
+                primary_key_fields=['blob_uuid', 'offset'],
+                include_id_column=False
+            )
+    return _blob_chunks_table
+
+
+def _ensure_blob_chunks_schema(engine: sa.Engine) -> dict[str, Any]:
+    """Ensure the blob_chunks table schema is up to date."""
+    table_name = 'blob_chunks'
+    current_ver = _get_table_version(engine, table_name)
+    start_ver = current_ver
+    table = _get_blob_chunks_table()
+
+    if current_ver <= 0:
+        LOG.info(f'Creating {table_name} table '
+                 f'(version {BLOB_CHUNKS_VERSION})')
+        table.metadata.create_all(engine, tables=[table], checkfirst=True)
+
+        with engine.connect() as conn:
+            for idx in table.indexes:
+                try:
+                    idx.create(conn, checkfirst=True)
+                except Exception as e:
+                    LOG.debug(f'Index {idx.name} creation skipped: {e}')
+
+        current_ver = BLOB_CHUNKS_VERSION
+        _set_table_version(engine, table_name, current_ver)
+
+    return {
+        'table': table_name,
+        'start_version': start_ver,
+        'end_version': current_ver,
+        'target_version': BLOB_CHUNKS_VERSION,
+        'migrated': start_ver != current_ver
+    }
+
+
 def _get_artifacts_table() -> sa.Table:
     """Get or create the artifacts table definition.
 
@@ -4987,6 +5195,8 @@ def ensure_schema() -> list[dict[str, Any]]:
     results.append(_ensure_blob_hashes_schema(engine))
     results.append(_ensure_blob_transfers_schema(engine))
     results.append(_ensure_blob_attributes_schema(engine))
+    results.append(_ensure_blob_entries_schema(engine))
+    results.append(_ensure_blob_chunks_schema(engine))
     results.append(_ensure_nodes_schema(engine))
     results.append(_ensure_node_attributes_schema(engine))
     results.append(_ensure_namespaces_schema(engine))
@@ -5079,6 +5289,8 @@ def register_all_tables() -> None:
     _get_blob_hashes_table()
     _get_blob_transfers_table()
     _get_blob_attributes_table()
+    _get_blob_entries_table()
+    _get_blob_chunks_table()
     _get_nodes_table()
     _get_node_attributes_table()
     _get_namespaces_table()
