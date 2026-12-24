@@ -24,6 +24,7 @@ from grpc_health.v1 import health_pb2
 from grpc_health.v1 import health_pb2_grpc
 from prometheus_client import Counter
 from prometheus_client import Gauge
+from prometheus_client import Histogram
 from prometheus_client import start_http_server
 from pydantic import SecretStr
 from sqlalchemy.exc import OperationalError
@@ -7065,6 +7066,25 @@ DATABASE_REQUESTS = Counter(
     ['operation', 'caller_daemon', 'caller_task']
 )
 
+# Labelled by operation alone: a reply's size is a property of the result set,
+# not of who asked for it, so caller_daemon would multiply the series count by
+# the size of KNOWN_CALLERS for a question nobody asks. The values come from
+# _method_to_operation(), so they join against database_requests_total.
+#
+# The run below 1MiB is geometric because nearly every reply is small, and a
+# histogram which cannot resolve those says nothing about where the bulk of
+# the distribution sits -- which is the question a byte budget turns on.
+REPLY_BYTES = Histogram(
+    'database_reply_bytes',
+    'Serialised size of sf-database gRPC replies, by operation. The 4194304 '
+    'boundary is grpcio\'s default receive cap (replies above it would have '
+    'failed before that cap was raised) and 33554432 is the raised cap our '
+    'clients run with (replies above it fail now).',
+    ['operation'],
+    buckets=(256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304,
+             8388608, 16777216, 33554432)
+)
+
 
 def _method_to_operation(method: str) -> str:
     """Return the RPC name from a gRPC method path.
@@ -7201,6 +7221,66 @@ class _CallerMetricsInterceptor(grpc.ServerInterceptor):  # type: ignore[type-ar
         except Exception:
             pass
         return continuation(handler_call_details)
+
+
+class _ReplySizeInterceptor(grpc.ServerInterceptor):  # type: ignore[type-arg]
+    """Record the serialised size of every reply, for free.
+
+    SerializeToString() here would serialise the reply a second time,
+    doubling the buffer on exactly the multi-megabyte replies this
+    metric exists to find, and ByteSize() is still a full size pass.
+    Wrapping the handler's response_serializer measures the bytes the
+    framework was producing anyway, so this costs one len().
+
+    The serialiser's result is returned unchanged and before the
+    observation: it is the reply on the wire, so a metric failure must
+    not be able to alter it.
+
+    Best-effort like the other two interceptors, and it wraps the
+    handler's behaviour rather than acting in intercept_service for the
+    same reason _CallRefInterceptor does -- the serialiser is reached
+    through the handler, not through the call details. Non-unary handlers
+    (none in DatabaseService) and the health service pass through.
+
+    grpcio calls the serialiser when a handler sets a non-OK status with
+    set_code() and returns, so a failed read's reply is measured too; it
+    does not when the handler aborts or raises: there is no reply.
+
+    The observation sits after continuation(), which returns None for an
+    unregistered method, so the operation label only takes registered
+    values; observing before it would let an unauthenticated caller mint
+    a prometheus child per invented method.
+    """
+
+    def intercept_service(self, continuation: Any,
+                          handler_call_details: Any) -> Any:
+        handler = continuation(handler_call_details)
+        try:
+            method = handler_call_details.method or ''
+            if (method.startswith('/grpc.health.v1.Health/')
+                    or handler.request_streaming
+                    or handler.response_streaming
+                    or handler.unary_unary is None
+                    or handler.response_serializer is None):
+                return handler
+            operation = _method_to_operation(method)
+            serialize = handler.response_serializer
+
+            def _measured(response: Any) -> Any:
+                result = serialize(response)
+                try:
+                    REPLY_BYTES.labels(operation=operation).observe(
+                        len(result))
+                except Exception:
+                    pass
+                return result
+
+            return grpc.unary_unary_rpc_method_handler(
+                handler.unary_unary,
+                request_deserializer=handler.request_deserializer,
+                response_serializer=_measured)
+        except Exception:
+            return handler
 
 
 class Monitor(daemon.WorkerPoolDaemon):
@@ -7684,7 +7764,15 @@ def main() -> None:
     # costs only ~8 KiB of Python stack.
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=64),
-        interceptors=[_CallerMetricsInterceptor(), _CallRefInterceptor()],
+        # _ReplySizeInterceptor is last because grpcio applies interceptors
+        # outermost first, so only the last one is handed the real handler
+        # and therefore the serialiser which produces the bytes on the wire.
+        # The two above it forward that serialiser unchanged, so an earlier
+        # position measures the same bytes today -- but it would measure
+        # whatever an interceptor added between them chose to produce, and
+        # the metric is meant to report what the tier actually sent.
+        interceptors=[_CallerMetricsInterceptor(), _CallRefInterceptor(),
+                      _ReplySizeInterceptor()],
         options=[
             ('grpc.http2.min_recv_ping_interval_without_data_ms', 5000),
             ('grpc.keepalive_permit_without_calls', 1),

@@ -1,9 +1,11 @@
 # Copyright 2019 Michael Still and contributors
 """Shared gRPC channel factory for the sf-database tier.
 
-Provides a single `make_database_channel(...)` helper that every SF
-client of the database service uses. Centralising the channel
-construction here gives us:
+Provides a single `make_database_channel(...)` helper that every
+channel to the sf-database tier is built from. Every DatabaseService
+client uses it, and so do the standard gRPC health stubs, which are
+not DatabaseService clients. Centralising the channel construction
+here gives us:
 
   - one place to set the gRPC keepalive options
   - one place to attach the static `ipv4:` resolver + `round_robin`

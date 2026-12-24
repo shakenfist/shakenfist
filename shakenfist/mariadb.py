@@ -10879,17 +10879,20 @@ def get_references_from(
 ) -> list[ObjectReference]:
     """Get all references from an object, treating a failed read as none.
 
-    The collapse here is deliberate and is only safe because every
-    caller of this function iterates the result: hard_delete() reference
-    cleanup, Blob.depends_on, Blob.transcoded, Node.instances. For those
-    a failed read means work is skipped and retried on the next pass.
+    A failed read and an empty one look the same here, so this is only
+    safe for a caller which can afford to read "nothing" as the answer:
+    one where a short list costs a skipped pass. It is not safe for a
+    caller which concludes something from the list being short -- that
+    a node holds nothing, or that a blob depends on nothing -- nor for
+    one which uses the result as a complement set, "delete everything
+    not in this list", where an empty list reads as "delete everything".
+    Such a caller must use a raising accessor built on
+    _get_references_from() instead; see get_node_blob_uuids().
 
-    It is *not* safe for a caller that uses the result as a complement
-    set -- "delete everything not in this list" -- because an empty list
-    then reads as "delete everything". Such a caller must use a raising
-    accessor built on _get_references_from() instead; see
-    get_node_blob_uuids(), and the rule in
-    docs/developer_guide/coding_rules.md.
+    Which callers are which is recorded in "Reply fields and their
+    callers" in docs/developer_guide/database_internals.md, and the
+    rule is in docs/developer_guide/coding_rules.md. Check that table
+    before adding a caller.
 
     Args:
         source_type: The type of the source object.
