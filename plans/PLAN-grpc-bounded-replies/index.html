@@ -16199,8 +16199,12 @@ copy lives in shakenfist/development at
 <!-- shared-block-end -->
 
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
-<p><code>DatabaseService</code> has 226 RPCs and 68 <code>repeated</code> fields across its
-messages. Several of those replies are unbounded by construction:
+<p><code>DatabaseService</code> has 245 RPCs and 104 <code>repeated</code> fields across its
+messages, 73 of them in the 116 distinct reply messages -- 74 once the
+walk goes transitively through non-repeated submessages. That last
+figure is the surface phase 1 classifies; the counts were corrected
+from 226 and 68 by phase 1's survey. Several of those replies are
+unbounded by construction:
 <code>GetObjectsByState</code> returns every uuid of a type in a set of states,
 <code>GetObjectEvents</code> returns an object's event history, and the various
 <code>Get*Uuids</code> / <code>Get*Attributes</code> list calls return whatever the cluster
@@ -16209,14 +16213,27 @@ places a ceiling on any of them. The only ceiling is gRPC's own message
 size limit, which is a transport-layer accident rather than a designed
 bound, and which fails in the least useful way possible: the client
 receives no data at all and an opaque <code>RESOURCE_EXHAUSTED</code>.</p>
-<p>The sfcbr cluster has now crossed that limit twice, from two different
+<p>The sfcbr cluster has crossed that limit five times, from two different
 daemons, on two different RPCs (issue 3638):</p>
 <ul>
 <li><code>GetObjectEvents</code>, nine failures on 2026-07-31 from sf-api gunicorn
   workers, replies up to 6,940,655 bytes against the 4,194,304 default.</li>
-<li><code>GetObjectsByState</code> for <code>node_inst_op</code>, one failure on 2026-08-04
-  from sf-cluster, 4,419,628 bytes.</li>
+<li><code>GetObjectsByState</code> for <code>node_inst_op</code>, from sf-cluster: 4,419,628
+  bytes on 2026-08-04, then 7,081,756 and 7,166,876 bytes on
+  2026-08-16, both on deployed sha <code>ca494c7ab</code>. That is ~60% growth on
+  one RPC in twelve days, which is the ratchet described below,
+  measured rather than argued. The last three post-date this plan's
+  first draft and were added by phase 1's survey.</li>
 </ul>
+<p>Issue 3638 itself reads <strong>closed as completed</strong>, closed 2026-08-17 by
+pull request 3786 (<code>c56d86c538</code>). What closed it is the stopgap below,
+not a fix, so the closure records that the cliff was moved and not that
+the protocol was bounded. Nothing has been added to the issue since.
+<strong>Whether anything has crossed the 32MiB cap since August is not
+recorded anywhere</strong>, in this repository or in the issue; phase 1's
+histogram is the instrument built to answer it, and until it does the
+honest framing of this plan is latent exposure rather than active
+outage.</p>
 <p>This is the same failure class as the system-namespace service-key
 bloat of issues 3521 and 3522, but that fix purged one pathological
 object; it did not bound anything.</p>
@@ -16274,7 +16291,12 @@ reply cannot be added without CI noticing.</p>
   watchdog pet and pass <code>BOUNDED_QUERY_TIMEOUT</code> with a reduced retry
   count precisely so a stalled tier cannot SIGABRT them (issue 3586).
   A read that becomes N round trips has an N-times-larger worst case
-  unless the caller's budget is recomputed.</li>
+  unless the caller's budget is recomputed. Phase 1's survey found this
+  counterweight has softened: <code>_grpc_call</code> now pets the watchdog
+  between attempts (<code>mariadb.py:920-934</code>, issue 3789), so the longest
+  unpetted stretch is one attempt's deadline plus one backoff sleep
+  rather than the whole retry budget. A client-side loop is still N
+  budgets of wall time, but it no longer SIGABRTs a daemon main loop.</li>
 <li><strong>The server's thread pool.</strong> sf-database serves from a 64-worker
   <code>ThreadPoolExecutor</code>. A transport that holds a worker for the
   duration of a client's read, rather than for the duration of a query,
@@ -16340,6 +16362,24 @@ currently express: a caller that <em>iterates</em> a list can tolerate a short
 one, a caller that <em>complements</em> or <em>gates</em> on it cannot. Should that
 be a type-level distinction (a <code>PartialList</code> result the caller must
 unwrap), a naming convention, or a documented rule with a CI check?</p>
+<p>Phase 1's survey found two thirds of the answer already shipped, after
+this plan was written. <code>docs/developer_guide/coding_rules.md:441-477</code>
+states the distinction as a rule ("a caller that <strong>iterates</strong> can
+usually tolerate a skipped pass; a caller that <strong>complements, gates, or
+diffs</strong> against the list cannot") but keeps no inventory, and
+<code>test_mariadb_rpc_error_clauses.py</code> plus the "Wrappers whose absent
+answer is authoritative" table (<code>database_internals.md:518-547</code>) are an
+enforced per-wrapper register for the <em>absence</em> question. What is
+missing is the per-caller inventory, which is what phase 1 builds.</p>
+<p>Issue #5186 (closed 2026-12-08) also produced <code>SILENT_FAILURE_ARMS</code>
+(<code>tests/test_database_servicer_silent_failures.py:56</code>), a 46-entry
+registry of servicer handlers that answer a failed read with an OK
+status, keyed by handler name with a <code>fail-safe</code> or <code>unconverted</code>
+disposition and completeness derived by AST-walking the servicer. It
+is a closer model for phase 4 than <code>STRUCTURED_PARAMETERS</code> and phase 1
+copies it. It already registers <code>GetObjectEvents</code>, so the Future-work
+deferral on that RPC is machine-tracked: fixing it without deleting
+the entry fails CI.</p>
 <h3 id="q3-what-is-the-bound-and-is-it-per-rpc">Q3. What is the bound, and is it per-RPC?<a class="headerlink" href="#q3-what-is-the-bound-and-is-it-per-rpc" title="Permanent link">&para;</a></h3>
 <p>One global row or byte budget is simpler to reason about; per-RPC
 budgets fit the traffic better. Phase 1's measurements should decide
@@ -16351,6 +16391,11 @@ down -- possibly below the 4MiB default, which would turn any regression
 into an immediate loud failure in CI rather than a slow discovery in
 production. Attractive, but it needs the enforcement of phase 4 to be
 trustworthy first.</p>
+<p>Phase 1's survey found a constraint on this. <code>test_grpc_channel.py:99-119</code>
+pins the cap as a <em>band</em>, <code>16MiB &lt;= cap &lt;= 64MiB</code>, rather than to a
+constant, so any reduction below 16MiB fails that test. The band has to
+move with the cap, and the test is the place to state the new
+justification.</p>
 <h2 id="execution">Execution<a class="headerlink" href="#execution" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -16370,8 +16415,8 @@ trustworthy first.</p>
 </tr>
 <tr>
 <td>1. Audit and measure: classify every <code>repeated</code> reply field and every caller; add a server-side reply-size histogram</td>
-<td>PLAN-grpc-bounded-replies-phase-01-audit.md</td>
-<td>Not started</td>
+<td><a href="../PLAN-grpc-bounded-replies-phase-01-audit/">PLAN-grpc-bounded-replies-phase-01-audit.md</a></td>
+<td>In progress</td>
 <td>—</td>
 </tr>
 <tr>
@@ -16425,15 +16470,18 @@ node the scheduler believes is idle.</p>
 belong in the same scope, named here rather than left to phase 1 to
 find: <code>GetDisplacedNamespaceClaimHoldsReply.holds</code> returns every
 booking charged to no node cluster-wide, and
-<code>ReconcileSchedulerCapacityReply.replaced_holds</code> and <code>.displaced_holds</code>
-carry one entry per booking a reconcile pass moved, so a large node
-leaving service produces a reply proportional to its bookings inside
-the reconcile RPC's bounded budget. <code>_read_departing_node_holds()</code> is
+<code>ReconcileSchedulerCapacityReply.replaced_holds</code> (<code>:3052</code>) and
+<code>.displaced_holds</code> (<code>:3053</code>) carry one entry per booking a reconcile
+pass moved, so a large node leaving service produces a reply
+proportional to its bookings inside the reconcile RPC's bounded budget.
+That message has since gained a <strong>third</strong> unbounded list which this
+section did not name and phase 1's survey found: <code>overbooked_nodes</code>
+(<code>:3057</code>), one entry per over-limit node and so cluster-sized. <code>_read_departing_node_holds()</code> is
 unbounded on the server side for the same reason. Capping them was
 weighed and declined in that phase's review on the grounds that this
 plan is where the cap gets designed once; holds do not exist in
 production yet, so there is nothing to repair first. A per-pass bound
-is safe for the two reconcile lists <em>because</em> the trigger became the
+is safe for the three reconcile lists <em>because</em> the trigger became the
 standing condition rather than the removal set: a bounded pass leaves
 the remainder for the next one, which the widened read finds again.
 That property is what phase 2's "next N, oldest first" conversion needs
@@ -16442,8 +16490,12 @@ with the fields rather than assumed.</p>
 <p><code>DatabaseBackedObjectIterator._find()</code> belongs in the same audit, and
 is the widest instance of the pattern in the tree. A tier-wide
 <code>DatabaseUnavailable</code> propagates out of it deliberately — catching it
-would rebuild the #3638 hazard one layer up, in every <code>Blobs()</code>,
-<code>IPAMs()</code> and <code>AgentOperations()</code> caller at once — but a <code>None</code> return
+would rebuild the #3638 hazard one layer up, in every <code>Nodes()</code>,
+<code>IPAMs()</code> and <code>AgentOperations()</code> caller at once -- there is no
+<code>Blobs()</code> iterator, which phase 1's survey corrected; the twelve
+subclasses are <code>Nodes</code>, <code>Instances</code>, <code>Networks</code>, <code>NetworkInterfaces</code>,
+<code>Artifacts</code>, <code>IPAMs</code>, <code>AgentOperations</code>, <code>Namespaces</code>, <code>NamespaceKeys</code>,
+<code>NamespaceClaims</code>, <code>MappingRules</code> and <code>TrustedIssuers</code> — but a <code>None</code> return
 from the per-reply failure shape still truncates to an empty
 iteration. A per-object hydration miss truncates the same way, so a
 complementing caller's map can be short as well as empty. That is
@@ -16463,18 +16515,18 @@ update_time=0)</code>, a value every caller reads as "that daemon is not
 running", so a read which failed asserts that a daemon is down. The gRPC
 tier does not close this: <code>_grpc_call()</code> raises only on a transport or
 status failure, and the <code>GetNodeDaemonState</code> servicer
-(<code>daemons/database/main.py:2986-2989</code>) is itself a direct caller, which
+(<code>daemons/database/main.py:2958</code>, the hop at <code>:2988-2990</code>) is itself a direct caller, which
 turns the <code>None</code> into an OK reply with <code>found=False</code>. The client maps
 that to <code>None</code> as well, so the sentinel survives the tier and the audit
 covers both halves of the call site. The same servicer hop applies to
-<code>GetAllNodeDaemonStates</code> (<code>daemons/database/main.py:3017-3019</code>), which
+<code>GetAllNodeDaemonStates</code> (<code>daemons/database/main.py:3008</code>, the flatten at <code>:3018-3019</code>), which
 flattens an unreadable read to an empty reply, so
 <code>Node.get_degraded_daemons()</code> -- which returns <code>None</code> for an unreadable
 read on the direct path and on a transport failure -- returns an empty
 list over a gateway, and its caller in <code>set_daemon_state()</code> reads that as
 "nothing is degraded". The direct-path shape is the one to copy, once the
 servicer stops hiding the difference.</p>
-<p><code>Node.external_view()</code> (<code>shakenfist/node.py:604</code>) is a third member of the
+<p><code>Node.external_view()</code> (<code>shakenfist/node.py:581</code>, the <code>or []</code> at <code>:604</code>) is a third member of the
 <code>node_daemon_states</code> family: it does <code>get_all_node_daemon_states(...) or []</code>,
 so an unreadable read reports every <code>daemon-&lt;name&gt;-state</code> key as <code>None</code>, the
 value an absent row produces. A database error therefore reads out as "every
@@ -16502,35 +16554,78 @@ been corrected to say so.</p>
 <ul>
 <li>Phase 1 must land before phase 0 is <em>finalised</em>. The decisions in
   phase 0 depend on knowing which replies are large and how large, and
-  the reply-size histogram is the only honest source of that. In
-  practice phase 0 drafts the options, phase 1 measures, and phase 0 is
-  then re-cut with the answer. This inversion is deliberate: the
-  4MiB default is what a guessed bound looks like.</li>
-<li>Phase 2 is independent of the phase 0 decision and can land as soon as
-  phase 1 has identified the sweep callers. It is the highest
-  value-to-risk ratio in the plan.</li>
-<li>Phase 3 needs phase 0 settled.</li>
-<li>Phase 4 needs phase 3's registration surface to exist, and must land
-  before phase 5 -- lowering the cap without enforcement just re-arms
-  the trap.</li>
-<li>Phase 5 lands last and only once the operator cluster has run on the
-  new shape long enough for the histogram to show the tail flattening.</li>
-<li>Phase 6 is the push audit. It runs <code>PUSH-AUDIT.md</code> over the accumulated
-  diff of every phase in this plan against <code>develop</code>, not the last
-  phase's diff alone. Findings land as their own pull request, and the
-  plan is not complete until each is resolved or declined in writing
-  here. If the audit finds nothing, that is recorded in one sentence.</li>
+  the reply-size histogram is the only honest source of that. This
+  inversion is deliberate: the 4MiB default is what a guessed bound
+  looks like.</li>
 </ul>
+<p><strong>Phase 1 was therefore planned and executed first, ahead of phase 0.</strong>
+  The original wording here said phase 0 would draft the options, phase
+  1 would measure, and phase 0 would be re-cut with the answer; in the
+  event there was nothing for a phase 0 draft to add, because the
+  options are already drafted in Q1 to Q4 above and every one of those
+  questions explicitly defers to phase 1's evidence. Phase 0 is now the
+  phase that <em>reads</em> the histogram and the classification, so it runs
+  after phase 1 rather than being re-cut.
+- Phase 2 is independent of the phase 0 decision and can land as soon as
+  phase 1 has identified the sweep callers. It is the highest
+  value-to-risk ratio in the plan.
+- Phase 3 needs phase 0 settled.
+- Phase 4 needs phase 3's registration surface to exist, and must land
+  before phase 5 -- lowering the cap without enforcement just re-arms
+  the trap.
+- Phase 5 lands last and only once the operator cluster has run on the
+  new shape long enough for the histogram to show the tail flattening.
+- Phase 6 is the push audit. It runs <code>PUSH-AUDIT.md</code> once per recorded
+  merge -- one pass per phase, taken from this plan's <code>Merged</code> column
+  and diffed against that merge's first parent, with the findings
+  pooled. It is <strong>not</strong> one pass over the accumulated diff of every
+  phase against <code>develop</code>, which is what this row used to say and what
+  <code>PUSH-AUDIT.md</code>'s <em>What <code>$RANGE</code> means</em> section rules out in terms:
+  "a plan with four merges gets four passes, not one pass over a union
+  that git cannot express." The superseded wording comes from
+  <code>plan-push-audit-phase.md</code> in shakenfist/development, which still
+  carries it at v5; that is filed as <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/631" title="GitHub Issue: shakenfist/development #631">development#631</a> and
+  should not be re-derived a seventh time. Findings land as their own
+  pull request, and the plan is not complete until each is resolved or
+  declined in writing here. If the audit finds nothing, that is
+  recorded in one sentence.</p>
 <h2 id="dependencies-on-other-plans">Dependencies on other plans<a class="headerlink" href="#dependencies-on-other-plans" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong><a href="../PLAN-deleted-object-sweep/">Keep the deleted-object sweep ahead</a>
-  phase 2 pages <code>GetObjectsByState</code> first.</strong> It adds <code>page_size</code> and
-  <code>after_uuid</code> to <code>GetObjectsByStateRequest</code> and <code>more_available</code> to
-  its reply, in the shape this plan's worked brief describes, and
-  converts the deleted-object sweep to read one primary-key page per
+  phase 2 has already paged <code>GetObjectsByState</code>.</strong> It landed at
+  <code>dd5723c3db</code> and that whole plan is now Complete; phase 1's survey
+  confirmed the shape against the tree. It added <code>page_size</code>
+  (<code>protos/database.proto:897</code>) and <code>after_uuid</code> (<code>:899</code>) to
+  <code>GetObjectsByStateRequest</code> and <code>more_available</code> to its reply
+  (<code>:905</code>), exactly as this plan's worked brief described, and
+  converted the deleted-object sweep to read one primary-key page per
   type. <code>page_size</code> 0 keeps today's unbounded reply, so every other
   caller is unchanged. This plan's phase 2 should treat that caller as
   done and reuse the fields for the rest.</li>
+</ul>
+<p>Three details of how it landed matter to phases 0 and 3, because they
+  answer by precedent what Q1 was going to decide:</p>
+<div class="highlight"><pre><span></span><code>- **Keyset, not `OFFSET`.** `_direct_get_objects_by_state_page()`
+  (`mariadb.py:5335`) filters `object_uuid &gt; after_uuid`, orders by
+  `object_uuid` and takes `LIMIT page_size + 1`, so more-available
+  is known without a second count (`:5364-5370`).
+- **The loop lives in the caller, not the client wrapper.**
+  `get_objects_by_state()` is untouched and still unbounded; a
+  separate `get_objects_by_state_page()` (`:5898`) sits beside it
+  and refuses `page_size &lt; 1` with a `ValueError` naming the
+  unbounded accessor. So the watchdog arithmetic was never
+  disturbed, and the cursor is a per-type dict in the cluster
+  daemon (`scheduled_tasks.py:1879-1890`).
+- **A mixed-version rule this plan never asked for.** An
+  sf-database too old to know the paging fields drops them and
+  answers with every match in no order, so a reply longer than
+  `page_size` is returned **whole with `more_available=False`**
+  rather than trimmed, because trimming an unordered list would
+  hand the caller a cursor that skips arbitrary rows
+  (`mariadb.py:5566-5574`, `:5589-5593`). Phase 3 needs the same
+  answer for whatever it bounds.
+</code></pre></div>
+<ul>
 <li><strong><a href="https://github.com/shakenfist/shakenfist/blob/19184fc897cd034c63111ede892afcd58bc19a19/docs/plans/PLAN-eventlog-direct-mariadb.md"><code>PLAN-eventlog-direct-mariadb</code></a> (retired) is complete
   and is where this came
   from.</strong> Its Future work section listed cursor pagination for
@@ -16542,17 +16637,24 @@ been corrected to say so.</p>
   <code>ff69d8d0c</code>) found that two of the three apparent client stacks were
   one: <code>shakenfist/database.py</code> had no non-test importer and was
   deleted. The single live client is <code>mariadb.py</code>'s <code>_grpc_call</code> /
-  <code>_get_database_stub</code> (<code>mariadb.py:873,937</code>), and every channel comes
+  <code>_get_database_stub</code> (<code>mariadb.py:938,874</code>), and every
+  <em>DatabaseService</em> channel comes
   from <code>make_database_channel()</code> in <code>util/grpc_channel.py</code>, so a
   pagination loop or stream accumulator goes behind one seam rather
   than three. The one deliberate exception is the import-time bootstrap
-  one-shot at <code>config.py:272</code>, which runs before <code>config</code> exists and so
+  one-shot in <code>load_cluster_config()</code> (<code>config.py:173</code>, its gRPC branch
+  <code>:267-293</code>), which runs before <code>config</code> exists and so
   cannot import <code>mariadb</code>; it reads cluster config only and is not a
   path this plan needs to bound.</li>
 <li><strong>The OpenTelemetry thread would improve phase 1.</strong> The reply-size
   histogram is a poor cousin of proper instrumentation. If OTel has
   landed, prefer it; if not, phase 1's histogram stands alone and is
-  worth having regardless.</li>
+  worth having regardless. <strong>It has not landed</strong>, and has no plan file:
+  phase 1's survey found zero <code>opentelemetry</code> imports, config options
+  or dependencies in the tree, and every mention of it is aspirational
+  prose -- including <code>docs/operator_guide/logging.md:59-61</code>, which out
+  of context reads as a claim that Shaken Fist already has tracing. So
+  the fallback applies and the histogram stands alone.</li>
 <li><strong><code>PLAN-api-input-validation</code> is a useful precedent, not a
   dependency.</strong> Its <code>STRUCTURED_PARAMETERS</code> table -- where the
   <em>completeness</em> of the table is derived from the published spec, so a
@@ -16810,7 +16912,10 @@ the following statements will be true:</p>
 <li>The <code>cluster_sweep_work_list_failure_streak</code> gauge reads zero in
   steady state, and the sweeps it covers no longer depend on an
   unbounded read. The gauge, its labels and a sample alert expression
-  are documented in <code>docs/operator_guide/database.md</code>.</li>
+  are documented in <code>docs/operator_guide/database.md</code> -- <strong>already done</strong>,
+  at <code>:1545-1575</code>, which phase 1's survey confirmed. Its label list
+  omitted the <code>unclaimed_work_items</code> sweep that the code emits
+  (<code>scheduled_tasks.py:1070</code>); phase 1 adds it.</li>
 <li>Filtering and limiting are pushed down to SQL with index-friendly
   predicates -- keyset, not <code>OFFSET</code> -- rather than materialising a
   result set and trimming it in Python.</li>
@@ -16930,6 +17035,14 @@ at which a deliberately oversized reply can be produced as a test
 fixture rather than as an outage. The functional coverage in the
 success criteria above belongs there, and should cover this branch's
 two contract changes as well as the bound itself.</p>
+<p>Phase 1 revisited this and <strong>declined it again</strong>, for a reason that
+holds better than the original: phase 1 adds no bound, so there is no
+multi-page read for a functional test to walk. It did find that the
+<em>unit</em> half is cheap -- <code>tests/test_database_call_ref.py:156-209</code>
+already stands a real gRPC server up on loopback with a real
+interceptor, so a deliberately oversized reply is a fixture rather than
+an outage -- and delivers that. The functional coverage moves to phase
+3, which creates the first bounded read there is anything to walk.</p>
 <h3 id="documentation-index-maintenance">Documentation index maintenance<a class="headerlink" href="#documentation-index-maintenance" title="Permanent link">&para;</a></h3>
 <p>When creating this master plan from the template, the following files
 in <code>docs/plans/</code> should be updated:</p>

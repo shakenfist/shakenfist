@@ -15917,6 +15917,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#reply-fields-and-their-callers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reply fields and their callers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-rolling-upgrade-now-fails-these-calls-rather-than-answering" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15932,6 +15943,17 @@
     <span class="md-ellipsis">
       
         A handler's reply must be able to say the call failed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reply-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reply size
       
     </span>
   </a>
@@ -16635,6 +16657,397 @@ points back:</p>
 these wrappers grows an <code>except</code> clause which returns, and its
 allow-list carries a negative control so a renamed or deleted wrapper
 cannot silently drop off the list.</p>
+<h3 id="reply-fields-and-their-callers">Reply fields and their callers<a class="headerlink" href="#reply-fields-and-their-callers" title="Permanent link">&para;</a></h3>
+<p>Whether a list-shaped reply may be shortened — or may arrive empty because the
+read failed — is a property of the caller and not of the accessor, which is
+what the <a href="../coding_rules/">"<code>or []</code> is a decision"</a> rule says. This table
+records a verdict for every production call site of a <code>mariadb.py</code> wrapper
+annotated to return a list, in that rule's three terms:</p>
+<ul>
+<li><strong>iterate</strong> — the caller walks the list, and a short one costs a skipped pass
+  and nothing else.</li>
+<li><strong>complement</strong> — the list names what to keep, or what is live, so an entry
+  missing from it is an instruction to act on something.</li>
+<li><strong>gate</strong> — a decision branches on the list's contents, its length or its
+  emptiness.</li>
+</ul>
+<p>A wrapper all of whose callers iterate names no callers. Anything which
+complements or gates names its caller and says what the absence decides.</p>
+<p>The object iterators in <code>baseobject.py</code> are in the same table, named as
+<code>Nodes()</code> and so on, because every one of them reads a list-shaped reply too --
+either <code>get_objects_by_state()</code> through the base <code>_find()</code> or a <code>find_*</code>
+accessor through an override -- and the verdict belongs to whoever iterates
+them. The two routes do not fail the same way, which several rows below turn
+on. The base <code>_find()</code> maps a per-reply failure to an empty iteration and a
+warning log (<code>baseobject.py:1349-1360</code>), so a caller sees a complete answer
+which is not one. <code>Instances</code>, <code>Artifacts</code>, <code>Networks</code> and <code>NetworkInterfaces</code>
+override it with a <code>find_*</code> accessor which carries no <code>except</code> clause on the
+gRPC path, and <code>NamespaceClaims</code> replaces the retrieval entirely with an
+accessor which raises on both transports. Since only <code>sf-database</code> and <code>sf-ctl</code>
+read MariaDB directly, every other daemon gets that raise rather than the <code>[]</code>
+the direct halves of those accessors return. A tier-wide <code>DatabaseUnavailable</code>
+propagates from all of them.</p>
+<table>
+<thead>
+<tr>
+<th>Wrappers</th>
+<th>Verdict</th>
+<th>What an absent entry means at each call site</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AgentOperations()</code></td>
+<td>iterate</td>
+<td><code>instance.py:2491</code>, in <code>Instance._delete_globally()</code>, deletes the agent operations of an instance which is going away. It inherits the base <code>_find()</code>, so a failed listing truncates to an empty iteration and those operations are left behind; the instance is set to <code>deleted</code> a few statements later and this branch never runs for it again, so the skipped pass is permanent and the rows wait for the orphan reconcile rather than for another delete. Nothing branches on the list, which is why this is iteration rather than a gate.</td>
+</tr>
+<tr>
+<td><code>Artifacts()</code></td>
+<td>gate, iterate</td>
+<td>Six call sites, and the interesting one is not an API view. <code>artifact.py:483</code> (<code>Artifact._resolve_url()</code>) gates on <code>len(artifacts) == 0</code> and then either mints a new artifact for a URL which already has one, or answers <code>None</code>, which the name resolution renders as a 404 -- so a short read is a duplicate artifact or a missing one. The listings at <code>external_api/artifact.py:435</code> and <code>external_api/snapshot.py:123</code> publish emptiness as the answer ("this namespace has no artifacts", "this instance has no snapshots"), and <code>external_api/artifact.py:570</code> reports a delete-all which deleted nothing as a success with an empty list. <code>external_api/auth.py:527</code> (through <code>artifacts_in_namespace()</code>, <code>artifact.py:1022</code>) deletes the artifacts of a namespace being deleted, and <code>daemons/cluster/main.py:383</code> is the retention pass; both only iterate, and the retention pass guards the usage map it decides against rather than this listing. The override's <code>find_artifacts()</code> raises on the gRPC path, so these see a failure rather than an empty answer on every daemon which uses the tier.</td>
+</tr>
+<tr>
+<td><code>DatabaseBackedObjectIterator._find()</code></td>
+<td>iterate, the callers decide</td>
+<td>The shared read behind every row below which does not override it (<code>baseobject.py:1329</code>). Its own comment is the rule this table applies: a tier-wide <code>DatabaseUnavailable</code> propagates deliberately, because catching it would rebuild the issue 3638 hazard in the widest consumer of the database in the tree, but the per-reply failure shape still arrives as <code>None</code> from <code>get_objects_by_state()</code> and is turned into an empty iteration with a warning log. No caller can tell that iteration from an empty cluster, so each one below carries its own verdict.</td>
+</tr>
+<tr>
+<td><code>dequeue_work_items</code></td>
+<td>gate</td>
+<td><code>daemons/cluster/main.py:821</code> drains a deleted node's queues with <code>while items := ...</code>, so an empty page ends the drain. <code>Dequeue</code> caps its reply with <code>limit</code> and carries no more-available field, so emptiness is the only end-of-queue signal there is and a page which stops short cannot be told from a drained queue. The gRPC path raises; the direct path logs an <code>OperationalError</code> and answers <code>[]</code>, which ends the drain early and leaves work items on the queues of a node nothing else drains (issue 5281). <code>daemons/daemon.py:895</code> and <code>daemons/network/workitem.py:496</code> gate the same way for a live node: an empty page is NOTHING_ELIGIBLE and the daemon backs off its poll, so there emptiness costs an idle interval rather than work left behind.</td>
+</tr>
+<tr>
+<td><code>find_artifacts</code></td>
+<td>gate</td>
+<td><code>artifact.py:340</code> is the second phase of the name lookup a tenant's artifact reference resolves through, and it answers <code>None</code> on an empty list, which the API renders as a 404. The direct path ends <code>except OperationalError: return []</code>, so there a failed read tells a tenant their artifact does not exist, while the gRPC path raises and the REST layer answers 503. One accessor, two transports, two different answers to the same outage.</td>
+</tr>
+<tr>
+<td><code>find_mapping_rules</code></td>
+<td>gate</td>
+<td><code>mapping_rule.py:668</code> (<code>rules_with_attributes()</code>) is the rule set the federated exchange evaluates, reached from <code>external_api/auth.py</code>. An empty list mints nothing, so the polarity is safe, but it refuses a login for a reason nothing in the response or the audit trail records -- which is why both transports raise (issue 5017). Its docstring also tells the caller to resolve rule states in one bulk read and to treat a <code>None</code> from that read as a refusal rather than an empty answer, which <code>external_api/auth.py:3922</code> does.</td>
+</tr>
+<tr>
+<td><code>find_namespace_keys</code></td>
+<td>gate</td>
+<td><code>namespace_key.py:606</code> (<code>keys_with_attributes()</code>) is the authentication path's key set, and an empty answer is a cluster-wide 401 (issue 3522), so both transports raise. The accessor's docstring warns separately that the listing can include keys which have lapsed, so presence here is not proof a key is live either: the read is authoritative in both directions.</td>
+</tr>
+<tr>
+<td><code>find_network_interfaces</code></td>
+<td>iterate</td>
+<td>Three call sites, all walking the rows. <code>instance.py:1238</code> and <code>network/network.py:434</code> build the interface list of one instance or one network, and <code>daemons/network/maintain.py:157</code> catches <code>DatabaseUnavailable</code> and degrades to an empty set because the answer only orders that pass's health checks. The direct path answers <code>[]</code> on an <code>OperationalError</code>, so on a node reading MariaDB itself a failed read silently shortens an instance's interface list -- which the config drive's default-route choice and the delete sweep both read, and both leave an unlisted interface alone.</td>
+</tr>
+<tr>
+<td><code>fold_coalescible_siblings</code></td>
+<td>iterate</td>
+<td><code>operations/baseoperation.py:923</code> records which siblings folded into this operation. An empty list is the ordinary answer and means nothing coalesced; a rolling upgrade against an older sf-database raises <code>CoalescingUnavailable</code> instead, which the caller catches and records as its own outcome rather than reporting a healthy fold of nothing.</td>
+</tr>
+<tr>
+<td><code>get_active_blob_uuids</code></td>
+<td>complement, iterate</td>
+<td><code>daemons/cleaner/main.py:244</code> is the complement set this rule was written for: every blob file on disk whose uuid is absent is unlinked, so an empty answer is an instruction to delete the node's entire blob store (issue 3638). Both raise now, and the cleaner skips the pass on either. <code>daemons/cluster/main.py:454</code> only iterates the same list — it catches <code>DatabaseUnavailable</code>, substitutes <code>[]</code> and carries a <code>blobs_readable</code> flag, because the loop it feeds is the only thing that refreshes <code>last_used</code> for a blob nothing reopens and the transcode reaper later in the same pass selects on exactly that column. <code>external_api/blob.py:338</code> only iterates, rendering one view per listed blob; because the accessor raises, the 503 that endpoint documents is what an oversized reply produces there rather than a short list.</td>
+</tr>
+<tr>
+<td><code>get_all_artifact_indexes</code></td>
+<td>gate, iterate</td>
+<td><code>artifact.py:554</code> (<code>most_recent_index</code>) answers <code>{'index': 0}</code> for an empty list, and that is the index the next version is written at, so a failed read on an artifact which does have versions collides with an existing index rather than appending. <code>artifact.py:681</code> (<code>get_all_indexes()</code>) only iterates, but it is what the cluster daemon walks to record artifact-backed blobs in <code>in_use_blobs</code>, so a short list there drops a blob out of the in-use set. The direct path answers <code>[]</code> on an <code>OperationalError</code>.</td>
+</tr>
+<tr>
+<td><code>get_all_artifacts</code></td>
+<td>iterate</td>
+<td><code>artifact.py:229</code> is <code>Artifact.filter()</code>, a documented fallback with no in-tree caller -- the live name lookup pushes its predicates to SQL through <code>find_artifacts()</code>. It is recorded here because the fallback stays reachable through the predicate API on <code>DatabaseBackedObject.from_db_by_ref</code>, and because an unfiltered whole-table listing is exactly the reply shape this section is about.</td>
+</tr>
+<tr>
+<td><code>get_all_instance_uuids</code></td>
+<td>complement, iterate</td>
+<td><code>daemons/cleaner/scheduled_tasks.py:887</code> deletes every libvirt log whose uuid is not in the list, a running instance's included. The direct path answers <code>[]</code> on an <code>OperationalError</code>, so the sweep guards itself with <code>if not all_instances: return</code> — sound here, because a cluster with no instances has no logs to match either, and it is the only protection this complement has. <code>instance.py:4283</code> (<code>all_instances()</code>) walks the same list and nothing else.</td>
+</tr>
+<tr>
+<td><code>get_all_instances</code></td>
+<td>iterate</td>
+<td><code>instance.py:796</code> is <code>Instance.filter()</code>, the same documented fallback with no in-tree caller as <code>Artifact.filter()</code>; the live path is <code>find_instances()</code>.</td>
+</tr>
+<tr>
+<td><code>get_all_mapping_rules</code></td>
+<td>iterate</td>
+<td><code>mapping_rule.py:616</code> is the unnamespaced arm of the rule listing -- the cluster admin view and the reaper's sweep, both of which do want every row. The namespaced arm is <code>get_mapping_rules_in_namespace()</code>. Both transports raise, so an empty listing here means the cluster really does hold no rules.</td>
+</tr>
+<tr>
+<td><code>get_all_namespace_names</code></td>
+<td>gate</td>
+<td><code>daemons/cluster/main.py:344</code> abandons the whole cluster maintenance pass on an empty answer. The system namespace always exists, so empty means the read failed, and this caller's reaction to "no namespaces" would be to delete every artifact in the cluster. The pass is abandoned rather than the section skipped: the artifact loop is what records artifact-backed blobs in <code>in_use_blobs</code>, and <code>record_usage()</code> below it is the only thing that refreshes <code>last_used</code> for a blob nothing reopens. <code>namespace.py:620</code> guards the stale-trust sweep the same way and for the same reason: it reads <code>or []</code> and then refuses to run on an empty answer, because a cluster this code is running inside has at least the system namespace, and revoking every trust in the cluster is not an acceptable response to a failed read.</td>
+</tr>
+<tr>
+<td><code>get_all_networks</code></td>
+<td>iterate</td>
+<td><code>network/network.py:204</code> is <code>Network.filter()</code>, the third documented fallback with no in-tree caller; <code>find_networks()</code> is the live name lookup.</td>
+</tr>
+<tr>
+<td><code>get_all_node_daemon_states</code></td>
+<td>gate</td>
+<td>Three call sites in <code>node.py</code>, two of which are the shape to copy and one of which is the defect. <code>get_registered_daemons()</code> (<code>:639</code>) and <code>get_degraded_daemons()</code> (<code>:840</code>) both answer <code>None</code> for a failed read and say in their docstrings why: an empty list is the positive claim that nothing is registered, or that nothing is degraded, which a database error must not get to make. <code>register_daemon()</code> turns that <code>None</code> into <code>DatabaseUnavailable</code> rather than writing <code>STOPPED</code> over a daemon which may well be running, <code>set_daemon_state()</code> returns without reconciling rather than walking a degraded node back to created on a transient error, and <code>external_api/instance.py:1224</code> events the literal string <code>unreadable</code> rather than a null. <code>Node.external_view()</code> (<code>:581</code>) is the same read with <code>or []</code> on it (<code>:604</code>), so every <code>VALID_DAEMONS</code> entry renders as <code>None</code> (<code>:605-607</code>). That reaches <code>GET /nodes</code> and <code>sf-ctl node list</code>, where a node whose every daemon has no state is indistinguishable from a node which has been installed and never started -- so the readiness answer an operator or a deploy playbook takes from that output is the same one a database read failure produces. <code>Node.get_daemon_state()</code> (<code>:819</code>) collapses the per-daemon read the same way, into <code>State(value=None, update_time=0)</code>; <code>blob.py:883</code> compares that against <code>DAEMON_STATE_RUNNING</code> to decide whether a node may serve a transfer, where the polarity is safe because an unreadable state excludes the source rather than trusting it.</td>
+</tr>
+<tr>
+<td><code>get_all_node_metrics</code></td>
+<td>gate, iterate</td>
+<td><code>daemons/cluster/main.py:1217</code>: <code>_unguarded_hypervisors()</code> answers <code>None</code> for an empty list rather than the empty set, which leaves the capacity reconcile on its anchored cadence instead of forcing a pass. A running cluster does not produce that answer — sf-resources publishes from every node whatever its roles — and reading it as the empty set would clear the once-per-condition memory, so a genuine unguarded hypervisor plus a flapping read would re-force the five minute pass on every flap. <code>client/ctl.py:767</code> keeps only metrics published within <code>NODE_METRICS_STALE_SECONDS</code> and raises a <code>ClickException</code> naming sf-resources when none are fresh, which is the shape to copy. <code>baseobject.py:102</code> feeds the object version cache, where an empty read leaves every type's maximum at -1 and so <code>cluster_stable()</code> False: cleanup operations are suppressed rather than run against a cluster whose versions are unknown, which is the safe direction, but the answer is cached for up to five minutes. <code>daemons/resources/main.py:785</code> only iterates, clearing this node's own stale metrics row at startup.</td>
+</tr>
+<tr>
+<td><code>get_all_trusted_issuers</code></td>
+<td>gate</td>
+<td><code>trusted_issuer.py:504</code> is the issuer listing an unauthenticated caller's token is resolved against. An empty list reads as "this cluster trusts nobody", so both transports raise. The accessor's own comment records the other half of the exposure: the listing is a whole-table scan reached by anonymous callers, and every such caller counts against the federation rate limiter before the scan begins, which is the only thing bounding how often the table can be asked for.</td>
+</tr>
+<tr>
+<td><code>get_blob_hashes</code></td>
+<td>complement, gate</td>
+<td><code>daemons/cluster/scheduled_tasks.py:874</code> builds "when did each node last verify this blob" out of the list, and a node absent from it reads as never verified, which schedules a verification. A failed read therefore schedules one per location rather than deleting anything: this complement's cost is duplicated checksum I/O, not lost data. <code>blob.py:1213</code> is the same complement one layer down: the algorithms absent from the list are the ones rehashed, so a failed read rehashes everything. <code>external_api/blob.py:399</code> gates -- no valid hash for the requested algorithm means the endpoint requests a hashing and answers <code>None</code>, so a failed read schedules checksum work and tells the caller the hash is not known yet.</td>
+</tr>
+<tr>
+<td><code>get_blob_transfers_for_blob</code></td>
+<td>gate</td>
+<td><code>blob.py:450</code> (<code>incomplete_locations</code>) is the in-flight replica count the cluster daemon adds to the completed copies before deciding whether a blob needs replicating, so an empty answer under-counts and schedules a transfer which is already running -- duplicated I/O rather than lost data. <code>operations/artifact_fetch_op.py:218</code> turns the same read into a progress token and answers <code>None</code> when it is empty, which the fetch operation reads as no progress this interval. The direct path answers <code>[]</code> on an <code>OperationalError</code> and neither caller can tell that from a blob with no transfers.</td>
+</tr>
+<tr>
+<td><code>get_blob_transfers_for_node</code></td>
+<td>iterate</td>
+<td><code>daemons/transfers/main.py:153</code> starts a worker thread per listed transfer and backs off its poll when the list is empty, so a failed read costs one idle interval and the transfer is still claimed on the next pass.</td>
+</tr>
+<tr>
+<td><code>get_blob_uuids_with_info</code></td>
+<td>complement</td>
+<td><code>blob.py:1607</code>, in the local blob observation pass. A failed read is deliberately collapsed into "no blob has image info", which hydrates every local blob exactly as the pass did before the bulk read existed: the cost of the absent answer is reads, not a missed backfill. Both failure shapes are handled and the comment at the call site says which is which -- <code>None</code> for the one the wrapper reports, <code>DatabaseUnavailable</code> for the one it raises once its retry budget is spent.</td>
+</tr>
+<tr>
+<td><code>get_cluster_operation_targets</code></td>
+<td>gate, complement, iterate</td>
+<td><code>external_api/clusteroperation.py:109</code> is the visibility decision for the per-operation REST endpoint: an empty list is HIDDEN_UNRECORDED, so a failed read hides a running operation from the namespace which owns it, and both transports answer <code>[]</code> rather than raising. <code>client/ctl_operations.py:158</code> identifies a half-deleted operation from its first target and falls through to a per-type state probe when the list is empty -- that probe refuses on a failed read, so the fallback is sound. <code>:521</code> builds the reference list of the audit event which records an abort, so a target missing from it leaves the abort unevented against the object it aborted. <code>:98</code> only renders the targets into a diagnostic.</td>
+</tr>
+<tr>
+<td><code>get_cluster_operation_targets_for_object</code></td>
+<td>gate, complement</td>
+<td><code>daemons/cleaner/main.py:117</code> passes <code>raise_on_error=True</code> and answers "busy" when the read fails, because the function's whole return value is decided by the list's contents and being wrong the other way costs a second transfer of the same blob. <code>daemons/cluster/scheduled_tasks.py:890</code> takes the default and uses the same read as a complement — a node absent from <code>nodes_with_pending_ops</code> is sent a checksum request — so a failed read there schedules duplicates. One wrapper, one argument apart, opposite hardening. <code>baseobject.py:1120</code> is the shared reader both of those sites go through, and where <code>raise_on_error</code> is threaded: its docstring says a listing which cannot be read is empty, which a reader cannot tell from an object with nothing outstanding, and that a caller which acts on that emptiness passes the flag. With <code>limit</code> only that many of the newest target rows are read at all, so the cap bounds the operation reads and not merely the reply.</td>
+</tr>
+<tr>
+<td><code>get_consumable_claim_holds</code></td>
+<td>gate</td>
+<td><code>instance.py:490</code> picks which booking an instance create consumes on each candidate node. Its docstring records that the failed read is deliberately not caught: turning a held create into an unheld one would quietly discard the guarantee a holder paid for, so the create path answers an unreachable database as a retryable condition rather than as a full cluster.</td>
+</tr>
+<tr>
+<td><code>get_consumed_ports_for_node</code></td>
+<td>complement</td>
+<td><code>instance.py:2687</code> is an exclusion set -- the ports already drawn on this node, which the console and VDI draws must avoid. An empty answer reads as "nothing is consumed" and hands out a port libvirt then refuses to reserve twice (issue 3897). It is the one wrapper here whose direct accessor carries no <code>except OperationalError</code> clause at all, so the error propagates on both transports and the allocation fails rather than colliding.</td>
+</tr>
+<tr>
+<td><code>get_displaced_claim_holds</code></td>
+<td>gate</td>
+<td><code>scheduler.py:894</code> publishes a count and a <code>degraded</code> flag together, and catches <code>DatabaseUnavailable</code> to set the flag rather than answering a count of zero, because zero would mean either "nothing is displaced" or "nobody knows". It is the worked example in this table of answering <em>through</em> a failed read: the endpoint says which of its parts it could not fetch instead of 500ing the whole summary.</td>
+</tr>
+<tr>
+<td><code>get_expired_blob_uuids</code></td>
+<td>iterate</td>
+<td><code>daemons/cluster/main.py:711</code> moves each listed blob to <code>deleted</code>, so an entry missing from the list leaves a blob alive, which is the safe direction. The direct path still ends <code>except OperationalError: return []</code> (<code>mariadb.py:11959</code>), so a failed read is a silently skipped expiry pass — the quiet failure mode rather than the destructive one, and this sweep has no failure-streak metric behind it.</td>
+</tr>
+<tr>
+<td><code>get_mapping_rules_in_namespace</code></td>
+<td>iterate</td>
+<td><code>mapping_rule.py:618</code> is the namespaced arm of the rule listing. <code>mapping_rule.py:680</code> (<code>rules_in_namespace()</code>) is <code>Namespace.hard_delete()</code>'s last chance to remove a namespace's rules, so a short list there is not a skipped pass but a permanently orphaned rule row; both transports raise, which is what keeps that from happening.</td>
+</tr>
+<tr>
+<td><code>get_namespace_claim_holds</code></td>
+<td>gate, iterate</td>
+<td><code>namespace_claim.py:823</code> (<code>active_claim_hold()</code>) resolves a named booking, and a hold absent from the list is reported as the reference not resolving at all -- the docstring deliberately does not distinguish "no such booking" from "some other namespace's claim". <code>:505</code> (<code>holds()</code>) only lists them. The gRPC path raises while the direct path answers <code>[]</code> on an <code>OperationalError</code>, so the failed-read answer differs by transport.</td>
+</tr>
+<tr>
+<td><code>get_namespace_claims</code></td>
+<td>gate, iterate</td>
+<td><code>namespace_claim.py:816</code> gates on emptiness and answers <code>None</code>, so an unreadable claim listing reads as a namespace holding no active claim. <code>:743</code> (<code>claims_in_namespace()</code>) is <code>Namespace.hard_delete()</code>'s last chance, and a row left behind is <code>cluster_capacity.claimed_*</code> which nothing can release. <code>:682</code> and <code>:685</code> are the two arms of the listing itself and only iterate. Both transports raise.</td>
+</tr>
+<tr>
+<td><code>get_network_interfaces_by_instance</code></td>
+<td>gate</td>
+<td><code>network/interface.py:195</code> takes <code>max(order) + 1</code> as the next interface index and answers 0 for an empty list. Its docstring calls that "safe rather than right": on an instance which does have live interfaces the insert then loses the UNIQUE constraint and the caller's retry budget runs out, so a broken read fails the create rather than duplicating an index. The direct path answers <code>[]</code> on an <code>OperationalError</code>.</td>
+</tr>
+<tr>
+<td><code>get_node_blob_uuids</code></td>
+<td>complement</td>
+<td><code>daemons/cleaner/main.py:265</code> is the second operand of the same unlink decision as <code>get_active_blob_uuids</code>, and the test is an OR, so an empty answer from <em>either</em> list unlinks the node's whole blob store. Hardening one operand alone left the defect fully reachable through the other, and this is the likelier of the two to fail: a MariaDB <code>OperationalError</code> — a lock wait timeout, a deadlock, a dropped connection — while sf-database itself is healthy. Both raise now, and the cleaner skips the pass on either. <code>blob.py:1562</code> is the third caller and the tolerant one: <code>observe_local_blobs()</code> catches <code>DatabaseUnavailable</code> and treats every local blob as newly located, which refreshes <code>last_used</code> for all of them and delays reaping by a pass. The opposite assumption could only make a blob look older than it is, so this is the one place the same list is read as a complement safely.</td>
+</tr>
+<tr>
+<td><code>get_object_events</code></td>
+<td>gate, complement</td>
+<td><code>external_api/base.py:3679</code> serves every object's events endpoint. <code>_grpc_get_object_events()</code> is one of the three wrappers which call the stub directly and so can still see a real <code>grpc.RpcError</code> of any status, and it answers <code>[]</code> for all of them (<code>mariadb.py:7938-7947</code>) -- so an operator reading an object's event log during the very outage that made the reply too large is told the object has no history. <code>node_health.py:197</code> reads the health channel's diagnosis events for the set of object types a node's fault affects, so an empty read lifts every restriction and the cascade treats a node with a known fault as healthy. <code>GetObjectEvents</code> takes a <code>limit</code> and carries no more-available field, so neither caller can tell a full page from an exhausted one; the REST endpoint's limit defaults to 100 and is capped at 1000.</td>
+</tr>
+<tr>
+<td><code>get_objects_by_state</code></td>
+<td>gate, iterate</td>
+<td><code>daemons/cluster/scheduled_tasks.py:1362</code> reads the active namespace keys as a membership set and skips any key not in it, so an empty set reaps nothing — the safe polarity of a complement — while <code>None</code> skips the expiry sweep with a warning. <code>:435</code> is the shared work-list read behind the <code>per_blob</code> (<code>:695</code>) and <code>per_instance</code> (<code>:941</code>) sweeps, which only iterate; there it is <code>None</code> and not emptiness that increments <code>cluster_sweep_work_list_failure_streak</code>, so a genuinely empty queue still reports a healthy pass. Six more call sites sit outside the sweeps and all six distinguish <code>None</code> from empty. <code>external_api/auth.py:3922</code> refuses a federated login rather than guess: reading a failure as an empty answer mints nothing, but reading it as "do not filter by state" would mint from soft deleted rules, and a mapping rule's only delete is a soft one. <code>namespace.py:731</code> answers <code>None</code> for the per-namespace active key counts, deliberately distinct from a count of zero. <code>artifact.py:788</code> tests <code>healthy is None or healthy</code> before deciding it cannot explain an artifact's retention. <code>blob.py:1582</code> skips the local blob observation pass. <code>client/ctl_operations.py:318</code> refuses rather than understate what is in flight. <code>daemons/database/main.py:926</code> is the servicer's own read, which sets <code>UNAVAILABLE</code> rather than answering an empty list -- the obligation described below.</td>
+</tr>
+<tr>
+<td><code>get_objects_by_state_page</code></td>
+<td>gate</td>
+<td>Not annotated to return a list — it answers an <code>ObjectsByStatePage</code> — but it reads the same reply field and is the <code>per_deleted_object</code> sweep's work-list read. At <code>daemons/cluster/scheduled_tasks.py:468</code>, behind <code>:1867</code>, <code>more_available</code> decides whether that object type's cursor advances to the last uuid returned or resets to the top with a recheck deadline, and a <code>None</code> whose failure was tier-wide stops the pass outright rather than spending another retry budget on each remaining object type (issue 3533).</td>
+</tr>
+<tr>
+<td><code>get_recent_terminal_op_states_for_target</code></td>
+<td>gate</td>
+<td><code>daemons/network/maintain.py:287</code> (<code>reconciliation_history()</code>) answers <code>None</code> rather than an empty list and says why: an empty history is what lets a repair through, so emptiness is acted on. The read is wrapped because nothing between there and <code>execute()</code> catches a database error, and letting one escape would end the pass -- every later network, the mesh and route repairs and the stray vxlan handling with it -- after which the monitor would restart the daemon every 30 seconds for as long as the read kept failing. Like <code>GetObjectEvents</code> this RPC takes a <code>limit</code> with no more-available signal.</td>
+</tr>
+<tr>
+<td><code>get_references_from</code></td>
+<td>iterate, complement</td>
+<td>Ten call sites, the most of any wrapper here, and the one whose docstring (<code>mariadb.py:10880-10903</code>) claims the <code>or []</code> is safe "because every caller of this function iterates the result". Seven do: the <code>references_from</code> half of five <code>external_view()</code> renderers (<code>artifact.py:668</code>, <code>blob.py:301</code>, <code>instance.py:1078</code>, <code>node.py:614-615</code>, <code>operations/agentoperation.py:323</code>), <code>Blob.transcoded</code> (<code>blob.py:515</code>), where an empty answer costs a re-transcode and a duplicate transcode row, and <code>Node.blobs</code> (<code>node.py:902</code>), whose consumers walk the list -- <code>daemons/queues/startup_tasks.py:70</code> relocates each listed blob to the sharded path and runs again on the next startup. Two do not. <code>Blob.depends_on</code> (<code>blob.py:356</code>) is read by <code>_blob_dependency_chain()</code> (<code>instance.py:4306</code>), whose output is the in-use map <code>instance_blob_usage()</code> builds, and that map is the complement the cluster daemon's artifact version retention and blob accounting decide against: a chain truncated by a failed read drops a base image out of it. <code>Node.instances</code> (<code>node.py:921</code>) is the sole record of placement, so an empty answer tells the scheduler and the cleaner that the node holds nothing. Which of those happens is decided by the transport: <code>DatabaseUnavailable</code> raises through all ten, and <code>instance_blob_usage()</code>'s caller catches it and abandons the pass, while the in-band <code>None</code> the direct accessor produces on an <code>OperationalError</code> is what <code>or []</code> erases.</td>
+</tr>
+<tr>
+<td><code>get_references_to</code></td>
+<td>gate, iterate</td>
+<td><code>blob.py:393</code> is <code>Blob.locations</code>, and <code>daemons/cluster/main.py:589</code> gates on <code>len(locations)</code> for the replication arithmetic -- a blob which reads as having no remaining locations is marked errored -- which is why this accessor raises on both transports rather than tolerating (issue 5186). The other six are the <code>references_to</code> half of the same five <code>external_view()</code> renderers (<code>artifact.py:667</code>, <code>blob.py:326</code>, <code>instance.py:1077</code>, <code>node.py:612-613</code>, <code>operations/agentoperation.py:322</code>) and only group the rows for display. The pair is the asymmetry worth noticing: those five views render one half of an object's references through a raising accessor and the other half through a tolerant one.</td>
+</tr>
+<tr>
+<td><code>get_reservations_for_ipam</code></td>
+<td>complement</td>
+<td>Both call sites are in <code>ipam.py</code> and both build a protection set the floating IP reaper decides against. <code>:461</code> (<code>get_all_reservations()</code>) is the snapshot <code>daemons/network/floating_ip_reaper.py:262</code> draws its manual reservations from -- a manual reservation is held for something outside the cluster, so there is no object for the leak check to find and an empty map makes it look leaked -- and the same snapshot is where <code>daemons/network/maintain.py:1066</code> reads routed addresses. <code>:357</code> (<code>get_haloed_addresses()</code>) is the deletion halo, read at <code>floating_ip_reaper.py:346</code>, and an address absent from it has lost its grace period. The reaper's ten-consecutive-sweep leak confirmation is what keeps one failed read from releasing an address, and since the direct path answers <code>[]</code> on an <code>OperationalError</code> that window is the only protection on that transport.</td>
+</tr>
+<tr>
+<td><code>get_stale_transcoded_blob_uuids</code></td>
+<td>iterate</td>
+<td><code>daemons/cluster/main.py:745</code> removes each listed blob's transcodes, and runs only when <code>blobs_readable</code>. The direct path ends <code>except OperationalError: return []</code> (<code>mariadb.py:12010</code>), so, like the expired-blob read it sits beside in the same pass, a failed read is an unreported skipped pass.</td>
+</tr>
+<tr>
+<td><code>get_stateless_object_uuids</code></td>
+<td>iterate, gate</td>
+<td><code>daemons/cluster/scheduled_tasks.py:490</code>, behind the <code>reconcile_orphans</code> sweep at <code>:2367</code>. The same shape as <code>get_objects_by_state</code>: <code>None</code> for a failed read, <code>[]</code> for no orphans, accounted against the same failure streak, and the list itself is only walked. <code>daemons/database/main.py:1111</code> is the servicer side of the same read and sets <code>UNAVAILABLE</code> for a <code>None</code> rather than answering an empty list.</td>
+</tr>
+<tr>
+<td><code>get_uploads</code></td>
+<td>complement, iterate</td>
+<td><code>upload.py:176</code> (<code>remove_stale_uploads_for_this_node()</code>, run by the cleaner at <code>daemons/cleaner/scheduled_tasks.py:908</code>) is a complement set of exactly the shape this rule was written for: every upload file on disk whose uuid is not in the list is unlinked. Unlike <code>get_active_blob_uuids()</code> it has not been hardened -- the gRPC path raises, but <code>_direct_get_uploads()</code> ends <code>except OperationalError: return []</code>, so on a node reading MariaDB itself a lock wait timeout or a dropped connection deletes that node's whole upload spool. <code>upload.py:204</code> hard-deletes uploads older than seven days and only iterates.</td>
+</tr>
+<tr>
+<td><code>Instances()</code></td>
+<td>complement, gate, iterate</td>
+<td>Nine call sites and the widest blast radius of anything here, because an instance listing is what several passes use as their keep-set. <code>daemons/network/maintain.py:1037</code> builds <code>host_networks</code> from the healthy instances on this node, which becomes <code>seen_vxids</code>, and <code>extra_vxids</code> at <code>:1334</code> is every vxlan on the host which is <em>not</em> in it -- so an empty iteration proposes every bridge on a hypervisor for teardown. Three independent guards stop it short of acting: <code>find_network_vxids()</code> must agree the network is hard deleted, <code>_local_instance_vxids()</code> (<code>:361</code>) answers <code>None</code> rather than an empty set and the reaper reads that as "protect everything", and an <code>ip link</code> check refuses any bridge with a foreign device enslaved. <code>operations/node_inst_op.py:321</code> asks the narrower form of the same question -- does another instance on this node use this network -- and an empty answer takes the network off the hypervisor, with the same host-side veto as the second opinion. <code>daemons/queues/startup_tasks.py:116</code> collects what to restore at boot, so an empty answer restores no networks and starts nothing. <code>instance.py:4345</code> (<code>instance_blob_usage()</code>) is the in-use map eight callers decide blob and artifact retention from, and <code>external_api/auth.py:484</code> (through <code>instances_in_namespace()</code>, <code>instance.py:4279</code>) is the guard which refuses to delete a namespace that still holds instances -- an empty answer there is permission. <code>external_api/instance.py:958</code> and <code>:2029</code> are the listing and the delete-all. The two node-cascade callers, <code>daemons/cluster/main.py:916</code> and <code>:967</code> (through <code>undeleted_instances_on_node()</code> and <code>healthy_instances_on_node()</code>), only iterate, but both are one-shot: the node row is hard deleted, or the node is recorded in <code>_cascaded_error_nodes</code>, so an instance missed by a short read is missed for good (issues 4868 and 4847). What keeps all of this from being the live version of issue 3638 is the override: <code>find_instances()</code> raises on the gRPC path, and only <code>sf-database</code> and <code>sf-ctl</code> take the direct path whose <code>except OperationalError</code> answers <code>[]</code>.</td>
+</tr>
+<tr>
+<td><code>IPAMs()</code></td>
+<td>iterate</td>
+<td>Two call sites, both sweeps over the whole set and both on the base <code>_find()</code>. <code>daemons/cluster/main.py:267</code> deletes an IPAM whose network has gone, and <code>daemons/cluster/scheduled_tasks.py:1599</code> releases instance reservations older than the minimum age. A short list leaves a leaked IPAM or a held address for the next pass, which is the safe direction; each decision inside the loop is made from a second read of that IPAM's own reservations rather than from this listing.</td>
+</tr>
+<tr>
+<td><code>list_orphaned_cluster_operations</code></td>
+<td>iterate</td>
+<td><code>daemons/cluster/scheduled_tasks.py:1282</code>. The <code>if orphans:</code> above the loop writes a log line and decides nothing.</td>
+</tr>
+<tr>
+<td><code>list_stuck_work_queue_rows</code></td>
+<td>iterate, complement</td>
+<td><code>daemons/cluster/scheduled_tasks.py:1205</code>, the same shape and the same log-only <code>if</code>. The reaper runs again a minute later, which is why the gRPC path logs a failed call and answers no rows for this caller, while <code>strict=True</code> exists for sf-queues' startup, which clears the claims it has listed. <code>daemons/queues/startup_tasks.py:522</code> is the <code>strict=True</code> caller: it clears the claims it has listed, so the listing raises rather than reading a gRPC error as "no claims". An item it cannot recover is logged and left for the reaper, so a partial failure cannot stop the rest of startup.</td>
+</tr>
+<tr>
+<td><code>list_unclaimed_work_queue_rows</code></td>
+<td>gate</td>
+<td><code>daemons/cluster/scheduled_tasks.py:1071</code>: an empty page sets <code>cluster_op_unclaimed_oldest_age_seconds</code> to zero and returns, which is the one place in these sweeps where emptiness itself publishes a number. <code>None</code> leaves the gauge holding the last successful pass's value and deliberately does not advance the window stamp, so the next pass which does read covers the whole gap. A deep backlog is both what this pass exists to report and what makes its read large enough to fail.</td>
+</tr>
+<tr>
+<td><code>MappingRules()</code></td>
+<td>gate</td>
+<td><code>external_api/auth.py:1983</code> lists a namespace's identity mapping rules, and the handler's own comment says a listing which misrepresented them would misrepresent who the namespace federates with. The iterator uses the base <code>_find()</code>, so a per-reply failure publishes "this namespace federates with nobody" with a 200 -- the same positive claim from a failed read that <code>_grpc_get_mapping_rules_in_namespace()</code> was hardened to refuse, reached by the other route. Minting is not decided here, so the consequence is a misleading answer rather than a refused login.</td>
+</tr>
+<tr>
+<td><code>NamespaceClaims()</code></td>
+<td>gate</td>
+<td><code>external_api/auth.py:2564</code> and <code>external_api/admin.py:297</code> publish the claims a namespace or the cluster holds, and both handlers say why emptiness is the answer: an expired claim is the only thing which explains why a namespace's placements stopped being charged to it, so hiding one hides the one thing an operator can act on. This iterator replaces <code>get_iterator()</code> rather than <code>_find()</code> and reads <code>get_namespace_claims()</code>, which raises on both transports, so the empty iteration cannot be produced by a failed read at all.</td>
+</tr>
+<tr>
+<td><code>NamespaceKeys()</code></td>
+<td>no production caller</td>
+<td>The iterator exists and is tested, but nothing in production constructs it: the authentication path reads keys through <code>namespace_key.keys_with_attributes()</code> and the sweeps read <code>find_namespace_keys()</code> directly. Checked by name as well as by call, because handlers in this tree are dispatched by name -- there is no string <code>'NamespaceKeys'</code>, no <code>getattr()</code> on the module and no object-type-to-class map which reaches it. Recorded rather than left out, because its <code>_find()</code> is the only one which cannot invent an empty answer: a namespaced listing reads <code>find_namespace_keys()</code>, which raises on both transports (issue 3522), while an unnamespaced one falls back to the base <code>_find()</code> and truncates. A caller added for the second shape would get the hazard the first was hardened against.</td>
+</tr>
+<tr>
+<td><code>Namespaces()</code></td>
+<td>iterate, gate</td>
+<td>Five call sites, all on the base <code>_find()</code>. <code>namespace.py:630</code> is the clearest statement of the problem and only half solves it: the stale-trust sweep refuses to act when <code>get_all_namespace_names()</code> answers empty, because "a cluster we are running inside has at least the system namespace", and then iterates this listing for the namespaces to examine without the same test -- so a failed read revokes nothing rather than everything, which is the safe half of the same question. <code>namespace.py:571</code> (<code>revoke_inbound_trust()</code>) walks the active namespaces to revoke trust in one being deleted, so an empty iteration leaves the trust standing until the backstop sweep. <code>namespace.py:739</code> (<code>usable_key_counts()</code>) guards its key listing with an explicit <code>None</code> test and then iterates this one unguarded, so a truncated read reports fewer namespaces rather than no answer. <code>external_api/auth.py:439</code> publishes the namespace list, and <code>daemons/cluster/scheduled_tasks.py:1371</code> is the key expiry sweep, which guards the key set and not the namespace set in the same way.</td>
+</tr>
+<tr>
+<td><code>NetworkInterfaces()</code></td>
+<td>complement</td>
+<td>One call site: <code>daemons/network/floating_ip_reaper.py:292</code> builds <code>floating_addresses</code> from every active interface's floating address, and the reverse check at <code>:362-421</code> releases any floating IP reservation which appears in none of the keep-sets. An interface missing from this listing therefore reads as an address nobody is using. Three things stand between that and a released address -- a 300 second minimum age, a recheck of the object holding the reservation, and <code>LEAK_CONFIRMATION_SECONDS</code> of continuous observation -- but none of them tests whether the listing was readable, and a failure which recurs every pass satisfies the confirmation window. The override's <code>find_network_interfaces()</code> raises on the gRPC path, which is what every daemon but <code>sf-database</code> and <code>sf-ctl</code> uses, so the reaper aborts its pass instead.</td>
+</tr>
+<tr>
+<td><code>Networks()</code></td>
+<td>complement, gate, iterate</td>
+<td>Seven call sites, two of them complement sets. <code>daemons/network/floating_ip_reaper.py:275</code> is the gateway half of the keep-set above, with the same consequence and the same protection. <code>daemons/network/maintain.py:1050</code> is the network node's <code>host_networks</code>, the counterpart of the instance walk on a hypervisor, so an empty iteration there proposes every network device on the network node as stray. <code>external_api/auth.py:519</code> (through <code>networks_in_namespace()</code>, <code>network/network.py:1363</code>) is the second namespace-delete guard, where an empty answer is permission to delete a namespace which still holds networks, and <code>namespace.py:501</code> is its hard-delete backstop. <code>external_api/network.py:236</code> and <code>:413</code> are the listing and the delete-all. <code>daemons/resources/main.py:839</code> emits per-network usage events and <code>daemons/network/stray_nics.py:35</code> reaps interfaces whose instance has gone, both plain iteration over whatever the listing returned. As with instances, <code>find_networks()</code> raises on the gRPC path.</td>
+</tr>
+<tr>
+<td><code>Node.instances</code></td>
+<td>gate, complement</td>
+<td>The wrapper read is <code>get_references_from()</code>'s row above; these are its two consumers, and they are why the master audit calls this the accessor to look at hardest. <code>scheduler.py:1315</code> (<code>_placed_instances()</code>) is what the affinity pass scores against, so a node whose placements read as empty scores as an empty node -- which is the observed failure the property's own docstring records, arriving by a different route than the lost update it was rewritten to fix. <code>daemons/queues/startup_tasks.py:198</code> diffs this set against the instances the node believes it is running, in both directions: the missing half re-admits every instance (ground-truth writes, so idempotent), and the surplus half releases placements -- so an empty read produces a reconciliation which re-places everything and releases nothing, leaving a stale placement row behind. The <code>or []</code> at <code>mariadb.py:10903</code> is what makes both of these reachable from an <code>OperationalError</code>; a <code>DatabaseUnavailable</code> raises through.</td>
+</tr>
+<tr>
+<td><code>Nodes()</code></td>
+<td>gate, complement, iterate</td>
+<td>Sixteen reads, the most of anything in this table, and all of them on the base <code>_find()</code> -- <code>Nodes</code> overrides only the state prefilter, which is why the node roster is the iterator layer's real exposure. The membership map at <code>node.py:1076</code> (<code>in_service_fqdn_by_mesh_ip()</code>) is the documented exception: a missing key means a node which is not in service, so an empty map says every node has left. Its two consumers pull the same arithmetic in opposite directions. <code>blob.py:470</code> (<code>Blob.incomplete_healthy_locations</code>) drops every in-flight transfer from the pending-replica count, so a blob looks less replicated than it is and more copies are asked for; <code>request_replication()</code>'s ceiling at <code>blob.py:1035</code> and <code>:1068-1070</code> compares <code>replica_count + current_transfers</code> against the length of the same roster, so an empty one is the give-up condition's own premise -- except that a zero replica count has already returned at <code>:1057</code>, so the guard which exists to stop over-replication is the half that cannot fire. <code>daemons/cluster/main.py:591</code> reads the map the same way and catches <code>DatabaseUnavailable</code> around it, which is the raising shape and not this one. The roster's third consumer takes the opposite view again: <code>daemons/cluster/main.py:473</code> feeds <code>replication_target_available()</code> (<code>:106-131</code>), which answers "nowhere to go" for an empty candidate list and so suppresses replication for every blob in the pass. In practice a single pass fails all of these reads together and enqueues nothing, because <code>nodes_by_free_disk_descending()</code> (<code>node.py:1106</code>, consumed at <code>blob.py:1080</code> and <code>daemons/cluster/main.py:425</code>) is empty too; the damage case is one read truncating while another does not. The remaining gates are <code>scheduler.py:591</code> (<code>get_active_node_metrics()</code>), whose map is the scheduler's candidate set at <code>scheduler.py:1222</code> -- an empty one is a <code>LowResourceException</code> for every create and a zero-capacity cluster at <code>/admin/resources</code> (<code>scheduler.py:1200</code>), though <code>len(self.metrics) == 0</code> forces a refresh on the next placement so it does not latch -- <code>scheduler.py:567</code> (<code>get_network_node()</code>, consumed at <code>network/network.py:1182</code>), which raises <code>NoNetworkNode</code> rather than answering, and <code>daemons/cluster/main.py:1295</code>, which intersects the active set with the reconcile's candidates and so suppresses a forced pass. <code>external_api/node.py:166</code> publishes the roster as the answer to <code>GET /nodes</code>. Only <code>daemons/cluster/main.py:756</code> and <code>network/bridged_vxlan_network.py:700</code> are plain iteration, and the second leaves a stray vxlan on every node it did not reach.</td>
+</tr>
+<tr>
+<td><code>overbooked_dimensions</code></td>
+<td>reads no reply</td>
+<td><code>scheduler.py:924</code> is here because the enumeration finds it -- it is public and annotated to return a list -- but it reads nothing. It is a pure function over <code>limit_* - used_* - held_*</code> which exists so the reconcile pass and the resources summary cannot come to disagree about where a node is overbooked. Recorded so that a later sweep does not read its absence from this table as an unclassified call site.</td>
+</tr>
+<tr>
+<td><code>TrustedIssuers()</code></td>
+<td>gate</td>
+<td>Three call sites on the base <code>_find()</code>, and the one that matters is not a listing. <code>federation.py:461</code> (<code>issuer_claiming_url()</code>) scans the issuers to find the one claiming a token's <code>iss</code>, and it is asked from two directions. On the exchange path (<code>federation.py:479</code>) an empty iteration refuses the token as <code>UntrustedIssuer</code>, which is the safe polarity but is still "this cluster trusts nobody" asserted from a read which did not happen -- the defect <code>_grpc_get_all_trusted_issuers()</code> raises to prevent, reached through <code>get_objects_by_state()</code> instead. On the create path (<code>external_api/auth.py:1374</code>) the same answer means no issuer claims this URL, which admits a second record for one <code>iss</code>; the function's own docstring says that makes verification depend on listing order, so this direction is not safe. <code>external_api/auth.py:1517</code> publishes who the cluster trusts, and <code>:3699</code> is the unauthenticated login metadata endpoint, where an empty iteration tells a client the cluster offers no way to log in.</td>
+</tr>
+</tbody>
+</table>
+<p>Two things the table's shape hides are worth saying in prose. The first is that
+the cleaner's unlink test is an OR over two complement sets, so the pair
+<code>get_active_blob_uuids()</code> and <code>get_node_blob_uuids()</code> has to be hardened
+together or not at all; a caller reading only one of them as authoritative
+still has the whole defect. The second is that the five sweep labels on
+<code>cluster_sweep_work_list_failure_streak</code> — <code>per_blob</code>, <code>per_instance</code>,
+<code>per_deleted_object</code>, <code>reconcile_orphans</code> and <code>unclaimed_work_items</code> — all
+account the <em>failed read</em> rather than the empty one, which is correct and is
+also why an empty work list is indistinguishable in that gauge from a drained
+queue. Only the unclaimed pass branches on emptiness at all, and it does so to
+publish a zero.</p>
+<p>A third thing the table shows is that a safety claim resting on an enumeration
+of callers is only as good as the enumeration. <code>get_references_from()</code>'s
+docstring says its <code>or []</code> "is only safe because every caller of this function
+iterates the result", and then names four: <code>hard_delete()</code> reference cleanup,
+<code>Blob.depends_on</code>, <code>Blob.transcoded</code> and <code>Node.instances</code>. The enumeration is
+wrong three times over. It is short by six -- <code>Node.blobs</code>, the
+<code>external_view()</code> pair on a node, and one each in <code>operations/agentoperation.py</code>,
+<code>instance.py</code>, <code>blob.py</code> and <code>artifact.py</code>. It names a caller which no longer
+exists: nothing in the tree cleans up references through this accessor, and
+the only caller inside <code>mariadb.py</code> itself is <code>get_node_blob_uuids()</code>, which
+routes around the collapse through <code>_get_references_from()</code> precisely so it can
+raise. And of the three it names which do exist, two do not iterate in the
+sense the claim needs -- <code>Blob.depends_on</code> feeds a complement set and
+<code>Node.instances</code> is the sole record of placement -- so the collapse is
+load bearing for exactly the callers the docstring offers as proof that it is
+not. <code>Blob.transcoded</code> is the only one of the four the claim holds for.</p>
+<p>The pattern to take from that is in the accessors beside it. <code>get_references_to()</code>
+and <code>get_node_blob_uuids()</code> raise, and say in their docstrings what absence
+would otherwise be read as; <code>get_registered_daemons()</code> and
+<code>get_degraded_daemons()</code> answer <code>None</code> and say that an empty list is a positive
+claim a database error must not get to make. A docstring which instead lists
+the callers it trusts has to be revisited every time one is added, and nothing
+fails when it is not.</p>
+<p>The iterator rows add one more pattern worth copying and one hazard worth
+naming. The pattern is <code>Artifact._trusted_blob_usage()</code> (<code>artifact.py:756</code>),
+the only caller in the tree which defends against an iterator's empty answer
+rather than against its exception: it takes the instance walk, and if the map
+comes back empty it asks <code>get_objects_by_state()</code> whether any healthy instance
+exists which the walk should have found, returning an uncertainty string rather
+than a retention decision when it cannot tell. Every other consumer of that
+same map guards the raise and not the truncation. The hazard is that the
+iterators which can still produce a truncated answer on the tier are exactly
+the ones serving authentication and placement -- <code>TrustedIssuers</code>,
+<code>MappingRules</code>, <code>Namespaces</code> and <code>Nodes</code> all inherit the base <code>_find()</code> -- while
+the complement sets with the most destructive polarity, the stray vxlan keep-set
+and the floating IP keep-set, happen to sit behind overrides which raise. That
+is an accident of which accessor each iterator was given, not a decision anybody
+made, and it is the reverse of the order in which the two halves would be
+hardened on purpose.</p>
 <h3 id="a-rolling-upgrade-now-fails-these-calls-rather-than-answering">A rolling upgrade now fails these calls rather than answering<a class="headerlink" href="#a-rolling-upgrade-now-fails-these-calls-rather-than-answering" title="Permanent link">&para;</a></h3>
 <p>Raising on <code>UNIMPLEMENTED</code> is the one behaviour change issue 5019 made,
 and the window where it shows is a rolling upgrade: an <code>sf-database</code>
@@ -16774,10 +17187,13 @@ rebuilding the channel on a wedged subchannel but keeping it on a
 refused connection so <code>round_robin</code> can serve the retry from a surviving
 gateway. All gRPC failures are logged at ERROR level.</p>
 <p><code>get_objects_by_state()</code> returns <code>None</code> on non-retryable errors (distinct
-from <code>[]</code> for no matches). All object iterators handle this by falling back
-to unfiltered scans, ensuring that such failures do not silently drop
-objects from iteration results (e.g. interfaces during instance deletion).
-A database outage instead raises <code>DatabaseUnavailable</code> out of the iterator.</p>
+from <code>[]</code> for no matches). The base object iterator, <code>_find()</code> in
+<code>baseobject.py</code>, turns that <code>None</code> into an empty iteration, so a caller which
+reads absence as an instruction cannot tell a failed read from an empty
+one; the iterators which override <code>_find()</code> mostly raise instead, and
+<a href="#reply-fields-and-their-callers">Reply fields and their callers</a> records which
+is which. A database outage raises <code>DatabaseUnavailable</code> out of the iterator
+either way.</p>
 <p>Object iterators read from MariaDB via <code>get_all_*()</code> functions. All
 object static values now live in MariaDB.</p>
 <h3 id="a-handlers-reply-must-be-able-to-say-the-call-failed">A handler's reply must be able to say the call failed<a class="headerlink" href="#a-handlers-reply-must-be-able-to-say-the-call-failed" title="Permanent link">&para;</a></h3>
@@ -16812,6 +17228,81 @@ derives the set of silent handlers from the source: a new one fails
 the build until it is either converted or registered with its
 reasoning, and a converted one fails the build until its entry is
 deleted. The registry is therefore the remaining worklist for #5186.</p>
+<h3 id="reply-size">Reply size<a class="headerlink" href="#reply-size" title="Permanent link">&para;</a></h3>
+<p>A reply that outgrows the client's receive limit fails the whole call with
+<code>RESOURCE_EXHAUSTED</code>, and a sweep that cannot read its work list does nothing
+(#3638). Raising the client limit to 32 MiB bought time and made no reply
+smaller, so the contract is that every <code>repeated</code> field a <code>DatabaseService</code> reply
+can carry is accounted for, and a new one cannot be added without saying how
+large it can get.</p>
+<p>The accounting is <code>REPLY_FIELD_BOUNDS</code> in
+<code>shakenfist/tests/test_database_reply_bounds.py</code>, keyed <code>MessageName.field_name</code>.
+Each entry's reason begins with one of four dispositions:</p>
+<table>
+<thead>
+<tr>
+<th>Disposition</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bounded</code></td>
+<td>A request field caps the reply <em>and</em> the reply carries a more-available signal, so a caller can tell a page from the end.</td>
+</tr>
+<tr>
+<td><code>capped</code></td>
+<td>A request field caps the reply but nothing says more is available, so a full page is indistinguishable from an exhausted list. That is a defect, not a bound.</td>
+</tr>
+<tr>
+<td><code>inherent</code></td>
+<td>A schema, an enumeration, a message's own field list or the request's own repeated field fixes the size, and the reason names which. "Small in practice" does not qualify.</td>
+</tr>
+<tr>
+<td><code>unbounded</code></td>
+<td>Known exposure, not yet addressed; the reason names the issue (#3638). Any set whose length is a row count is <code>unbounded</code>, including one row per node.</td>
+</tr>
+</tbody>
+</table>
+<p>The registry is completed by a test, not by discipline. It walks the generated
+protobuf descriptors rather than the proto text, collecting every <code>repeated</code>
+non-map field reachable from a reply message, including those nested inside a
+submessage, repeated or not (<code>OverbookedNode.dimensions</code>, reached through the
+repeated <code>overbooked_nodes</code>, is the worked example). A field that is not registered fails the build, as does
+an entry whose field no longer exists, and a negative control fails if the walk
+ever stops matching anything. Adding a <code>repeated</code> reply field therefore means
+adding an entry and, for anything but <code>inherent</code>, owning the exposure it
+records. Most of the reply surface is <code>unbounded</code> today.</p>
+<p>The caller table above is an inventory and not a repair list. Two defects it
+records are still present: <code>get_uploads()</code> (<code>upload.py:176</code>, issue 5425) deletes a node's
+upload spool when a direct read fails with an <code>OperationalError</code>, and
+<code>issuer_claiming_url()</code> admits a second trusted issuer for one <code>iss</code> when its
+read is truncated (issue 5426). Neither has been fixed.</p>
+<p><code>GetObjectsByState</code> is the worked pagination precedent
+(<code>protos/database.proto</code>, the <code>page_size</code>, <code>after_uuid</code> and <code>more_available</code>
+fields). A caller passes <code>page_size</code>, the reply is ordered, and
+<code>more_available</code> says whether to ask again with <code>after_uuid</code> set to the last
+UUID returned. The mixed-version rule is part of the design: an <code>sf-database</code>
+older than those fields ignores them, because protobuf drops fields a reader
+does not know, and answers with every match in no particular order. A reply
+longer than <code>page_size</code> can only have come from such a server, so
+<code>_grpc_get_objects_by_state_page()</code> returns it whole with <code>more_available</code>
+False rather than trimming it. Trimming an unordered list would hand the
+caller a cursor that skips arbitrary rows.</p>
+<p><code>database_reply_bytes</code> measures what is actually sent. It is a histogram on
+<code>sf-database</code> labelled by <code>operation</code> alone, with the same values as
+<code>database_requests_total</code>; there is deliberately no <code>caller_daemon</code>, because
+the size of a reply belongs to the result set and not to who asked. Two of its
+bucket boundaries are chosen rather than geometric: 4 MiB is grpcio's default
+receive cap and so the line a reply crossed before the cap was raised, and
+32 MiB is the cap clients run with now, so a count above it is a call failing
+today. Because it is measured on the server, it records a reply the client then
+refuses to receive.</p>
+<p>It counts replies <em>sent</em>, not calls served. grpcio serialises the reply when a
+handler sets a non-OK code and returns, but not when the handler aborts or
+raises, because there is then no reply. The histogram's count therefore reads
+lower than <code>database_requests_total</code> by the number of aborted calls, and the
+difference is not lost samples.</p>
 <h2 id="cluster-operation-tracking">Cluster Operation Tracking<a class="headerlink" href="#cluster-operation-tracking" title="Permanent link">&para;</a></h2>
 <p>Every operation schema's <code>model</code> class declares its target objects via a
 <code>target_fields: ClassVar[dict[str, ObjectType]]</code> class variable. When
