@@ -16659,6 +16659,12 @@ scored for affinity in the first place. If load shedding eliminates
 was affine to silently placed it anywhere with headroom, and the
 anti-affinity case could leave an instance on the one node it was
 asked to avoid.</p>
+<p>There is deliberately no network stage. A node publishes its interface
+errors, drops and link state (see <a href="../node_health/#network-link-health">Network link
+health</a>), but nothing here reads
+them: shedding work from a node because of its error rate is a less
+safe inference than shedding it for disk busy time, and there is no
+measured threshold to gate on yet. Alert on those metrics instead.</p>
 <h2 id="asking-whether-a-set-of-instances-would-fit">Asking whether a set of instances would fit<a class="headerlink" href="#asking-whether-a-set-of-instances-would-fit" title="Permanent link">&para;</a></h2>
 <p><code>POST /placement</code> asks the placement pipeline above whether a set of
 instances <em>would</em> be placed, before anything is created. The request is

@@ -15693,6 +15693,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#network-link-health" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network link health
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15986,6 +15997,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#network-link-health" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network link health
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16226,6 +16248,87 @@ it still counts as in flight against whatever it targeted, and the object it
 targeted is skipped by reconciliation for as long as that lasts. An aborted
 operation is not retried in place; the thing which wanted it notices the
 drift again and asks the node which now holds the role.</p>
+<h2 id="network-link-health">Network link health<a class="headerlink" href="#network-link-health" title="Permanent link">&para;</a></h2>
+<p>Storage is not the only resource a node can degrade without dying. A
+node's network is in its storage path — blobs replicate node to node, a
+running instance's backing file is read over the network whenever this
+node holds no replica, volumes can come from NFS, and on a deployment
+whose database tier is off the hypervisors every database round trip
+crosses the management interface. A NIC which has renegotiated to 100
+Mbps, or which is dropping frames, is a poor place for new work, and
+node liveness cannot see it: the node still checks in.</p>
+<p>sf-resources therefore publishes the network's <em>health</em> alongside the
+byte counters it has always published, as metrics on each node's
+resources port and in its <code>node_metrics</code> row:</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>network_read_errors</code>, <code>network_write_errors</code></td>
+<td>Interface errors, summed across the node's interfaces, as counters. Each also carries a <code>_delta</code> and a <code>_delta_per_second</code> beside it, like the byte counters.</td>
+</tr>
+<tr>
+<td><code>network_read_drops</code>, <code>network_write_drops</code></td>
+<td>Dropped packets, on the same terms.</td>
+</tr>
+<tr>
+<td><code>network_mesh_up</code>, <code>network_egress_up</code></td>
+<td><code>1</code> if the interface named by <code>NODE_MESH_NIC</code> or <code>NODE_EGRESS_NIC</code> is up, else <code>0</code>.</td>
+</tr>
+<tr>
+<td><code>network_mesh_speed_mbits</code>, <code>network_egress_speed_mbits</code></td>
+<td>Negotiated link speed in Mbit/s, or <code>0</code> if the driver does not report one.</td>
+</tr>
+<tr>
+<td><code>network_mesh_duplex</code>, <code>network_egress_duplex</code></td>
+<td><code>0</code> unknown, <code>1</code> half, <code>2</code> full.</td>
+</tr>
+<tr>
+<td><code>network_mesh_mtu</code>, <code>network_egress_mtu</code></td>
+<td>The interface MTU, which the mesh needs headroom in for the VXLAN encapsulation.</td>
+</tr>
+</tbody>
+</table>
+<p>Two things about that table are deliberate.</p>
+<p>The error and drop counters are <strong>node-wide sums</strong>, because
+<code>net_io_counters()</code> is read without <code>pernic=True</code>. A node's mesh and
+management traffic are summed into one figure, which is enough to say
+"this node is losing frames" and not enough to say which interface is
+losing them. Splitting them would change the shape of the two byte
+counters consumers already read, so it is a separate change.</p>
+<p>The link figures are published <strong>per role, not per device</strong>. A
+hypervisor's tap and bridge devices come and go with its instances, so a
+gauge per device would name a Prometheus metric after a device which no
+longer exists and go on reporting its last reading forever. Where
+<code>NODE_MESH_NIC</code> and <code>NODE_EGRESS_NIC</code> name the same device — the default
+— both roles report the same figures. Where either names a device this
+node does not have, <strong>its keys are absent entirely</strong> rather than
+published as zero, on the same reasoning as a <code>disk_free_*</code> for an
+unreadable path: a published <code>up</code> of <code>0</code> would read as a NIC which had
+fallen over, when what has actually happened is that the node's
+configuration names the wrong device. If a role's keys are missing from
+a node, check that setting against <code>ip link show</code>.</p>
+<p>A change in any of these link figures writes one audit event on the node
+(<code>network mesh link state changed</code>, <code>network egress link speed changed</code>,
+and so on, each carrying the device name and the before and after
+values), and a link going down also logs a warning. The event is written
+on the transition only, not every cycle, so a node with a dead NIC
+carries one findable event rather than one a minute — read them with
+<code>sf-client node show &lt;node&gt;</code>. The first publish after the daemon
+restarts has nothing to compare against and so announces nothing; the
+metric still says what the link is doing.</p>
+<p><strong>None of this takes a node out of scheduling.</strong> Unlike a failed storage
+path, a NIC which is down or slow does not error the node and does not
+remove it from the candidate list — the figures are there to be alerted
+on and to diagnose with. Shedding work from a node because of its error
+rate is a less safe inference than shedding it for disk busy time, and
+there is no tuned threshold for it yet (issue 5383). A node whose
+network is genuinely gone is still caught by liveness.</p>
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
