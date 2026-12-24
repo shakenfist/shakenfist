@@ -1049,7 +1049,9 @@ class Blob(dbowo):
             # fetch path skips when it picks a source.
             locations: list[str] = []
             for node_name in self.locations:
-                n = Node.from_db(node_name)
+                # Audit suppressed for the reason _attempt_transfer()
+                # gives: a node which is gone holds no copy.
+                n = Node.from_db(node_name, suppress_failure_audit=True)
                 if n and n.in_service:
                     locations.append(node_name)
 
