@@ -1922,8 +1922,9 @@ The byte budget is spent permanently for as long as the container lives: there
 is no verb that deletes a single entry, and an entry keeps its member alive, so
 raising the multiple is the only way to give a namespace more room in a
 container short of deleting the container or hard deleting the namespace. A
-blob with no recorded size, or a size of 0, refuses every extraction while the
-budget is enabled.
+blob with no recorded size, or a size of 0, refuses every extraction at the
+`container` or `range` stage whatever the budget setting, so setting
+`BLOB_EXTRACT_BYTES_MULTIPLE` to 0 does not unblock it.
 
 #### Per-Type Static Value Tables
 

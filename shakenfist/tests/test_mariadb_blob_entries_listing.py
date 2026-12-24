@@ -13,6 +13,8 @@ import grpc
 import sqlalchemy as sa
 from sqlalchemy.exc import OperationalError
 
+from shakenfist.config import config
+from shakenfist import constants
 from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.daemons.database import main as daemons_database_main
@@ -281,3 +283,22 @@ class BlobEntryListingOverGrpcTestCase(BlobEntryListingTestBase):
                 mariadb.get_blob_entries_page(self.container, 'ns', 1))
             self.assertIsNone(
                 mariadb.get_blob_containers_page(self.member, 'ns', 1))
+
+    def test_an_unreachable_tier_raises_rather_than_answering_none(self):
+        with mock.patch(
+                'shakenfist.mariadb._grpc_call',
+                side_effect=exceptions.DatabaseUnavailable('down')):
+            with self.assertRaises(exceptions.DatabaseUnavailable):
+                mariadb.get_blob_entries_page(self.container, 'ns', 1)
+            with self.assertRaises(exceptions.DatabaseUnavailable):
+                mariadb.get_blob_containers_page(self.member, 'ns', 1)
+
+    def test_the_entry_cap_default_fits_in_one_listing_page(self):
+        # BLOB_EXTRACT_MAX_ENTRIES is documented as the largest round
+        # number a page always shows, whatever the names cost. Four bytes
+        # a character is the worst case of utf8mb4.
+        cap = config.BLOB_EXTRACT_MAX_ENTRIES
+        self.assertLessEqual(cap, mariadb.BLOB_ENTRY_PAGE_MAX_ROWS)
+        self.assertLessEqual(
+            cap * constants.BLOB_ENTRY_NAME_MAX_LENGTH * 4,
+            mariadb.BLOB_ENTRY_PAGE_NAME_BYTES)

@@ -377,6 +377,29 @@ class BlobEntryCommitCapsTestCase(BlobEntryCommitTestBase):
 
         self.assertEqual('range', result['failing_stage'])
 
+    def test_a_container_of_no_size_refuses_with_the_budget_disabled(self):
+        sizeless = uuid4()
+        self._set_state(sizeless, 'created')
+        self._set_size(sizeless, 0)
+
+        result = self._commit('x', container=sizeless, bytes_multiple=0)
+
+        self.assertFalse(result['committed'])
+        self.assertEqual('range', result['failing_stage'])
+
+    def test_one_member_named_at_two_lengths_is_charged_for_both(self):
+        # The sum keys on (member, length), so the already-charged test
+        # must too: a second length is a second charge, not a free one.
+        self.assertTrue(self._commit(
+            'a', length=MEMBER_LENGTH, bytes_multiple=1)['committed'])
+
+        # 1024 used of 4096; a different length of the same member adds.
+        second = self._commit('b', length=CONTAINER_SIZE - MEMBER_LENGTH + 1,
+                              offset=0, bytes_multiple=1)
+
+        self.assertFalse(second['committed'])
+        self.assertEqual('bytes', second['failing_stage'])
+
     def test_the_budget_counts_one_namespace_at_a_time(self):
         # The caps are per (container, namespace), so one namespace
         # filling its budget does not refuse another's first entry.

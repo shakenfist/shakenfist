@@ -11954,11 +11954,13 @@ def _direct_complete_blob_extraction(
                     entries.c.container_blob_uuid == container,
                     entries.c.namespace == namespace,
                     entries.c.member_blob_uuid == charged,
+                    entries.c.length == length,
                 )).scalar_subquery())).one()
             bytes_used = int(measured[0])
             entries_used = int(measured[1])
-            # Zero bytes when the member is already charged to this pair,
-            # which is reuse under a second name doing what reuse is for.
+            # Zero bytes when this member at this length is already charged
+            # to the pair -- the key the sum above uses -- which is reuse
+            # under a second name doing what reuse is for.
             adding = 0 if int(measured[2]) else length
             bytes_limit = bytes_multiple * int(container_size)
 
@@ -12686,8 +12688,13 @@ def get_blob_entries_page(
         after_name: Only return names which sort after this one.
 
     Returns:
-        A BlobEntriesPage, or None if the query failed (distinct from an
-        empty page, which means no matches).
+        A BlobEntriesPage, or None if the query was refused or failed
+        (distinct from an empty page, which means no matches).
+
+    Raises:
+        DatabaseUnavailable: The database tier could not be reached at all.
+            That is raised rather than answered with None, so that an
+            outage is never read as a refusal.
     """
     if page_size < 1:
         raise ValueError(f'page_size must be at least 1, not {page_size}')
@@ -12715,8 +12722,13 @@ def get_blob_containers_page(
         after_container_blob_uuid: Only return uuids greater than this one.
 
     Returns:
-        A BlobContainersPage, or None if the query failed (distinct from an
-        empty page, which means no matches).
+        A BlobContainersPage, or None if the query was refused or failed
+        (distinct from an empty page, which means no matches).
+
+    Raises:
+        DatabaseUnavailable: The database tier could not be reached at all.
+            That is raised rather than answered with None, so that an
+            outage is never read as a refusal.
     """
     if page_size < 1:
         raise ValueError(f'page_size must be at least 1, not {page_size}')
@@ -12745,6 +12757,14 @@ def complete_blob_extraction(
     The caps come from this process's configuration, as the scheduler's
     guards do, so the database daemon needs no copy of it. Never take
     them from an API request body: 0 disables both caps.
+
+    This authorises nothing it is handed. It does not check that the
+    namespace may read the container, nor that the member belongs to that
+    namespace, so a forged member uuid would publish another namespace's
+    blob under a name here and keep it alive. The caller must resolve the
+    container through the requester's own visibility predicate and may
+    name only a member it created for this extraction; the same goes for
+    the namespace, which must be the requester's own.
 
     Returns:
 
