@@ -641,6 +641,47 @@ tests against a local throwaway container rather than any real cluster.
   session's `pre-commit` ran in a different worktree of this repository. The
   hooks share state across worktrees, so the two cannot overlap.
 
+## Results
+
+### The mutation sweep
+
+Step 2g ran 14 mutations, **all killed, no survivors.** Each was applied by
+replacement from a pristine copy held outside the worktree, restored in a
+`finally` and checked with `md5sum`; the tree was byte-identical afterwards.
+
+| Mutation | Caught by |
+|---|---|
+| Entry term reads `container_blob_uuid` | `test_a_container_holds_no_reference_to_itself`, and 10 others |
+| A failed entry count returns the references subtotal | `test_an_unreadable_entries_table_raises` |
+| A failing entries *getter* returns the subtotal | `test_an_entries_getter_which_raises_is_not_answered_with_a_count` |
+| First guard narrowed to `= 'initial'` | `test_a_member_which_is_already_created_commits`, unit and live |
+| Plain `SUM(length)` over rows | the five-names tests, unit and live, plus the guard's SQL shape test |
+| `COALESCE` dropped | `test_an_empty_container_passes_its_own_guard`, and 30 others |
+| New row charged unconditionally | the five-names tests, refused one name earlier |
+| A plain read hoisted above the container lock | the statement-order test and all three concurrency tests |
+| `exclude_relationships` filters the entry term | `test_excluding_locations_leaves_an_entry_counting` |
+| `(namespace)` index removed | `test_a_namespace_delete_reads_its_own_index`, and the fingerprint |
+| `chunk_blob_uuid` index removed | `test_reverse_index_exists`, and the fingerprint |
+| Either table unregistered | `test_register_all_tables_builds_both` |
+| A failed namespace entry delete ignored | `test_a_failed_entry_delete_does_not_release_the_name` |
+
+### What the sweep found that was not a mutation
+
+**The branch failed four live tests, and the summary line said it had not.**
+`hard_delete_cases.py` covers the two new tables but
+`test_mariadb_hard_delete_objects_live.py` did not list them in `ENSURES` or
+`TEST_TABLES`, so four tests failed with `Table 'shakenfist.blob_entries'
+doesn't exist`. CI's `schema_enum_widening` job would have failed.
+
+The reason it survived earlier checking is worth recording: **`stestr` printed
+`Failed: 0` while exiting 1.** A test that fails in `setUp` is reported as an
+`inprogress` line, counted in `Ran:` and in none of `Passed:`, `Skipped:` or
+`Failed:`, so the totals understate the run and the only reliable signal is the
+exit code. The management session had read the resulting arithmetic gap as a
+counting artefact when reviewing step 2e. It was four real failures. Fixed by
+registering both tables in that module; the whole live selection is now 361
+passed, 0 failed, exit 0.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator as
