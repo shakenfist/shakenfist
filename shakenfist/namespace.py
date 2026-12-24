@@ -514,7 +514,16 @@ class Namespace(dbo):
         # in their namespace ever extracted. This is the only path which
         # removes them: the entries belong to the namespace rather than
         # to any object the loops above delete.
-        mariadb.delete_blob_entries_for_namespace(self.uuid)
+        # A failed delete reports -1, and freeing the name on top of one
+        # is what the paragraph above describes. Raise instead: the
+        # deleted object sweep which calls this retries, and a namespace
+        # which stays deleted-but-present costs nothing meanwhile. An
+        # older gateway answering UNIMPLEMENTED mid-upgrade reaches here
+        # too, which is the window the schema migration note describes.
+        if mariadb.delete_blob_entries_for_namespace(self.uuid) < 0:
+            raise exceptions.DatabaseUnavailable(
+                'could not delete blob entries for namespace %s, so its '
+                'name is not safe to release' % self.uuid)
 
         mariadb.delete_namespace_attributes(self.uuid)
         mariadb.delete_namespace(self.uuid)

@@ -16,6 +16,7 @@ import json
 import logging
 from unittest import mock
 
+from shakenfist import exceptions
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.external_api import app as external_api
 from shakenfist.namespace import Namespace
@@ -34,6 +35,7 @@ class NamespaceEntryTeardownTestCase(base.ShakenFistTestCase):
         patcher = mock.patch(
             'shakenfist.mariadb.delete_blob_entries_for_namespace')
         self.delete_entries = patcher.start()
+        self.delete_entries.return_value = 0
         self.addCleanup(patcher.stop)
 
     def test_hard_delete_removes_this_namespaces_entries(self):
@@ -79,6 +81,7 @@ class NamespaceRestDeleteTestCase(base.ShakenFistTestCase):
         patcher = mock.patch(
             'shakenfist.mariadb.delete_blob_entries_for_namespace')
         self.delete_entries = patcher.start()
+        self.delete_entries.return_value = 0
         self.addCleanup(patcher.stop)
 
     def test_the_rest_delete_leaves_the_entries_to_the_hard_delete(self):
@@ -94,3 +97,15 @@ class NamespaceRestDeleteTestCase(base.ShakenFistTestCase):
         # And the hard delete the sweep performs later does remove them.
         Namespace.from_db('foo').hard_delete()
         self.delete_entries.assert_called_once_with('foo')
+
+    def test_a_failed_entry_delete_does_not_release_the_name(self):
+        # The namespace name becomes reusable when its row goes, so
+        # releasing it on top of a delete which failed hands the next
+        # holder of that name entries nobody in their namespace made.
+        # An older gateway answering UNIMPLEMENTED mid-upgrade gets here.
+        self.delete_entries.return_value = -1
+
+        with mock.patch('shakenfist.mariadb.delete_namespace') as deleted:
+            self.assertRaises(exceptions.DatabaseUnavailable,
+                              Namespace.from_db('foo').hard_delete)
+            deleted.assert_not_called()
