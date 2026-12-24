@@ -513,13 +513,16 @@ run with now, so replies above it are failing today. The label is `operation`
 alone, so the series count is at most the number of RPCs served times twelve
 (eleven buckets and `+Inf`), plus a count and a sum for each.
 
+Bucket boundaries are exported in Go float format (`4.194304e+06`, not
+`4194304`), so a selector must use that spelling.
+
 Replies above the pre-stopgap 4 MiB default, per operation:
 
 ```promql
 sum by (operation) (
   increase(database_reply_bytes_count[1h]))
 - sum by (operation) (
-  increase(database_reply_bytes_bucket{le="4194304"}[1h]))
+  increase(database_reply_bytes_bucket{le="4.194304e+06"}[1h]))
 ```
 
 Replies failing now, which should always be empty:
@@ -528,7 +531,7 @@ Replies failing now, which should always be empty:
 sum by (operation) (
   increase(database_reply_bytes_count[1h]))
 - sum by (operation) (
-  increase(database_reply_bytes_bucket{le="33554432"}[1h]))
+  increase(database_reply_bytes_bucket{le="3.3554432e+07"}[1h]))
 ```
 
 The histogram counts replies *sent*, not calls served. A handler that aborts or

@@ -7260,7 +7260,8 @@ class _ReplySizeInterceptor(grpc.ServerInterceptor):  # type: ignore[type-arg]
             if (method.startswith('/grpc.health.v1.Health/')
                     or handler.request_streaming
                     or handler.response_streaming
-                    or handler.unary_unary is None):
+                    or handler.unary_unary is None
+                    or handler.response_serializer is None):
                 return handler
             operation = _method_to_operation(method)
             serialize = handler.response_serializer
