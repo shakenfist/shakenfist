@@ -16748,8 +16748,11 @@ corrections and land in the follow-up pull request itself.</p>
    not traced. Filed as <strong>#1167</strong>.</p>
 </li>
 <li>
-<p><strong>Nine smaller contradictions and duplications</strong>, all fixed in the
-    follow-up: the <code>--chain</code> refusal is "permanent" in
+<p><strong>Nine smaller contradictions and duplications</strong>, eight fixed in
+    the follow-up and the ninth deferred to <strong>#1183</strong>, because the four
+    copies of the range responder span two crates and sharing them needs
+    a new test-support workspace member: the <code>--chain</code> refusal is
+    "permanent" in
     <code>docs/remote-input.md:92-97</code> but "yet" in <code>docs/info.md:358-363</code>
     and the code; <code>docs/remote-input.md:98-103</code> omits <code>compare</code> from
     the differencing-refusal list although it takes the same path

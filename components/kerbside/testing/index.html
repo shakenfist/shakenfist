@@ -16782,7 +16782,7 @@ is enough to run it locally.</p>
   argument is a regex matched against test ids, not a path).
 - Functional tests: <code>kerbside/tests/functional/</code>
 - Tempest plugin: <code>tempest-plugin/kerbside_tempest_plugin/</code> (a separate
-  releasable, driven via <code>tools/run-tempest-tests</code> and the
+  releasable, driven via <code>tools/kolla-e2e/run-tempest-tests</code> and the
   <code>openstack_matrix</code> job in <code>.github/workflows/functional-tests.yml</code>)
   - <code>tests/api/test_spice_via_kerbside.py</code> — OpenStack lane only;
     requires a live cloud.
@@ -16974,7 +16974,7 @@ It is path-filtered to markdown, and a path-filtered workflow that
 the ruleset requires never reports on a pull request that touches
 no markdown, blocking that pull request forever — the same trap
 the <code>check_paths</code> filter jobs exist to avoid, and the one
-<code>tools/check-required-checks.sh</code> catches after the fact. Adding
+<code>tools/ci/check-required-checks.sh</code> catches after the fact. Adding
 <code>merge_group:</code> to its triggers is no better: <code>paths</code> is not
 supported on that event, so every merge would spin a virtual
 machine to re-lint diagrams the pull request already linted. If
@@ -17140,7 +17140,7 @@ The job id is not available for this: GitHub job ids conventionally
 carry underscores and the provisioner's token grammar admits only
 lowercase letters, digits and hyphens, so <code>${{ github.job }}</code> yields a
 token that is rejected and a job that never gets a runner.
-<code>tools/check-bound-runners.py</code> asserts both invariants, along with the
+<code>tools/ci/check-bound-runners.py</code> asserts both invariants, along with the
 token grammar and the actionlint declarations, over every workflow in
 the tree; it runs as a unit test, so <code>tox -epy3</code> and the <code>sanity_checks</code>
 gate both enforce it. It compares labels the way GitHub schedules them
@@ -17208,7 +17208,7 @@ still blocks a head whose run someone cancelled by hand.</p>
 <p>The binding between a required check and the job that satisfies it
 is the job's display name, matched as a string. <strong>Renaming a gate
 job without updating the ruleset blocks every merge in the
-repository.</strong> <code>sanity_checks</code> runs <code>tools/check-required-checks.sh</code>
+repository.</strong> <code>sanity_checks</code> runs <code>tools/ci/check-required-checks.sh</code>
 to catch that as a red smoke check rather than as an outage: it
 asserts every required context in the exported ruleset
 (<code>.github/exported-config/ruleset-*.json</code>, archived daily by
@@ -17318,7 +17318,7 @@ queue. The nightly "Repository configuration changed" pull request from
 checks. A <code>@shakenfist-bot please retest</code> comment does not help, because
 a dispatched run never attaches to the pull request's checks.</p>
 <h3 id="documentation-checks">Documentation checks<a class="headerlink" href="#documentation-checks" title="Permanent link">&para;</a></h3>
-<p><code>docs_checks</code> runs <code>tools/check-backend-tls-claims.py</code>, which fails
+<p><code>docs_checks</code> runs <code>tools/lint/check-backend-tls-claims.py</code>, which fails
 when a sentence in <code>docs/use-cases/</code> or the Use Cases table in
 <code>docs/index.md</code> claims the Kerbside-to-hypervisor leg is TLS'd or
 certificate-pinned without naming the condition that makes it so.
@@ -17352,7 +17352,7 @@ needs a case in
 <code>kerbside/tests/unit/tools/test_check_backend_tls_claims.py</code> that fails
 without it. That file is the reason a regex edit here cannot quietly
 neuter the check: it asserts the known-bad sentences still fail and
-the current tree still passes. <code>tools/mutate-backend-tls-claims.py</code>
+the current tree still passes. <code>tools/lint/mutate-backend-tls-claims.py</code>
 is what proves that file -- it breaks the guard once per rule and
 asserts the suite notices each one, so a vocabulary change is only
 covered once a mutation for it fails without the test. Four of its
@@ -17540,7 +17540,7 @@ finding for a credential that still authorises something.</p>
 <p>The history is clean as scanned: <code>.gitleaksignore</code> does not exist,
 because no credential has ever had to be accepted, and the
 <code>.gitleaks.toml</code> allowlist holds nothing but the invented secrets
-<code>tools/ci-test-ansible-role.sh</code> plants to prove the ansible role leaks
+<code>tools/ansible/role-test/harness.sh</code> plants to prove the ansible role leaks
 none of them. Those are listed in full rather than one at a time,
 because which of them <code>generic-api-key</code> reports turns on its entropy
 threshold and gitleaks' stopword list rather than on anything visible
@@ -17568,7 +17568,7 @@ Security for custom patterns. The fleet audit behind this lane is
 <h2 id="the-nightly-watchdog">The nightly watchdog<a class="headerlink" href="#the-nightly-watchdog" title="Permanent link">&para;</a></h2>
 <p>A nightly lane reports its own failures, and nothing reported its
 silence. <code>nightly-watchdog.yml</code> (07:00 UTC, a <code>static</code> runner, minutes
-of compute) is what closes that: <code>tools/check-nightly-staleness.py</code>
+of compute) is what closes that: <code>tools/nightly/check-nightly-staleness.py</code>
 asks for the newest run of each lane against develop and, when there
 is not one inside 48 hours, files the lane's own <code>Nightly &lt;lane&gt; lane
 failing</code> issue with <code>--stale</code>. The title is deliberately identical to
@@ -17609,7 +17609,7 @@ coverage had stopped, and since the release gate greps for the title,
 the stale claim was holding a tag. The check reports a
 <code>RECOVERED_LANES=</code> line -- a lane whose newest run of develop is both
 inside the window and a success -- and <code>recovered_issue</code> runs
-<code>tools/close-nightly-failure-issues.sh</code> over it, which closes each
+<code>tools/nightly/close-nightly-failure-issues.sh</code> over it, which closes each
 lane's open issue with a comment naming the run that closed it.</p>
 <p>Both halves of "recovered" are load-bearing. A green run from outside
 the window says the lane used to work rather than that it is covering
@@ -17620,7 +17620,7 @@ conservative where one dispatch carries two lanes: a
 Nothing reopens an issue -- a lane that goes red again files a new one,
 exactly as it does after a human closes one by hand.</p>
 <p>The workflow itself holds almost no shell.
-<code>tools/run-nightly-staleness-check.sh</code> runs the check, maps its three
+<code>tools/nightly/run-nightly-staleness-check.sh</code> runs the check, maps its three
 exit codes to the step outputs the filing and closing jobs key on, and
 extracts the three machine-readable lines; it lives in <code>tools/</code> so that
 the parsing between a verdict and the issues filed from it can be
@@ -17642,14 +17642,14 @@ whose silence nothing notices is a cron whose silence nothing notices.
 That is survivable only because <strong>this workflow gates nothing</strong> --
 losing it loses the watchdog rather than hiding a broken lane behind a
 green check. Do not make it a required check or a release gate; a unit
-test asserts it is not in <code>tools/check-required-checks.sh</code>. Its
+test asserts it is not in <code>tools/ci/check-required-checks.sh</code>. Its
 <code>broken_monitor</code> job covers the other failure, a watchdog that runs and
 crashes, which would otherwise be a silence indistinguishable from
 "every lane is running".</p>
 <p>That job files under a deliberately different title, <code>Nightly watchdog
 broken</code>, through the filer's <code>--broken</code> mode rather than <code>--stale</code>. A
 crashed run <em>happened</em>; no lane has stopped, and
-<code>tools/check-nightly-staleness.py</code> exited with neither 0 nor 1, so it
+<code>tools/nightly/check-nightly-staleness.py</code> exited with neither 0 nor 1, so it
 reached no verdict and filed nothing about any lane. Reporting it as
 staleness would claim a run had not happened, title the watchdog as one
 of the lanes it watches, and send the reader off to re-dispatch a lane
@@ -17660,7 +17660,7 @@ matters precisely because this workflow gates nothing.</p>
 no longer share a dispatcher. <code>LANES</code> carries a <code>dispatch</code> per entry,
 the check reports the cron-dispatched stale lanes on a
 <code>STALE_CRON_LANES=</code> line (a subset of <code>STALE_LANES=</code>), and
-<code>tools/file-stale-nightly-issues.sh</code> passes it through as
+<code>tools/nightly/file-stale-nightly-issues.sh</code> passes it through as
 <code>--dispatch cron</code>. Without it a <code>Nightly demo-compose lane failing</code>
 issue would tell its reader to check the conductor's target list, which
 does not carry that lane. One lane's filing failing does not abandon
@@ -17820,13 +17820,13 @@ the guest, and change the guest's display device:</p>
   which <code>build-guest.sh</code> includes. std-vga has no <code>DIRTYFB</code>, so qemu
   finds what changed by polling its dirty bitmap every 30 ms.</p>
 <h2 id="testing-the-spice-console-of-an-ovirt-vm">Testing the SPICE console of an oVirt VM<a class="headerlink" href="#testing-the-spice-console-of-an-ovirt-vm" title="Permanent link">&para;</a></h2>
-<p><code>tools/test-ovirt-console.py</code> is Kerbside's oVirt SPICE console probe.
+<p><code>tools/ovirt-e2e/test-ovirt-console.py</code> is Kerbside's oVirt SPICE console probe.
 It connects to the oVirt engine API, finds the booted test VM (by
 default any VM named <code>smoke-test-*</code>), checks that SPICE display is
 configured, and performs a SPICE protocol handshake against the
 console port. This is the Kerbside-specific check and lives here
 because we iterate on it alongside the proxy.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>python<span class="w"> </span>tools/test-ovirt-console.py<span class="w"> </span><span class="se">\</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>python<span class="w"> </span>tools/ovirt-e2e/test-ovirt-console.py<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span>--url<span class="w"> </span>https://ovirt-engine.example/ovirt-engine/api<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span>--password<span class="w"> </span>secret<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span>--ca-file<span class="w"> </span>/path/to/ca.pem
@@ -18165,7 +18165,7 @@ allowlist for agent messages passed every lane.</p>
 </ul>
 <p>The engine also holds a second VM, <code>no-spice-test</code>: diskless,
 network-boot, with a VNC display and therefore no SPICE console
-(<code>tools/create-ovirt-vnc-vm.py</code>). It exists to be ignored. Discovery
+(<code>tools/ovirt-e2e/create-ovirt-vnc-vm.py</code>). It exists to be ignored. Discovery
 has to skip a VM it cannot broker and carry on scraping, and every
 other VM in every lane has a SPICE display, so that branch had never
 run in CI — which is how a missing <code>continue</code> in
@@ -18239,7 +18239,7 @@ touch any of:</p>
 <li><code>kerbside/rpc/**</code>, which includes <code>kerbside.proto</code>;</li>
 <li>the proxy's backend leg and relay, <code>rust/kerbside-proxy/src/backend.rs</code>
   and <code>relay.rs</code>, its <code>Cargo.toml</code> and <code>Cargo.lock</code>, which pin the ryll
-  crate whose log lines the lane reads, and <code>tools/build-proxy-wheel.sh</code>,
+  crate whose log lines the lane reads, and <code>tools/release/build-proxy-wheel.sh</code>,
   which builds the wheel the lane installs;</li>
 <li><code>docs/console-sources.md</code>, whose account block the lane runs;</li>
 <li>the workflow itself and <code>tools/proxmox-e2e/**</code>;</li>
@@ -18316,7 +18316,7 @@ regardless of the guest, and are unaffected.</p>
 <p>The <code>tempest-plugin/</code> directory is a separate releasable that
 contributes Kerbside-specific Tempest tests; see
 <code>tempest-plugin/README.md</code> for what it covers.</p>
-<p><code>tools/run-tempest-tests</code> drives a curated subset of those tests
+<p><code>tools/kolla-e2e/run-tempest-tests</code> drives a curated subset of those tests
 against a running Kolla-Ansible deployment. It is invoked
 automatically by the <code>openstack_matrix</code> job in
 <code>.github/workflows/functional-tests.yml</code> after the <code>test-console</code>
@@ -18339,9 +18339,9 @@ The script:</p>
    regex — pass <code>--regex</code> to opt back in if you want it.</li>
 </ol>
 <p>Run it manually on a deployed all-in-one node with
-<code>sudo bash tools/run-tempest-tests</code>; pass <code>--help</code> to see knobs
+<code>sudo bash tools/kolla-e2e/run-tempest-tests</code>; pass <code>--help</code> to see knobs
 (regex, workspace location, CA bundle path, etc.).</p>
-<p>The job's log bundle comes from <code>tools/gather-kolla-logs.sh</code>, which
+<p>The job's log bundle comes from <code>tools/kolla-e2e/gather-kolla-logs.sh</code>, which
 runs <code>kerbside-patches</code>' <code>tools/gather-logs</code> on the guest and adds the
 Tempest logs. Like the oVirt lane's <code>gather-diagnostics.sh</code>, it always
 leaves a bundle and exits 0: when the under-cloud never created the

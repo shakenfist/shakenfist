@@ -16679,7 +16679,7 @@ build because its compression dependency's <code>encode</code> feature builds
 openh264 from source. A productised transcoder would first split that feature
 (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/499" title="GitHub Issue: shakenfist/ryll #499">ryll#499</a>), so that the JPEG and LZ4 encoders build without openh264.
 It would then be in the release wheel, either as a default feature or
-enabled by <code>tools/build-proxy-wheel.sh</code>. The existing <code>Rust proxy</code>
+enabled by <code>tools/release/build-proxy-wheel.sh</code>. The existing <code>Rust proxy</code>
 workflow job would then build, lint and test it with no new lane and
 no new gate job.</p>
 <p>While the experiment stays in the tree unproductised, the existing

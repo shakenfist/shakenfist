@@ -17543,9 +17543,11 @@ have already been rejected by the scratch memory bounds check.</p>
    The host resolves, screens and pins the address and connects;
    the fetcher, <code>instar-fetch</code>, speaks HTTP and TLS to the server
    over that one connected socket and is treated as hostile. It is
-   started before <code>/dev/kvm</code> is opened, so it inherits no handle to
-   it, and it reaches the host only through a length-checked
-   <code>SOCK_SEQPACKET</code> protocol. See
+   started before the VM it serves opens <code>/dev/kvm</code>; where a subcommand
+   has already opened one (<code>compare</code> resolves two inputs), that handle is a
+   local that has dropped, and the KVM crate's close-on-exec default is the
+   backstop. It reaches the
+   host only through a length-checked <code>SOCK_SEQPACKET</code> protocol. See
    <a href="/components/instar/security/#the-hostfetcher-partition">the partition</a>.</p>
 </li>
 <li>

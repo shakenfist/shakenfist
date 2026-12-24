@@ -8731,6 +8731,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#scripts-in-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scripts in tools/
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#source-file-size" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16559,6 +16570,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#scripts-in-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scripts in tools/
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#source-file-size" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -17327,7 +17349,7 @@ HTML smoke tests deliberately assert on fixture data, never on
 markup. The only safety net for a converted page's chrome is a human
 looking at rendered pixels, in both palettes, without having to stand
 up a deployed kerbside first.</p>
-<p><code>tools/preview-templates.py</code> renders a converted page through
+<p><code>tools/dev/preview-templates.py</code> renders a converted page through
 <code>kerbside.api</code>'s own Flask test client -- so routing, context and
 Jinja rendering are exactly what a real request would produce -- and
 writes it next to a symlink of the real static tree, because the
@@ -17347,7 +17369,7 @@ them, which makes <code>.tox/py3/bin/python</code> the interpreter to reach for
 after any <code>tox -epy3</code> run; a virtualenv with <code>pip install -e .</code> works
 just as well. A bare system <code>python3</code> will not.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>tox<span class="w"> </span>-epy3<span class="w">  </span><span class="c1"># only if .tox/py3 does not exist yet</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>.tox/py3/bin/python<span class="w"> </span>tools/preview-templates.py<span class="w"> </span>login<span class="w"> </span>/tmp/preview
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>.tox/py3/bin/python<span class="w"> </span>tools/dev/preview-templates.py<span class="w"> </span>login<span class="w"> </span>/tmp/preview
 <a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="o">(</span><span class="nb">cd</span><span class="w"> </span>/tmp/preview<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>http.server<span class="w"> </span><span class="m">8099</span><span class="o">)</span><span class="w"> </span><span class="p">&amp;</span>
 <a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>
 <a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>chromium<span class="w"> </span>--headless<span class="w"> </span>--disable-gpu<span class="w"> </span>--no-sandbox<span class="w"> </span><span class="se">\</span>
@@ -17423,7 +17445,7 @@ The image is <code>rust:slim-trixie</code>, so that floor is glibc 2.41. On a ho
 older than that -- Debian 12 is 2.36, Ubuntu 24.04 LTS is 2.39 -- the
 build succeeds and the daemon's child then dies with <code>version
 GLIBC_2.4x not found</code>. Build the manylinux wheel with
-<code>tools/build-proxy-wheel.sh</code> instead: zig pins it to glibc 2.28, which
+<code>tools/release/build-proxy-wheel.sh</code> instead: zig pins it to glibc 2.28, which
 runs everywhere the image's output does and then some. That is the same
 property that makes the CI wheel correct for the oVirt lane's Rocky 8
 target, which is glibc 2.28 exactly.</p>
@@ -17460,11 +17482,11 @@ Three things about it only matter while developing:</p>
   version opts pip into pre-release resolution, so a git install
   resolves the newest proxy wheel on PyPI — a tagged release or a
   rolling dev wheel published by <code>dev-proxy-wheel.yml</code> when the
-  binary's inputs change. <code>tools/stamp-proxy-version.sh &lt;version&gt;</code>
+  binary's inputs change. <code>tools/release/stamp-proxy-version.sh &lt;version&gt;</code>
   REPLACES the floor with the exact <code>kerbside-proxy==&lt;version&gt;</code> pin at
   release time (anchored on the <code># KERBSIDE_PROXY_PIN</code> marker), and
   also writes a static version into the crate's pyproject — which is
-  how <code>tools/build-proxy-wheel.sh</code> knows not to dev-stamp a
+  how <code>tools/release/build-proxy-wheel.sh</code> knows not to dev-stamp a
   release-stamped tree. All three scripts derive the version and read
   and write that marker through <code>tools/lib/proxy-version.sh</code>, so they
   cannot disagree about whether a tree is stamped. A unit test pins the
@@ -17476,7 +17498,7 @@ Three things about it only matter while developing:</p>
   and the proxy binary are upgraded together: a binary built from a
   different proto is refused at launch.</li>
 <li><strong><code>rust.yml</code> verifies wheel stamping on pull requests as a packaging
-  guard</strong> (<code>tools/verify-wheel-stamping.sh</code>: an unstamped tree must
+  guard</strong> (<code>tools/release/verify-wheel-stamping.sh</code>: an unstamped tree must
   produce a dev-versioned wheel, or the release's own version when it
   sits on a <code>v*</code> tag, and a release-stamped tree an exactly-versioned
   one), so a change that breaks the maturin build or
@@ -17519,12 +17541,12 @@ they run from the checkout, never from an install.</p>
 setuptools_scm's git file finder adds every tracked file beneath a
 package directory, but only when git metadata is present, so a build
 from a container context without <code>.git</code> or a vendored copy would
-silently lose anything not declared (issue #326). <code>tools/check-wheel.py</code>,
+silently lose anything not declared (issue #326). <code>tools/release/check-wheel.py</code>,
 run in CI, builds the wheel both with and without git metadata and fails
 if the two differ. Run it locally after changing the layout:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>/tmp/wheelcheck
 <a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>/tmp/wheelcheck/bin/pip<span class="w"> </span>install<span class="w"> </span>build
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>/tmp/wheelcheck/bin/python<span class="w"> </span>tools/check-wheel.py
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>/tmp/wheelcheck/bin/python<span class="w"> </span>tools/release/check-wheel.py
 </code></pre></div>
 <p>CI and the release also run
 <a href="https://github.com/shakenfist/actions/blob/main/docs/actions.md#check-dist"><code>check-dist</code></a>
@@ -17631,6 +17653,17 @@ use "Re-run failed jobs" on that run, and re-run the <code>ci-gate</code> job.</
 and the publishing jobs, and only builds and checks the packages. The
 one-time setup, and how to verify a release, are in
 <a href="https://github.com/shakenfist/kerbside/blob/develop/RELEASE-SETUP.md"><code>RELEASE-SETUP.md</code></a>.</p>
+<h2 id="scripts-in-tools">Scripts in tools/<a class="headerlink" href="#scripts-in-tools" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/shakenfist/kerbside/blob/develop/tools/README.md"><code>tools/README.md</code></a>
+lists every script in <code>tools/</code> with what it is for and what runs it.
+<code>kerbside/tests/unit/tools/test_tools_index.py</code> holds the list to the
+directory, in both directions, so a new script needs a row and a removed
+one takes its row with it.</p>
+<p>Shell which more than one script needs lives in <code>tools/lib/</code>, and
+<code>kerbside/tests/unit/tools/test_shell_libs.py</code> runs those functions and
+refuses a second copy in the scripts which source them. The scripts at
+the top level of <code>tools/</code> are found there by path from outside this
+repository, so they cannot move without a change on the other side.</p>
 <h2 id="source-file-size">Source file size<a class="headerlink" href="#source-file-size" title="Permanent link">&para;</a></h2>
 <p>Every tracked source file over 1,500 lines is listed in
 <code>tools/source-size-baseline</code> with its current length. A listed file may
@@ -17752,8 +17785,8 @@ must be read against by hand.</p>
 still matches a tracked source file, which the script itself reports
 as a note and does not fail on: a stale exclusion is a hole that hides
 holes.</p>
-<p><code>tools/mutate-source-size-ratchet.py</code> is what proves that test, in the
-same way <code>tools/mutate-backend-tls-claims.py</code> proves the documentation
+<p><code>tools/lint/mutate-source-size-ratchet.py</code> is what proves that test, in the
+same way <code>tools/lint/mutate-backend-tls-claims.py</code> proves the documentation
 guard's. It breaks each property in turn -- in the working tree, with
 a restore that survives <code>SIGTERM</code> -- and asserts the suite notices
 each one. Thirteen mutations now; add one whenever a file starts
@@ -17879,7 +17912,7 @@ than a <code>uses:</code> — so a <code>customManagers</code> regex picks each 
 <code>shellcheck</code> and <code>skillsaw</code> groups land both halves of a bump in one
 pull request.</p>
 <p>Grouping only proposes the two halves together, though; it does not
-enforce that they agree. So <code>tools/shellcheck-wrap.sh</code> checks the hook
+enforce that they agree. So <code>tools/lint/shellcheck-wrap.sh</code> checks the hook
 revision against the <code>shellcheck-py</code> pin before it lints anything, and
 <code>tox -e shellcheck</code> fails in the smoke tier if they have drifted apart —
 which is what happened when the tag lookup above silently stopped

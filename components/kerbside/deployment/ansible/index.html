@@ -16213,7 +16213,8 @@ no <code>keystone_*</code> setting to install them for. Prefer
 <p>Kerbside is <a href="/components/kerbside/index/#kerbside-is-experimental">experimental</a>
 overall. The sanity job runs the role's <code>validate</code>, <code>bootstrap</code>,
 <code>config</code> and <code>register</code> entry points without root
-(<code>tools/ci-test-ansible-role.sh</code>), with a source of each of the five
+(<code>tools/ansible/ci-test-ansible-role.sh</code>, which runs a script for each
+from <code>tools/ansible/role-test/</code>), with a source of each of the five
 types it accepts -- <code>shakenfist</code>, <code>ovirt</code>, <code>openstack</code>, <code>proxmox</code> and
 <code>static</code> -- a stub virtual environment, and no migration or units. It
 also lints, builds and import-checks the collection.

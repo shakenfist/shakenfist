@@ -7110,10 +7110,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#status-in-progress" class="md-nav__link">
+  <a href="#status-complete" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status: In progress
+        Status: Complete
       
     </span>
   </a>
@@ -15912,10 +15912,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#status-in-progress" class="md-nav__link">
+  <a href="#status-complete" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status: In progress
+        Status: Complete
       
     </span>
   </a>
@@ -15999,7 +15999,7 @@
 
 
 <h1 id="streaming-image-input-over-http-and-https">Streaming image input over HTTP and HTTPS<a class="headerlink" href="#streaming-image-input-over-http-and-https" title="Permanent link">&para;</a></h1>
-<h2 id="status-in-progress">Status: In progress<a class="headerlink" href="#status-in-progress" title="Permanent link">&para;</a></h2>
+<h2 id="status-complete">Status: Complete<a class="headerlink" href="#status-complete" title="Permanent link">&para;</a></h2>
 <h2 id="prompt">Prompt<a class="headerlink" href="#prompt" title="Permanent link">&para;</a></h2>
 <p>Before responding to questions or discussion points in this
 document, explore the instar codebase thoroughly. Read relevant
@@ -16708,7 +16708,7 @@ there is a confined process to put it in.</p>
 <td>13. Push audit</td>
 <td><a href="/components/instar/plans/PLAN-http-input-phase-13-push-audit/">PLAN-http-input-phase-13-push-audit.md</a></td>
 <td>Complete</td>
-<td></td>
+<td>e3b164c1</td>
 </tr>
 </tbody>
 </table>
@@ -18132,7 +18132,7 @@ chosen to defer to here, so that we do not forget them.</p>
   per-read deadline, so a retry inside a decorator starts a fresh
   budget (#1072).</li>
 <li><strong>The fetcher has no <code>RLIMIT_AS</code>, so the block cache's bound is the
-  only thing holding its memory down.</strong> Phase 6 enforced the bound in
+  only thing holding its memory down</strong> (#1181). Phase 6 enforced the bound in
   <code>CachingSource</code> and measured peak <code>VmRSS</code> at 35-40 MB across replays
   that evict many times, and declined <code>RLIMIT_AS</code> because it would have
   to be measured against <code>ureq</code> and <code>rustls</code> allocation first. That
@@ -18449,7 +18449,7 @@ chosen to defer to here, so that we do not forget them.</p>
   judgement about what a legitimate fetcher needs at peak, which wants
   measuring rather than guessing, and the readahead cache's own bound
   is the obvious starting point.</li>
-<li><strong>Nothing reads a remote fetcher's descriptor set.</strong> The test that
+<li><strong>Nothing reads a remote fetcher's descriptor set</strong> (#1182). The test that
   reads <code>/proc/&lt;pid&gt;/fd</code> of a live fetcher and asserts the whole set
   rather than the absence of one descriptor covers the file backend
   only. A remote fetcher receives its connection over the socket after
@@ -18473,10 +18473,12 @@ chosen to defer to here, so that we do not forget them.</p>
   by a test. The second fires as a signal, which is awkward to provoke
   from the integration harness. Deferred by phase 12.</li>
 <li><strong>The windowed tests' server rig should come out of
-  <code>src/fetch/src/remote/tests.rs</code>.</strong> Drain and window cases now share
-  one file large enough that the source-size ratchet carries a raised
-  baseline for it; extracting the rig would let both shrink. Deferred
-  by phase 12.</li>
+  <code>src/fetch/src/remote/tests.rs</code></strong> (#1183). Drain and window cases now
+  share one file large enough that the source-size ratchet carries a
+  raised baseline for it; extracting the rig would let both shrink.
+  Deferred by phase 12, and phase 13's audit then found the same rig
+  hand-rolled in four places across two crates, which is the same
+  extraction seen from the other end and is why the two share an issue.</li>
 </ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <p>This section should list any bugs we encounter during development

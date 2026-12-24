@@ -5714,10 +5714,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#known-limitation-a-failure-part-way-through-a-read-says-less-than-it-should" class="md-nav__link">
+  <a href="#a-failure-part-way-through-a-read-names-the-read" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Known limitation: a failure part-way through a read says less than it should
+        A failure part-way through a read names the read
       
     </span>
   </a>
@@ -16242,10 +16242,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#known-limitation-a-failure-part-way-through-a-read-says-less-than-it-should" class="md-nav__link">
+  <a href="#a-failure-part-way-through-a-read-names-the-read" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Known limitation: a failure part-way through a read says less than it should
+        A failure part-way through a read names the read
       
     </span>
   </a>
@@ -16500,8 +16500,9 @@ that address; the fetcher cannot ask for a different one.</p>
 and records the validator the source is pinned to. Every later read is a
 ranged GET carrying <code>If-Range</code> with that validator, so a source replaced
 under the read is noticed rather than silently stitched together out of two
-images. Nothing is written to disk and no part of the image is kept between
-runs.</p>
+images. A ranged read of this kind writes nothing to disk and keeps no part
+of the image between runs; <code>--spool</code>, described below, is the exception, and
+it writes a copy you asked for to a directory you named.</p>
 <h3 id="how-fast-it-is">How fast it is<a class="headerlink" href="#how-fast-it-is" title="Permanent link">&para;</a></h3>
 <p>Within one run the fetcher keeps up to 32 MiB of what it has read in memory,
 and when it sees a read continue where the last one ended it fetches ahead,
@@ -16704,25 +16705,30 @@ not rounded.</p>
 Chain discovery opens the image and each of its parents itself, so it would
 need a second remote object and a policy for which remote objects may be
 read.</p>
-<h3 id="known-limitation-a-failure-part-way-through-a-read-says-less-than-it-should">Known limitation: a failure part-way through a read says less than it should<a class="headerlink" href="#known-limitation-a-failure-part-way-through-a-read-says-less-than-it-should" title="Permanent link">&para;</a></h3>
+<h3 id="a-failure-part-way-through-a-read-names-the-read">A failure part-way through a read names the read<a class="headerlink" href="#a-failure-part-way-through-a-read-names-the-read" title="Permanent link">&para;</a></h3>
 <p>A failure at <strong>open</strong> — any of the refusals listed above — renders its own
 sentence, because the status travels back on the reply that opens the source.
-A failure <strong>part-way through a read</strong> does not. A source whose validator
-changes under the read, or a body that stops early, is detected and the read
-fails, but the operation fails from inside the sandbox and the default output
-is the generic</p>
+A failure <strong>part-way through a read</strong> is named too: where the backing
+store recorded a reason, <code>info</code> reports that reason in place of the generic
+no-result message.</p>
+<p>The generic</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>Error: "No info result received from guest"
 </code></pre></div>
-<p>The sentence saying what actually happened is on the fetcher's own stderr,
-which is inherited only under <code>--verbose</code>:</p>
+<p>is reported only for the narrower case it describes: a guest that sent no
+result and a backing store with no recorded reason to offer.</p>
+<p>The fetcher's own account of a changed or truncated source stays on its
+stderr, which is inherited only under <code>--verbose</code>, and carries detail the
+host's sentence does not:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>instar-fetch: the source is no longer the one that was pinned when it was opened (HTTP status 200); this is reported once, however often it happens
 </code></pre></div>
-<p>So a default run of a changed or truncated source learns that something went
-wrong and not what. Run it again with <code>--verbose</code> to find out. Making the
-cause reach the default output means teaching the host to prefer a
-backing-store failure over its generic no-result message, which is an error
-path every operation shares; it is tracked in
-<a href="/components/instar/plans/PLAN-http-input/">the remote-input plan</a>.</p>
+<p>A run whose parse <em>did</em> produce a result is covered by the same rule. The
+recorded reason is consulted at the result rather than after the run loop, so
+a source whose later reads fail exits non-zero and prints nothing, instead of
+describing the image and exiting 0. That matters because the guest can reach
+a complete-looking description over a failed read: it bails only on a failed
+read of sector zero, and the VHD footer and DMG trailer probes both fall
+through when their read fails, so a result can describe a truncated tail as
+<code>file format: raw</code>.</p>
 <h3 id="known-limitation-a-source-pinned-by-its-modification-date-has-one-second-resolution">Known limitation: a source pinned by its modification date has one-second resolution<a class="headerlink" href="#known-limitation-a-source-pinned-by-its-modification-date-has-one-second-resolution" title="Permanent link">&para;</a></h3>
 <p>A source is pinned to a strong <code>ETag</code> when it offers one and to its
 <code>Last-Modified</code> date when it does not, and every later read carries the pinned
