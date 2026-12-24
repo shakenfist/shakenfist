@@ -35,6 +35,10 @@ and what was found, including the audit which filed issue 5332 and quoted
 the wording it was filing. ``docs/components/`` is an automated import of
 the sibling repositories' documentation -- a finding there is fixed at the
 source.
+
+The files read are the ones git would show, not the ones on disk, which
+is why ``tracked_files`` exists -- see that module for what built
+documentation did to this guard (issue 5418).
 """
 
 import os
@@ -43,6 +47,7 @@ import shutil
 import tempfile
 
 from shakenfist.tests import base
+from shakenfist.tests.tools import tracked_files
 
 
 # ``network node``, ``network-node`` and ``networknode`` are the same
@@ -67,8 +72,10 @@ CLAIMS_ELECTION_RES = [
 DENIES_ELECTION_RE = re.compile(
     r'\b(not|never|nothing|no|neither)\b[^.]{0,20}?\belect', re.IGNORECASE)
 
-# Not the source tree. Mirrors test_no_committed_credentials.py, which
-# walks the same tree for the same reason.
+# Not the source tree, and not something git is asked about: an
+# untracked directory nobody ignored, or any directory at all when the
+# root is not a checkout. Mirrors test_no_committed_credentials.py,
+# which reads the same tree for the same reason.
 SKIP_DIRECTORIES = {'.git', '.tox', '.eggs', '__pycache__', 'node_modules',
                     '.mypy_cache', '.pytest_cache', 'build', 'dist',
                     '.venv', 'venv', 'env', 'cover', '.stestr'}
@@ -167,23 +174,19 @@ def scan_tree(root):
 
     Returns (findings, files scanned), where a finding is
     (relative path, line number, phrase). The count is returned so the
-    caller can prove the walk read something.
+    caller can prove the scan read something.
     """
     found = []
     scanned = 0
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRECTORIES]
-        for filename in filenames:
-            path = os.path.join(dirpath, filename)
-            relative = os.path.relpath(path, root)
-            if any(relative == skip or relative.startswith(skip + os.sep)
-                   for skip in SKIP_PATHS):
-                continue
-            if path.endswith(SKIP_SUFFIXES):
-                continue
-            scanned += 1
-            for number, phrase in scan_file(path):
-                found.append((relative, number, phrase))
+    for relative in tracked_files.tracked_files(root, SKIP_DIRECTORIES):
+        if any(relative == skip or relative.startswith(skip + os.sep)
+               for skip in SKIP_PATHS):
+            continue
+        if relative.endswith(SKIP_SUFFIXES):
+            continue
+        scanned += 1
+        for number, phrase in scan_file(os.path.join(root, relative)):
+            found.append((relative, number, phrase))
     return found, scanned
 
 
@@ -272,12 +275,56 @@ class NetworkNodeIsNotElectedTestCase(base.ShakenFistTestCase):
         self.assertEqual([], scan_file(sentence))
         self.assertEqual([], scan_file(clause))
 
+    def _checkout(self, files):
+        """A git checkout holding files, as {relative path: content}."""
+        root = tempfile.mkdtemp(prefix='sf-elected-tree-')
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        return tracked_files.make_checkout(root, files)
+
+    def test_the_scan_passes_over_built_documentation(self):
+        """`tox -edocs` writes 223 MB of rendered HTML to `site/`.
+
+        mkdocs wraps a heading anchor around the prose, so the page
+        which *denies* the election renders as `elected">The network
+        node` -- and the guard failed on it, which made the suite pass
+        only while nobody had built the documentation (issue 5418).
+        """
+        root = self._checkout({
+            '.gitignore': '/site\n',
+            'docs/gotchas.md': 'The network node is not elected.\n',
+            os.path.join('site', 'gotchas', 'index.html'):
+                '<h2 id="the-network-node-is-configured-not-'
+                'elected">The network node is configured</h2>\n',
+        })
+
+        findings, scanned = scan_tree(root)
+
+        self.assertEqual([], findings)
+        self.assertEqual(2, scanned)
+
+    def test_the_scan_reads_a_file_which_is_not_committed_yet(self):
+        """An unstaged new file is where the phrase is about to be written.
+
+        `git ls-files --others --exclude-standard` is asked for rather
+        than the index alone for this: a guard which only saw tracked
+        files would pass on the change introducing the phrase and fail
+        on the one after it.
+        """
+        root = self._checkout({'.gitignore': '/site\n'})
+        with open(os.path.join(root, 'new_daemon.py'), 'w') as f:
+            f.write('# Drained on the elected network node.\n')
+
+        findings, _ = scan_tree(root)
+
+        self.assertEqual([('new_daemon.py', 1, 'elected network node')],
+                         findings)
+
     def test_nothing_in_the_tree_claims_an_election(self):
         findings, scanned = scan_tree(repository_root())
 
         self.assertGreater(
             scanned, MINIMUM_FILES_SCANNED,
-            'The walk read %d files, which is too few to have covered the '
+            'The scan read %d files, which is too few to have covered the '
             'source tree, so a clean result means nothing.' % scanned)
 
         self.assertEqual(

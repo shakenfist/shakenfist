@@ -120,6 +120,7 @@ and it says what each one is and which page owns it. The headlines:
   diff
 - An unlanded plan may already own the code you are changing
 - The network node is configured, not elected
+- A whole-tree guard lists its files with git, not `os.walk()`
 - Only a commit whose merge queue run passed can be released
 
 ## Documentation

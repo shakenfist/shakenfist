@@ -3,8 +3,9 @@
 
 Cluster-minted key secrets carry an ``sfk_`` prefix and a checksum so
 that an escaped one can be found. This test is the cheapest place to
-look: it walks the working tree and fails if any file contains a string
-the cluster would accept as one of its own credentials.
+look: it reads every file git would show and fails if any of them
+contains a string the cluster would accept as one of its own
+credentials.
 
 There is a gitleaks job which does something similar over the whole of
 git history, and the two are not redundant. This one understands the
@@ -28,6 +29,7 @@ import shutil
 import tempfile
 
 from shakenfist.tests import base
+from shakenfist.tests.tools import tracked_files
 from shakenfist.util import credentials
 
 
@@ -36,17 +38,15 @@ from shakenfist.util import credentials
 # -- so a match here is a candidate, and looks_valid() is the verdict.
 SECRET_SHAPE_RE = re.compile(r'sfk_[A-Za-z0-9]{38}')
 
-# Directories which are not the source tree. The virtualenv names are
-# here for a developer with an in-tree venv: site-packages is tens of
-# thousands of files, where the tree itself is around fourteen hundred,
-# and none of it is ours to have committed a credential to.
-#
-# .stestr is here for a subtler reason. It stores the output of previous
-# runs, so any test which prints a generated credential in a failure
-# message leaves a real one on disk, and this test then reports it --
-# correctly, but about a file nobody committed and git ignores. That is
-# a false alarm about our own test output, and it happened while the
-# nested-directory control below was being written.
+# Directories which are not the source tree and which git is not asked
+# about: an untracked one nobody ignored, or any of them when the root
+# is not a checkout. Most of these are gitignored as well, and the
+# listing drops them before this does -- .stestr is the one that
+# matters, because it stores the output of previous runs, so a test
+# which prints a generated credential in a failure message leaves a
+# real one on disk for this test to report. That is a false alarm about
+# our own test output, and it happened while the nested-directory
+# control below was being written.
 SKIP_DIRECTORIES = {'.git', '.tox', '.eggs', '__pycache__', 'node_modules',
                     '.mypy_cache', '.pytest_cache', 'build', 'dist',
                     '.venv', 'venv', 'env', 'cover', '.stestr'}
@@ -86,14 +86,17 @@ def scan_file(path):
 
 
 def scan_tree(root):
-    """Every valid credential under root, as (path, line number, secret)."""
+    """Every valid credential under root, as (path, line number, secret).
+
+    Reads what git would show rather than what is on disk, so built
+    documentation and other generated output are not somewhere a
+    credential can be "committed" -- see
+    shakenfist/tests/tools/tracked_files.py.
+    """
     found = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRECTORIES]
-        for filename in filenames:
-            path = os.path.join(dirpath, filename)
-            for number, secret in scan_file(path):
-                found.append((os.path.relpath(path, root), number, secret))
+    for relative in tracked_files.tracked_files(root, SKIP_DIRECTORIES):
+        for number, secret in scan_file(os.path.join(root, relative)):
+            found.append((relative, number, secret))
     return found
 
 
@@ -194,6 +197,26 @@ class NoCommittedCredentialsTestCase(base.ShakenFistTestCase):
             found[0][2] == planted,
             'The tree walk reported a string other than the one planted '
             'at that path (planted %s).' % redact(planted))
+
+    def test_the_scan_passes_over_a_gitignored_file(self):
+        """A credential in generated output is not one in the repository.
+
+        The scan reads what git would show, so build output -- a
+        rendered documentation site, a stored test result which quoted
+        a generated credential into a failure message -- is not
+        somewhere this test can report a leak from. It cannot be
+        committed from there, and a finding there is about a file
+        nobody wrote.
+        """
+        root = tempfile.mkdtemp(prefix='sf-credential-ignored-')
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        tracked_files.make_checkout(root, {
+            '.gitignore': 'site/\n',
+            os.path.join('site', 'index.html'):
+                'key: %s\n' % credentials.generate(),
+        })
+
+        self.assertEqual([], scan_tree(root))
 
     def test_no_credential_is_committed_to_the_tree(self):
         root = repository_root()
