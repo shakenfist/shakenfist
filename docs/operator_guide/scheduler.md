@@ -1127,6 +1127,17 @@ does not move and the hold keeps binding other namespaces without a gap. A
 delete-and-recreate does not lose the slot. **Moving a held instance carries its
 hold** to the new node in the same step.
 
+It is returned on the hard delete as well, which is the backstop for the cases
+the ordinary delete can miss -- the node's capacity row gone, the placement
+record lost, or an earlier delete that only got part way. No counter moves
+there, because the placement records are the only account of what a node was
+charged and there are none left to read; what the hard delete does is take the
+instance's name off the booking, so the holder can spend it again. The
+reconciler's next pass restates the node's booked figure from the rows that
+corrected. Until that backstop existed, such a booking stayed charged to its
+node and could be neither consumed nor re-placed for as long as its claim
+lived.
+
 #### When every candidate is refused by booked room
 
 If every candidate node refused a create because of room some claim has booked,

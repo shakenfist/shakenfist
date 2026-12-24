@@ -287,6 +287,22 @@ class _LiveHoldFixture(base.ShakenFistTestCase):
                     expires_at=sa.text('NOW() - INTERVAL 1 HOUR')))
             conn.commit()
 
+    def _set_instance_state(self, instance, state_value):
+        """Give an instance an object_states row, without reaping it.
+
+        ``deleted`` here is the window both reconcile folds have to
+        agree across: ``used_*`` stops counting the instance the moment
+        this row says so, while the instance row itself survives until
+        the hard delete collects it. The uuid is written dashed,
+        because that is the form this table stores (pitfall 6).
+        """
+        with self.engine.connect() as conn:
+            self._insert(conn, mariadb._get_object_states_table(),
+                         object_type=ObjectType.INSTANCE,
+                         object_uuid=str(instance),
+                         state_value=state_value, update_time=time.time())
+            conn.commit()
+
     def _make_schedulable(self, node):
         """Give a node the rows the reconciler needs to keep its row.
 
@@ -2689,6 +2705,109 @@ class ConsumedHoldReleaseLiveTestCase(_LiveHoldFixture):
         self.assertTrue(result['updated'], result['error'])
         self.assertEqual([hold],
                          [row['uuid'] for row in result['released_holds']])
+
+
+@unittest.skipUnless(
+    os.environ.get(DSN_ENV),
+    f'{DSN_ENV} not set; requires a disposable MariaDB database')
+class DeletedConsumerHeldFoldLiveTestCase(_LiveHoldFixture):
+    """The held fold across a consuming instance's delete backlog.
+
+    Issue 5390. A consumed booking's residue is its size less the
+    consuming instance's request, and ``used_*`` carries the other half
+    -- so the two halves of ``used + held`` are only consistent while
+    both folds agree about which instances count. The usage fold stops
+    counting an instance the moment its state reads ``deleted``; the
+    held fold has to stop netting it out at the same moment, or the node
+    under-charges the booking for as long as the delete backlog holds
+    the row, and another namespace can be admitted into room this claim
+    is still owed.
+
+    **This can only be asserted against a real server.** The filter
+    joins ``object_states`` on a uuid reassembled into the dashed form
+    that table stores, and a join across the two forms matches nothing
+    -- which reads here as "the instance is not deleted" and leaves the
+    residue exactly where the defect left it. A mocked connection
+    returns whatever rows the test handed it whatever the join says.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._prepare_database()
+        self._set_cluster()
+
+    def _consumed_booking(self, node):
+        """8/8192/80 booked and consumed by a 2/2048/20 instance.
+
+        Strictly larger than its instance on every dimension, so the
+        residue is non-zero everywhere and restoring the whole size is
+        visibly not the same answer as leaving the residue alone.
+        Returns the consuming instance.
+        """
+        claim = self._create_claim()
+        booked = self._book(claim, [self._shape(node, 8, 8192, 80)])
+        self.assertTrue(booked['booked'], booked['error'])
+        instance = self._add_instance(cpus=2, memory_mb=2048, disk_gb=20)
+        admitted = self._admit(node, instance, hold=booked['holds'][0]['uuid'])
+        self.assertTrue(admitted['admitted'], admitted['failing_stage'])
+        self.assertEqual(((2, 2048, 20), (6, 6144, 60)),
+                         self._counters(node))
+        return instance
+
+    def test_a_deleted_consumers_request_stops_netting_out(self):
+        # The fold's own answer, which is what the next pass restates
+        # the counter from. With the instance live the residue is the
+        # booking less its request; with the instance deleted the usage
+        # fold has already dropped it, so the whole booking is held
+        # again and nothing is lost between the two counters.
+        node = self._add_node()
+        instance = self._consumed_booking(node)
+
+        self.assertEqual((6, 6144, 60), self._reconciler_held(node))
+
+        self._set_instance_state(instance, 'deleted')
+
+        self.assertEqual((8, 8192, 80), self._reconciler_held(node))
+
+    def test_used_plus_held_survives_the_delete_backlog(self):
+        # The invariant, through a real pass rather than through the
+        # fold alone: a hold charges its node its full size for its
+        # whole life, and a deleted-but-unreaped consumer must not move
+        # that total. Before the filter the pass wrote 0 used and 6 held
+        # against a booking of 8, so the node had two vCPUs of this
+        # claim's room to give somebody else.
+        node = self._add_node()
+        instance = self._consumed_booking(node)
+        self._make_schedulable(node)
+        self._set_instance_state(instance, 'deleted')
+
+        self.assertTrue(self._reconcile()['success'])
+
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node))
+
+    def test_an_errored_consumer_still_nets_out(self):
+        # Only 'deleted' is excluded, in both folds. An instance which
+        # ended in error keeps its placement and its resources until the
+        # hard delete, so it is still in used_* and must still be netted
+        # out of the residue -- restoring the booking here would charge
+        # the node its request twice.
+        node = self._add_node()
+        instance = self._consumed_booking(node)
+
+        self._set_instance_state(instance, 'error')
+
+        self.assertEqual((6, 6144, 60), self._reconciler_held(node))
+
+    def test_an_unconsumed_booking_is_unaffected(self):
+        # The join is a LEFT JOIN on a NULL instance_uuid for these, so
+        # the reassembled uuid is NULL, the state row cannot match, and
+        # the residue is the whole size as it always was.
+        node = self._add_node()
+        claim = self._create_claim()
+        booked = self._book(claim, [self._shape(node, 4, 4096, 40)])
+        self.assertTrue(booked['booked'], booked['error'])
+
+        self.assertEqual((4, 4096, 40), self._reconciler_held(node))
 
 
 @unittest.skipUnless(

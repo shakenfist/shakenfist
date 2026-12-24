@@ -2649,8 +2649,12 @@ class Instance(dbowo):
         # a node's instance list. It runs before the attribute and
         # static rows are deleted because the release needs this
         # instance's cpus, memory and disk spec to know how much to give
-        # back. A double release is a no-op: with no reference rows left
-        # there is nothing to release.
+        # back. A double release moves no counter -- the reference rows
+        # are the only record of a charge -- but it is not a no-op: a
+        # hold this instance consumed is given back to its claim as
+        # unconsumed even with no reference row left, because the hold
+        # row names the instance itself and a booking pointing at a
+        # hard-deleted instance can never be spent again.
         self._release_placement()
 
         mariadb.delete_instance_attributes(_uuid)
