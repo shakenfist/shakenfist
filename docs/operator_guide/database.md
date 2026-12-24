@@ -501,6 +501,41 @@ PascalCase RPC name, e.g. `GetNode`, so it reads as the CamelCase form of the
 counter suffix). The `caller-node` metadata is also sent but not yet a label;
 it is reserved for the mTLS peer-identity cross-check.
 
+### Sizing sf-database replies
+
+`database_reply_bytes{operation}` is a histogram of the serialised size of each
+reply sf-database sends, measured on the server so that a reply a client then
+refused to receive is still counted. Its bucket boundaries are 256 B, 1 KiB,
+4 KiB, 16 KiB, 64 KiB, 256 KiB, 1 MiB, 4 MiB, 8 MiB, 16 MiB and 32 MiB. Two are
+the point: 4 MiB is the gRPC default receive cap, so replies above it are those
+that would have failed before the cap was raised, and 32 MiB is the cap clients
+run with now, so replies above it are failing today. The label is `operation`
+alone, so the series count is at most the number of RPCs served times twelve
+(eleven buckets and `+Inf`), plus a count and a sum for each.
+
+Replies above the pre-stopgap 4 MiB default, per operation:
+
+```promql
+sum by (operation) (
+  increase(database_reply_bytes_count[1h]))
+- sum by (operation) (
+  increase(database_reply_bytes_bucket{le="4194304"}[1h]))
+```
+
+Replies failing now, which should always be empty:
+
+```promql
+sum by (operation) (
+  increase(database_reply_bytes_count[1h]))
+- sum by (operation) (
+  increase(database_reply_bytes_bucket{le="33554432"}[1h]))
+```
+
+The histogram counts replies *sent*, not calls served. A handler that aborts or
+raises produces no reply, so `database_reply_bytes_count` reads lower than
+`database_requests_total` by the number of aborted calls. Do not read that
+difference as lost samples.
+
 ### Understanding database load
 
 "Is this much database load normal?" has no useful absolute answer,
@@ -1544,7 +1579,8 @@ backlog drained, and nothing else retries on its behalf. That is how a
 
 - **`cluster_sweep_work_list_failure_streak`** — a gauge on
   `CLUSTER_METRICS_PORT`, labelled by `sweep` (`per_blob`,
-  `per_instance`, `per_deleted_object`, `reconcile_orphans`) and
+  `per_instance`, `per_deleted_object`, `reconcile_orphans`,
+  `unclaimed_work_items`) and
   `object_type`. It is the count of consecutive passes that could not
   read that work list, and is reset to zero by the first successful
   read.

@@ -846,10 +846,13 @@ refused connection so `round_robin` can serve the retry from a surviving
 gateway. All gRPC failures are logged at ERROR level.
 
 `get_objects_by_state()` returns `None` on non-retryable errors (distinct
-from `[]` for no matches). All object iterators handle this by falling back
-to unfiltered scans, ensuring that such failures do not silently drop
-objects from iteration results (e.g. interfaces during instance deletion).
-A database outage instead raises `DatabaseUnavailable` out of the iterator.
+from `[]` for no matches). The base object iterator, `_find()` in
+`baseobject.py`, turns that `None` into an empty iteration, so a caller which
+reads absence as an instruction cannot tell a failed read from an empty
+one; the iterators which override `_find()` mostly raise instead, and
+[Reply fields and their callers](#reply-fields-and-their-callers) records which
+is which. A database outage raises `DatabaseUnavailable` out of the iterator
+either way.
 
 Object iterators read from MariaDB via `get_all_*()` functions. All
 object static values now live in MariaDB.
@@ -890,6 +893,69 @@ derives the set of silent handlers from the source: a new one fails
 the build until it is either converted or registered with its
 reasoning, and a converted one fails the build until its entry is
 deleted. The registry is therefore the remaining worklist for #5186.
+
+### Reply size
+
+A reply that outgrows the client's receive limit fails the whole call with
+`RESOURCE_EXHAUSTED`, and a sweep that cannot read its work list does nothing
+(#3638). Raising the client limit to 32 MiB bought time and made no reply
+smaller, so the contract is that every `repeated` field a `DatabaseService` reply
+can carry is accounted for, and a new one cannot be added without saying how
+large it can get.
+
+The accounting is `REPLY_FIELD_BOUNDS` in
+`shakenfist/tests/test_database_reply_bounds.py`, keyed `MessageName.field_name`.
+Each entry's reason begins with one of four dispositions:
+
+| Disposition | Means |
+|---|---|
+| `bounded` | A request field caps the reply *and* the reply carries a more-available signal, so a caller can tell a page from the end. |
+| `capped` | A request field caps the reply but nothing says more is available, so a full page is indistinguishable from an exhausted list. That is a defect, not a bound. |
+| `inherent` | A schema, an enumeration, a message's own field list or the request's own repeated field fixes the size, and the reason names which. "Small in practice" does not qualify. |
+| `unbounded` | Known exposure, not yet addressed; the reason names the issue (#3638). Any set whose length is a row count is `unbounded`, including one row per node. |
+
+The registry is completed by a test, not by discipline. It walks the generated
+protobuf descriptors rather than the proto text, collecting every `repeated`
+non-map field reachable from a reply message, including those nested inside a
+non-repeated submessage. A field that is not registered fails the build, as does
+an entry whose field no longer exists, and a negative control fails if the walk
+ever stops matching anything. Adding a `repeated` reply field therefore means
+adding an entry and, for anything but `inherent`, owning the exposure it
+records. Most of the reply surface is `unbounded` today.
+
+The caller table above is an inventory and not a repair list. Two defects it
+records are still present: `get_uploads()` (`upload.py:176`) deletes a node's
+upload spool when a direct read fails with an `OperationalError`, and
+`issuer_claiming_url()` admits a second trusted issuer for one `iss` when its
+read is truncated. Neither has been fixed.
+
+`GetObjectsByState` is the worked pagination precedent
+(`protos/database.proto`, the `page_size`, `after_uuid` and `more_available`
+fields). A caller passes `page_size`, the reply is ordered, and
+`more_available` says whether to ask again with `after_uuid` set to the last
+UUID returned. The mixed-version rule is part of the design: an `sf-database`
+older than those fields ignores them, because protobuf drops fields a reader
+does not know, and answers with every match in no particular order. A reply
+longer than `page_size` can only have come from such a server, so
+`_grpc_get_objects_by_state_page()` returns it whole with `more_available`
+False rather than trimming it. Trimming an unordered list would hand the
+caller a cursor that skips arbitrary rows.
+
+`database_reply_bytes` measures what is actually sent. It is a histogram on
+`sf-database` labelled by `operation` alone, with the same values as
+`database_requests_total`; there is deliberately no `caller_daemon`, because
+the size of a reply belongs to the result set and not to who asked. Two of its
+bucket boundaries are chosen rather than geometric: 4 MiB is grpcio's default
+receive cap and so the line a reply crossed before the cap was raised, and
+32 MiB is the cap clients run with now, so a count above it is a call failing
+today. Because it is measured on the server, it records a reply the client then
+refuses to receive.
+
+It counts replies *sent*, not calls served. grpcio serialises the reply when a
+handler sets a non-OK code and returns, but not when the handler aborts or
+raises, because there is then no reply. The histogram's count therefore reads
+lower than `database_requests_total` by the number of aborted calls, and the
+difference is not lost samples.
 
 ## Cluster Operation Tracking
 
