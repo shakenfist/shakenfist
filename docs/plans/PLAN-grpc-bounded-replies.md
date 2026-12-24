@@ -305,7 +305,9 @@ is the widest instance of the pattern in the tree. A tier-wide
 would rebuild the #3638 hazard one layer up, in every `Blobs()`,
 `IPAMs()` and `AgentOperations()` caller at once — but a `None` return
 from the per-reply failure shape still truncates to an empty
-iteration. That is tolerable only for as long as every iterator caller
+iteration. A per-object hydration miss truncates the same way, so a
+complementing caller's map can be short as well as empty. That is
+tolerable only for as long as every iterator caller
 iterates rather than complements, which is a property of the callers
 and not of the iterator, and so is exactly the kind of thing the Q2
 taxonomy has to be able to state. Whichever bounding mechanism phase 3

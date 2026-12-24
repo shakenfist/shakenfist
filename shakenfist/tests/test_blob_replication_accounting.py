@@ -154,7 +154,7 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
         self.from_db_audit_flags = []
 
         def fake_from_db(fqdn, suppress_failure_audit=False):
-            self.from_db_audit_flags.append(suppress_failure_audit)
+            self.from_db_audit_flags.append((fqdn, suppress_failure_audit))
             return by_fqdn.get(fqdn)
 
         with mock.patch('shakenfist.blob.config',
@@ -215,7 +215,9 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
         # Looking a gone node up must not file an audit event against it on
         # every maintenance pass, which is what the flag is for. The fetch
         # path passes it for the same reason.
-        self.assertEqual([True, True], self.from_db_audit_flags[:2])
+        self.assertEqual(
+            [('sf-1', True), ('sf-9', True)],
+            [f for f in self.from_db_audit_flags if f[0] in ('sf-1', 'sf-9')])
 
     def test_a_copy_on_a_node_in_service_is_a_replica(self):
         # The same shape with the second node still in service: two copies
