@@ -8,13 +8,17 @@ docs/operator_guide/node_health.md.
 
 This module asserts the *healthy* side of that on every node: each one
 publishes ``node_resource_health`` 1, and each one carries a write
-heartbeat in every path its role declares. Both are cheap, read-only
-and say something a unit test cannot -- that the probe thread is
-actually running in the deployed sf-resources, that it is probing the
-paths this node's capabilities imply rather than some other set, and
-that the authoritative write tier reaches the real filesystem. A health
-thread which died at startup, or a gauge which was never registered,
-publishes nothing here and fails.
+heartbeat in every path its role declares. It also asserts the network
+health sf-resources publishes beside it -- interface errors, drops and
+per-role link state -- which is observability rather than a health
+verdict: no node is taken out of scheduling for it. All of this is
+cheap, read-only and says something a unit test cannot -- that the
+probe thread is actually running in the deployed sf-resources, that it
+is probing the paths this node's capabilities imply rather than some
+other set, that the authoritative write tier reaches the real
+filesystem, and that the network figures reach psutil on a real host. A
+health thread which died at startup, or a gauge which was never
+registered, publishes nothing here and fails.
 
 The unhealthy side is not asserted here, and that is deliberate rather
 than an omission (issue 4960). Forcing a real storage fault errors a
@@ -47,6 +51,22 @@ from shakenfist_ci import load_budget as lb
 # real default by shakenfist/tests/tools/test_database_tier_harness.py -- a
 # second copy here would be a second thing to keep right.
 HEALTH_GAUGE = 'node_resource_health'
+
+# The node-wide network counters sf-resources publishes from the
+# net_io_counters() reading it has always taken. Every node publishes
+# these unconditionally, whatever its interfaces are called, so an absent
+# one is the daemon not publishing them rather than a configuration
+# difference. See docs/operator_guide/node_health.md.
+NETWORK_COUNTER_GAUGES = (
+    'network_read_errors', 'network_write_errors',
+    'network_read_drops', 'network_write_drops')
+
+# The per-role link state, from psutil.net_if_stats(). These are keyed on
+# the role, so what names the device is NODE_MESH_NIC / NODE_EGRESS_NIC on
+# the node -- a node whose configuration names a device it does not have
+# publishes neither, which is a deployment fault and not this suite's to
+# fail the merge queue over.
+NETWORK_LINK_GAUGES = ('network_mesh_up', 'network_egress_up')
 
 # A metrics scrape is a plain HTTP GET against a daemon's port, so a
 # single failure is not evidence about the property under test. Same
@@ -84,13 +104,15 @@ class TestNodeResourceHealth(base.BaseTestCase):
                       'ask about node resource health.')
         return nodes
 
-    def _scrape_health_gauge(self, node):
-        """node_resource_health as one node publishes it.
+    def _scrape_metrics(self, node):
+        """One node's sf-resources exposition text.
 
         Fails the test on a scrape which never succeeds rather than
         returning None for it, because a resources daemon which does not
         answer on its metrics port at all is a finding, not a reason to
-        report the gauge as absent.
+        report a gauge as absent. The whole text is returned, and gauges
+        are parsed out of it by the caller, so a test which wants several
+        gauges from one node pays one request for them.
         """
         url = 'http://%s:%d/metrics' % (node['ip'], lb.RESOURCES_METRICS_PORT)
         last = None
@@ -98,7 +120,7 @@ class TestNodeResourceHealth(base.BaseTestCase):
             try:
                 resp = requests.get(url, timeout=lb.METRICS_TIMEOUT)
                 resp.raise_for_status()
-                return lb.parse_gauge(resp.text, HEALTH_GAUGE)
+                return resp.text
             except requests.exceptions.RequestException as e:
                 last = e
                 if attempt < SCRAPE_ATTEMPTS - 1:
@@ -106,6 +128,9 @@ class TestNodeResourceHealth(base.BaseTestCase):
         self.fail(
             'Could not scrape %s in %d attempts: %s. sf-resources is not '
             'answering on its metrics port.' % (url, SCRAPE_ATTEMPTS, last))
+
+    def _scrape_health_gauge(self, node):
+        return lb.parse_gauge(self._scrape_metrics(node), HEALTH_GAUGE)
 
     def _expected_paths(self, node):
         paths = set(EVERY_NODE_PATHS)
@@ -179,3 +204,61 @@ class TestNodeResourceHealth(base.BaseTestCase):
             'These nodes carry no write heartbeat in a storage path their '
             'roles declare, so that path is not being probed and a failure '
             'of it would not take the node out of scheduling: %s' % missing)
+
+    def test_every_active_node_publishes_network_health(self):
+        """Interface errors, drops and link state, on every node.
+
+        The counters say whether a node's network is working rather than
+        how much it has moved, and the link gauges say whether the
+        interfaces its traffic depends on are up (issue 5383). Asserted
+        here because a unit test cannot say that the deployed
+        sf-resources reaches psutil and publishes them at all.
+
+        A CI cluster's NICs are healthy, so an `up` of anything but 1 is
+        a finding. The link gauges are keyed on role, so a node whose
+        NODE_MESH_NIC names a device it does not have publishes none of
+        them -- that is reported, and fails only if *no* node publishes
+        any, which is the code path being broken rather than one node's
+        inventory being wrong.
+        """
+        absent = {}
+        down = {}
+        link_absent = []
+        link_seen = 0
+
+        for node in self._active_nodes():
+            text = self._scrape_metrics(node)
+
+            missing = [g for g in NETWORK_COUNTER_GAUGES
+                       if lb.parse_gauge(text, g) is None]
+            if missing:
+                absent[node['name']] = missing
+
+            for gauge in NETWORK_LINK_GAUGES:
+                value = lb.parse_gauge(text, gauge)
+                if value is None:
+                    link_absent.append('%s %s' % (node['name'], gauge))
+                    continue
+                link_seen += 1
+                if value != 1.0:
+                    down['%s %s' % (node['name'], gauge)] = value
+
+        self.addDetail('link gauges not published', content.text_content(
+            json.dumps(sorted(link_absent), indent=4)))
+
+        self.assertEqual(
+            {}, absent,
+            'These nodes publish no network error or drop counters, so '
+            'sf-resources is reading net_io_counters() and discarding what '
+            'it says about the health of the network: %s' % absent)
+        self.assertEqual(
+            {}, down,
+            'These nodes report an interface their traffic depends on as '
+            'down, which also means their blob transfers and database '
+            'round trips are going over it: %s' % down)
+        self.assertNotEqual(
+            0, link_seen,
+            'No node publishes any of %s, so sf-resources is not reading '
+            'psutil.net_if_stats() at all -- a renegotiated or down NIC '
+            'would be invisible on every node. Nodes which published '
+            'nothing: %s' % (list(NETWORK_LINK_GAUGES), sorted(link_absent)))

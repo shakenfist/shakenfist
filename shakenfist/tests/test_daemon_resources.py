@@ -1,3 +1,4 @@
+import collections
 import os
 import shutil
 import tempfile
@@ -10,6 +11,18 @@ from shakenfist.daemons.resources import main as resources_main
 from shakenfist.node_health import NodeHealthResult
 from shakenfist.tests import base
 from shakenfist.tests.fakeclock import FakeClock
+
+
+# psutil's own named tuples live in a private module whose name has moved
+# between releases, so the shapes the network readings are faked with are
+# declared here. The field names are psutil's, which is the point: a test
+# which misspells one fails rather than quietly asserting about a Mock.
+FakeNetIoCounters = collections.namedtuple(
+    'FakeNetIoCounters',
+    ['bytes_sent', 'bytes_recv', 'packets_sent', 'packets_recv', 'errin',
+     'errout', 'dropin', 'dropout'])
+FakeNicStats = collections.namedtuple(
+    'FakeNicStats', ['isup', 'duplex', 'speed', 'mtu'])
 
 
 class ParseCpuListTestCase(base.ShakenFistTestCase):
@@ -812,3 +825,183 @@ class DiskMetricsTestCase(base.ShakenFistTestCase):
         self.assertEqual(0, metrics['disk_total'])
         self.assertEqual(0, metrics['disk_used'])
         self.assertNotIn('disk_free_blobs', metrics)
+
+
+class NetworkCounterMetricsTestCase(base.ShakenFistTestCase):
+    """The node-wide network counters, including the error and drop figures
+    net_io_counters() has always returned and the daemon used to throw away
+    (issue 5383)."""
+
+    counters = FakeNetIoCounters(
+        bytes_sent=200, bytes_recv=100, packets_sent=20, packets_recv=10,
+        errin=1, errout=2, dropin=3, dropout=4)
+
+    def test_every_counter_is_published(self):
+        self.assertEqual(
+            {'network_read_bytes': 100,
+             'network_write_bytes': 200,
+             'network_read_errors': 1,
+             'network_write_errors': 2,
+             'network_read_drops': 3,
+             'network_write_drops': 4},
+            resources_main._network_counter_metrics(self.counters))
+
+    def test_every_counter_gets_a_rate(self):
+        # A counter published without a place in DELTA_COUNTER_METRICS gets
+        # no _delta and no per-second rate, and a bare counter is nearly
+        # unreadable -- so the two lists must not drift apart.
+        for key in resources_main._network_counter_metrics(self.counters):
+            self.assertIn(key, resources_main.DELTA_COUNTER_METRICS)
+
+
+class NetworkInterfaceMetricsTestCase(base.ShakenFistTestCase):
+    """The link state of the interfaces this node's traffic depends on,
+    published per role rather than per device."""
+
+    def _stats(self, isup=True, duplex=psutil.NIC_DUPLEX_FULL, speed=10000,
+               mtu=9000):
+        return FakeNicStats(isup=isup, duplex=duplex, speed=speed, mtu=mtu)
+
+    def _metrics(self, if_stats, mesh='eth1', egress='eth0'):
+        with mock.patch.object(resources_main.config, 'NODE_MESH_NIC', mesh), \
+                mock.patch.object(resources_main.config, 'NODE_EGRESS_NIC',
+                                  egress):
+            return resources_main._network_interface_metrics(if_stats)
+
+    def test_both_roles_are_published(self):
+        self.assertEqual(
+            {'network_mesh_up': 1,
+             'network_mesh_speed_mbits': 10000,
+             'network_mesh_duplex': 2,
+             'network_mesh_mtu': 9000,
+             'network_egress_up': 1,
+             'network_egress_speed_mbits': 1000,
+             'network_egress_duplex': 2,
+             'network_egress_mtu': 1500},
+            self._metrics({'eth1': self._stats(),
+                           'eth0': self._stats(speed=1000, mtu=1500)}))
+
+    def test_one_nic_in_both_roles_publishes_both(self):
+        # The default configuration, where mesh and egress traffic share a
+        # device. A consumer reads its role's key either way.
+        metrics = self._metrics({'eth0': self._stats()},
+                                mesh='eth0', egress='eth0')
+        self.assertEqual(1, metrics['network_mesh_up'])
+        self.assertEqual(1, metrics['network_egress_up'])
+
+    def test_a_down_interface_reads_zero(self):
+        metrics = self._metrics({'eth1': self._stats(isup=False),
+                                 'eth0': self._stats()})
+        self.assertEqual(0, metrics['network_mesh_up'])
+        self.assertEqual(1, metrics['network_egress_up'])
+
+    def test_renegotiated_speed_is_visible(self):
+        metrics = self._metrics({'eth1': self._stats(speed=100),
+                                 'eth0': self._stats()})
+        self.assertEqual(100, metrics['network_mesh_speed_mbits'])
+
+    def test_half_duplex_is_visible(self):
+        metrics = self._metrics(
+            {'eth1': self._stats(duplex=psutil.NIC_DUPLEX_HALF),
+             'eth0': self._stats()})
+        self.assertEqual(1, metrics['network_mesh_duplex'])
+
+    def test_a_virtual_nic_is_not_a_degraded_one(self):
+        # A virtual NIC reports unknown duplex and no speed because there is
+        # no link to negotiate. Published as read, so nothing downstream is
+        # tempted to call zero mbits a fault.
+        metrics = self._metrics(
+            {'eth1': self._stats(duplex=psutil.NIC_DUPLEX_UNKNOWN, speed=0),
+             'eth0': self._stats()})
+        self.assertEqual(0, metrics['network_mesh_duplex'])
+        self.assertEqual(0, metrics['network_mesh_speed_mbits'])
+        self.assertEqual(1, metrics['network_mesh_up'])
+
+    def test_an_absent_interface_publishes_nothing(self):
+        # NODE_MESH_NIC names a device this node does not have. Omitted
+        # entirely, like a disk path we cannot measure: an isup of zero here
+        # would read as a NIC which has fallen over.
+        metrics = self._metrics({'eth0': self._stats()}, mesh='bond0')
+        self.assertEqual(
+            [], [k for k in metrics if k.startswith('network_mesh_')])
+        self.assertEqual(1, metrics['network_egress_up'])
+
+
+class AuditNetworkInterfaceChangesTestCase(base.ShakenFistTestCase):
+    """A link which changes state writes one audit event, not one a minute,
+    and a first reading announces nothing."""
+
+    def _audit(self, metrics, previous_metrics, mesh='eth1', egress='eth0'):
+        n = mock.MagicMock()
+        with mock.patch.object(resources_main.config, 'NODE_MESH_NIC', mesh), \
+                mock.patch.object(resources_main.config, 'NODE_EGRESS_NIC',
+                                  egress):
+            resources_main._audit_network_interface_changes(
+                n, metrics, previous_metrics)
+        return n
+
+    def test_link_going_down_is_evented(self):
+        n = self._audit({'network_mesh_up': 0}, {'network_mesh_up': 1})
+        self.assertEqual(
+            ['network mesh link state changed'],
+            [c[0][1] for c in n.add_event.call_args_list])
+        self.assertEqual(resources_main.EVENT_TYPE_AUDIT,
+                         n.add_event.call_args[0][0])
+        extra = n.add_event.call_args[1]['extra']
+        self.assertEqual('eth1', extra['interface'])
+        self.assertEqual(1, extra['previous'])
+        self.assertEqual(0, extra['current'])
+
+    def test_renegotiated_speed_is_evented(self):
+        n = self._audit({'network_egress_speed_mbits': 100},
+                        {'network_egress_speed_mbits': 1000})
+        self.assertEqual(
+            ['network egress link speed changed'],
+            [c[0][1] for c in n.add_event.call_args_list])
+
+    def test_steady_state_is_silent(self):
+        n = self._audit(
+            {'network_mesh_up': 1, 'network_mesh_speed_mbits': 10000,
+             'network_mesh_duplex': 2, 'network_mesh_mtu': 9000},
+            {'network_mesh_up': 1, 'network_mesh_speed_mbits': 10000,
+             'network_mesh_duplex': 2, 'network_mesh_mtu': 9000})
+        n.add_event.assert_not_called()
+
+    def test_first_reading_is_silent(self):
+        # The metrics row is deleted when the daemon starts, so the first
+        # publish has nothing to compare against. A down NIC then is still
+        # published as a metric -- it is not announced as a change, because
+        # nothing changed.
+        n = self._audit({'network_mesh_up': 0}, {})
+        n.add_event.assert_not_called()
+
+    def test_an_absent_interface_is_silent(self):
+        # Neither reading has the key, because the device is not here.
+        n = self._audit({'network_egress_up': 1}, {'network_egress_up': 1},
+                        mesh='bond0')
+        n.add_event.assert_not_called()
+
+    def test_a_stringly_typed_previous_reading_still_compares(self):
+        # Metrics come back from the database as JSON, so a previous value
+        # can arrive as a string.
+        n = self._audit({'network_mesh_mtu': 1500},
+                        {'network_mesh_mtu': '9000'})
+        self.assertEqual(
+            ['network mesh link mtu changed'],
+            [c[0][1] for c in n.add_event.call_args_list])
+
+    def test_an_unreadable_previous_reading_is_skipped(self):
+        # A value which cannot be read as a number is not a transition. The
+        # guard sits here because an exception would abandon the whole
+        # metrics publish, not just this comparison.
+        n = self._audit({'network_mesh_up': 1}, {'network_mesh_up': 'banana'})
+        n.add_event.assert_not_called()
+
+    def test_each_role_is_evented_separately(self):
+        n = self._audit(
+            {'network_mesh_up': 0, 'network_egress_up': 0},
+            {'network_mesh_up': 1, 'network_egress_up': 1})
+        self.assertEqual(
+            ['network mesh link state changed',
+             'network egress link state changed'],
+            [c[0][1] for c in n.add_event.call_args_list])

@@ -90,6 +90,13 @@ was affine to silently placed it anywhere with headroom, and the
 anti-affinity case could leave an instance on the one node it was
 asked to avoid.
 
+There is deliberately no network stage. A node publishes its interface
+errors, drops and link state (see [Network link
+health](node_health.md#network-link-health)), but nothing here reads
+them: shedding work from a node because of its error rate is a less
+safe inference than shedding it for disk busy time, and there is no
+measured threshold to gate on yet. Alert on those metrics instead.
+
 ## Asking whether a set of instances would fit
 
 `POST /placement` asks the placement pipeline above whether a set of

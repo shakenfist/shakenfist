@@ -310,6 +310,133 @@ def _audit_reservation_clamps(n, metrics, previous_metrics, memory_total_mb):
             extra=extra)
 
 
+def _network_counter_metrics(counters):
+    """The node-wide network counters, from one net_io_counters() reading.
+
+    The error and drop counters come from the same call as the byte counters
+    and say whether the network is working, not merely how much it moved.
+    They are node-wide sums, like the bytes: telling one interface's errors
+    from another's wants net_io_counters(pernic=True), which would change the
+    shape of the two byte counters consumers already read (issue 5383).
+
+    Every key here is a counter and so must also appear in
+    DELTA_COUNTER_METRICS, which is what gives it a per-second rate -- a bare
+    counter is nearly unreadable, and a published counter with no rate beside
+    it is the shape of metric nothing ends up consuming.
+    """
+    return {
+        'network_read_bytes': counters.bytes_recv,
+        'network_write_bytes': counters.bytes_sent,
+        'network_read_errors': counters.errin,
+        'network_write_errors': counters.errout,
+        'network_read_drops': counters.dropin,
+        'network_write_drops': counters.dropout,
+    }
+
+
+#: The published counters which also get a _delta and a per-second rate.
+#: A name here is matched literally against a published metric key, so a
+#: typo publishes nothing and raises nothing (issue 3568 was exactly that,
+#: on the reading side).
+DELTA_COUNTER_METRICS = [
+    'disk_read_bytes', 'disk_write_bytes', 'disk_busy_time',
+    'network_read_bytes', 'network_write_bytes',
+    'network_read_errors', 'network_write_errors',
+    'network_read_drops', 'network_write_drops',
+]
+
+
+#: The interfaces whose link health this node reports, named by the role
+#: configuration gives them rather than by the device. Two roles, and not
+#: every interface psutil can see, because a hypervisor's tap and bridge
+#: devices come and go with its instances: a gauge per device would name a
+#: Prometheus metric after a device which no longer exists and go on
+#: reporting its last reading forever. A node which runs both roles down one
+#: NIC publishes the same figures twice, which is cheaper than asking every
+#: consumer to work out from configuration which key to read.
+INTERFACE_ROLES = ['mesh', 'egress']
+
+#: The link properties published per role, and what a change in each is
+#: called in an audit event. isup and duplex are published as integers
+#: because every metric becomes a Prometheus gauge; duplex carries psutil's
+#: own encoding (0 unknown, 1 half, 2 full), and a virtual NIC reports
+#: unknown duplex and a speed of zero because its driver has no link to
+#: negotiate, not because it is degraded.
+INTERFACE_PROPERTIES = [
+    ('up', 'link state'),
+    ('speed_mbits', 'link speed'),
+    ('duplex', 'link duplex'),
+    ('mtu', 'link mtu'),
+]
+
+
+def _role_interfaces():
+    return list(zip(INTERFACE_ROLES,
+                    [config.NODE_MESH_NIC, config.NODE_EGRESS_NIC]))
+
+
+def _network_interface_metrics(if_stats=None):
+    """The link state of the interfaces this node's traffic depends on.
+
+    A module level function, for the same reason _disk_metrics() is one: an
+    interface which configuration names but the kernel does not have is a
+    case worth a test without standing up a whole statistics sweep. Such an
+    interface publishes no keys at all, following the disk precedent -- a
+    published isup of zero would read as a NIC which has fallen over, when
+    what has actually happened is that NODE_MESH_NIC names a device which
+    was never here.
+    """
+    if if_stats is None:
+        if_stats = psutil.net_if_stats()
+
+    metrics = {}
+    for role, nic in _role_interfaces():
+        stats = if_stats.get(nic)
+        if stats is None:
+            LOG.with_fields({'role': role, 'interface': nic}).debug(
+                'Configured interface is absent from this node')
+            continue
+        metrics.update({
+            'network_%s_up' % role: 1 if stats.isup else 0,
+            'network_%s_speed_mbits' % role: stats.speed,
+            'network_%s_duplex' % role: int(stats.duplex),
+            'network_%s_mtu' % role: stats.mtu,
+        })
+    return metrics
+
+
+def _audit_network_interface_changes(n, metrics, previous_metrics):
+    """Emit an audit event when a depended-on interface's link changes.
+
+    Like the reservation clamps above, the state is republished every cycle
+    and the event is written only on a transition, so a node with a dead NIC
+    carries one findable event rather than one a minute. A property absent
+    from either reading is not a transition: the first publish after a
+    daemon restart describes the link, it does not announce that it moved,
+    and an interface which configuration names but the node does not have
+    publishes nothing to compare.
+    """
+    for role, nic in _role_interfaces():
+        for suffix, name in INTERFACE_PROPERTIES:
+            key = 'network_%s_%s' % (role, suffix)
+            try:
+                old = int(previous_metrics[key])
+                new = int(metrics[key])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if old == new:
+                continue
+
+            extra = {'role': role, 'interface': nic,
+                     'previous': old, 'current': new}
+            if suffix == 'up' and not new:
+                LOG.with_fields(extra).warning(
+                    'The %s interface is down' % role)
+            n.add_event(
+                EVENT_TYPE_AUDIT, 'network %s %s changed' % (role, name),
+                extra=extra)
+
+
 def _safe_metric_name(name):
     name = name.lower()
     return re.sub(r'[^a-z0-9_]', '_', name)
@@ -521,20 +648,21 @@ class Monitor(daemon.Daemon):
                 'disk_busy_time': disk_counters.busy_time
             })
 
-            net_counters = psutil.net_io_counters()
-            retval.update({
-                'network_read_bytes': net_counters.bytes_recv,
-                'network_write_bytes': net_counters.bytes_sent,
-            })
+            retval.update(_network_counter_metrics(psutil.net_io_counters()))
+
+            # Link state as well as traffic, because a counter cannot show
+            # it: a NIC which has renegotiated to 100 Mbps is losing nothing
+            # and carrying everything slowly.
+            retval.update(_network_interface_metrics())
+            _audit_network_interface_changes(
+                n, retval, old_metrics.get('metrics', {}))
 
             if old_metrics and 'timestamp' in old_metrics:
                 spacing = timestamp - old_metrics['timestamp']
                 old_metrics_values = old_metrics.get('metrics', {})
                 retval['timestamp_spacing'] = spacing
 
-                for counter in ['disk_read_bytes', 'disk_write_bytes',
-                                'disk_busy_time', 'network_read_bytes',
-                                'network_write_bytes']:
+                for counter in DELTA_COUNTER_METRICS:
                     if counter not in old_metrics_values:
                         continue
 
