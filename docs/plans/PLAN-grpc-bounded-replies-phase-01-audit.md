@@ -930,6 +930,69 @@ such as the `references_to`/`references_from` pairs and the artifact
 indexes. The test is whether a reader or a caller acts on the absence,
 not whether a human can see it.
 
+**Step 1e.** 47 iterator construction sites plus 23 consumer reads =
+**70 reads**. Split: **27 iterate, 8 complement, 35 gate**. The
+per-subclass weighting reconciles with F8's.
+
+**Four `_find()` overrides change the failure shape, and which four
+matters.** `Instances`, `Artifacts`, `Networks` and `NetworkInterfaces`
+reach `find_*`, which has no `except` on the gRPC path, so they raise
+where the base `_find()` truncates; only sf-database and sf-ctl take
+the direct `[]` half. `NamespaceKeys` raises when namespaced (issue
+3522) and falls back to the truncating base when not. `NamespaceClaims`
+overrides `get_iterator()` rather than `_find()` and reads an accessor
+that raises on both transports. The consequence is the useful part: the
+iterators that can still truncate on a tier failure are exactly the
+auth and placement ones -- `TrustedIssuers`, `MappingRules`,
+`Namespaces`, `Nodes` -- while the destructive complement sets sit
+behind raising overrides.
+
+**The one unsafe-direction defect this phase found, verified in this
+session and out of scope to fix.** `federation.issuer_claiming_url()`
+(`federation.py:440`) iterates `TrustedIssuers([])`, which uses the
+base `_find()` and so truncates to empty on a per-reply failure. On the
+token-exchange path an empty iteration refuses a token, which is safe.
+But `external_api/auth.py:1374` asks the same function whether an
+issuer URL is already claimed, and `if not existing ... return None`
+admits the write. A truncated read therefore permits a second
+`TrustedIssuer` record for one `iss` -- which the function's own
+docstring (`federation.py:454-459`) says makes the answer depend on
+listing order, so "the cluster could verify against either provider's
+keys from one request to the next". This is the
+`_grpc_get_all_trusted_issuers()` hardening reached around by a
+different accessor. To be filed as an issue.
+
+`Artifact._trusted_blob_usage()` (`artifact.py:756`) is the only caller
+in the tree that guards the truncation rather than the exception, and
+is the shape for the others to copy.
+
+**`in_service_fqdn_by_mesh_ip()`.** `blob.py:470` asserts every node
+has left service, dropping in-flight transfers so a blob looks
+under-replicated and more copies are made. `request_replication()`'s
+ceiling compares `replica_count + current_transfers` against the same
+roster's length, so an empty roster is the give-up premise -- but
+`replica_count == 0` has already returned at `blob.py:1057`, so the
+over-replication brake is the half that cannot fire. In a whole-pass
+failure all three `Nodes` reads fail together and nothing is enqueued;
+the damage case is a *partial* failure, which is the harder one to
+reason about and the reason this is recorded per consumer.
+
+**`Node.instances` consumers.** `scheduler.py:1315` gates: a node
+reading as holding nothing scores as empty in the affinity pass, which
+is the observed failure its own docstring records.
+`startup_tasks.py:198` complements: it re-places everything and
+releases nothing, leaving a stale placement row.
+
+**`NamespaceKeys` has no production caller.** Checked for name-based
+dispatch -- the string form, `getattr()` on the module, and
+object-type-to-class maps -- before recording that; the auth path uses
+`keys_with_attributes()` and `find_namespace_keys()` instead.
+
+**Line-number drift corrected:** the five `_find()` overrides are at
+`namespace_key.py:651`, `artifact.py:972`, `instance.py:4233`,
+`network/network.py:1341` and `network/interface.py:407`, one line
+below the numbers F9 recorded.
+
 ## Results
 
 (Added at close-out.)
