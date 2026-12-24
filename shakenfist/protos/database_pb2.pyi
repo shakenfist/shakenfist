@@ -11780,7 +11780,8 @@ class CompleteBlobExtractionReply(_message.Message):
     why without guessing: 'name' (unusable name), 'member' (the member is
     neither initial nor created, so it was reaped or errored), 'container'
     (gone mid-copy), 'bytes' (the byte budget), 'entries' (the entry cap)
-    or 'conflict' (this name already names a different range).
+    'conflict' (this name already names a different range) or 'range'
+    (the range reaches past the end of the container).
     """
     bytes_used: _builtins.int
     """What the two caps were measured against, whenever the guard ran, for

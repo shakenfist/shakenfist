@@ -11664,6 +11664,7 @@ EXTRACTION_STAGE_CONTAINER = 'container'
 EXTRACTION_STAGE_BYTES = 'bytes'
 EXTRACTION_STAGE_ENTRIES = 'entries'
 EXTRACTION_STAGE_CONFLICT = 'conflict'
+EXTRACTION_STAGE_RANGE = 'range'
 
 # The member states a commit will accept. 'initial' is the fresh member the
 # extraction just copied; 'created' is a member being adopted under a second
@@ -11823,7 +11824,8 @@ def _direct_complete_blob_extraction(
        container with no attributes row is refused at the same stage: a
        blob with no recorded size is not a blob anything can be
        extracted out of, and the byte budget has nothing to be a
-       multiple of.
+       multiple of. A range reaching past that size is refused at the
+       ``range`` stage: an entry describes bytes which exist.
     3. Whether this name already exists, and whether the range already
        has a usable member. An existing name over the *same* range is a
        repeat of a commit which already happened: it answers committed
@@ -11854,11 +11856,21 @@ def _direct_complete_blob_extraction(
     result = _empty_extraction_result()
     result['member_blob_uuid'] = member_blob_uuid
 
+    # Parsed first so the self-reference test compares uuids, not their
+    # spellings: UUID() accepts dashed, undashed, braced and urn forms.
+    try:
+        container = UUID(container_blob_uuid)
+        member = UUID(member_blob_uuid)
+    except (ValueError, AttributeError, TypeError):
+        result['failing_stage'] = EXTRACTION_STAGE_NAME
+        return result
+
     # An empty name cannot be paged past (an empty after_name means
-    # "start"), and a blob as its own member leaves an unreapable entry.
+    # "start"), a blob as its own member leaves an unreapable entry, and a
+    # namespace over the column width would raise on insert.
     if (not name or len(name) > constants.BLOB_ENTRY_NAME_MAX_LENGTH
-            or length <= 0 or offset < 0
-            or member_blob_uuid == container_blob_uuid):
+            or len(namespace) > constants.NAMESPACE_NAME_MAX_LENGTH
+            or length <= 0 or offset < 0 or member == container):
         result['failing_stage'] = EXTRACTION_STAGE_NAME
         return result
 
@@ -11867,10 +11879,8 @@ def _direct_complete_blob_extraction(
     states = _get_object_states_table()
     attributes = _get_blob_attributes_table()
 
-    container_key = str(UUID(container_blob_uuid))
-    member_key = str(UUID(member_blob_uuid))
-    container = UUID(container_blob_uuid)
-    member = UUID(member_blob_uuid)
+    container_key = str(container)
+    member_key = str(member)
 
     def _commit() -> CompleteExtractionResult:
         outcome = _empty_extraction_result()
@@ -11902,6 +11912,9 @@ def _direct_complete_blob_extraction(
                 attributes.c.uuid == container)).scalar_one_or_none()
             if container_size is None:
                 raise _ExtractionRefused(EXTRACTION_STAGE_CONTAINER)
+
+            if offset + length > container_size:
+                raise _ExtractionRefused(EXTRACTION_STAGE_RANGE)
 
             # (3) This name, and then the range.
             existing = conn.execute(sa.select(
@@ -12738,7 +12751,7 @@ def complete_blob_extraction(
         {'success': bool, 'error': str,
          'committed': bool, 'member_blob_uuid': str, 'reused': bool,
          'failing_stage': '' | 'name' | 'member' | 'container' | 'bytes'
-                             | 'entries' | 'conflict',
+                             | 'entries' | 'conflict' | 'range',
          'bytes_used': int, 'bytes_limit': int,
          'entries_used': int, 'entries_limit': int}
 

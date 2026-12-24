@@ -203,6 +203,8 @@ class BlobEntryCommitTestCase(BlobEntryCommitTestBase):
             'long name': dict(name='x' * 513),
             'zero length': dict(length=0),
             'negative offset': dict(offset=-1),
+            'malformed container': dict(container='not-a-uuid'),
+            'long namespace': dict(namespace='n' * 64),
         }
         for label, kwargs in cases.items():
             kwargs.setdefault('name', 'disk1.vmdk')
@@ -210,6 +212,29 @@ class BlobEntryCommitTestCase(BlobEntryCommitTestBase):
             self.assertFalse(result['committed'], label)
             self.assertEqual('name', result['failing_stage'], label)
             self.assertEqual([], self._rows(), label)
+
+    def test_a_blob_as_its_own_member_is_caught_in_any_spelling(self):
+        result = mariadb._direct_complete_blob_extraction(
+            str(self.container), 'ns', 'disk1.vmdk', self.container.hex,
+            0, MEMBER_LENGTH, 2, 500)
+
+        self.assertFalse(result['committed'])
+        self.assertEqual('name', result['failing_stage'])
+        self.assertEqual([], self._rows())
+
+    def test_a_range_past_the_end_of_the_container_is_refused(self):
+        size = CONTAINER_SIZE
+        result = self._commit('disk1.vmdk', offset=size - 1, length=2,
+                              bytes_multiple=0)
+
+        self.assertTrue(result['success'])
+        self.assertFalse(result['committed'])
+        self.assertEqual('range', result['failing_stage'])
+        self.assertEqual([], self._rows())
+
+        edge = self._commit('disk1.vmdk', offset=size - 1, length=1,
+                            bytes_multiple=0)
+        self.assertTrue(edge['committed'])
 
 
 class BlobEntryCommitCapsTestCase(BlobEntryCommitTestBase):
@@ -265,18 +290,18 @@ class BlobEntryCommitCapsTestCase(BlobEntryCommitTestBase):
 
     def test_a_commit_past_the_byte_budget_is_refused_whole(self):
         self.assertTrue(self._commit(
-            'one', length=CONTAINER_SIZE * 2)['committed'])
+            'one', length=CONTAINER_SIZE, bytes_multiple=1)['committed'])
 
         second = uuid4()
         self._set_state(second, 'initial')
-        result = self._commit('two', member=second, offset=CONTAINER_SIZE * 2,
-                              length=1)
+        result = self._commit('two', member=second, length=1,
+                              bytes_multiple=1)
 
         self.assertTrue(result['success'])
         self.assertFalse(result['committed'])
         self.assertEqual('bytes', result['failing_stage'])
-        self.assertEqual(CONTAINER_SIZE * 2, result['bytes_used'])
-        self.assertEqual(CONTAINER_SIZE * 2, result['bytes_limit'])
+        self.assertEqual(CONTAINER_SIZE, result['bytes_used'])
+        self.assertEqual(CONTAINER_SIZE, result['bytes_limit'])
         # Refused whole: no entry row, and the member it would have
         # completed is still waiting.
         self.assertEqual(1, len(self._rows()))
@@ -308,22 +333,29 @@ class BlobEntryCommitCapsTestCase(BlobEntryCommitTestBase):
         self._set_state(second, 'initial')
         self._set_state(third, 'initial')
 
-        self.assertTrue(self._commit('one', max_entries=2)['committed'])
+        self.assertTrue(self._commit(
+            'one', max_entries=2, bytes_multiple=1)['committed'])
         over_entries = self._commit(
             'two', member=second, offset=MEMBER_LENGTH, max_entries=1)
         over_bytes = self._commit(
-            'three', member=third, offset=MEMBER_LENGTH * 2,
-            length=CONTAINER_SIZE * 3, max_entries=500)
+            'three', member=third, length=CONTAINER_SIZE, max_entries=500,
+            bytes_multiple=1)
 
         self.assertEqual('entries', over_entries['failing_stage'])
         self.assertEqual('bytes', over_bytes['failing_stage'])
 
     def test_a_zero_multiple_disables_the_byte_budget(self):
-        result = self._commit('huge', length=CONTAINER_SIZE * 1000,
-                              bytes_multiple=0)
+        # Overlapping ranges are what let distinct members sum past the
+        # container's size.
+        for index in range(4):
+            member = uuid4()
+            self._set_state(member, 'initial')
+            result = self._commit(
+                f'n{index}', member=member, length=CONTAINER_SIZE - index,
+                bytes_multiple=0)
 
-        self.assertTrue(result['committed'], result['failing_stage'])
-        self.assertEqual(0, result['bytes_limit'])
+            self.assertTrue(result['committed'], result['failing_stage'])
+            self.assertEqual(0, result['bytes_limit'])
 
     def test_a_zero_cap_disables_the_entry_cap(self):
         for index in range(3):
@@ -336,26 +368,23 @@ class BlobEntryCommitCapsTestCase(BlobEntryCommitTestBase):
             'n3', offset=MEMBER_LENGTH * 3, max_entries=0)['entries_limit'])
 
     def test_a_container_of_no_size_admits_nothing_while_enforced(self):
-        # A zero *limit* is not a disabled budget: only a zero multiple
-        # is. Deciding enforcement from the product would let every
-        # size-less container through unguarded.
+        # No range fits inside a container of size 0.
         sizeless = uuid4()
         self._set_state(sizeless, 'created')
         self._set_size(sizeless, 0)
 
         result = self._commit('x', container=sizeless, bytes_multiple=2)
 
-        self.assertEqual('bytes', result['failing_stage'])
-        self.assertEqual(0, result['bytes_limit'])
+        self.assertEqual('range', result['failing_stage'])
 
     def test_the_budget_counts_one_namespace_at_a_time(self):
         # The caps are per (container, namespace), so one namespace
         # filling its budget does not refuse another's first entry.
         self.assertTrue(self._commit(
-            'one', length=CONTAINER_SIZE * 2)['committed'])
+            'one', length=CONTAINER_SIZE, bytes_multiple=1)['committed'])
 
         other = self._commit('one', namespace='other', length=1,
-                             offset=CONTAINER_SIZE * 2)
+                             bytes_multiple=1)
 
         self.assertTrue(other['committed'], other['failing_stage'])
         self.assertEqual(0, other['bytes_used'])

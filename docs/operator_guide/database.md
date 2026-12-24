@@ -1918,6 +1918,13 @@ Two settings limit what one namespace may have extracted from one blob, and
 | `BLOB_EXTRACT_BYTES_MULTIPLE` | 2 | The total size of the members, as a multiple of the container's size. A member with several names is counted once |
 | `BLOB_EXTRACT_MAX_ENTRIES` | 500 | The number of names |
 
+The byte budget is spent permanently for as long as the container lives: there
+is no verb that deletes a single entry, and an entry keeps its member alive, so
+raising the multiple is the only way to give a namespace more room in a
+container short of deleting the container or hard deleting the namespace. A
+blob with no recorded size, or a size of 0, refuses every extraction while the
+budget is enabled.
+
 #### Per-Type Static Value Tables
 
 Each concrete object type that is migrated gets its own table for static
