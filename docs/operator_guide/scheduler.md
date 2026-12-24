@@ -1027,7 +1027,14 @@ charges: the room is counted against the node's vCPU, memory and disk
 allocation limits, so no other namespace's create can be admitted into it. A
 create which consumes a hold is not refused by the node guard's allocation
 dimensions on the node the hold is on, because the room it needs was already
-charged. Through the memory ledger sitting below it, it also holds the KSM ceiling
+charged. The scheduler's cheap pre-filter drops the same term for the same
+reason, so the booked node is still a candidate for its own holder: a node
+booked exactly to its limit is the normal state for such a create, and
+charging the request on top of the booking there would refuse the create on
+the one node reserved for it. What both still assert is that the node's
+existing commitments fit inside its limits, so a node the reconciler has
+recomputed into an overbooked state refuses a consuming create too. Through
+the memory ledger sitting below it, it also holds the KSM ceiling
 while the overcommit ratio stands.
 
 It does **not** promise any of these, and an operator or a holder who believes
@@ -1042,9 +1049,13 @@ it does will be surprised at the worst moment:
   guard, which can still refuse a create on a node it is booked on. Two
   narrowings reduce the gap without closing it: every other create's live check
   counts a node's unconsumed holds as if they were resident, and a hold's own
-  booking counts memory placed but not yet running. Resident-set growth and the
-  host's own use stay out of reach, which is why a holder keeps its own bounded
-  wait.
+  booking counts memory placed but not yet running. The live memory check is
+  the one place a booking enters a measured figure, and a consuming create is
+  charged there for every booking on the node *except its own* -- its own room
+  is what it is about to occupy, so counting it as somebody else's future
+  residency and charging the request on top would be the same memory twice.
+  Resident-set growth and the host's own use stay out of reach, which is why a
+  holder keeps its own bounded wait.
 - **It is not affinity.** A hold carries none. The affinity a create is
   filtered against is the create's own, applied to the create's own candidate
   list, so a hold on a node the create's affinity excludes is simply not used.

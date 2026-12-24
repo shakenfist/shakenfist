@@ -35372,10 +35372,22 @@ def get_consumable_claim_holds(
     one of the candidate nodes in ``node_uuids`` and which a request of
     this size fits inside on all three dimensions. Restricting the
     answer to the candidate list is what makes a held create obey the
-    filters an unheld one obeys: every node in that list has already
-    satisfied the create's hard affinity and the live pre-filters, so a
-    hold is matched against a node this placement would have been
-    willing to use anyway.
+    filters an unheld one obeys: a hold is matched against a node this
+    placement would have been willing to use anyway, rather than
+    dragging the create onto one it would not.
+
+    Which filters those are depends on which caller is asking, and both
+    callers ask about a list the scheduler built.
+    ``Instance.place_on_candidates()`` asks about the finished list, so
+    every node in it has satisfied the create's hard affinity and every
+    pre-filter. The scheduler's own capacity stages ask earlier, about a
+    list which has only lost the nodes that are not hypervisors or
+    cannot host this many vCPUs, because those stages are where a
+    booking has to be seen -- a node they drop never becomes a
+    candidate, so a booking on it would never be resolved here at all.
+    Affinity is unaffected either way: it runs after those stages and
+    exempts nothing, so a booked node which fails a hard constraint is
+    still dropped.
 
     Ordered smallest first by memory, then by vCPUs, then by disk, then
     oldest first, then by uuid -- so the first row for a node is that

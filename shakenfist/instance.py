@@ -459,11 +459,18 @@ def requested_capacity(cpus, memory_mb, disk_spec):
 def best_fit_holds(namespace, shape, candidates):
     """The booking each candidate node would give this request, if any.
 
-    A mapping of node uuid to hold uuid covering only the candidates
+    A mapping of node uuid to hold *row* covering only the candidates
     which carry a booking this request fits inside. A namespace with no
     active claim, no booking on any of these candidates, or nothing
     booked large enough maps nothing, which is the answer for almost
     every create.
+
+    The whole row and not just its uuid, because two callers need
+    different parts of it and a second read for the second caller would
+    be a second answer: the walk below consumes the booking by uuid,
+    while the scheduler's capacity pre-filter needs the booked memory
+    to tell this holder's own reservation from everybody else's on the
+    same node (Scheduler._has_sufficient_ram).
 
     ``shape`` is the (cpus, memory_mb, disk_gb) triple the admission
     will charge -- Instance._capacity_claim -- rather than three figures
@@ -489,7 +496,7 @@ def best_fit_holds(namespace, shape, candidates):
     best = {}
     for hold in mariadb.get_consumable_claim_holds(
             namespace, list(candidates), cpus, memory_mb, disk_gb):
-        best.setdefault(hold['node_uuid'], hold['uuid'])
+        best.setdefault(hold['node_uuid'], hold)
     return best
 
 
@@ -2211,7 +2218,12 @@ class Instance(dbowo):
                     'booked on, so exactly one candidate may be given')
             holds = {candidates[0]: hold}
         else:
-            holds = best_fit_holds(namespace, shape, candidates)
+            # Reduced to the uuid each attempt consumes by: the walk
+            # names a booking and nothing here reads its size. The
+            # scheduler's pre-filter is the caller which needs the rest
+            # of the row -- see best_fit_holds().
+            holds = {node: row['uuid'] for node, row
+                     in best_fit_holds(namespace, shape, candidates).items()}
         walk_order = hold_ordered_candidates(candidates, holds)
 
         def walk(enforce_demand):
