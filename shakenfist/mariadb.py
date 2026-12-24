@@ -10025,13 +10025,35 @@ def _direct_count_references_to(
     """Count references to an object directly from MariaDB.
 
     This is the replacement for blob.ref_count - it returns the number of
-    objects that reference the target.
+    objects that reference the target. It is the only place a reference
+    sum is computed: no reaper, cluster daemon or API handler adds a term
+    of its own, so an old reader against a new gateway gets a count which
+    already knows about everything which can hold a blob alive.
+
+    For a blob the sum has three terms, taken as one statement so that
+    all three see one snapshot:
+
+    * the ``object_references`` rows naming it as their target,
+    * the ``blob_entries`` rows naming it as their **member**, and
+    * the ``blob_chunks`` rows naming it as their chunk.
+
+    An entry row names two blobs and only the member is a reference *to*
+    a blob. A container's own rows say what the container holds, not that
+    something holds the container, so matching ``container_blob_uuid``
+    here would give every container a reference to itself and no
+    container with entries would ever be reaped.
 
     Args:
         target_type: The type of the target object.
         target_uuid: The UUID of the target object.
-        exclude_relationships: Optional list of relationship types to exclude
-            from the count.
+        exclude_relationships: Optional list of relationship types to
+            exclude from the count. It filters ``object_references`` rows
+            by their relationship value, which an entry and a chunk do not
+            have, so it applies to that term alone. Blob.ref_count passes
+            it to discount a blob's own locations; were it to reach the
+            other two terms, a blob's entries would stop counting whenever
+            a caller discounted a relationship, which is the undercount
+            this function exists to prevent.
 
     Returns:
         The count of references.
@@ -10041,7 +10063,10 @@ def _direct_count_references_to(
             must not be answered with a number: zero means "nothing uses
             this" to both blob reapers, which delete the blob and every
             replica of it on that basis, so a lock wait timeout here used
-            to be an instruction to destroy data (issue 5181).
+            to be an instruction to destroy data (issue 5181). That holds
+            for every term -- a term which failed and contributed zero
+            would be the same defect again, reported as a smaller count
+            rather than as an error.
     """
     engine = _get_engine()
     table = _get_object_references_table()
@@ -10058,6 +10083,22 @@ def _direct_count_references_to(
                     table.c.relationship.notin_(excluded)
                 )
             stmt = sa.select(sa.func.count()).where(sa.and_(*conditions))
+            if target_type == ObjectType.BLOB:
+                # The uuid columns of these two tables are CHAR(32) hex
+                # and their bind processor wants a UUID; a str bind
+                # matches nothing it is not handed as one.
+                blob_uuid = (target_uuid if isinstance(target_uuid, UUID)
+                             else UUID(str(target_uuid)))
+                entries = _get_blob_entries_table()
+                chunks = _get_blob_chunks_table()
+                stmt = sa.select(
+                    stmt.scalar_subquery()
+                    + sa.select(sa.func.count()).where(
+                        entries.c.member_blob_uuid == blob_uuid
+                    ).scalar_subquery()
+                    + sa.select(sa.func.count()).where(
+                        chunks.c.chunk_blob_uuid == blob_uuid
+                    ).scalar_subquery())
             result = conn.execute(stmt)
             row = result.fetchone()
             return row[0] if row else 0
