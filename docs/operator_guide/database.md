@@ -513,8 +513,11 @@ run with now, so replies above it are failing today. The label is `operation`
 alone, so the series count is at most the number of RPCs served times twelve
 (eleven buckets and `+Inf`), plus a count and a sum for each.
 
-Bucket boundaries are exported in Go float format (`4.194304e+06`, not
-`4194304`), so a selector must use that spelling.
+Bucket boundaries are exported in Go float format, and the spelling changes at
+1 MiB: the boundaries below it carry a trailing `.0` (`le="262144.0"`), and
+those at and above it use exponent form (`le="1.048576e+06"`,
+`le="4.194304e+06"`, `le="3.3554432e+07"`). A selector using any other spelling
+matches nothing and returns an empty result.
 
 Replies above the pre-stopgap 4 MiB default, per operation:
 

@@ -7226,30 +7226,30 @@ class _CallerMetricsInterceptor(grpc.ServerInterceptor):  # type: ignore[type-ar
 class _ReplySizeInterceptor(grpc.ServerInterceptor):  # type: ignore[type-arg]
     """Record the serialised size of every reply, for free.
 
-    The size has to be measured where the bytes already exist. Calling
-    SerializeToString() in an interceptor serialises the reply a second
-    time, which costs a second full buffer exactly where it hurts most
-    -- on the multi-megabyte replies this metric exists to find.
-    ByteSize() is cheaper but still a size pass over the whole message.
+    SerializeToString() here would serialise the reply a second time,
+    doubling the buffer on exactly the multi-megabyte replies this
+    metric exists to find, and ByteSize() is still a full size pass.
     Wrapping the handler's response_serializer measures the bytes the
-    framework was going to produce anyway, so this costs one len().
+    framework was producing anyway, so this costs one len().
 
-    The serialiser runs before the observation and its result is
-    returned unchanged. That ordering is load bearing: the serialiser's
-    return value is the reply on the wire, so a failure in the metric
-    must not be able to change it.
+    The serialiser's result is returned unchanged and before the
+    observation: it is the reply on the wire, so a metric failure must
+    not be able to alter it.
 
     Best-effort like the other two interceptors, and it wraps the
     handler's behaviour rather than acting in intercept_service for the
     same reason _CallRefInterceptor does -- the serialiser is reached
-    through the handler, not through the call details. Handlers which
-    are not unary-unary (of DatabaseService, none) and the health
-    service are passed through untouched.
+    through the handler, not through the call details. Non-unary handlers
+    (none in DatabaseService) and the health service pass through.
 
-    grpcio does call the serialiser when a handler sets a non-OK status
-    with set_code() and returns, so a failed read's reply is measured
-    too; it does not when the handler aborts or raises, because there
-    is then no reply to serialise.
+    grpcio calls the serialiser when a handler sets a non-OK status with
+    set_code() and returns, so a failed read's reply is measured too; it
+    does not when the handler aborts or raises: there is no reply.
+
+    The observation sits after continuation(), which returns None for an
+    unregistered method, so the operation label only takes registered
+    values; observing before it would let an unauthenticated caller mint
+    a prometheus child per invented method.
     """
 
     def intercept_service(self, continuation: Any,

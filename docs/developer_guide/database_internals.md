@@ -917,7 +917,8 @@ Each entry's reason begins with one of four dispositions:
 The registry is completed by a test, not by discipline. It walks the generated
 protobuf descriptors rather than the proto text, collecting every `repeated`
 non-map field reachable from a reply message, including those nested inside a
-non-repeated submessage. A field that is not registered fails the build, as does
+submessage, repeated or not (`OverbookedNode.dimensions`, reached through the
+repeated `overbooked_nodes`, is the worked example). A field that is not registered fails the build, as does
 an entry whose field no longer exists, and a negative control fails if the walk
 ever stops matching anything. Adding a `repeated` reply field therefore means
 adding an entry and, for anything but `inherent`, owning the exposure it

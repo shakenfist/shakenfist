@@ -14,7 +14,9 @@ is why: a reply too large for the client to receive is exactly the one
 worth knowing about, and the client never sees its size.
 """
 
+import ast
 import concurrent.futures
+import inspect
 import math
 from unittest import mock
 
@@ -311,3 +313,20 @@ class ReplySizeHistogramTestCase(base.ShakenFistTestCase):
         # KNOWN_CALLERS for a question nobody asks: a reply's size is a
         # property of the result set, not of who asked for it.
         self.assertEqual(('operation',), main.REPLY_BYTES._labelnames)
+
+
+class ReplySizeInterceptorRegisteredTestCase(base.ShakenFistTestCase):
+    def test_main_registers_the_interceptor(self):
+        # The interceptor tests build their own servers, so none would
+        # notice main() ceasing to install it; the metric would simply
+        # never be emitted.
+        tree = ast.parse(inspect.getsource(main.main))
+        registered = set()
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.keyword) and node.arg == 'interceptors'
+                    and isinstance(node.value, ast.List)):
+                for elt in node.value.elts:
+                    if isinstance(elt, ast.Call) and isinstance(elt.func, ast.Name):
+                        registered.add(elt.func.id)
+
+        self.assertIn('_ReplySizeInterceptor', registered)

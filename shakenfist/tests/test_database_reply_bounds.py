@@ -31,7 +31,7 @@ The *completeness* of the registry is computed from the generated
 descriptors rather than from the text of ``protos/database.proto``.
 The descriptors say authoritatively which messages are reply types,
 they resolve submessages so the walk reaches a repeated field nested
-inside a non-repeated one, and they cannot drift from the code the
+inside a submessage, repeated or not, and they cannot drift from the code the
 server runs because ``tox -e genprotos`` regenerates both together. A
 text parse of the proto has none of those three properties, and the
 transitive walk is what finds ``OverbookedNode.dimensions``.
@@ -349,9 +349,9 @@ REPLY_FIELD_BOUNDS: dict[str, str] = {
         'and a booking records exactly one consuming instance, so at '
         'most one per node the release covered',
     'ReleaseNamespaceClaimHoldsReply.clamps':
-        "inherent: one per node whose held_* counters clamped, and a "
-        'release names its holds, so the node set is the nodes those '
-        'holds sit on',
+        'unbounded: #3638 -- one per node whose held_* counters clamped, '
+        'and all_holds releases every hold a claim has, so the node set '
+        'is every node those holds spread across',
     'ReleaseNamespaceClaimHoldsReply.released':
         'unbounded: #3638 -- one per hold released, and all_holds asks '
         'for every hold the claim has rather than the named ones, which '
@@ -400,7 +400,11 @@ def _repeated_reply_fields() -> dict[str, str]:
             # FieldDescriptor.label does not exist in the pinned
             # protobuf, so the repeatedness test is is_repeated.
             if field.is_repeated:
-                found[f'{message.name}.{field.name}'] = message.full_name
+                key = f'{message.name}.{field.name}'
+                if found.get(key, message.full_name) != message.full_name:
+                    raise AssertionError(
+                        f'{key} names both {found[key]} and {message.full_name}')
+                found[key] = message.full_name
 
             if field.message_type is not None:
                 walk(field.message_type)
