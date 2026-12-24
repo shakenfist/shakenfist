@@ -207,9 +207,13 @@ later the same rows say the same thing, and the retry which can help is the
 operation-level one, minutes apart, because what has to change is a node
 coming back. And `BlobMissing` is not one condition -- the fetch path raises
 it for "no online source holds this blob", which starting a node clears, the
-image cache raises it for "no cached version satisfies this request", and an
-instance start raises it for "this blob does not exist at all", which nothing
-clears. The event text rather than the exception is what tells those apart.
+image cache raises it for "no cached version satisfies this request", and
+several paths raise it for "this blob does not exist at all", which nothing
+clears. That last group is the one most often met: an artifact being
+re-indexed reports a version it cannot retrieve, an image fetch cannot
+resolve an `sf://blob/` reference, and an instance start cannot find a
+backing blob, all with the same exception. The event text rather than the
+exception is what tells those apart.
 
 The repair is a node rather than a blob: return the node holding the copy to
 service, or give the blob a second copy. A blob whose locations are all on
