@@ -145,6 +145,38 @@ A reference is checked in this order:
    result is "outside allowed paths", even if the absolute path does not
    exist. `instar commit` never uses the fallback for the file it writes
    into; see [Commit](/components/instar/commit/#-b-resolution).
+4. The file is opened with `openat2(RESOLVE_NO_SYMLINKS)`, which repeats
+   step 2's finding as a condition the kernel enforces at the moment of
+   the open. Validation returns a path, and the open is a second
+   resolution of that name, so a component replaced by a symlink in
+   between would otherwise be followed out of the allowlist; this way the
+   open fails instead. A component replaced by a different *real*
+   directory is not refused, and does not need to be: the path is still
+   one the allowlist admits. The length instar gives the guest comes from
+   that descriptor rather than from a third look at the path. A reference
+   naming a FIFO or a socket is refused as what it is, from the
+   descriptor the open returned, since neither holds an image (a FIFO is
+   not waited on: the open does not block, and a socket cannot be opened
+   at all); see [Security](/components/instar/security/#what-a-path-may-name).
+
+Which of those two opens a path gets is carried rather than inferred.
+`discover_backing_chain` is told the origin of the image it was handed --
+an argument for every caller but `commit`, which hands it a backing
+reference it has already resolved -- and sets it to walked at each hop it
+takes. A hop left tagged as an argument opens the reference by name and
+blocking, which is how a FIFO named as a backing file waited for a writer
+that never came; `tools/mutate-differencing.sh` restores exactly that in
+`vmm-chain-hop-origin-not-carried`, and the test it names fails by
+timing out.
+
+A chain carries the origin of its own top image for the same reason, rather
+than letting a reader take index 0 for an argument. `rebase` and `commit`
+each attach a parents-only sub-chain, built by stripping the top off a
+discovered chain: every entry of one, the first included, is a reference an
+image named. A writable slot is the place where the two rules disagree
+visibly, because such a slot is opened by name and so may only ever hold a
+path the operator typed; `vmm-chain-top-origin-derived-from-position`
+restores the positional rule and that refusal is what catches it.
 
 ### Configuration
 

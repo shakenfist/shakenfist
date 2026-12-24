@@ -122,7 +122,7 @@ several phases of implementation, not one.
 ### What a backend has to supply
 
 A backend supplies seven things
-(`andris/src/platform/mod.rs:579-880`), and three of them may be
+(`andris/src/platform/mod.rs:612-905`), and four of them may be
 declined outright:
 
 | Trait | What it must do | May be declined? |
@@ -130,7 +130,7 @@ declined outright:
 | `DisplayGeometry` | The desktop's size | No |
 | `ScreenSource` | Capture rectangles or all, and report damage | No |
 | `InputSink` | Inject key and pointer events, read lock state | No |
-| `CursorSource` | Yield the cursor shape as it changes | Yes -- the receiver is `Option<Arc<CursorShape>>`, so a backend may report `None` forever |
+| `CursorSource` | Yield the cursor shape as it changes | Yes -- the field is not `Option`, but the receiver is `watch::Receiver<Option<Arc<CursorShape>>>`, so a backend may report `None` forever |
 | `DisplayControl` | Resize the desktop, or refuse | Yes -- `Resize::Refused` is a valid answer, and the qemu backend always gives it |
 | `Clipboard` | The desktop's clipboard text | Yes -- `Option`, absent under `--no-clipboard` |
 | `AudioSource` | 10 ms frames of 48 kHz stereo | Yes -- `Option`, absent under `--no-audio` |
@@ -204,7 +204,7 @@ existing RemoteDesktop session, and the GNOME backend on this host
 implements it.
 
 It is also, as documented, a good fit for andris's existing seam.
-`Clipboard` in `platform/mod.rs:723` is already a lease --
+`Clipboard` in `platform/mod.rs:766` is already a lease --
 `follow` and `unfollow`, paired as a `ClipboardLease` the
 session's agent holds, so the desktop's clipboard is read only
 while a client is asking for it. The portal's
@@ -316,18 +316,19 @@ and the survey changes what we know about all three:
 | Candidate | State on the host | Note |
 |---|---|---|
 | A console GNOME Wayland session | Offered by the display manager; requires a real login at the seat | Closest to "attach, do not own". Uses a *physical* monitor, which is where #4380 says damage fails |
-| `gnome-remote-desktop` headless | Installed; `gnome-remote-desktop-headless.service` exists as a user unit and is `disabled` | One `systemctl --user enable` away. Creates a *virtual monitor* session, which is where #4380 says damage works. In this version `grdctl` offers RDP subcommands only -- andris would use the session it creates, not its protocol |
-| `mutter --headless --virtual-monitor` | **The binary is not installed**; only `libmutter-16-0` is | Needs `apt install mutter`. Also a virtual monitor. Makes andris responsible for creating a desktop, which is a different product |
+| `gnome-remote-desktop` headless | Installed; `gnome-remote-desktop-headless.service` exists as a user unit and is `disabled` | **Not a session source at all**, which phase 1 established: its daemon is itself a client of Mutter's private `org.gnome.Mutter.ScreenCast`, so it consumes a session rather than creating one (`docs/wayland.md:218`). Phase 1 used it only as an RDP *viewer*, to put a screen in front of the consent dialog |
+| A headless GNOME Shell | **Needs no package.** `gnome-shell --wayland --headless --no-x11 --virtual-monitor WxH` is served by the installed `gnome-shell`, so the `mutter` binary is not required | A virtual monitor, and the only candidate phase 1 measured. Makes andris responsible for creating a desktop, which is a different product |
 
-The convergence is the most useful thing in this survey: the
-`xdg-desktop-portal-gnome` binary carries `RecordMonitor`,
+The `xdg-desktop-portal-gnome` binary carries `RecordMonitor`,
 `RecordVirtual` and `RecordWindow`, so Mutter distinguishes a
-virtual monitor stream from a physical one at the API level; the
-damage report says virtual monitors are the case that works; and
-the candidate that creates a virtual monitor session is the one
-already installed and one command from running. If #4380 holds,
-all three point the same way, and the recommendation is
-`gnome-remote-desktop` headless.
+virtual monitor stream from a physical one at the API level, and
+phase 1 measured that distinction rather than inferring it: on one
+headless session the virtual source averaged 0.72 of the screen
+where the monitor source reported a flat 1.0000
+(`docs/wayland.md:416`). What phase 1 did *not* measure is the
+physical monitor, which is the case #4380 is about, so the table
+above still has one untested row and it is the row the product
+question turns on. Phase 2 opens gate 1 to fill it.
 
 But that answer costs something, and the cost should be stated
 before the spike rather than discovered after it. A headless
@@ -425,14 +426,14 @@ failure.
    headless virtual-monitor session, and the console case is
    untested. The choice decides whether andris is still "attaching
    to a desktop that exists" or has become responsible for creating
-   one; phase 2 is where Mikal decides. One
-   complication found on 2026-12-22: the only `seat0` session is
-   the lightdm greeter, and Mikal reaches this host over XRDP and
-   Kasm, which serve the xrdp X display rather than the console.
-   Whether a console GNOME Wayland login can be arranged at all
-   is itself open, and if it cannot then the physical-monitor
-   case is untestable here and the product question is settled by
-   what could be measured rather than by what is wanted.
+   one; phase 2 is where Mikal decides. The complication
+   found on 2026-12-22 -- the only `seat0` session being the
+   lightdm greeter, and Mikal reaching this host over XRDP and
+   Kasm -- is a cost rather than a barrier: checked on 2026-12-23,
+   `lightdm` offers `gnome-wayland.desktop` and `card0-HDMI-A-1`
+   is connected with a 256-byte EDID advertising 3440x1440, so a
+   console Wayland login is arrangeable by being at the machine.
+   Phase 2 opens that gate rather than deciding without it.
 4. **Does a restore token survive a user-unit restart and a
    reboot, on this version?** `persist_mode = 2` on
    `RemoteDesktop.SelectDevices`, the token stored and replayed.
@@ -481,8 +482,8 @@ and the phase that follows the verdict may renumber them.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Spike: pixels, damage, input, consent | [PLAN-wayland-phase-01-spike.md](/components/andris/plans/PLAN-wayland-phase-01-spike/) | In progress | |
-| 2. The session source, and the verdict | PLAN-wayland-phase-02-verdict.md | Not started | |
+| 1. Spike: pixels, damage, input, consent | [PLAN-wayland-phase-01-spike.md](/components/andris/plans/PLAN-wayland-phase-01-spike/) | Complete | 9093e4c |
+| 2. The session source, and the verdict | [PLAN-wayland-phase-02-verdict.md](/components/andris/plans/PLAN-wayland-phase-02-verdict/) | In progress | |
 | 3. Capture and damage | PLAN-wayland-phase-03-capture.md | Not started | |
 | 4. Input through libei | PLAN-wayland-phase-04-input.md | Not started | |
 | 5. The declinable three: cursor, clipboard, resize | PLAN-wayland-phase-05-extras.md | Not started | |
@@ -499,7 +500,15 @@ can quietly be answered wrong.
 Open the RemoteDesktop and ScreenCast portals against a GNOME 48.7
 session, take a PipeWire stream, and answer, with a running
 program and against each of the three session sources in open
-question 3:
+question 3.
+
+**What phase 1 actually did**, recorded here because the list below
+is what it set out to do: it ran against one source, a headless
+`gnome-shell` virtual monitor of its own making. It eliminated
+`gnome-remote-desktop` by reading it rather than by measuring it,
+and never opened gate 1, so the physical monitor is untested. The
+answers are [`docs/wayland.md`](/components/andris/wayland/) and the gaps are
+phase 2's inputs. The questions as set:
 
 - **Does `SPA_META_VideoDamage` arrive, are the regions real,
   and are they sound?** The test that matters is not "is the
@@ -539,8 +548,11 @@ that names what was run, on what version, on what date.
 
 ### Phase 2: The session source, and the verdict
 
-The decision phase, and the one that needs Mikal. It takes phase
-1's findings and produces three things:
+The decision phase, and the one that needs Mikal. It was written
+as a phase that only weighs phase 1's findings; phase 1 left the
+physical-monitor case unmeasured, so phase 2 measures it first and
+then decides. It takes phase 1's findings plus its own measurement
+and produces three things:
 
 1. A recommendation on the session source, with the product
    consequence stated plainly: whether andris on Wayland shares
@@ -554,7 +566,11 @@ The decision phase, and the one that needs Mikal. It takes phase
    `Complete` after the push audit rather than `Abandoned`: the
    verdict was the deliverable.
 
-No code. Phases 3 onwards are planned only if this phase says to.
+No *backend* code, and nothing under `andris/`. The phase does
+run the spike again, against a session source phase 1 never
+reached, which may need changes to `scripts/wayland-spike/`;
+those are the spike's, not andris's. Phases 3 onwards are planned
+only if this phase says to.
 
 ### Phase 3: Capture and damage
 
@@ -606,7 +622,7 @@ be the hardest part of this phase rather than an afterthought.
 
 As of 2026-12-22 there is nothing to mirror: that phase was
 planned but its code never landed, PR #173 having merged only its
-four planning commits, so `platform/mod.rs:66` still has
+four planning commits, so `platform/mod.rs:67` still has
 `pub mod x11;` unconditionally and `qemu` is the crate's only
 feature. Either this phase waits for it or it builds the seam
 itself, and whoever plans it decides which.
@@ -1173,6 +1189,15 @@ deliverable.
   platform tests the server against a backend; nothing tests a
   backend against the traits' contract. Three backends was
   tolerable, four is not.
+- **`InputSink::lock_state` has no answer on libei.** Phase 1
+  injected Caps Lock and never received an `ei_keyboard.modifiers`
+  event, so the mask stayed zero, and Scroll Lock is bound to no
+  modifier at all (`docs/wayland.md:587`). The trait requires lock
+  state to be read, not just written, and `server/inputs.rs:89`
+  reads it. Whether this is a reis gap, a Mutter gap or a protocol
+  one was not established. Phase 4 either answers it or the backend
+  ships with lock state it cannot read, which is a named
+  limitation and not a silent one.
 - **Sharing a session created by something else.** If the verdict
   is that only virtual-monitor sessions give real damage, then
   "share the desktop I am logged into" stays unsolved on Wayland,
@@ -1181,12 +1206,20 @@ deliverable.
 
 ### Bugs fixed during this work
 
-None yet. The open issue list has not been scanned for this plan;
-it was scanned for
+No pre-existing issue was adopted by this plan. The open issue list was scanned for this plan on
+2026-12-23, over 100 open issues: none concerns Wayland, the
+portals, PipeWire, libei or the cursor, and the only clipboard
+hits were #15 and three closed issues, none of them raised by
+this plan. It was scanned before for
 [`PLAN-cross-platform.md`](/components/andris/plans/PLAN-cross-platform/) on 2026-11-30,
 when none of the then-14 open issues was a portability bug. #15 is
 related and is recorded under *Future work* rather than adopted
 here.
+
+Phase 1 raised and fixed one: #217, "Nothing warns when the
+desktop's input method is advertised but dead", opened 2026-12-22
+while the spike was running and closed by #219
+(`docs/wayland.md:239`).
 
 Two upstream bugs are load-bearing for this plan and should be
 watched rather than fixed: Mutter #4380, the whole-screen damage
@@ -1205,15 +1238,23 @@ rather than to a repository. Each of these needs Mikal's go-ahead
 at the time, and none of them is implied by approval of the plan
 as a whole:
 
-1. **Starting a GNOME Wayland session on the host.** The dogfood
+1. **Starting a GNOME Wayland session at `seat0`.** The dogfood
    desktop is an xrdp X11 session, and logging into a Wayland
    session at the seat is not a thing a phase does on its own.
+   Phase 1 did not open this gate; phase 2 needs it, because it is
+   the only way to measure the physical-monitor case. It is
+   arrangeable rather than impossible: `lightdm` offers
+   `gnome-wayland.desktop`, and `card0-HDMI-A-1` is connected with
+   a valid EDID advertising 3440x1440. What it costs is Mikal
+   being at the machine, since XRDP and Kasm both serve the xrdp X
+   display and not the console.
 2. **Enabling `gnome-remote-desktop-headless.service`**, or any
    of the three `gnome-remote-desktop` user units, all of which
    are currently `disabled`.
-3. **Installing the `mutter` package**, which phase 1 needs for
-   the third session-source candidate and which is not currently
-   installed.
+3. ~~**Installing the `mutter` package**~~, which phase 1 turned
+   out not to need: `gnome-shell --wayland --headless --no-x11
+   --virtual-monitor` is served by the installed `gnome-shell`,
+   so this gate was never opened and is now redundant.
 4. **Rebooting the host**, which is the only way to answer open
    question 4 honestly.
 5. **The verdict itself**, in phase 2, including the product

@@ -16,6 +16,7 @@ National Vulnerability Database record.
    - [The KVM sandbox](#the-kvm-sandbox)
    - [Parser vulnerability containment](#parser-vulnerability-containment)
    - [The host/fetcher partition](#the-hostfetcher-partition)
+   - [What a path may name](#what-a-path-may-name)
    - [Concurrent writers](#concurrent-writers)
 2. [Format auto-detection](#format-auto-detection)
 3. [Disclosed vulnerabilities](#disclosed-vulnerabilities)
@@ -213,6 +214,63 @@ resolution without anything noticing (see
 And the partition says nothing about what the guest does with the bytes,
 which is the previous section's subject.
 
+### What a path may name
+
+Every path instar opens is either one the operator typed or one it read out
+of an image, and the two are trusted differently.
+
+**An argument must name something instar can read.** A path naming a FIFO or
+a Unix socket is refused before anything is opened:
+
+```
+Error: "info: instar cannot read 'image.vmdk', because it is a named pipe: it holds no image, and opening one for reading waits for a writer with no timeout, so the command would hang rather than fail; pass a regular file or a device node"
+```
+
+The refusal is at the same gate that decides [which arguments accept a
+URL](/components/instar/remote-input/#which-arguments-accept-a-url), for the same reason and
+in the same place: before the first open. It is there rather than at any one
+open because a local input is opened three times over before a line of
+format code runs -- to measure it, to attach it, and to ask whether it is a
+VMDK descriptor -- and a read-only open of a FIFO waits for a writer with no
+timeout, so `instar info` on one used to hang with no output at all. A
+regular file and a device node both pass: `instar info /dev/sda` is a
+supported thing to do, and a device carries no length in its stat, which is
+why instar measures one by seeking it.
+
+Only the arguments an operation *reads* are tested. A FIFO named as an
+output is not refused here, because a read-write open of one returns rather
+than waiting: `create -f raw` on a FIFO fails at its `ftruncate` and leaves
+the node alone, which is behaviour the tests pin.
+
+A relative `-b` is tested where the operation will open it. `create`,
+`rebase` and `commit` each join one onto the directory of the image they
+work on, as `qemu-img` does, so the gate joins it the same way rather than
+stat'ing the cwd -- a file of that name in the cwd is not the file that will
+be opened, and the file beside the image is. Skipping the reference instead
+left `instar rebase -b base.qcow2 overlay.qcow2` hanging on a FIFO beside
+the overlay.
+
+**A path read out of an image is opened as the walk proved it.** The
+allowlist walk establishes that every component of a backing path is
+symlink-free and inside the allowlist, and returns the physical path it
+proved. The open that follows is a second resolution of that name, so
+instar makes it with `openat2(RESOLVE_NO_SYMLINKS)`: a component that is a
+symlink by the time of the open fails the open instead of being followed
+out of the allowlist. The length the guest is given comes from that same
+descriptor rather than from another look at the path, so the geometry
+describes the file the guest reads. The default allowlist is the directory
+holding the image the operator pointed at, which in the "inspect an image
+someone sent me" case is a directory that whoever sent it may be able to
+write.
+
+The rule covers the chain's attachments, a VMDK descriptor read while the
+chain is discovered, the sparse extent headers a descriptor names, and the
+open `commit` writes a backing file through when it read the file out
+of the overlay rather than from `-b`. The
+rule's exception is the operator's own argument, which is opened as typed so
+that a symlinked image path keeps working. A kernel or sandbox policy that
+provides no `openat2` fails the open with an error saying so.
+
 ### Concurrent writers
 
 The sandbox protects the host from an image's contents. It does not
@@ -249,7 +307,9 @@ the first already destroyed.
 
 The list above is the set of subcommands that reach one of the five
 places the lock is taken, rather than a list maintained beside the code:
-`BackingStore::open` in write mode, `BackingStore::open_rw_existing`,
+`BackingStore::open` in write mode, `BackingStore::open_rw_file`
+(behind `open_rw_existing`, and called by `commit` with the descriptor
+its writability check opened),
 `BackingStore::open_concatenated_rw`, `CreatedOutputFiles::open_with`
 (behind `open` and `open_read_write`), and `run_resize_raw`, which
 resizes a raw image through its own descriptor because it preallocates
