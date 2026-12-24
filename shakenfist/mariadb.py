@@ -31852,13 +31852,13 @@ def _direct_release_instance_placement(
             # longer holds any -- a double release -- so the counters are
             # left alone and the caller is told this was a no-op.
             #
-            # A booking still naming this instance is answered anyway.
-            # No counter moves, for the reason above; the clear gives
-            # the booking back to its claim as unconsumed. Every read of
-            # a spendable booking filters on instance_uuid IS NULL, and
-            # the reconciler recomputes held_* from the rows this
-            # corrected, which is what makes crediting nothing here
-            # right and not merely safe.
+            # A booking still naming this instance is answered anyway:
+            # no counter moves, as above, and the clear gives it back to
+            # its claim as unconsumed (every spendable read filters on
+            # instance_uuid IS NULL). Until the reconciler restates
+            # held_*, a concurrent _release_hold_rows() credits the whole
+            # size against the residue and clamps (logged); crediting
+            # here would inflate used + held.
             if not probe.holds:
                 return outcome
             with engine.begin() as conn:

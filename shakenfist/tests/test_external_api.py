@@ -1101,7 +1101,7 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
             'could not read capacity state', resp.get_json()['error'])
         # Nothing was placed: the read happens before the walk.
         self.assertFalse(place.called)
-        delete.assert_called_once_with('placement hold read failed')
+        delete.assert_called_once_with('placement capacity read failed')
 
     def test_an_unreadable_hold_read_in_the_pre_filter_is_a_503(self):
         # The second place one create asks the same question. The
@@ -1129,7 +1129,7 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
             r'for instance ([0-9a-f-]{36})', resp.get_json()['error'])
         self.assertIsNotNone(named, resp.get_json())
         self.assertIn(named.group(1), self.mock_mariadb.instance_objects)
-        delete.assert_called_once_with('placement hold read failed')
+        delete.assert_called_once_with('placement capacity read failed')
 
     def test_a_pre_filter_hold_read_failure_with_failed_cleanup_is_a_503(self):
         # As for the walk's arm: the cleanup is itself a database write

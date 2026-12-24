@@ -919,7 +919,7 @@ def _hold_read_failure(inst, log, e):
     instance with no response naming it (issue 4246).
     """
     try:
-        inst.enqueue_delete_due_error('placement hold read failed')
+        inst.enqueue_delete_due_error('placement capacity read failed')
     except exceptions.DatabaseException as cleanup_error:
         log.error(
             'Could not clean up instance after failed capacity '
@@ -1765,10 +1765,10 @@ class InstancesEndpoint(api_base.Resource):
             return sf_api.error(404, 'node not found: %s' % e, suppress_traceback=True)
 
         except exceptions.DatabaseUnavailable as e:
-            # The capacity pre-filter could not read this namespace's
-            # bookings, so it could not tell which candidates this
-            # create is already holding room on. Answered exactly as the
-            # walk's own failed hold read is -- see _hold_read_failure().
+            # Any DatabaseUnavailable out of the pre-filter is answered
+            # here; the booking read is why one can happen at all. Treated
+            # exactly as the walk's own failed read -- see
+            # _hold_read_failure().
             return _hold_read_failure(inst, log, e)
 
         # The fifth refusal a named hold can get, and the only one which

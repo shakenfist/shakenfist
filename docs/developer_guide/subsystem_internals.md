@@ -581,14 +581,16 @@ The node guard for a consuming create is `used_* + held_* <= limit_*`: the
 `+ request` term drops out because the room is already booked. It is the
 allocation clauses only. The `demand` clause and the live pre-filters still
 apply, which is what a hold does not promise. The scheduler's two ledger-reading
-pre-filter stages (idle CPU and idle memory) apply the same rule, so
+*filter* stages (idle CPU and idle memory) apply the same rule, so
 `find_candidates(consuming_holds=True)` resolves the namespace's bookings
 itself, before those stages: a node they dropped would never reach the walk,
 and the holder would be refused on the node it had reserved. Only the create
 handler and the preflight redirect pass it; the start preflight's self-check
 consumes nothing and does not. The live memory check exempts only the room the
-request will occupy, `min(booking, request)`. Affinity is not exempted. `_admission_denial_dimensions()`
-must apply the same rule when it recomputes which dimensions were exceeded, or
+request will occupy, `min(booking, request)`. Affinity is not exempted. The
+ranker's memory band is a third ledger reader and is deliberately not
+exempted: it only orders, and the hold-first walk already puts the booked
+node first. `_admission_denial_dimensions()` must apply the same rule when it recomputes which dimensions were exceeded, or
 `CapacityAdmissionDenied.demand_only` reads false on a node booked exactly to
 its limit and the pass which waives demand never runs.
 
@@ -604,8 +606,8 @@ candidate list is returned unchanged, so a namespace using none sees no change.
 The pre-filter reads the holds once and the walk reads them again, deliberately,
 so a booking taken in between is seen by the walk's own stage: a create with an
 active claim pays the hold read twice. A namespace with no active claim costs
-one claim read and no hold read, and a failed read raises rather than answering "no holds", which would silently
-turn a held create into an unheld one.
+one claim read and no hold read, and a failed read raises rather than answering
+"no holds", which would silently turn a held create into an unheld one.
 
 **A named hold** (the `hold` parameter on `POST /instances`) pins the walk to
 the one node it is booked on: `place_on_candidates()` raises on more than one

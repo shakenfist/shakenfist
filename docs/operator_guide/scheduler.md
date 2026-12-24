@@ -1136,7 +1136,14 @@ there, because the placement records are the only account of what a node was
 charged and there are none left to read; what the hard delete does is take the
 instance's name off the booking, so the holder can spend it again. The
 reconciler's next pass restates the node's booked figure from the rows this
-release corrected.
+release corrected. Until then the row reads unconsumed while the node's held
+figure carries only its residue, so a concurrent claim expiry can over-decrement
+and clamp (logged); crediting the figure here without a matching used decrement
+would inflate used plus held.
+
+The memory band of the load-aware ranker still charges a consuming create's own
+booking. It only orders candidates, and the hold-first walk already tries the
+booked node first.
 
 #### When every candidate is refused by booked room
 

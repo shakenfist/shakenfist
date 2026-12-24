@@ -1560,7 +1560,7 @@ class Scheduler:
             # consumes one drops the request term instead, below.
             if committed_mb and shape.placed_on == node:
                 committed_mb = max(0, committed_mb - memory)
-            charged_mb = 0 if booking else memory
+            charged_mb = 0 if (booking and row) else memory
             if committed_mb + held_mb + charged_mb > row['limit_memory_mb']:
                 reason = {
                     'reason': 'would exceed committed memory',
