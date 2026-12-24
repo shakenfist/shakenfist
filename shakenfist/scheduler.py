@@ -1383,10 +1383,12 @@ class Scheduler:
         # unchanged placement), so neither does this filter. The
         # exemption is the committed account's alone: a booking is not
         # the instance being replaced, and excusing it would let a
-        # reschedule in on room somebody else has reserved. The
-        # consuming exemption below is the other way round -- it drops
-        # the request term and leaves held_cpus whole -- so the two
-        # never excuse the same quantity.
+        # reschedule in on room somebody else has reserved. Both
+        # exemptions do apply at once on a start preflight, which
+        # re-places onto the node the instance is already on; they
+        # excuse different accounts rather than the same room twice --
+        # used_cpus the instance being replaced, held_cpus the
+        # request's own room -- and admission still decides.
         if committed_cpus and shape.placed_on == node:
             committed_cpus = max(0, committed_cpus - cpus)
 
@@ -1400,7 +1402,15 @@ class Scheduler:
         # wants to know what the placement would have added.
         charged_cpus = 0 if (booking and row) else cpus
 
-        if current_cpu + charged_cpus > limit_cpus:
+        # It is the ledger branch's exemption alone, which is the split
+        # _has_sufficient_ram() makes between its live and ledger
+        # checks: cpu_total_instance_vcpus holds no booked room, so
+        # there is no double count to correct there and a consuming
+        # create is charged its request against it. Exempt both and such
+        # a create is charged nothing wherever the measurement runs
+        # ahead of the ledger.
+        if max(measured_cpus + cpus,
+               committed_cpus + held_cpus + charged_cpus) > limit_cpus:
             reason = {
                 'reason': 'would exceed hard max CPUs',
                 'current_cpus': current_cpu,
@@ -1439,8 +1449,10 @@ class Scheduler:
         request term as the guard's consuming clause does (see
         _has_sufficient_cpu()). The live check is not the guard's, and a
         hold does not promise live memory, so the request stays charged
-        there; what stops is subtracting this holder's own booking *as
-        well*, which counted the same room twice.
+        there; what stops is counting the room this create is about to
+        occupy as somebody's future residency *as well*, which counted
+        the same room twice. The rest of the booking is not that room
+        and stays counted.
         """
         # There are two things to track here... We must always leave the
         # node's published memory reservation (operating system tasks, plus
@@ -1467,14 +1479,18 @@ class Scheduler:
         # is the residue beyond the instance that took it -- so an
         # instance which has booted is not charged twice.
         held_mb = row['held_memory_mb'] if row else 0
-        # Only room booked for somebody else is future residency this
-        # create has to make way for. Floored, because held_memory_mb is
-        # a residue the reconciler recomputes and a counter which has
-        # drifted below this booking's own size must not hand out
-        # negative room.
+        # What this create is about to occupy is the double count, and
+        # all of it: admission moves exactly the request out of
+        # held_memory_mb and into used_memory_mb, so the rest of the
+        # booking stays booked and stays future residency this create
+        # has to make way for. A booking is only consumable when the
+        # request fits inside it, so the min() is the request in every
+        # reachable case and the floor is what keeps a drifted counter
+        # from handing out negative room.
         other_held_mb = held_mb
         if booking and row:
-            other_held_mb = max(0, held_mb - booking['memory_mb'])
+            other_held_mb = max(
+                0, held_mb - min(booking['memory_mb'], memory))
         available = (node_metrics.get('memory_available', 0) - reserved
                      - other_held_mb)
         if available - memory < 0.0:

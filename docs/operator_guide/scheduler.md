@@ -1051,9 +1051,11 @@ it does will be surprised at the worst moment:
   counts a node's unconsumed holds as if they were resident, and a hold's own
   booking counts memory placed but not yet running. The live memory check is
   the one place a booking enters a measured figure, and a consuming create is
-  charged there for every booking on the node *except its own* -- its own room
-  is what it is about to occupy, so counting it as somebody else's future
-  residency and charging the request on top would be the same memory twice.
+  charged there for every booking on the node *except the room it is about to
+  occupy* -- counting that as somebody else's future residency and charging the
+  request on top would be the same memory twice. The rest of its own booking
+  stays charged: admission moves only the request out of the booked figure, and
+  what is left over is still room that will be resident when something takes it.
   Resident-set growth and the host's own use stay out of reach, which is why a
   holder keeps its own bounded wait.
 - **It is not affinity.** A hold carries none. The affinity a create is
@@ -1133,8 +1135,8 @@ record lost, or an earlier delete that only got part way. No counter moves
 there, because the placement records are the only account of what a node was
 charged and there are none left to read; what the hard delete does is take the
 instance's name off the booking, so the holder can spend it again. The
-reconciler's next pass restates the node's booked figure from the rows that
-corrected.
+reconciler's next pass restates the node's booked figure from the rows this
+release corrected.
 
 #### When every candidate is refused by booked room
 

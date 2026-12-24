@@ -5687,6 +5687,96 @@ class InstanceHoldConsumingWalkTestCase(base.ShakenFistTestCase):
         self.assertEqual(hold, self.inst.placement['hold'])
         self.assertEqual(self.node4, self.inst.placement['node'])
 
+    def _strand(self):
+        """Drop the instance's placement references, keeping its booking.
+
+        Written straight into the mock's reference store because no API
+        produces this: it is the state hard_delete()'s backstop exists
+        for -- the node's capacity row gone, the placement record lost,
+        or an earlier delete that got half way -- reached here without
+        having to stage one of those failures.
+        """
+        for key in [key for key, ref
+                    in self.mock_mariadb.object_references.items()
+                    if ref.relationship == RelationshipType.INSTANCE_LOCATION
+                    and ref.target_uuid == self.instance_uuid]:
+            del self.mock_mariadb.object_references[key]
+
+    def _consume(self, node):
+        """Place this instance on a node by consuming a booking there."""
+        self._sized(node)
+        hold = self._book(node)
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, _ = self._walk([node])
+        self.assertEqual(node, chosen)
+        self.assertEqual(self.instance_uuid, self._hold(hold)['instance_uuid'])
+        return hold
+
+    def test_hard_delete_clears_a_booking_with_no_placement_left(self):
+        # The backstop. A booking naming an instance is filtered out of
+        # every read of a spendable booking, so one left behind by a
+        # delete that lost its placement rows is room owed to the claim
+        # which the claim can never spend. The hold row names the
+        # instance in a column of its own and is authority enough for
+        # itself, so the clear does not need a reference row.
+        hold = self._consume(self.node4)
+        row = self.mock_mariadb.node_capacity[self.node4]
+        self._strand()
+
+        with mock.patch.object(self.inst, 'add_event'):
+            result = self.inst._release_placement()
+
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+        self.assertEqual([hold],
+                         [h['uuid'] for h in result['unconsumed_holds']])
+        # No counter moved: the reference rows are the only record of
+        # what was charged and there are none left to read, so released
+        # stays False and the reconciler restates held_* from the row
+        # this corrected.
+        self.assertFalse(result['released'])
+        self.assertEqual(2, row['used_cpus'])
+        self.assertEqual(0, row['held_cpus'])
+
+    def test_hard_delete_clears_a_stranded_booking_under_a_lapsed_claim(self):
+        # The claim gate belongs to the paths which move a counter, not
+        # to this one: mariadb._probe_release_rows() does not read the
+        # claim at all when no node is located. A delete which happens
+        # to fall after the claim lapsed must therefore still take the
+        # instance's name off the booking -- the expiry sweep collects a
+        # lapsed claim's holds, and one still naming a hard-deleted
+        # instance is exactly what this clear stops it tripping over.
+        #
+        # Here because a mock which gated this on an active claim would
+        # answer the backstop's own case wrongly while every test above
+        # stayed green: they all run under a live claim.
+        hold = self._consume(self.node4)
+        self._strand()
+        self.mock_mariadb.namespace_claims[
+            self.claim['uuid']]['expires_at'] = time.time() - 1
+        self.assertIsNone(
+            self.mock_mariadb._claim_for_namespace('unittest'))
+
+        with mock.patch.object(self.inst, 'add_event'):
+            result = self.inst._release_placement()
+
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+        self.assertEqual([hold],
+                         [h['uuid'] for h in result['unconsumed_holds']])
+
+    def test_a_named_release_leaves_another_nodes_stranded_booking(self):
+        # A named node filters the booking read as it filters the
+        # located rows, so a release naming one node does not reach past
+        # it. Only the unnamed sweep hard_delete() runs asks about every
+        # node this instance booked on.
+        hold = self._consume(self.node4)
+        self._strand()
+
+        with mock.patch.object(self.inst, 'add_event'):
+            result = self.inst._release_placement(node_uuid=self.node3)
+
+        self.assertEqual(self.instance_uuid, self._hold(hold)['instance_uuid'])
+        self.assertEqual([], result['unconsumed_holds'])
+
     def test_a_consuming_move_leaves_exactly_one_booking_consumed(self):
         """The redirect of a held create onto a node which carries one.
 

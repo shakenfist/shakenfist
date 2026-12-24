@@ -3056,10 +3056,11 @@ class HasSufficientCPUPredicateTestCase(SchedulerTestCase):
     this file.
 
     Pins both sides of the capacity-row boundary (the strictly
-    greater-than comparison ``current_cpu + cpus > limit_cpus``) and the
-    exact shape of the reason dict returned on refusal, since that dict is
-    what the sufficient_idle_cpu audit event publishes and what a later
-    refactor could silently change.
+    greater-than comparison against ``limit_cpus``, charged on the
+    measured and ledger branches separately) and the exact shape of the
+    reason dict returned on refusal, since that dict is what the
+    sufficient_idle_cpu audit event publishes and what a later refactor
+    could silently change.
     """
 
     def _baseline(self, **overrides):
@@ -3132,6 +3133,32 @@ class HasSufficientCPUPredicateTestCase(SchedulerTestCase):
             booking=self._booking(node))
         self.assertTrue(ok)
         self.assertIsNone(reason)
+
+    def test_a_booking_does_not_excuse_the_measured_branch(self):
+        # The exemption answers a double count in the ledger -- the room
+        # is already in held_cpus -- and cpu_total_instance_vcpus holds
+        # no booked room at all, so there is nothing to correct there. A
+        # node measuring 8 vCPUs of running instances against a limit of
+        # 8, whose ledger has caught up with only the 4 booked, must
+        # still refuse a consuming create: exempting the measured branch
+        # as well would charge it nothing whatever.
+        node = self._node_uuid('node2')
+        capacity = {node: {'limit_cpus': 8, 'used_cpus': 0,
+                           'held_cpus': 4}}
+
+        ok, reason = self._call_shape(
+            self._shape(4), node, capacity,
+            booking=self._booking(node), cpu_total_instance_vcpus=8)
+
+        self.assertFalse(ok)
+        self.assertEqual(8, reason['measured_cpus'])
+        self.assertEqual(0, reason['charged_cpus'])
+        # The ledger branch alone would have admitted it: 0 committed
+        # plus 4 booked plus nothing charged is inside the limit.
+        ok, _ = self._call_shape(
+            self._shape(4), node, capacity,
+            booking=self._booking(node))
+        self.assertTrue(ok)
 
     def test_a_booking_does_not_excuse_an_overbooked_row(self):
         # What the consuming clause still asserts is that the node's
@@ -3445,6 +3472,30 @@ class ConsumingHoldPrefilterTestCase(SchedulerTestCase):
             ValueError,
             scheduler.Scheduler().find_candidates_for_shapes,
             [shape, shape], consuming_holds=True)
+
+    def test_an_unreadable_hold_read_leaves_the_pre_filter(self):
+        # best_fit_holds() deliberately does not catch this, and the
+        # pre-filter must not either: resolving no bookings would
+        # schedule a held create as though it held nothing, which
+        # quietly discards the guarantee its holder paid for. The create
+        # handler answers the raise as a retryable 503
+        # (external_api.instance._hold_read_failure); what is pinned
+        # here is that find_candidates() lets it out at all, since
+        # swallowing it would turn that 503 into a silent mis-schedule.
+        node = self._booked_node()
+        inst = self.mock_mariadb.create_instance(
+            'held-create', cpus=8, memory=2048)
+
+        with mock.patch('shakenfist.mariadb.get_consumable_claim_holds',
+                        side_effect=exceptions.DatabaseUnavailable('nope')):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                scheduler.Scheduler().find_candidates, inst)
+
+        # And the booked node is a candidate when the read succeeds, so
+        # it is the read that failed and not the fixture.
+        self.assertIn(
+            node, scheduler.Scheduler().find_candidates(inst).candidates)
 
     def test_a_degraded_capacity_read_resolves_no_bookings(self):
         # With the counters unreadable there is no held account to
@@ -3815,22 +3866,53 @@ class HasSufficientRAMPredicateTestCase(SchedulerTestCase):
         # which refused the create on the node it had reserved whenever
         # live room sat between one and two times the request.
         #
-        # 2048 MB available and 1024 of it booked for this create. An
-        # unheld 1536 MB request sees 1024 and is refused; exempt this
-        # create's own booking and the whole 2048 is available to it.
+        # 2048 MB available and 1536 of it booked for this create. An
+        # unheld 1536 MB request sees 512 and is refused; exempt the
+        # room this create is about to occupy and the whole 2048 is
+        # available to it.
         node = self._node_uuid('node2')
-        capacity = {node: self._row(held_memory_mb=1024)}
+        capacity = {node: self._row(held_memory_mb=1536)}
 
         ok, reason = self._call_shape(
             self._shape(1536), node, capacity, memory_available=2048)
         self.assertFalse(ok)
-        self.assertEqual(1024, reason['available_mb'])
+        self.assertEqual(512, reason['available_mb'])
 
         ok, reason = self._call_shape(
             self._shape(1536), node, capacity, memory_available=2048,
-            booking=self._booking(node, memory_mb=1024))
+            booking=self._booking(node, memory_mb=1536))
         self.assertTrue(ok)
         self.assertIsNone(reason)
+
+    def test_the_live_check_exempts_the_room_taken_and_not_the_residue(self):
+        # The realizable relationship between a booking and the request
+        # consuming it: get_consumable_claim_holds() answers only holds
+        # the request fits *inside*, so a booking strictly larger than
+        # the request is the ordinary case and an equal one the edge.
+        # Admission moves exactly the request out of held_memory_mb, so
+        # the rest of the booking stays booked and stays this check's
+        # subject -- crediting the whole 8192 to a 2048 MB create would
+        # hand it 6144 MB of room that is still spoken for.
+        node = self._node_uuid('node2')
+        capacity = {node: self._row(held_memory_mb=8192)}
+        booking = self._booking(node, memory_mb=8192)
+
+        ok, reason = self._call_shape(
+            self._shape(2048), node, capacity, memory_available=8000,
+            booking=booking)
+
+        self.assertFalse(ok)
+        self.assertEqual('insufficient memory', reason['reason'])
+        # held minus the request, not held minus the booking.
+        self.assertEqual(8192 - 2048, reason['other_held_memory_mb'])
+        self.assertEqual(8000 - 6144, reason['available_mb'])
+
+        # And the exemption is real rather than absent: the same request
+        # with nothing booked for it sees the whole 8192 charged.
+        ok, unheld = self._call_shape(
+            self._shape(2048), node, capacity, memory_available=8000)
+        self.assertFalse(ok)
+        self.assertEqual(8000 - 8192, unheld['available_mb'])
 
     def test_the_live_check_still_charges_the_request(self):
         # A hold promises the ledger charges, not a node's live memory,
@@ -3838,11 +3920,11 @@ class HasSufficientRAMPredicateTestCase(SchedulerTestCase):
         # consuming create -- and that refusal is the transient one the
         # holder's own bounded wait is for.
         node = self._node_uuid('node2')
-        capacity = {node: self._row(held_memory_mb=1024)}
+        capacity = {node: self._row(held_memory_mb=1536)}
 
         ok, reason = self._call_shape(
             self._shape(1536), node, capacity, memory_available=1024,
-            booking=self._booking(node, memory_mb=1024))
+            booking=self._booking(node, memory_mb=1536))
 
         self.assertFalse(ok)
         self.assertEqual('insufficient memory', reason['reason'])
@@ -3876,7 +3958,7 @@ class HasSufficientRAMPredicateTestCase(SchedulerTestCase):
 
         ok, reason = self._call_shape(
             self._shape(4096), node, capacity, memory_available=2048,
-            booking=self._booking(node, memory_mb=1024))
+            booking=self._booking(node, memory_mb=4096))
 
         self.assertFalse(ok)
         self.assertEqual(0, reason['other_held_memory_mb'])
