@@ -16728,7 +16728,8 @@ asked through <code>Node.in_service</code> by the blob replicator, the fetch pat
 transfer accounting rather than each listing the states it excludes. A few
 callers still test <code>ACTIVE_STATES</code> directly and have not been converted: the
 floating IP reaper, <code>net_op</code>, and <code>sf-ctl</code>, which reads an API dict and has no
-<code>Node</code> to ask.
+<code>Node</code> to ask. <code>noderesourcehealthtests.py</code> re-declares the literal set for
+the same reason, with a comment pointing back at the constant.
 <code>degraded</code> is in the set deliberately -- a node with one daemon down still
 schedules, and still serves the blobs it holds -- and <code>initial</code> is in it
 because a node which has a UUID but has not finished checking in is on its way
@@ -16747,10 +16748,15 @@ state is in large part what the <em>cluster</em> concluded about the node: the
 cluster daemon writes <code>missing</code> when a node misses <code>NODE_CHECKIN_MAXIMUM</code>,
 and that write happens whether or not the node is in a position to agree. The
 <code>node_daemon_states</code> rows under <code>Node.get_daemon_state()</code> are the opposite:
-they are only ever written by the node they describe, by
-<code>Daemon.record_start()</code> and <code>record_exit()</code>, the sentinels, <code>sf-queues</code> and
-<code>sf-ctl</code>, all of which run node-local. Nothing cluster-side ever rewrites
-another node's daemon rows.</p>
+they are written by the node they describe, by <code>Daemon.record_start()</code> and
+<code>record_exit()</code>, the sentinels, <code>sf-queues</code>, <code>net</code>, the database daemon and
+<code>sf-ctl</code>, all of which run node-local and key on <code>config.NODE_NAME</code>. No
+cluster-side pass rewrites another node's daemon rows. The one exception
+proves the rule rather than breaking it: <code>sf-ctl register-daemon --node-name
+&lt;other&gt;</code> creates another node's first row, for bootstrapping from a node with
+direct database access, and it only ever creates that row at
+<code>daemon-stopped</code>. Nothing anywhere asserts on another node's behalf that a
+daemon is <em>running</em>, which is the claim the fetch path relies on.</p>
 <p>So each half is blind to one failure:</p>
 <ul>
 <li>A node which loses power, panics or is partitioned never retracts its last
@@ -16766,11 +16772,15 @@ another node's daemon rows.</p>
 both tests, which is what <code>Blob._attempt_transfer()</code> asks: <code>Node.in_service</code>,
 and then <code>get_daemon_state('transfers')</code>. <code>initial</code> passes the first and is
 refused by the second, since a node with no daemon row has not said anything
-about itself yet -- and in practice the start order closes that window
-anyway, because <code>sf-sentinel-first</code> reports itself running before any other
-daemon and then asks for <code>degraded</code> through <code>set_lifecycle_state()</code>, which
-moves the node out of <code>initial</code>. The reconcile in <code>set_daemon_state()</code> cannot
-do this on a fresh node: <code>get_degraded_daemons()</code> only sees rows which exist.</p>
+about itself yet -- and in practice a node is out of <code>initial</code> before any
+daemon starts at all. Registration is what does it: <code>register_daemon()</code>
+creates each row at <code>daemon-stopped</code>, and <code>set_daemon_state()</code> reconciles on
+that very write, finding <code>initial</code> in <code>RECONCILE_FROM_STATES</code> and a
+non-empty degraded set. A deploy runs <code>sf-ctl register-daemon</code> for every
+daemon before it starts the first unit, so the window is closed by the time
+anything could publish <code>daemon-running</code>. <code>sf-sentinel-first</code> then reports
+itself running and asks for <code>degraded</code> through <code>set_lifecycle_state()</code>, which
+keeps the node there rather than moving it.</p>
 <p>Both reads distinguish "absent" from "unreadable" wherever they can, because
 the two have opposite safe answers. <code>get_daemon_state()</code> returns
 <code>State(value=None, update_time=0)</code> for a row which is not there, which reads
