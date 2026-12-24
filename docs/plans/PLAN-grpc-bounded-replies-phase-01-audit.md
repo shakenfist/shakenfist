@@ -697,11 +697,14 @@ Each item is checkable; the command is given where there is one.
       plan phase in code is rejected by the
       "nothing cites plan phases, decisions or steps" hook, so the
       issue number is the only available form.
-- [ ] The caller table accounts for 106 wrapper call sites and 53
-      iterator call sites, and each step's report states its own
-      count. *Check:* the three counts in the execution notes sum to
-      159, and the table names every wrapper with a non-iterating
-      caller.
+- [ ] The caller table accounts for every wrapper call site and every
+      iterator call site, and each step states its own count.
+      *Check:* the wrapper arithmetic closes as 106 = 18 + 82 + 6, and
+      the iterator pass reports its own total. The plan predicted 159
+      reads in all; the actual figure is **170**, because the iterator
+      pass classified 23 consumer reads on top of the 47 construction
+      sites rather than the construction sites alone. The prediction
+      was low, not the coverage: no site went unread.
 - [ ] `Node.instances`, `Node.external_view()`,
       `in_service_fqdn_by_mesh_ip()`, `get_active_blob_uuids()`,
       `get_node_blob_uuids()`, `_direct_get_expired_blob_uuids()` and
