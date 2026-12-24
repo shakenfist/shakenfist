@@ -194,12 +194,20 @@ done. Each of these was a finding on revision 1 which revision 2 closed:
    when the row does not exist. `Node.get_daemon_state()` turns `None`
    into `State(value=None, update_time=0)`, which reads as not-running, so
    on the direct path a failed read drops the location exactly as revision
-   1 did. It is latent rather than live — `_use_database_service()` sends
-   every caller but `sf-database` and `sf-ctl` through the gRPC tier,
-   where `_grpc_call()` raises `DatabaseUnavailable` instead, and the
-   transfers daemon is not one of the direct callers — but it is live for
-   a deployment with no `MARIADB_GATEWAY_HOSTS` configured, and it is the
-   same trap the next person will fall into. Record it where
+   1 did. This paragraph originally called the exposure latent rather
+   than live, on the reasoning that `_use_database_service()` sends every
+   caller but `sf-database` and `sf-ctl` through the gRPC tier, where
+   `_grpc_call()` raises `DatabaseUnavailable` instead. **The audit it
+   commissioned found otherwise, and the claim is corrected here**: the
+   `GetNodeDaemonState` servicer is itself a direct caller, so the
+   `OperationalError` is swallowed inside `sf-database` and answered as a
+   successful reply with `found=False`, which the client maps back to
+   `None`. `_grpc_call()` never sees a failure to raise on, so the
+   sentinel survives the tier and the exposure is live on every
+   deployment shape rather than only on one with no
+   `MARIADB_GATEWAY_HOSTS` configured. The caller audit recorded that
+   correctly from the start; only this plan's summary of it was wrong.
+   It is the same trap the next person will fall into. Record it where
    [PLAN-grpc-bounded-replies.md](PLAN-grpc-bounded-replies.md)'s caller
    audit records the `_find()` one, since it is the same family and that
    audit is the thing a future allowlist author will read.
@@ -430,6 +438,34 @@ may serve better than a plan step:
 Definition of done: the audit has run over each recorded range with
 nothing blocking, its findings are fixed or recorded, and both gaps above
 are closed or filed.
+
+#### Audit of phases 1 and 2
+
+Run on 2026-12-24 over all three ranges. Wave 1 passed on every range and
+no style grep was vacuous, because every range contains Python. Fifteen
+findings, pooled: one blocking, nine advisory, two facts of record and
+three predating the plan. Both carried test gaps are closed, and the
+shuffle assertion was mutation-tested twice.
+
+The blocking one is the plan's own defect shape reproduced by the commits
+which closed it: `docs/user_guide/artifacts.md:235-240` says an arriving
+copy stops counting when its destination "is deleted, errored or goes
+missing", enumerating `INACTIVE_STATES`, where the code filters
+positively on the active set and `state_machine.md:596-602` -- from the
+same series -- says never to subtract the inactive one.
+
+Item 2's own summary was wrong and is corrected above: the gRPC tier does
+not close the `node_daemon_states` conflation, because the servicer is
+itself a direct caller and answers an unreadable read as a successful
+`found=False`. The caller audit in
+[PLAN-grpc-bounded-replies.md](PLAN-grpc-bounded-replies.md) had that
+right; only this plan's paraphrase of it did not.
+
+The findings are in
+[PLAN-pr5359-followup-phase-03-push-audit.md](PLAN-pr5359-followup-phase-03-push-audit.md),
+with a disposition for each. Findings 1 to 9 are one pull request, which
+will also fill this phase's `Merged` cell and set the plan `Complete`;
+findings 12 to 14 predate the plan and are issues.
 
 ## Future work
 

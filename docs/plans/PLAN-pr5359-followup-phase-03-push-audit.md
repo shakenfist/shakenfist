@@ -423,3 +423,321 @@ are written than after. Decision 2 is the other one to raise now rather
 than later: it spawns four lens agents instead of twelve, which departs
 from `PUSH-AUDIT.md`'s literal instruction to run the whole audit once per
 range.
+
+## Execution notes
+
+Run on 2026-12-24, AEDT (+1100), over `c0f06c3893^1..c0f06c3893`,
+`9f5abc31af^1..9f5abc31af` and `fa59e3dea4^1..fa59e3dea4`.
+
+- **Decisions 1 and 2 were put to Michael before step 3b, as the back
+  brief requires, and both were upheld.** Both carried test gaps were
+  closed in this phase, and four lens agents read three ranges each
+  rather than twelve reading one.
+- **The step ordering was followed as written**, against the option the
+  step plan allows of running the read lenses in the primary clone
+  alongside 3c. `PUSH-AUDIT.md`'s exit condition is that wave 2 is only
+  worth spending on once wave 1 passes, and this phase had already taken
+  one deliberate departure from that runbook in decision 2; a second,
+  to save wall-clock on a tree whose `pre-commit` had already been run
+  green during planning, was not worth the record it would need.
+- Wave 1 took 512s for `pre-commit run --all-files`, 292s for `tox`
+  (py3, flake8, cover; coverage 73%), 55s for `tox -edocs` and 45s for
+  `tools/mermaid-lint.sh`. Every command exited 0 and the worktree was
+  left clean. `tox -e genprotos` was skipped because
+  `git diff --name-only <range> -- 'shakenfist/protos/*'` is empty for
+  all three ranges.
+- **Every range contains Python**, so unlike the pr5321 precedent no
+  wave 1 style grep is vacuous: `c0f06c3893` reads three Python files,
+  `9f5abc31af` four, and `fa59e3dea4` one (`baseobject.py`). All five
+  greps are clean on all three ranges, and so is the whole wave 2
+  mechanical sweep.
+- **The mutation named in decision 5 was run twice**, once by step 3b and
+  once in the management session. With `blob.py:907` changed to
+  `random.shuffle(self.locations)` the new assertion is the only failure
+  in the module, and it fails with
+  `[['sf-3', 'sf-8']] != [['sf-3', 'sf-4', 'sf-8']]` -- the mutant hands
+  `shuffle()` the stopped node back, which is the invariant the
+  assertion exists to hold. `blob.py` was restored by the inverse edit
+  and `cmp`'d against a copy taken beforehand.
+- **The management session renamed step 3b's `stopping` fixture node**
+  from `sf-4` to `sf-10`. `sf-4` is the stopped node in every other test
+  in the file, and reusing it for a `stopping` node made the two states
+  harder to tell apart in exactly the file whose subject is that
+  distinction.
+- **Item 2 of the master plan was corrected at source**, on finding 1
+  below. It is the only correction this phase made to the master plan
+  beyond the planning commit's two.
+- **Wave 1's `tox -edocs` broke a later `pre-commit` run**, which is
+  finding 15. The management session's own verification run failed the
+  tree-scanning guard on the `site/` directory that wave 1 had left
+  behind; `site/` was removed and the suite is green. Anybody repeating
+  this audit should expect it, and the step order does not prevent it,
+  because `pre-commit` is run again after the record is written.
+- The lens reports named four claims this session re-derived rather than
+  accepted; two of them did not survive. See "What the lenses got wrong"
+  below. A report is evidence, not a verdict, and this audit's value
+  turned out to sit as much in checking the reports as in commissioning
+  them.
+
+## Findings
+
+Fifteen, pooled across the three ranges and the four lenses, plus one
+the audit's own procedure produced. One is blocking. Each was re-derived in the management session before being
+written here; where a lens's framing did not survive that, the entry
+says so.
+
+### In range, blocking
+
+1. **A user-facing page states the defect this plan exists to close.**
+   `docs/user_guide/artifacts.md:235-240`, range `9f5abc31af`
+   (`9866c5b97a`). It says an arriving copy "stops counting the moment
+   the node it was going to leaves the cluster -- is deleted, errored or
+   goes missing", which enumerates `Node.INACTIVE_STATES`
+   (`node.py:243`) exactly. The code filters positively:
+   `incomplete_healthy_locations` (`blob.py:470`) builds its map from
+   `in_service_fqdn_by_mesh_ip()` (`node.py:1065`), which is
+   `Nodes([], prefilter='active')` resolving to `NODE_ACTIVE_STATES`
+   (`constants.py:66`), so a destination in `stopping` or `stopped` also
+   stops counting and the page says it does not. The same pull request
+   series wrote `state_machine.md:596-602`: "Filter positively on the
+   active set; never subtract the inactive one." The two pages now state
+   one fact two ways, which is the drift shape the plan's mission
+   statement names, reproduced by the commits that closed it.
+
+### In range, advisory
+
+2. **The reconcile mechanism is described wrongly, though the
+   conclusion holds.** `state_machine.md:617-620`, range `fa59e3dea4`.
+   It says the reconcile in `set_daemon_state()` "cannot do this on a
+   fresh node: `get_degraded_daemons()` only sees rows which exist". On
+   a deploy-managed node the reconcile is what moves it out of
+   `initial`, before any daemon starts: `register_daemon()` calls
+   `set_daemon_state(daemon, STOPPED)` (`node.py:674`), whose reconcile
+   (`node.py:722-728`) sees `initial` in `RECONCILE_FROM_STATES` and a
+   non-empty degraded set, and writes `degraded`.
+
+3. **An absolute claim with a documented exception.**
+   `state_machine.md:607-612`, range `fa59e3dea4`. Daemon rows are "only
+   ever written by the node they describe", and "nothing cluster-side
+   ever rewrites another node's daemon rows". `sf-ctl register-daemon
+   --node-name <other>` writes another node's first row by design
+   (`client/ctl.py:473-492`, "for bootstrapping from a database node").
+   The deploy never passes the flag and the write only creates a row at
+   `STOPPED`, so the operational conclusion stands and only the absolute
+   wording does not.
+
+4. **One of four sites is named for a shared meaning.**
+   `docs/operator_guide/artifacts.md:208-213`, range `fa59e3dea4`. The
+   three semantic classes of `BlobMissing` are right, but "an instance
+   start raises it for 'this blob does not exist at all'" names
+   `instance.py:2814` alone, where `images.py:454`, `images.py:789`,
+   `artifact.py:711` and `artifact.py:723` raise the same class for the
+   same meaning. An operator meeting that text is more often
+   re-indexing an artifact than starting an instance.
+
+5. **A fourth re-declaration of the active set.**
+   `state_machine.md:588-590`, range `fa59e3dea4`. The three unconverted
+   `ACTIVE_STATES` callers it names are right, and
+   `deploy/noderesourcehealthtests.py:88-90` is a fourth, re-declaring
+   the literal frozenset with a pointer comment. A nit.
+
+6. **A comment that names one caller will go stale on the second.**
+   `baseobject.py:1343-1353`, range `fa59e3dea4`. The rewritten `_find()`
+   comment says `node.in_service_fqdn_by_mesh_ip()` "is the one which
+   does" read absence as a fact. True today, verified; it needs an edit
+   the next time a complementing caller appears, where a pointer to the
+   caller audit would not.
+
+7. **The daemon half of the predicate is only ever tested with
+   `None`.** `shakenfist/tests/test_blob_transfer_sources.py`, range
+   `c0f06c3893` and this phase's own 3b. Every fixture gives the
+   transfers daemon either `None` or `daemon-running`, so the
+   `!= DAEMON_STATE_RUNNING` branch (`blob.py:884`) is reached only by a
+   node that never checked in. It is never reached with
+   `daemon-stopped`, which is what `Daemon.record_exit()` writes on a
+   graceful stop and so the commonest real value for an in-service node
+   whose transfers daemon is down. One case with state `created` and
+   daemon `daemon-stopped` closes it.
+
+8. **`request_replication()` has no test for a location naming a node
+   that is gone.** Range `9f5abc31af`. The `if n and n.in_service` guard
+   (`blob.py:1053`) handles it; nothing exercises the `n is None` arm.
+
+9. **A bare `Node.from_db()` writes an audit event per miss.**
+   `blob.py:1052`, range `9f5abc31af`. The line predates the range
+   (`ce72b01e23`) but `9866c5b97a` rewrote the loop around it, making it
+   the twin of the fetch path's `:873`, which passes
+   `suppress_failure_audit=True` with the comment "a node which no
+   longer exists cannot hold a copy of anything". On a miss
+   `Node.from_db()` writes one `EVENT_TYPE_AUDIT` event, 'attempt to
+   lookup non-existent object', against an object that does not exist,
+   carrying a captured caller frame. It should fire rarely -- the
+   deleted-node cleanup removes the location before replicating
+   (`daemons/cluster/main.py:990-996`) -- so it is noise, not data loss.
+
+### Facts of record, not actionable
+
+10. **An empty commit is in `develop`'s history.** `09196c2a55`, "ci:
+    trigger checks", inside range `c0f06c3893`. `PUSH-AUDIT.md`'s
+    management checklist asks whether the history is clean of WIP and
+    accidental commits; for this range the answer is no, and it cannot
+    be taken back now. Recorded rather than filed.
+
+11. **The audit's own range is wider than the plan's claims.**
+    `7a74c7b17b` and `7fa8e85d21` inside `fa59e3dea4` are unrelated bidi
+    and wave 0 tooling work, audited under decision 4 because the audit
+    reads the range. Both came back clean: `bash -n` passes on
+    `tools/check-bidi.sh` and `tools/wave0-scan.sh`, quoting is correct
+    throughout (`set -euo pipefail`, `mapfile -d ''` over
+    `git ls-files -z`, `xargs -0`), and neither swallows its own
+    failure -- `check-bidi.sh` distinguishes grep's 0/1/2 and exits 2 for
+    anything unscanned, and `wave0-scan.sh` plants two credentials as a
+    control and fails if gitleaks reports none.
+
+### Found by the audit's own procedure, in no range
+
+15. **`tox -edocs` makes a tree-scanning guard fail.** Decision 6 adds
+    `tox -edocs` to wave 1, which writes 223 MB of rendered HTML to
+    `site/`. `shakenfist/tests/tools/test_network_node_not_elected.py`'s
+    `test_nothing_in_the_tree_claims_an_election` then fails:
+    `scan_tree(repository_root())` walks the filesystem rather than git,
+    so it reads `site/developer_guide/gotchas/index.html` and flags
+    `elected">The network node` -- mkdocs' own heading-anchor markup
+    around the sentence on the page which *denies* that the role is
+    elected, and which the same test file's
+    `test_the_scanner_accepts_a_denial` exists to keep writable. `site/`
+    is gitignored at `.gitignore:124`, and the guard does not honour
+    that. So the repository has a unit test which passes only while
+    nobody has built the documentation, and the two are wired into the
+    same `pre-commit` run.
+
+    Reproduced and cleared in the management session: with `site/`
+    present the suite fails that one test; with it removed `tox -e py3`
+    is `OK` in 120s. The pr5321 precedent ran `tox -edocs` too and did
+    not hit this, because the guard is newer than that audit.
+
+### Predating the plan, to be filed as issues rather than fixed
+
+12. **`request_replication()` adds in-flight transfers where it should
+    subtract them.** `blob.py:1064`:
+    `targets = BLOB_REPLICATION_FACTOR + current_transfers + allow_excess
+    - replica_count`. `replica_count` counts complete copies only --
+    `locations` is "where this blob is fully present" (`:388`) -- and
+    `current_transfers` counts in-flight transfers that will become
+    copies (`:1044`), so the copies still needed are
+    `FACTOR + allow_excess - replica_count - current_transfers`. The sign
+    is inverted, asking for two extra copies per transfer in flight; the
+    comment four lines above states the intent as avoiding
+    over-replication of very large blobs, and the log line at `:1072`
+    reads "Desired replica count is 2, we have 1, and 1 inflight ...
+    target is therefore 2 new copies". Dates to 2022 (`44531d468c`),
+    touched by no range, covered by no test, and masked on clusters
+    smaller than the replication factor by the
+    `replica_count + current_transfers == present_nodes_len` guard --
+    which is every CI lane.
+
+13. **Blob events carry no authorisation check.**
+    `external_api/blob.py:362-376`. `BlobEventsEndpoint` has
+    `@log_token_use` and no `caller_is_admin` or ownership test, unlike
+    `InstanceEventsEndpoint` (`instance.py:2244-2246`) and
+    `NodeEventsEndpoint` (`node.py:202`), and `object_events_response`
+    (`base.py:3658-3682`) filters by object alone, so any authenticated
+    namespace reads any blob's events. The refusal event this plan added
+    discloses one bit about a cluster-global object and is not itself a
+    finding; the sibling `created transfer request` events
+    (`blob.py:932-937`) put node fqdns, the requesting mesh IP and the
+    transfer port into that same channel.
+
+14. **The transfer token is minted from the non-CSPRNG global stream.**
+    `blob.py:913` calls `sf_random.random_id()`, which is
+    `''.join(random.choices(...))` over `random`'s global Mersenne
+    Twister, and `transfer_name` (`blob.py:908`) is the draw immediately
+    before it and is published in events. Out of range and gated behind
+    mesh access to the source's transfer port, which
+    `docs/operator_guide/database.md:340-344` already treats as trusted.
+    `random.shuffle` at `:907` is not implicated: it chooses among
+    candidates that passed the same filter and are equally authorised,
+    so predicting it reveals nothing a caller cannot read from
+    `locations`.
+
+## What the lenses got wrong
+
+Recorded because the correction is the interesting part, and because a
+future reader should not take a lens report as a verdict.
+
+- **The 2a lens reported the complementing read in
+  `incomplete_healthy_locations` as its own finding.** It is real, and
+  the code it was reading documents it: `baseobject.py:1343-1353` names
+  that function as the one complementing caller and says it costs
+  replication arithmetic rather than data. That comment is item 2's own
+  work, in range `fa59e3dea4`. The audit confirms item 2 did what it
+  promised; it did not discover it. What the lens did add is that a
+  hydration miss (`_db_get` returning `None`) skips silently too, so a
+  *partial* map is possible and not only an empty one, which the comment
+  does not say.
+
+- **The 2d lens reported the daemon-state trap as contradicting the
+  recorded audit.** The opposite: `PLAN-grpc-bounded-replies.md:319-336`
+  states it exactly, including that the servicer is itself a direct
+  caller and flattens the failure to `found=False`. What is wrong is
+  the *master plan's* item 2, which still summarised the exposure as
+  latent on the reasoning that `_grpc_call()` would raise. Verified in
+  the management session: `_direct_get_node_daemon_state`
+  (`mariadb.py:13135-13138`) swallows `OperationalError` and returns
+  `None`; the servicer turns that into
+  `GetNodeDaemonStateReply(found=False)`
+  (`daemons/database/main.py:2988-2990`), a successful reply the
+  `except Exception` INTERNAL arm never sees; and the client maps
+  `not reply.found` back to `None` (`mariadb.py:13677-13678`). So the
+  exposure is live on every deployment shape. **Corrected at source** in
+  the master plan's item 2 -- finding 1 of this list is a different
+  page, and this one is the plan's own prose.
+
+- The 2c lens's row in this plan said "four `api_reference` pages"; the
+  range touches seven. The plan's row was wrong, not the lens.
+
+## Disposition
+
+| # | Grade | Range | Disposition |
+|---|-------|-------|-------------|
+| 1 | Blocking | `9f5abc31af` | Findings pull request, per decision 7. Phase 3 stays `In progress` until it lands. |
+| 2 | Advisory | `fa59e3dea4` | Findings pull request. |
+| 3 | Advisory | `fa59e3dea4` | Findings pull request. |
+| 4 | Advisory | `fa59e3dea4` | Findings pull request. |
+| 5 | Nit | `fa59e3dea4` | Findings pull request, with 2-4. |
+| 6 | Advisory | `fa59e3dea4` | Findings pull request, with 2-4. |
+| 7 | Advisory | `c0f06c3893` | Findings pull request: one test case. |
+| 8 | Advisory | `9f5abc31af` | Findings pull request, with 7. |
+| 9 | Advisory | `9f5abc31af` | Findings pull request: one keyword argument. |
+| 10 | Fact | `c0f06c3893` | Recorded here. Nothing to do. |
+| 11 | Fact | `fa59e3dea4` | Recorded here. Clean. |
+| 15 | Advisory | none | Issue, against the guard rather than against `tox -edocs`: a tree walk which ignores `.gitignore` will keep finding generated text. Worked around here by removing `site/`. |
+| 12 | Predating | none | Issue. Not this plan's to fix, and it needs a decision about the intended arithmetic. |
+| 13 | Predating | none | Issue. A multi-tenancy question, not a defect of this change. |
+| 14 | Predating | none | Issue, or a declined entry against the existing threat model. Michael's call. |
+
+Findings 1 to 9 are one pull request against `develop`, which also fills
+this phase's `Merged` cell and sets the plan to `Complete`. Findings 12
+to 14 are issues; none is this phase's to fix, and 12 and 14 each need a
+decision rather than a patch.
+
+## `PUSH-AUDIT.md` management checklist
+
+- **Wave 1 passed** -- `pre-commit`, `tox`, `tox -edocs`, the mermaid
+  render, the five style greps per range. Proto stubs: not applicable,
+  no proto in range.
+- **Wave 2 findings reviewed** -- all fourteen above, each re-derived in
+  the management session.
+- **Blocking findings fixed and re-verified** -- *not met, by design.*
+  Finding 1 goes to the findings pull request under decision 7, and this
+  phase does not close until it lands.
+- **Security findings assessed** -- no critical and no high. Three
+  fail-closed read findings, two medium and one low, all of which are
+  the single recorded `node_daemon_states` conflation seen from three
+  angles; two predating notes, 13 and 14.
+- **Commit history clean** -- *no,* and unfixably so: finding 10.
+- **Branch up to date with the target branch** -- vacuous. All three
+  ranges merged into `develop` between 2026-12-20 and 2026-12-22; there
+  is nothing to rebase.
+- **Ready to push** -- vacuous for the same reason. The ranges are
+  already on `develop`; what this phase pushes is its own record.
