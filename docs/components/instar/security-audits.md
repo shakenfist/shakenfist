@@ -292,7 +292,8 @@ These architectural properties are verified during every audit:
    writing, and refuse with `Failed to get "write" lock` when it
    is held. That list is auditable by grep rather than by reading
    it: the lock is taken in `BackingStore::open` (write mode),
-   `BackingStore::open_rw_existing`,
+   `BackingStore::open_rw_file` (behind `open_rw_existing`, and called by
+   `commit` with the descriptor its writability check opened),
    `BackingStore::open_concatenated_rw`,
    `CreatedOutputFiles::open_with` and `run_resize_raw`, so the
    subcommands that lock are the ones reaching those five places

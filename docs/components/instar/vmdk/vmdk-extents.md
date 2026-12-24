@@ -372,8 +372,10 @@ instar recognises these VMDK input variants:
   is decoded, a parser that is safe Rust over a slice, and a result
   that is only ever printed or compared with the file's length --
   never an offset or a length the host lays anything out with. Only a
-  regular file is opened, and with `O_NONBLOCK`, so a path the
-  descriptor named cannot block the host.
+  regular file is read, and the open carries `O_NONBLOCK`, so a path
+  the descriptor named cannot block the host. The file type comes from
+  an `fstat` of the descriptor the read uses, not from a `stat` of the
+  path before it, so the file examined is the file read.
   `read_sparse_extent_header` in `src/vmm/src/chain.rs` is the whole
   of it.
   The record of this as a deviation from "all format parsing runs

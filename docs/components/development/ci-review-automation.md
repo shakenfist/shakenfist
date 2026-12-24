@@ -315,12 +315,12 @@ Templates are in
 |----------|---------------|-------------|
 | `pr-re-review.yml` | None | Manual re-review trigger |
 | `pr-retest.yml` | `RETEST_WORKFLOW` repository variable, if the test workflow is not `functional-tests.yml` | Manual test re-run |
-| `pr-review-publish.yml` | The `workflows:` list must name this repository's CI workflow | Posts a review the CI run staged as an artifact |
+| `pr-review-publish.yml` | The `workflows:` list must name this repository's CI workflow (and the comment above it may be rewritten) | Posts a review the CI run staged as an artifact |
 
 `pr-re-review.yml` and `pr-retest.yml` are project-agnostic and copy
 directly. `pr-review-publish.yml` carries one edit: a `workflow_run`
 trigger's `workflows:` list takes no expression or variable, so it has
-to name the CI workflow literally. It is only useful where the
+to name the CI workflow literally; the template README has the detail. It is only useful where the
 reviewer stages a review rather than posting it, which today means a
 pull request from a fork.
 

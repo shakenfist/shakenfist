@@ -27,17 +27,17 @@ refused command has touched nothing.
 | [`convert`](/components/instar/convert/) | the input image | the output image |
 | [`dd`](/components/instar/dd/) | `if=` | `of=` |
 | [`compare`](/components/instar/compare/) | both images | |
-| [`measure`](/components/instar/measure/) | the input image | |
+| [`measure`](/components/instar/measure/) | the input image | a path-shaped `-o` key |
 | [`map`](/components/instar/map/) | the image | |
 | [`bench`](/components/instar/bench/) | every image, for a read test | every image under `-w` |
 | [`check`](/components/instar/check/) | the image, for a check | the image under `--repair` |
 | [`snapshot`](/components/instar/snapshot/) | the image under `--list` | the image under `--apply`, `--create` or `--delete`, or with no mode |
 | `copy` | the input image | the output image |
-| [`create`](/components/instar/create/) | | the new image and `--backing` |
+| [`create`](/components/instar/create/) | | the new image, `--backing`, and a path-shaped `-o` key |
 | [`resize`](/components/instar/resize/) | | the image |
 | [`rebase`](/components/instar/rebase/) | | the image and the new backing reference |
 | [`commit`](/components/instar/commit/) | | the image and `--base` |
-| [`amend`](/components/instar/amend/) | | the image |
+| [`amend`](/components/instar/amend/) | | the image and a path-shaped `-o` key |
 | [`bitmap`](/components/instar/bitmap/) | | the image and `--source-file` |
 
 `info`, `convert`, `dd`, `compare`, `measure`, `map`, `bench`, `check`,
@@ -50,6 +50,17 @@ image it benches, so it is an in-place modification and is refused, while a
 read test is accepted. `check --repair` writes to the image it checked, so it
 is refused. `snapshot` accepts only when `--list` is given and none of the
 mutating flags are.
+
+A path-shaped `-o` key is one whose value names a file: `backing_file` and
+`data_file`, on the three subcommands that take `-o` at all. They are listed
+because `-o backing_file=` is merged over `--backing` after the command line
+has parsed, so the reference an operation ends up using is not on the command
+line as a flag. `data_file` is refused by each subcommand's own option parser
+today, as external data files are not implemented; the gate classifies it
+regardless, so that implementing it cannot quietly admit a URL. The
+neighbouring `data_file_raw` is not path-shaped -- in qcow2's option schema
+it is an on/off toggle saying whether the data file holds the raw image, so
+there is no path in it to refuse.
 
 Accepting is the whole of what this table says. It does not make a URL the
 right thing to pass: an operation that is not able to read a particular

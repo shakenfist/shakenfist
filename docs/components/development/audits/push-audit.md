@@ -43,6 +43,11 @@ Repositories that carry a pre-push audit runbook must:
   [python-version](/components/development/audits/python-version/) and
   [test-coverage](/components/development/audits/test-coverage/) audits for the policies they
   enforce);
+* embed the current **`test-tooling-separation`** shared block beside
+  `functional-test-coverage` -- tests of a repository's own machinery
+  are kept apart from tests of what it ships (see the
+  [test-tooling-separation](/components/development/audits/test-tooling-separation/) audit, which
+  measures the cases a parse can see);
 * keep every embedded block verbatim and at the current version; and
 * be **referenced from `AGENTS.md`**, so a session can discover it.
 
@@ -122,6 +127,15 @@ documentation reviewer that "`README.md` reflects any new features",
 which is the exact feedback loop that bloats READMEs.
 
 ### Recently enforced
+
+**`test-tooling-separation` became a required block on 2026-12-24**,
+with the [test-tooling-separation](/components/development/audits/test-tooling-separation/)
+criterion that it carries the judgment half of. Every repository with
+a `PUSH-AUDIT.md` is non-compliant from the next run, and the fix is a
+verbatim copy of
+`templates/shared-blocks/test-tooling-separation.md`. A repository the
+criterion does not apply to still carries the block, which says when
+it does not apply.
 
 **`log-context` became a required block on 2026-12-23.** It was
 prompted by kerbside's gRPC servicer, which was handed the client's

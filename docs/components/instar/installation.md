@@ -4,8 +4,14 @@ Pre-built x86_64 Linux artifacts are published on every release at
 [GitHub Releases](https://github.com/shakenfist/instar/releases). Pick
 the format that matches your distro.
 
-The published packages require **glibc 2.31 or newer**. The release
-binary is built on Debian 11 (bullseye), so a single artifact runs
+The published packages require **glibc 2.31 or newer** and **Linux 5.6 or
+newer**. The kernel is the binding requirement: opening a path named by an
+image uses `openat2`, with no fallback, and a host that satisfies the glibc
+floor does not necessarily satisfy the kernel one. Ubuntu 20.04 LTS is the
+case that excludes -- its glibc is 2.31, but its stock kernel is 5.4, and the
+failure comes at the first backing-chain open rather than at startup. A
+container seccomp profile that blocks `openat2` has the same effect. The
+release binary is built on Debian 11 (bullseye), so a single artifact runs
 across Debian 11+, Ubuntu 22.04 LTS and 24.04 LTS, Fedora, and
 Rocky/RHEL 9 and 10. (glibc is forward-compatible: a binary runs on
 any host whose glibc is at least the one it was built against.)
