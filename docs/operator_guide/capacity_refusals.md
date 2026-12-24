@@ -312,7 +312,11 @@ The stage is published on the instance's `error_stage` field too, for a create
 which was refused after it was accepted.
 
 A create which names a hold with the `hold` parameter and cannot use it is not
-this refusal. It is a `404` or a `409` with a `reason` key, described with the
+this refusal either, and it is one of three answers rather than two. It is a
+`404`, a `409` with a `reason` key, or -- when the node the hold is booked on
+was dropped by a momentary shortage -- a transient `507` naming the stage which
+dropped it. All three are set out under
+[a create which names a hold](#a-create-which-names-a-hold) below, and with the
 [hold parameter](scheduler.md#how-a-create-uses-a-hold).
 
 ## Refusals of a claim request
