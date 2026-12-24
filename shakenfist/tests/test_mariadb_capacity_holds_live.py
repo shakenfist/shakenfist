@@ -2799,9 +2799,10 @@ class DeletedConsumerHeldFoldLiveTestCase(_LiveHoldFixture):
         self.assertEqual((6, 6144, 60), self._reconciler_held(node))
 
     def test_an_unconsumed_booking_is_unaffected(self):
-        # The join is a LEFT JOIN on a NULL instance_uuid for these, so
-        # the reassembled uuid is NULL, the state row cannot match, and
-        # the residue is the whole size as it always was.
+        # The reassembled uuid is the empty string -- CONCAT_WS() skips
+        # NULL arguments -- which no object_states row carries, so the
+        # state row cannot match and the residue is the whole size as it
+        # always was.
         node = self._add_node()
         claim = self._create_claim()
         booked = self._book(claim, [self._shape(node, 4, 4096, 40)])

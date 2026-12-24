@@ -1134,9 +1134,7 @@ there, because the placement records are the only account of what a node was
 charged and there are none left to read; what the hard delete does is take the
 instance's name off the booking, so the holder can spend it again. The
 reconciler's next pass restates the node's booked figure from the rows that
-corrected. Until that backstop existed, such a booking stayed charged to its
-node and could be neither consumed nor re-placed for as long as its claim
-lived.
+corrected.
 
 #### When every candidate is refused by booked room
 

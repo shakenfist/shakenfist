@@ -1700,6 +1700,7 @@ class InstancesEndpoint(api_base.Resource):
         if not SCHEDULER:
             SCHEDULER = scheduler.Scheduler()
 
+        log = LOG.with_fields({'instance_uuid': inst.uuid})
         try:
             # Have we been placed?
             if not placed_on:
@@ -1767,8 +1768,7 @@ class InstancesEndpoint(api_base.Resource):
             # bookings, so it could not tell which candidates this
             # create is already holding room on. Answered exactly as the
             # walk's own failed hold read is -- see _hold_read_failure().
-            return _hold_read_failure(
-                inst, LOG.with_fields({'instance_uuid': inst.uuid}), e)
+            return _hold_read_failure(inst, log, e)
 
         # The fifth refusal a named hold can get, and the only one which
         # needs the candidate list. A booking promises a shape on a
@@ -1833,7 +1833,6 @@ class InstancesEndpoint(api_base.Resource):
                 'scheduling failed', stage=dropped_at or None)
             return _hold_refusal(HOLD_NODE_NOT_A_CANDIDATE, hold=hold)
 
-        log = LOG.with_fields({'instance_uuid': inst.uuid})
         # Record placement, by claiming the capacity to do so. The
         # scheduler's filters run against a metrics snapshot up to a
         # minute stale, so its ordered candidate list is a preference,

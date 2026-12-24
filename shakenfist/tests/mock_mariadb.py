@@ -4043,9 +4043,9 @@ class MockMariaDB():
             node_uuid=''):
         """Mock implementation of mariadb.release_instance_placement()
 
-        Release is reference-gated in both call forms, as the real
-        implementation is: the INSTANCE_LOCATION rows are the only
-        record of what is charged, and node_uuid filters them rather
+        Reference gating governs the counters, not the booking row: the
+        INSTANCE_LOCATION rows are the only record of what is charged,
+        and node_uuid filters them rather
         than replacing them. So a release naming a node the instance
         holds no reference on releases nothing and reports
         released=False, which is what makes a repeat delete of an
@@ -4067,6 +4067,21 @@ class MockMariaDB():
             nodes = [n for n in nodes if str(n) == str(node_uuid)]
 
         if not nodes:
+            # No reference, so no counter moves. A booking naming this
+            # instance is still cleared: the row is authority enough for
+            # itself, and nothing else would ever release it.
+            if node_uuid:
+                held_nodes = [node_uuid]
+            else:
+                held_nodes = [
+                    row['node_uuid']
+                    for row in self.namespace_claim_holds.values()
+                    if row['instance_uuid'] == str(instance_uuid)]
+            for stranded in self._holds_consumed_by(
+                    instance_uuid, held_nodes, namespace):
+                stranded['instance_uuid'] = ''
+                stranded['updated_at'] = time.time()
+                result['unconsumed_holds'].append(self._hold_row(stranded))
             self._trace(
                 f'MockMariaDB.release_instance_placement({instance_uuid}): '
                 f'nothing to release')

@@ -1430,17 +1430,18 @@ class Scheduler:
 
     def _has_sufficient_ram(self, log_ctx, shape, node, snapshot,
                             booking=None):
-        # ``booking`` is the hold this placement would consume here, and
-        # the two checks below which charge booked room treat it
-        # differently because they ask different questions. The ledger
-        # check at the foot is the guard's arithmetic, so it drops the
-        # request term as the guard's consuming clause does (see
-        # _has_sufficient_cpu()). The live check below is not the
-        # guard's, and a hold does not promise live memory, so the
-        # request stays charged there; what stops is subtracting this
-        # holder's own booking *as well*, which counted the same room
-        # twice.
-        #
+        """Is there room for this shape's memory on this node?
+
+        ``booking`` is the hold this placement would consume here, and
+        the two checks below which charge booked room treat it
+        differently because they ask different questions. The ledger
+        check at the foot is the guard's arithmetic, so it drops the
+        request term as the guard's consuming clause does (see
+        _has_sufficient_cpu()). The live check is not the guard's, and a
+        hold does not promise live memory, so the request stays charged
+        there; what stops is subtracting this holder's own booking *as
+        well*, which counted the same room twice.
+        """
         # There are two things to track here... We must always leave the
         # node's published memory reservation (operating system tasks, plus
         # cluster-wide daemons on infra-role nodes) untouched -- assume

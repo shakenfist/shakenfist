@@ -316,8 +316,8 @@ this refusal either, and it is one of three answers rather than two. It is a
 `404`, a `409` with a `reason` key, or -- when the node the hold is booked on
 was dropped by a momentary shortage -- a transient `507` naming the stage which
 dropped it. All three are set out under
-[a create which names a hold](#a-create-which-names-a-hold) below, and with the
-[hold parameter](scheduler.md#how-a-create-uses-a-hold).
+[a create which names a hold](#a-create-which-names-a-hold) below, and under
+[the hold parameter](scheduler.md#how-a-create-uses-a-hold).
 
 ## Refusals of a claim request
 

@@ -30819,15 +30819,13 @@ def _probe_release_rows(
     about reference rows being the sole authority is about *charge*: it
     is why no counter may be touched here. It says nothing about the
     booking row, which names this instance in a column of its own and
-    is authority enough for itself. Before this read, the backstop
-    ``Instance.hard_delete()`` runs for exactly the cases
-    ``_delete_globally()`` can miss -- node row gone, placement lost, a
-    partial earlier delete -- returned an empty probe in every one of
-    them, so a booking consumed by an instance with no surviving
-    location row was stranded: it kept ``instance_uuid`` set, so
-    ``get_consumable_claim_holds()`` and ``_read_departing_node_holds``
-    both filter it out, and it could then be neither consumed nor
-    re-placed for as long as its claim lived.
+    is authority enough for itself. ``Instance.hard_delete()`` runs
+    this for exactly the cases ``_delete_globally()`` can miss -- node
+    row gone, placement lost, a partial earlier delete -- and a booking
+    left naming its instance is filtered out by
+    ``get_consumable_claim_holds()`` and ``_read_departing_node_holds``,
+    so it could be neither consumed nor re-placed while its claim
+    lived. This costs one indexed read per reference-less release.
     """
     engine = _get_engine()
     with engine.connect() as conn:
@@ -31854,16 +31852,13 @@ def _direct_release_instance_placement(
             # longer holds any -- a double release -- so the counters are
             # left alone and the caller is told this was a no-op.
             #
-            # A booking still naming this instance is the one thing that
-            # must be answered anyway, which is why this is no longer an
-            # unconditional early return. No counter moves, for the
-            # reason above; the clear gives the booking back to its
-            # claim as unconsumed. Left set, it stranded the room until
-            # the claim died, because every read of a spendable booking
-            # filters on instance_uuid IS NULL -- and the reconciler
-            # then recomputes held_* from the rows this corrected, which
-            # is what makes crediting nothing here right and not merely
-            # safe.
+            # A booking still naming this instance is answered anyway.
+            # No counter moves, for the reason above; the clear gives
+            # the booking back to its claim as unconsumed. Every read of
+            # a spendable booking filters on instance_uuid IS NULL, and
+            # the reconciler recomputes held_* from the rows this
+            # corrected, which is what makes crediting nothing here
+            # right and not merely safe.
             if not probe.holds:
                 return outcome
             with engine.begin() as conn:
