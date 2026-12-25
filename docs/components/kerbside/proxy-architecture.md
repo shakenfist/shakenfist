@@ -906,10 +906,11 @@ workflow file itself) — minus `rust/kerbside-proxy/Cargo.lock`, since a
 lockfile-only bump cannot change the binary's interface or contract
 hash. Dev wheels carry build provenance attestations, the same as
 tagged releases, but they are **not** Sigstore tag-signed — there is no
-`v*` tag for a dev build to sign. See "Configure Dev Release Publishing"
-and "Dev releases" in `RELEASE-SETUP.md`. These dev releases accumulate
-on PyPI over time and are pruned manually; see "Pruning dev releases"
-in `RELEASE-SETUP.md`.
+`v*` tag for a dev build to sign. See [Dev release
+publishing](/components/kerbside/releasing/#6-dev-release-publishing) and [Dev
+releases](/components/kerbside/releasing/#dev-releases). These dev releases accumulate on
+PyPI over time and are pruned manually; see [Pruning dev
+releases](/components/kerbside/releasing/#pruning-dev-releases).
 
 At release time the two packages release in lockstep from a single `v*`
 tag: `setuptools_scm` gives `kerbside` its version, and
@@ -923,7 +924,7 @@ no aarch64 build host is required); no source distribution is published, so
 an unsupported platform gets a clean pip error rather than a doomed source
 build. In development you bypass all of this: `find_proxy_bin()` falls
 through to the in-repo `cargo build` output, or you set
-`KERBSIDE_PROXY_BIN` explicitly. See `RELEASE-SETUP.md`.
+`KERBSIDE_PROXY_BIN` explicitly. See [releasing.md](/components/kerbside/releasing/).
 
 #### The gRPC contract handshake
 

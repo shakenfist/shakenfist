@@ -176,12 +176,11 @@ rather than refusing it: a misspelled name would otherwise do nothing,
 and say nothing.
 
 Each value is written as one INI line, so it must be one line of
-text, a number or a boolean. `validate` refuses a null (usually a
-vault variable which did not resolve), and `validate` and `bootstrap`
-both refuse a list or a mapping (which would be written as its Python
-repr) and text with a line break in it (which would be written as more
-than one line). A setting which
-takes several values, such as `firewall_permitted_channels`, takes
+text, a number or a boolean. `validate` and `bootstrap` both refuse a
+null (usually a vault variable or a lookup which did not resolve), a
+list or a mapping (which would be written as its Python repr), and
+text with a line break in it (which would be written as more than one
+line). A setting which takes several values, such as `firewall_permitted_channels`, takes
 them as one line, the way [configuration.md](/components/kerbside/configuration/)
 spells it.
 

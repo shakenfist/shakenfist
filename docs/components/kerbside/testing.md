@@ -233,7 +233,7 @@ make the glue work against the current release, or release. Which one
 is right depends on the change.
 
 For the same reason this lane is deliberately *not* in the release
-gate in [development.md](/components/kerbside/development/#releasing). Releasing is one
+gate in [releasing.md](/components/kerbside/releasing/#before-you-tag). Releasing is one
 of its two fixes, so gating a tag on it could deadlock: the glue needs
 a release, and the release waits on the glue.
 
@@ -505,7 +505,7 @@ the whole ruleset, not to one rule, so a member of that team sees a
 plain "Merge pull request" button that skips the queue with no warning.
 That is kept deliberately: forcing a merge is what you need when CI
 itself is broken. Use "Merge when ready" to go through the queue, and
-see "Releasing" in [development.md](/components/kerbside/development/#releasing) for why a
+see "Releasing" in [releasing.md](/components/kerbside/releasing/#before-you-tag) for why a
 bypassed merge cannot be tagged.
 
 A pull request created or pushed with a workflow token starts no
@@ -604,7 +604,7 @@ retired it guards against one returning. What it does not separate is
 the conductor's nightly dispatch from a pre-tag dispatch of `develop`:
 those share an event as well as a ref, so one cancels the other, and a
 cancelled lane files no tracking issue. These are the lanes
-[Releasing](/components/kerbside/development/#releasing) asks you to dispatch by hand, so
+[Releasing](/components/kerbside/releasing/#before-you-tag) asks you to dispatch by hand, so
 it is the overlap worth knowing about -- a hand dispatch while the
 nightly is running replaces it rather than adding to it.
 
@@ -618,7 +618,7 @@ needs someone to dispatch a lane that is already running.
 
 Only a run's first attempt takes the base-branch key. A re-run keeps
 its original `merge_group` event, so with that key a "Re-run jobs" on
-an old queue run (see [Releasing](/components/kerbside/development/#releasing) for when a
+an old queue run (see [Releasing](/components/kerbside/releasing/#before-you-tag) for when a
 release needs one) would cancel the live queue entry or be cancelled
 by it. A re-run therefore keeps its own
 queue branch's group.
@@ -807,7 +807,7 @@ is not one inside 48 hours, files the lane's own `Nightly <lane> lane
 failing` issue with `--stale`. The title is deliberately identical to
 the one a red run files, because a lane that has stopped and a lane
 that is failing are one problem with that lane -- and because the
-release gate in [development.md](/components/kerbside/development/#releasing) greps for
+release gate in [releasing.md](/components/kerbside/releasing/#before-you-tag) greps for
 those exact titles.
 
 Two things about what the check counts as a run are load-bearing, and
