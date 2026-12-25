@@ -5624,6 +5624,192 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
 
     # Artifact Index Operations (MariaDB)
 
+    def GetBlobEntries(
+        self,
+        request: database_pb2.GetBlobEntriesRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.GetBlobEntriesReply:
+        """Get one page of a blob container's entries.
+
+        An empty reply must mean "there are no entries", never "the read
+        failed", so a failure sets a status instead.
+        """
+        try:
+            self.monitor.counters['get_blob_entries'].inc()
+            if request.page_size < 1:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details('page_size must be at least 1')
+                return database_pb2.GetBlobEntriesReply()
+            page = mariadb._direct_get_blob_entries_page(
+                UUID(request.container_blob_uuid), request.namespace,
+                request.page_size, after_name=request.after_name)
+            if page is None:
+                context.set_code(grpc.StatusCode.UNAVAILABLE)
+                context.set_details('blob entry read failed')
+                return database_pb2.GetBlobEntriesReply()
+            return database_pb2.GetBlobEntriesReply(
+                entries=[
+                    database_pb2.BlobEntry(
+                        container_blob_uuid=str(e.container_blob_uuid),
+                        namespace=e.namespace,
+                        name=e.name,
+                        member_blob_uuid=str(e.member_blob_uuid),
+                        offset=e.offset,
+                        length=e.length,
+                        created_at=e.created_at)
+                    for e in page.entries
+                ],
+                more_available=page.more_available)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database GetBlobEntries failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('GetBlobEntries'))
+            return database_pb2.GetBlobEntriesReply()
+
+    def GetBlobContainers(
+        self,
+        request: database_pb2.GetBlobContainersRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.GetBlobContainersReply:
+        """Get one page of the containers holding a member blob.
+
+        As for GetBlobEntries, a failure sets a status rather than
+        answering with an empty page.
+        """
+        try:
+            self.monitor.counters['get_blob_containers'].inc()
+            if request.page_size < 1:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details('page_size must be at least 1')
+                return database_pb2.GetBlobContainersReply()
+            after = request.after_container_blob_uuid
+            page = mariadb._direct_get_blob_containers_page(
+                UUID(request.member_blob_uuid), request.namespace,
+                request.page_size,
+                after_container_blob_uuid=UUID(after) if after else None)
+            if page is None:
+                context.set_code(grpc.StatusCode.UNAVAILABLE)
+                context.set_details('blob container read failed')
+                return database_pb2.GetBlobContainersReply()
+            return database_pb2.GetBlobContainersReply(
+                container_blob_uuids=[
+                    str(u) for u in page.container_blob_uuids],
+                more_available=page.more_available)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database GetBlobContainers failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('GetBlobContainers'))
+            return database_pb2.GetBlobContainersReply()
+
+    def CompleteBlobExtraction(
+        self,
+        request: database_pb2.CompleteBlobExtractionRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.CompleteBlobExtractionReply:
+        """Record one named member of a blob container, atomically.
+
+        The whole point of this RPC is that the member's state
+        transition, the lock which orders the write against the
+        container's deletion, both capacity caps and the entry row are
+        one MariaDB transaction, so there is no Python-side composition
+        to fall back to and nothing here to do but hand the request to
+        the direct implementation.
+
+        An unexpected exception answers ``success=False`` with no stage,
+        which is the shape a caller must not read as a refusal: a
+        refusal names the test which refused, and a caller which
+        confused the two would retire a member whose commit was only
+        over budget.
+        """
+        try:
+            self.monitor.counters['complete_blob_extraction'].inc()
+            result = mariadb._direct_complete_blob_extraction(
+                request.container_blob_uuid, request.namespace, request.name,
+                request.member_blob_uuid, request.offset, request.length,
+                request.bytes_multiple, request.max_entries)
+            if result['failing_stage']:
+                # Counted apart from the calls, and by stage, because a
+                # cap which is refusing everything and a cap which is
+                # never reached look the same in the call count.
+                self.monitor.counters[
+                    'complete_blob_extraction_refused'].inc()
+            return database_pb2.CompleteBlobExtractionReply(
+                success=result['success'],
+                error=result['error'],
+                committed=result['committed'],
+                member_blob_uuid=result['member_blob_uuid'],
+                reused=result['reused'],
+                failing_stage=result['failing_stage'],
+                bytes_used=result['bytes_used'],
+                bytes_limit=result['bytes_limit'],
+                entries_used=result['entries_used'],
+                entries_limit=result['entries_limit'])
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database CompleteBlobExtraction failed', e)
+            return database_pb2.CompleteBlobExtractionReply(
+                success=False, error=_rpc_error('CompleteBlobExtraction'))
+
+    def DeleteBlobEntriesForBlob(
+        self,
+        request: database_pb2.DeleteBlobEntriesForBlobRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.DeleteCountReply:
+        """Delete every entry naming a blob, as container or as member.
+
+        A database error arrives as a -1 count from the direct layer; the
+        status is set only for an unexpected exception (issue 5186).
+        """
+        try:
+            self.monitor.counters['delete_blob_entries_for_blob'].inc()
+            count = mariadb._direct_delete_blob_entries_for_blob(
+                UUID(request.blob_uuid))
+            return database_pb2.DeleteCountReply(count=count)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database DeleteBlobEntriesForBlob failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('DeleteBlobEntriesForBlob'))
+            return database_pb2.DeleteCountReply(count=-1)
+
+    def DeleteBlobChunksForBlob(
+        self,
+        request: database_pb2.DeleteBlobChunksForBlobRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.DeleteCountReply:
+        """Delete the chunk rows describing a blob's own bytes."""
+        try:
+            self.monitor.counters['delete_blob_chunks_for_blob'].inc()
+            count = mariadb._direct_delete_blob_chunks_for_blob(
+                UUID(request.blob_uuid))
+            return database_pb2.DeleteCountReply(count=count)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database DeleteBlobChunksForBlob failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('DeleteBlobChunksForBlob'))
+            return database_pb2.DeleteCountReply(count=-1)
+
+    def DeleteBlobEntriesForNamespace(
+        self,
+        request: database_pb2.DeleteBlobEntriesForNamespaceRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.DeleteCountReply:
+        """Delete every entry row belonging to a namespace's view."""
+        try:
+            self.monitor.counters['delete_blob_entries_for_namespace'].inc()
+            count = mariadb._direct_delete_blob_entries_for_namespace(
+                request.namespace)
+            return database_pb2.DeleteCountReply(count=count)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database DeleteBlobEntriesForNamespace failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('DeleteBlobEntriesForNamespace'))
+            return database_pb2.DeleteCountReply(count=-1)
+
     def CreateArtifactIndex(
         self,
         request: database_pb2.CreateArtifactIndexRequest,
@@ -7351,6 +7537,11 @@ class Monitor(daemon.WorkerPoolDaemon):
             # MariaDB blob operations
             'create_blob', 'get_blob', 'get_all_blob_uuids', 'delete_blob',
             'update_blob',
+            # MariaDB blob entry operations
+            'get_blob_entries', 'get_blob_containers',
+            'complete_blob_extraction', 'complete_blob_extraction_refused',
+            'delete_blob_entries_for_blob', 'delete_blob_chunks_for_blob',
+            'delete_blob_entries_for_namespace',
             # MariaDB DnsMasq operations
             'create_dnsmasq', 'get_dnsmasq', 'get_dnsmasqs', 'delete_dnsmasq',
             'update_dnsmasq',

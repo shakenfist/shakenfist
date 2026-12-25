@@ -83,6 +83,15 @@ ROWS = {
         lambda t, u: {'uuid': UUID(u)}),
     'delete_network': (
         mariadb._get_networks_table, lambda t, u: {'uuid': UUID(u)}),
+    # Seeded as the container, which is the side the primary key leads
+    # with; that the same statement takes a row naming the blob as member
+    # is in test_mariadb_blob_entries_delete.
+    'delete_blob_entries_for_blob': (
+        mariadb._get_blob_entries_table,
+        lambda t, u: {'container_blob_uuid': UUID(u)}),
+    'delete_blob_chunks_for_blob': (
+        mariadb._get_blob_chunks_table,
+        lambda t, u: {'blob_uuid': UUID(u)}),
     'delete_blob_hashes': (
         mariadb._get_blob_hashes_table, lambda t, u: {'blob_uuid': u}),
     'delete_blob_transfers_for_blob': (

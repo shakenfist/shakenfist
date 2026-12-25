@@ -72,6 +72,7 @@ from shakenfist.schema.artifact_attributes import ArtifactAttributesData
 from shakenfist.schema.artifact_data import ArtifactData
 from shakenfist.schema.artifact_index import ArtifactIndexData
 from shakenfist.schema.blob_attributes import BlobAttributesData
+from shakenfist.schema.blob_chunk import BlobChunk
 from shakenfist.schema.blob_data import BlobData
 from shakenfist.schema.mapping_rule_attributes import (
     MappingRuleAttributesData)
@@ -86,6 +87,7 @@ from shakenfist.schema.node_data import NodeData
 from shakenfist.schema.trusted_issuer_attributes import (
     TrustedIssuerAttributesData)
 from shakenfist.schema.trusted_issuer_data import TrustedIssuerData
+from shakenfist.schema.blob_entry import BlobEntry
 from shakenfist.schema.blob_hash import BlobHash
 from shakenfist.schema.blob_transfer import BlobTransfer
 from shakenfist.schema.dnsmasq import DnsMasqData
@@ -109,6 +111,7 @@ from shakenfist.schema.object_types import ObjectType
 from shakenfist.schema.operations.baseclusteroperation import ACTIVE_OPERATION_STATES
 from shakenfist.schema.operations.baseclusteroperation import TERMINAL_OPERATION_STATES
 from shakenfist.schema.relationship_types import RelationshipType
+from shakenfist.schema.sqlalchemy import _check_table_limits
 from shakenfist.schema.sqlalchemy import get_table_columns
 from shakenfist.schema.sqlalchemy import pydantic_to_sqlalchemy_table
 from shakenfist.schema.sqlalchemy import TABLE_CREATION_LOCK
@@ -553,6 +556,8 @@ _blobs_table: Optional[sa.Table] = None
 _blob_hashes_table: Optional[sa.Table] = None
 _blob_transfers_table: Optional[sa.Table] = None
 _blob_attributes_table: Optional[sa.Table] = None
+_blob_entries_table: Optional[sa.Table] = None
+_blob_chunks_table: Optional[sa.Table] = None
 _nodes_table: Optional[sa.Table] = None
 _node_attributes_table: Optional[sa.Table] = None
 _artifacts_table: Optional[sa.Table] = None
@@ -602,6 +607,8 @@ BLOBS_VERSION = 2
 BLOB_HASHES_VERSION = 2
 BLOB_TRANSFERS_VERSION = 2
 BLOB_ATTRIBUTES_VERSION = 1
+BLOB_ENTRIES_VERSION = 1
+BLOB_CHUNKS_VERSION = 1
 NODES_VERSION = 2
 NODE_ATTRIBUTES_VERSION = 4
 NAMESPACES_VERSION = 2
@@ -736,6 +743,8 @@ EXPECTED_SCHEMA_VERSIONS: dict[str, int] = {
     'blob_hashes': BLOB_HASHES_VERSION,
     'blob_transfers': BLOB_TRANSFERS_VERSION,
     'blob_attributes': BLOB_ATTRIBUTES_VERSION,
+    'blob_entries': BLOB_ENTRIES_VERSION,
+    'blob_chunks': BLOB_CHUNKS_VERSION,
     'nodes': NODES_VERSION,
     'node_attributes': NODE_ATTRIBUTES_VERSION,
     'namespaces': NAMESPACES_VERSION,
@@ -4169,6 +4178,206 @@ def _ensure_blob_attributes_schema(engine: sa.Engine) -> dict[str, Any]:
     }
 
 
+def _get_blob_entries_table() -> sa.Table:
+    """Get or create the blob_entries table definition.
+
+    One row per named member of a blob container: the container, the
+    namespace whose view the name belongs to, the name, and the blob
+    which holds the member's bytes already extracted. The range the
+    member covers may overlap another member's or leave gaps, because a
+    container describes bytes which already exist rather than defining
+    what they are.
+
+    Only ``member_blob_uuid`` is a reference *to* a blob. A container's
+    own rows do not keep the container alive.
+
+    The table is built here rather than from its Pydantic model because
+    ``pydantic_to_sqlalchemy_table()`` takes no collation, and ``name``
+    needs one. ``shakenfist.schema.blob_entry.BlobEntry`` is therefore a
+    DTO describing the row rather than the source of this table, and the
+    two take their column widths from the same constants so they cannot
+    disagree.
+
+    ``name`` is declared ``utf8mb4_nopad_bin`` and ``namespace``
+    deliberately declares nothing, which is not an inconsistency:
+
+    * ``name`` is data, and a deployment may be running any utf8mb4
+      default, which is all the version check looks at. Under
+      ``utf8mb4_general_ci``, or ``utf8mb4_uca1400_ai_ci`` which is
+      MariaDB's default from 11.4, ``Disk1.vmdk`` and ``disk1.vmdk``
+      are one primary key, so the second extraction is either refused
+      as a duplicate or silently answered with the other member's
+      entry. Every utf8mb4 collation but the ``_nopad_`` family also
+      ignores trailing spaces, and a trailing space is legal in a tar
+      member name, so plain ``utf8mb4_bin`` is not enough either.
+      Comparing bytes is what "is this the same entry name" means.
+    * ``namespace`` is matched against ``namespaces.name``, whose own
+      column is under the database default. A ``_bin`` column here
+      would compare case sensitively against a key whose table does
+      not, so a namespace whose stored spelling differed in case from
+      the spelling in a request would silently match no rows.
+      Inheriting the default makes this column track that one whatever
+      a given deployment's default is, and two namespaces differing
+      only in case or a trailing space cannot both exist, so there is
+      only ever one spelling to match.
+
+    The three secondary indexes each serve one access path which the
+    primary key cannot: finding every container a blob is a member of,
+    finding an existing entry for an exact byte range so a repeated
+    extraction reuses its member rather than copying it again, and
+    deleting a namespace's entries when the namespace goes. The last is
+    the only path which leads with ``namespace``, and without it that
+    delete is a table scan inside the namespace delete's transaction --
+    defensible while entries are single digits per container, and a
+    landmine on the largest deployment.
+    """
+    global _blob_entries_table
+    if _blob_entries_table is None:
+        with TABLE_CREATION_LOCK:
+            if _blob_entries_table is not None:
+                return _blob_entries_table
+            metadata = _get_metadata()
+
+            columns: list[sa.Column[Any]] = [
+                sa.Column('container_blob_uuid', uuid_column_type(),
+                          nullable=False),
+                sa.Column('namespace',
+                          sa.String(constants.NAMESPACE_NAME_MAX_LENGTH),
+                          nullable=False),
+                sa.Column('name',
+                          sa.String(constants.BLOB_ENTRY_NAME_MAX_LENGTH,
+                                    collation='utf8mb4_nopad_bin'),
+                          nullable=False),
+                sa.Column('member_blob_uuid', uuid_column_type(),
+                          nullable=False),
+                sa.Column('offset', sa.BigInteger(), nullable=False),
+                sa.Column('length', sa.BigInteger(), nullable=False),
+                sa.Column('created_at', sa.Double(), nullable=False),
+            ]
+            primary_key: tuple[str, ...] = (
+                'container_blob_uuid', 'namespace', 'name')
+            indexes: list[tuple[str, tuple[str, ...]]] = [
+                ('idx_blob_entries_member',
+                 ('member_blob_uuid', 'namespace', 'container_blob_uuid')),
+                ('idx_blob_entries_range',
+                 ('container_blob_uuid', 'offset', 'length')),
+                ('idx_blob_entries_namespace', ('namespace',)),
+            ]
+
+            # pydantic_to_sqlalchemy_table() checks every table it builds
+            # against MariaDB's row size and InnoDB's index key limits; a
+            # hand-built table gets that verdict only by asking for it,
+            # and this primary key is the one in the tree near the limit.
+            # The key has to be in the list passed here, spelled
+            # 'PRIMARY', because the check looks at the indexes it is
+            # given and works nothing out for itself: a key left out of
+            # the list is a check which cannot fail.
+            _check_table_limits('blob_entries', columns,
+                                [('PRIMARY', primary_key)] + indexes)
+
+            _blob_entries_table = sa.Table(
+                'blob_entries',
+                metadata,
+                *columns,
+                sa.PrimaryKeyConstraint(*primary_key),
+                *[sa.Index(name, *index_columns)
+                  for name, index_columns in indexes],
+            )
+    return _blob_entries_table
+
+
+def _ensure_blob_entries_schema(engine: sa.Engine) -> dict[str, Any]:
+    """Ensure the blob_entries table schema is up to date."""
+    table_name = 'blob_entries'
+    current_ver = _get_table_version(engine, table_name)
+    start_ver = current_ver
+    table = _get_blob_entries_table()
+
+    if current_ver <= 0:
+        LOG.info(f'Creating {table_name} table '
+                 f'(version {BLOB_ENTRIES_VERSION})')
+        table.metadata.create_all(engine, tables=[table], checkfirst=True)
+
+        with engine.connect() as conn:
+            for idx in table.indexes:
+                try:
+                    idx.create(conn, checkfirst=True)
+                except Exception as e:
+                    LOG.debug(f'Index {idx.name} creation skipped: {e}')
+
+        current_ver = BLOB_ENTRIES_VERSION
+        _set_table_version(engine, table_name, current_ver)
+
+    return {
+        'table': table_name,
+        'start_version': start_ver,
+        'end_version': current_ver,
+        'target_version': BLOB_ENTRIES_VERSION,
+        'migrated': start_ver != current_ver
+    }
+
+
+def _get_blob_chunks_table() -> sa.Table:
+    """Get or create the blob_chunks table definition.
+
+    The positional chunk list of a composite blob: one row per run of
+    bytes, saying which blob holds them. See ``BlobChunk`` for why the
+    rows of one blob tile it exactly where a container's entries do not,
+    and why the key is the byte offset itself.
+
+    Nothing writes a row yet. The table, its reverse index and the
+    reference count term which reads that index land together because a
+    blob named only by a chunk list must not be reapable the moment the
+    first writer appears, and a count term served by a table scan is not
+    a thing to put on the reaper's path later.
+    """
+    global _blob_chunks_table
+    if _blob_chunks_table is None:
+        with TABLE_CREATION_LOCK:
+            if _blob_chunks_table is not None:
+                return _blob_chunks_table
+            metadata = _get_metadata()
+            _blob_chunks_table = pydantic_to_sqlalchemy_table(
+                BlobChunk,
+                'blob_chunks',
+                metadata,
+                primary_key_fields=['blob_uuid', 'offset'],
+                include_id_column=False
+            )
+    return _blob_chunks_table
+
+
+def _ensure_blob_chunks_schema(engine: sa.Engine) -> dict[str, Any]:
+    """Ensure the blob_chunks table schema is up to date."""
+    table_name = 'blob_chunks'
+    current_ver = _get_table_version(engine, table_name)
+    start_ver = current_ver
+    table = _get_blob_chunks_table()
+
+    if current_ver <= 0:
+        LOG.info(f'Creating {table_name} table '
+                 f'(version {BLOB_CHUNKS_VERSION})')
+        table.metadata.create_all(engine, tables=[table], checkfirst=True)
+
+        with engine.connect() as conn:
+            for idx in table.indexes:
+                try:
+                    idx.create(conn, checkfirst=True)
+                except Exception as e:
+                    LOG.debug(f'Index {idx.name} creation skipped: {e}')
+
+        current_ver = BLOB_CHUNKS_VERSION
+        _set_table_version(engine, table_name, current_ver)
+
+    return {
+        'table': table_name,
+        'start_version': start_ver,
+        'end_version': current_ver,
+        'target_version': BLOB_CHUNKS_VERSION,
+        'migrated': start_ver != current_ver
+    }
+
+
 def _get_artifacts_table() -> sa.Table:
     """Get or create the artifacts table definition.
 
@@ -4987,6 +5196,8 @@ def ensure_schema() -> list[dict[str, Any]]:
     results.append(_ensure_blob_hashes_schema(engine))
     results.append(_ensure_blob_transfers_schema(engine))
     results.append(_ensure_blob_attributes_schema(engine))
+    results.append(_ensure_blob_entries_schema(engine))
+    results.append(_ensure_blob_chunks_schema(engine))
     results.append(_ensure_nodes_schema(engine))
     results.append(_ensure_node_attributes_schema(engine))
     results.append(_ensure_namespaces_schema(engine))
@@ -5079,6 +5290,8 @@ def register_all_tables() -> None:
     _get_blob_hashes_table()
     _get_blob_transfers_table()
     _get_blob_attributes_table()
+    _get_blob_entries_table()
+    _get_blob_chunks_table()
     _get_nodes_table()
     _get_node_attributes_table()
     _get_namespaces_table()
@@ -9812,13 +10025,35 @@ def _direct_count_references_to(
     """Count references to an object directly from MariaDB.
 
     This is the replacement for blob.ref_count - it returns the number of
-    objects that reference the target.
+    objects that reference the target. It is the only place a reference
+    sum is computed: no reaper, cluster daemon or API handler adds a term
+    of its own, so an old reader against a new gateway gets a count which
+    already knows about everything which can hold a blob alive.
+
+    For a blob the sum has three terms, taken as one statement so that
+    all three see one snapshot:
+
+    * the ``object_references`` rows naming it as their target,
+    * the ``blob_entries`` rows naming it as their **member**, and
+    * the ``blob_chunks`` rows naming it as their chunk.
+
+    An entry row names two blobs and only the member is a reference *to*
+    a blob. A container's own rows say what the container holds, not that
+    something holds the container, so matching ``container_blob_uuid``
+    here would give every container a reference to itself and no
+    container with entries would ever be reaped.
 
     Args:
         target_type: The type of the target object.
         target_uuid: The UUID of the target object.
-        exclude_relationships: Optional list of relationship types to exclude
-            from the count.
+        exclude_relationships: Optional list of relationship types to
+            exclude from the count. It filters ``object_references`` rows
+            by their relationship value, which an entry and a chunk do not
+            have, so it applies to that term alone. Blob.ref_count passes
+            it to discount a blob's own locations; were it to reach the
+            other two terms, a blob's entries would stop counting whenever
+            a caller discounted a relationship, which is the undercount
+            this function exists to prevent.
 
     Returns:
         The count of references.
@@ -9828,7 +10063,10 @@ def _direct_count_references_to(
             must not be answered with a number: zero means "nothing uses
             this" to both blob reapers, which delete the blob and every
             replica of it on that basis, so a lock wait timeout here used
-            to be an instruction to destroy data (issue 5181).
+            to be an instruction to destroy data (issue 5181). That holds
+            for every term -- a term which failed and contributed zero
+            would be the same defect again, reported as a smaller count
+            rather than as an error.
     """
     engine = _get_engine()
     table = _get_object_references_table()
@@ -9845,6 +10083,22 @@ def _direct_count_references_to(
                     table.c.relationship.notin_(excluded)
                 )
             stmt = sa.select(sa.func.count()).where(sa.and_(*conditions))
+            if target_type == ObjectType.BLOB:
+                # The uuid columns of these two tables are CHAR(32) hex
+                # and their bind processor wants a UUID; a str bind
+                # matches nothing it is not handed as one.
+                blob_uuid = (target_uuid if isinstance(target_uuid, UUID)
+                             else UUID(str(target_uuid)))
+                entries = _get_blob_entries_table()
+                chunks = _get_blob_chunks_table()
+                stmt = sa.select(
+                    stmt.scalar_subquery()
+                    + sa.select(sa.func.count()).where(
+                        entries.c.member_blob_uuid == blob_uuid
+                    ).scalar_subquery()
+                    + sa.select(sa.func.count()).where(
+                        chunks.c.chunk_blob_uuid == blob_uuid
+                    ).scalar_subquery())
             result = conn.execute(stmt)
             row = result.fetchone()
             return row[0] if row else 0
@@ -11147,6 +11401,626 @@ def delete_blob_hashes(blob_uuid: str) -> bool:
 
 
 # =============================================================================
+# Blob Entry Direct Access Functions
+# Keyset paged reads of the named members of blob containers.
+# =============================================================================
+
+# The most rows either listing returns in one page, and the most UTF-8 bytes of
+# entry names. A name is many times wider than the rest of its row, so the row
+# limit alone does not bound the size of a reply. The budget is applied here
+# rather than in the servicer because a node with direct database access has no
+# servicer in the path.
+BLOB_ENTRY_PAGE_MAX_ROWS = 1000
+BLOB_ENTRY_PAGE_NAME_BYTES = 1024 * 1024
+
+
+class BlobEntriesPage(NamedTuple):
+    """One page of a keyset walk over a container's entries.
+
+    ``more_available`` is True when the walk stopped early, so the caller
+    should read again with ``after_name`` set to the last entry's name. A
+    page may be shorter than was asked for and still have it set.
+    """
+    entries: list[BlobEntry]
+    more_available: bool
+
+
+class BlobContainersPage(NamedTuple):
+    """One page of a keyset walk over the containers holding a member.
+
+    ``more_available`` is True when the walk stopped early, so the caller
+    should read again with ``after_container_blob_uuid`` set to the last uuid.
+    """
+    container_blob_uuids: list[UUID]
+    more_available: bool
+
+
+def _direct_get_blob_entries_page(
+        container_blob_uuid: UUID, namespace: str, page_size: int,
+        after_name: str = '') -> Optional[BlobEntriesPage]:
+    """Get one page of a container's entries in a namespace, in name order.
+
+    The page ends at ``page_size`` rows, or before the row which would take
+    the names past BLOB_ENTRY_PAGE_NAME_BYTES. It always holds at least one
+    row if there is one, so that a walk can advance.
+
+    Returns None on error (distinct from an empty page for no entries).
+    """
+    page_size = min(page_size, BLOB_ENTRY_PAGE_MAX_ROWS)
+    engine = _get_engine()
+    table = _get_blob_entries_table()
+
+    try:
+        with engine.connect() as conn:
+            where = [table.c.container_blob_uuid == container_blob_uuid,
+                     table.c.namespace == namespace]
+            if after_name:
+                where.append(table.c.name > after_name)
+            stmt = (sa.select(table)
+                    .where(sa.and_(*where))
+                    .order_by(table.c.name)
+                    .limit(page_size + 1))
+            rows = conn.execute(stmt).fetchall()
+
+        entries: list[BlobEntry] = []
+        name_bytes = 0
+        for row in rows:
+            name_bytes += len(row.name.encode('utf-8'))
+            if len(entries) == page_size or (
+                    entries and name_bytes > BLOB_ENTRY_PAGE_NAME_BYTES):
+                return BlobEntriesPage(entries=entries, more_available=True)
+            entries.append(BlobEntry(**row._mapping))
+        return BlobEntriesPage(entries=entries, more_available=False)
+    except OperationalError as e:
+        LOG.with_fields({
+            'container_blob_uuid': container_blob_uuid,
+            'namespace': namespace
+        }).warning(f'MariaDB paged query failed for blob entries: {e}')
+        return None
+
+
+def _direct_get_blob_containers_page(
+        member_blob_uuid: UUID, namespace: str, page_size: int,
+        after_container_blob_uuid: Optional[UUID] = None
+) -> Optional[BlobContainersPage]:
+    """Get one page of the containers holding a member in a namespace.
+
+    A member can have several names in one container, so the containers are
+    made distinct: a cursor which is a container uuid could not resume part
+    way through one container's rows. The member index serves the whole
+    read, in uuid order.
+
+    Returns None on error (distinct from an empty page for no containers).
+    """
+    page_size = min(page_size, BLOB_ENTRY_PAGE_MAX_ROWS)
+    engine = _get_engine()
+    table = _get_blob_entries_table()
+
+    try:
+        with engine.connect() as conn:
+            where = [table.c.member_blob_uuid == member_blob_uuid,
+                     table.c.namespace == namespace]
+            if after_container_blob_uuid:
+                where.append(
+                    table.c.container_blob_uuid > after_container_blob_uuid)
+            stmt = (sa.select(table.c.container_blob_uuid)
+                    .where(sa.and_(*where))
+                    .distinct()
+                    .order_by(table.c.container_blob_uuid)
+                    .limit(page_size + 1))
+            uuids = [row.container_blob_uuid
+                     for row in conn.execute(stmt).fetchall()]
+            return BlobContainersPage(
+                container_blob_uuids=uuids[:page_size],
+                more_available=len(uuids) > page_size)
+    except OperationalError as e:
+        LOG.with_fields({
+            'member_blob_uuid': member_blob_uuid,
+            'namespace': namespace
+        }).warning(f'MariaDB paged query failed for blob containers: {e}')
+        return None
+
+
+def _direct_delete_blob_entries_for_blob(blob_uuid: UUID) -> int:
+    """Delete every entry row naming a blob, on either side of the name.
+
+    A blob is on one of two sides of an entry: the container whose view
+    the name belongs to, or the member holding the bytes the name points
+    at. The row goes with either. A container's names mean nothing once
+    the container has gone, and a name whose member has gone would be
+    handed out for bytes which are no longer there.
+
+    This is the direct access version used by the database daemon.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    engine = _get_engine()
+    table = _get_blob_entries_table()
+
+    try:
+        with engine.connect() as conn:
+            stmt = sa.delete(table).where(sa.or_(
+                table.c.container_blob_uuid == blob_uuid,
+                table.c.member_blob_uuid == blob_uuid))
+            result = conn.execute(stmt)
+            conn.commit()
+            return result.rowcount
+    except OperationalError as e:
+        LOG.with_fields({'blob_uuid': str(blob_uuid)}).warning(
+            f'MariaDB delete_blob_entries_for_blob failed: {e}')
+        return -1
+
+
+def _direct_delete_blob_chunks_for_blob(blob_uuid: UUID) -> int:
+    """Delete the chunk rows describing a blob's own bytes.
+
+    Keyed on the blob the chunks compose, and not on ``chunk_blob_uuid``
+    as well, which is the asymmetry with the entries delete above. A
+    chunk row is one run of a composite blob's bytes, so a row removed
+    because the blob holding that run has gone leaves a composite whose
+    remaining rows claim to describe it completely. A row kept names a
+    blob which is not there, which a reader can see.
+
+    This is the direct access version used by the database daemon.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    engine = _get_engine()
+    table = _get_blob_chunks_table()
+
+    try:
+        with engine.connect() as conn:
+            stmt = sa.delete(table).where(table.c.blob_uuid == blob_uuid)
+            result = conn.execute(stmt)
+            conn.commit()
+            return result.rowcount
+    except OperationalError as e:
+        LOG.with_fields({'blob_uuid': str(blob_uuid)}).warning(
+            f'MariaDB delete_blob_chunks_for_blob failed: {e}')
+        return -1
+
+
+def _direct_delete_blob_entries_for_namespace(namespace: str) -> int:
+    """Delete every entry row belonging to a namespace's view.
+
+    An entry names its namespace by name rather than by uuid, and a
+    namespace name becomes available for reuse once the namespace row is
+    hard deleted, so an entry left behind would be inherited by whoever
+    creates the name next: they would see names in a container which
+    nobody in their namespace ever extracted.
+
+    ``idx_blob_entries_namespace`` exists for this statement alone --
+    neither the primary key nor either other index leads with the column
+    -- so without it this is a table scan inside the namespace delete.
+
+    This is the direct access version used by the database daemon.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    engine = _get_engine()
+    table = _get_blob_entries_table()
+
+    try:
+        with engine.connect() as conn:
+            stmt = sa.delete(table).where(table.c.namespace == namespace)
+            result = conn.execute(stmt)
+            conn.commit()
+            return result.rowcount
+    except OperationalError as e:
+        LOG.with_fields({'namespace': namespace}).warning(
+            f'MariaDB delete_blob_entries_for_namespace failed: {e}')
+        return -1
+
+
+# =============================================================================
+# Blob Entry Commit (MariaDB)
+#
+# Recording one named member of a blob container. The member's state
+# transition, the write lock which orders this against the container's
+# deletion, both budget caps and the entry row are one transaction, because
+# a cap read in one call and a row written in another is not a cap. There
+# is deliberately no fallback Python composition of the single-table calls,
+# for the same reason AdmitInstancePlacement has none: the whole point is
+# that these are one transaction. The shared transaction machinery it
+# borrows -- _retry_transaction() and the transient errno set -- is defined
+# with that primitive, further down this file.
+#
+# THE STATEMENT ORDER IS LOAD BEARING, FOR TWO REASONS RATHER THAN ONE.
+#
+# The first is the invariant every guarded write in this file keeps: the
+# transaction opens with a guarded UPDATE and never with a plain SELECT,
+# or a transaction which loses a race dies of ER_CHECKREAD (1020) instead
+# of blocking and re-evaluating its guard. The block comment above
+# _probe_admission_rows() is the long form.
+#
+# The second belongs to this transaction alone, and it is what makes the
+# caps exact rather than advisory. InnoDB pins a REPEATABLE READ
+# transaction's consistent-read snapshot at its first *plain* SELECT:
+# neither the opening UPDATE nor a locking read pins one. So every plain
+# read here runs after the container's state row is locked, which is the
+# point every commit for one container serialises at, and the snapshot
+# therefore cannot predate it. Hoist any of them above that lock -- a
+# reuse lookup moved up to save a round trip, say -- and the snapshot is
+# pinned before the serialisation point, so the guard counts a world in
+# which the transaction this one queued behind had not committed yet, and
+# two commits for one container both pass a cap of one.
+#
+# That was measured rather than reasoned about, against MariaDB 11.8 with
+# innodb_snapshot_isolation ON: with one plain read hoisted above the
+# lock, the second transaction's guard reads zero entries after the first
+# has committed one. Adding FOR UPDATE to the guard does not rescue it,
+# because the aggregate reads its rows through subqueries the locking
+# clause does not reach -- which is why the guard below is a plain read
+# whose safety rests on its position.
+# =============================================================================
+
+# Which test refused a commit, in the vocabulary the reply publishes.
+EXTRACTION_STAGE_NAME = 'name'
+EXTRACTION_STAGE_MEMBER = 'member'
+EXTRACTION_STAGE_CONTAINER = 'container'
+EXTRACTION_STAGE_BYTES = 'bytes'
+EXTRACTION_STAGE_ENTRIES = 'entries'
+EXTRACTION_STAGE_CONFLICT = 'conflict'
+EXTRACTION_STAGE_RANGE = 'range'
+
+# The member states a commit will accept. 'initial' is the fresh member the
+# extraction just copied; 'created' is a member being adopted under a second
+# name, which is the whole of reuse and the reason this is not the single
+# value the transition would suggest. Anything else -- error, deleted, or no
+# row at all -- means the member was reaped or failed while the bytes were
+# being copied.
+COMMITTABLE_MEMBER_STATES = ('initial', 'created')
+
+
+class CompleteExtractionResult(TypedDict):
+    """The reply _direct_complete_blob_extraction builds."""
+
+    # The transaction ran. False is a database problem, not a refusal.
+    success: bool
+    error: str
+    # An entry for this (container, namespace, name) names this range.
+    # True for a repeat of a commit which already happened, which writes
+    # nothing and is not an error.
+    committed: bool
+    # The member the entry names, dashed. It differs from the one the
+    # caller offered when an entry for this exact range already existed
+    # and was adopted instead, which is what reused reports.
+    member_blob_uuid: str
+    reused: bool
+    # Empty when committed; otherwise one of the EXTRACTION_STAGE_*
+    # values above. Separate from success because a refusal is an answer
+    # and a failed transaction is not.
+    failing_stage: str
+    # What the caps were measured against, whenever the guard ran. The
+    # used figures are the state *before* this entry, and a limit of zero
+    # under a disabled cap means "not enforced" rather than "nothing
+    # allowed" -- which is why the enforcement test below reads the
+    # configured value and not the product.
+    bytes_used: int
+    bytes_limit: int
+    entries_used: int
+    entries_limit: int
+
+
+def _empty_extraction_result() -> CompleteExtractionResult:
+    """A successful commit reply which has not decided anything yet."""
+    return {
+        'success': True,
+        'error': '',
+        'committed': False,
+        'member_blob_uuid': '',
+        'reused': False,
+        'failing_stage': '',
+        'bytes_used': 0,
+        'bytes_limit': 0,
+        'entries_used': 0,
+        'entries_limit': 0,
+    }
+
+
+class _ExtractionRefused(Exception):
+    """A commit was refused, so the transaction must abort.
+
+    Raised inside the ``engine.begin()`` block, which rolls back on the
+    way out, so a refusal writes nothing at all -- not the entry and not
+    the member's state transition either. Carries the stage and, for the
+    two caps, what they were measured against: unlike an admission's
+    per-dimension detail, these figures are read inside the transaction
+    under the container's lock, so re-reading them after the rollback
+    would report a different and less relevant moment.
+    """
+
+    def __init__(self, stage: str, bytes_used: int = 0, bytes_limit: int = 0,
+                 entries_used: int = 0, entries_limit: int = 0) -> None:
+        super().__init__(stage)
+        self.stage = stage
+        self.bytes_used = bytes_used
+        self.bytes_limit = bytes_limit
+        self.entries_used = entries_used
+        self.entries_limit = entries_limit
+
+
+def _reusable_member_for_range(
+        conn: sa.Connection, container: UUID, offset: int,
+        length: int) -> Optional[UUID]:
+    """Find a usable member already holding an exact byte range.
+
+    Two extractions of the same range of the same immutable blob produce
+    the same bytes, so the second is asking for a member the cluster
+    already has, whatever the name and whatever namespace extracted it
+    first. Runs on the range index, and inside the transaction under the
+    container's lock: a reuse decided only before the copy would race a
+    concurrent commit of the same range and produce two copies.
+
+    A matched member whose state row is not ``created`` is not returned.
+    It was reaped, or its own extraction failed, so adopting it would
+    hand the caller a name pointing at bytes which are not there.
+
+    The candidate members are read first and their states second rather
+    than as one join, because ``object_states`` keys on the dashed uuid
+    text while ``blob_entries`` binds CHAR(32) hex: a column-to-column
+    comparison across those two forms has no bind processor and silently
+    matches nothing (see docs/developer_guide/coding_rules.md). The
+    candidate set is one member per distinct range by construction --
+    this lookup is what keeps it so -- which is why reading them all
+    costs nothing.
+    """
+    entries = _get_blob_entries_table()
+    states = _get_object_states_table()
+
+    candidates = [row.member_blob_uuid for row in conn.execute(
+        sa.select(entries.c.member_blob_uuid).where(sa.and_(
+            entries.c.container_blob_uuid == container,
+            entries.c.offset == offset,
+            entries.c.length == length)).distinct()).fetchall()]
+    if not candidates:
+        return None
+
+    usable = conn.execute(sa.select(states.c.object_uuid).where(sa.and_(
+        states.c.object_type == ObjectType.BLOB,
+        states.c.object_uuid.in_([str(c) for c in candidates]),
+        states.c.state_value == 'created'))).fetchall()
+    for row in usable:
+        return UUID(str(row.object_uuid))
+    return None
+
+
+def _direct_complete_blob_extraction(
+        container_blob_uuid: str, namespace: str, name: str,
+        member_blob_uuid: str, offset: int, length: int,
+        bytes_multiple: int, max_entries: int) -> CompleteExtractionResult:
+    """Record one named member of a blob container, atomically.
+
+    One transaction on one connection, in this order, and see the block
+    comment above for why the order cannot be rearranged:
+
+    1. The guarded UPDATE of the *member's* state row, which is the
+       transaction's first statement. It accepts ``initial`` or
+       ``created`` so that one code path serves a member this extraction
+       just copied and a member being adopted under a second name; the
+       states it refuses are exactly "reaped, errored, or deleted". It
+       writes ``update_time`` as well as the state, which for an already
+       ``created`` member is the only thing it changes -- deliberately,
+       so the statement is a real write whatever a driver reports for a
+       row it matched without changing. The member's state row ageing
+       from its last entry write is wanted rather than tolerated: a
+       member's recency should reflect use.
+    2. A locking read of the *container's* state row. Anything but
+       ``created``, or no row at all, means the container went away
+       while the bytes were being copied. It is a locking read and not a
+       plain one because a consistent read would answer ``created`` from
+       this transaction's snapshot for a container another transaction
+       has already deleted -- and because holding that lock is what
+       orders this insert against the deletion. A container deletion
+       writes ``object_states`` first and removes what the container
+       holds afterwards, so either this commits first and the deletion's
+       own sweep removes the entry, or the deletion commits first and
+       this sees ``deleted`` and refuses.
+
+       The container's size is read next, from ``blob_attributes``. A
+       container with no attributes row is refused at the same stage: a
+       blob with no recorded size is not a blob anything can be
+       extracted out of, and the byte budget has nothing to be a
+       multiple of. A range reaching past that size is refused at the
+       ``range`` stage: an entry describes bytes which exist.
+    3. Whether this name already exists, and whether the range already
+       has a usable member. An existing name over the *same* range is a
+       repeat of a commit which already happened: it answers committed
+       with that row's member and writes nothing. Over a different range
+       it is a conflict, because a name means one thing in one
+       namespace's view. An existing member for the same range is
+       adopted in place of the one the caller offered, which leaves the
+       caller holding a surplus copy -- the reply says so, and the
+       surplus member has no entry, so nothing holds it alive.
+    4. The two caps, as one statement so both read one moment. They
+       count different things and must: the byte budget sums over the
+       pair's *distinct* members, so a member named five times is
+       charged once, while the entry cap counts rows, because five names
+       are five rows however many copies they cost. A third subquery
+       says whether this member is already charged to this pair, which
+       is what stops the budget charging it again at the margin -- the
+       same double-charge in a different place.
+    5. The entry row.
+
+    Returns a CompleteExtractionResult. A refusal is ``success`` True
+    with a ``failing_stage``, because a refusal is an answer; a failed
+    transaction is ``success`` False with no stage.
+
+    The reply carries no event. Writing ``object_states`` directly
+    bypasses ``BaseObject._state_update()``, so the member's state event
+    is the caller's to record from these fields -- this tier emits none.
+    """
+    result = _empty_extraction_result()
+    result['member_blob_uuid'] = member_blob_uuid
+
+    # Parsed first so the self-reference test compares uuids, not their
+    # spellings: UUID() accepts dashed, undashed, braced and urn forms.
+    try:
+        container = UUID(container_blob_uuid)
+        member = UUID(member_blob_uuid)
+    except (ValueError, AttributeError, TypeError):
+        result['failing_stage'] = EXTRACTION_STAGE_NAME
+        return result
+
+    # An empty name cannot be paged past (an empty after_name means
+    # "start"), a blob as its own member leaves an unreapable entry, and a
+    # namespace over the column width would raise on insert.
+    if (not name or len(name) > constants.BLOB_ENTRY_NAME_MAX_LENGTH
+            or len(namespace) > constants.NAMESPACE_NAME_MAX_LENGTH
+            or length <= 0 or offset < 0 or member == container):
+        result['failing_stage'] = EXTRACTION_STAGE_NAME
+        return result
+
+    engine = _get_engine()
+    entries = _get_blob_entries_table()
+    states = _get_object_states_table()
+    attributes = _get_blob_attributes_table()
+
+    container_key = str(container)
+    member_key = str(member)
+
+    def _commit() -> CompleteExtractionResult:
+        outcome = _empty_extraction_result()
+        outcome['member_blob_uuid'] = member_key
+        now = time.time()
+
+        with engine.begin() as conn:
+            # (1) INVARIANT: the first statement executed on this
+            # connection must be the guarded UPDATE. See the block
+            # comment above this function.
+            guarded = conn.execute(sa.update(states).where(sa.and_(
+                states.c.object_type == ObjectType.BLOB,
+                states.c.object_uuid == member_key,
+                states.c.state_value.in_(COMMITTABLE_MEMBER_STATES),
+            )).values(state_value='created', update_time=now))
+            if guarded.rowcount == 0:
+                raise _ExtractionRefused(EXTRACTION_STAGE_MEMBER)
+
+            # (2) The container, under a write lock.
+            container_state = conn.execute(
+                sa.select(states.c.state_value).where(sa.and_(
+                    states.c.object_type == ObjectType.BLOB,
+                    states.c.object_uuid == container_key,
+                )).with_for_update()).scalar_one_or_none()
+            if container_state != 'created':
+                raise _ExtractionRefused(EXTRACTION_STAGE_CONTAINER)
+
+            container_size = conn.execute(sa.select(attributes.c.size).where(
+                attributes.c.uuid == container)).scalar_one_or_none()
+            if container_size is None:
+                raise _ExtractionRefused(EXTRACTION_STAGE_CONTAINER)
+
+            if offset + length > container_size:
+                raise _ExtractionRefused(EXTRACTION_STAGE_RANGE)
+
+            # (3) This name, and then the range.
+            existing = conn.execute(sa.select(
+                entries.c.member_blob_uuid, entries.c.offset,
+                entries.c.length).where(sa.and_(
+                    entries.c.container_blob_uuid == container,
+                    entries.c.namespace == namespace,
+                    entries.c.name == name))).first()
+            if existing is not None:
+                if (existing.offset, existing.length) != (offset, length):
+                    raise _ExtractionRefused(EXTRACTION_STAGE_CONFLICT)
+                held = UUID(str(existing.member_blob_uuid))
+                outcome['member_blob_uuid'] = str(held)
+                outcome['reused'] = held != member
+                outcome['committed'] = True
+                return outcome
+
+            adopted = _reusable_member_for_range(
+                conn, container, offset, length)
+            charged = member if adopted is None else adopted
+            outcome['member_blob_uuid'] = str(charged)
+            outcome['reused'] = charged != member
+
+            # (4) Both caps, one statement, one moment.
+            distinct_members = sa.select(
+                entries.c.member_blob_uuid, entries.c.length).where(sa.and_(
+                    entries.c.container_blob_uuid == container,
+                    entries.c.namespace == namespace)).distinct().subquery()
+            measured = conn.execute(sa.select(
+                sa.select(sa.func.coalesce(
+                    sa.func.sum(distinct_members.c.length), 0)
+                ).scalar_subquery(),
+                sa.select(sa.func.count()).where(sa.and_(
+                    entries.c.container_blob_uuid == container,
+                    entries.c.namespace == namespace)).scalar_subquery(),
+                sa.select(sa.func.count()).where(sa.and_(
+                    entries.c.container_blob_uuid == container,
+                    entries.c.namespace == namespace,
+                    entries.c.member_blob_uuid == charged,
+                    entries.c.length == length,
+                )).scalar_subquery())).one()
+            bytes_used = int(measured[0])
+            entries_used = int(measured[1])
+            # Zero bytes when this member at this length is already charged
+            # to the pair -- the key the sum above uses -- which is reuse
+            # under a second name doing what reuse is for.
+            adding = 0 if int(measured[2]) else length
+            bytes_limit = bytes_multiple * int(container_size)
+
+            outcome['bytes_used'] = bytes_used
+            outcome['bytes_limit'] = bytes_limit
+            outcome['entries_used'] = entries_used
+            outcome['entries_limit'] = max_entries
+
+            # Enforcement is decided by the configured value, never by the
+            # product: a zero multiple disables the budget, while a zero
+            # *limit* under a non-zero multiple is a container of no
+            # recorded size, which admits nothing.
+            if bytes_multiple and bytes_used + adding > bytes_limit:
+                raise _ExtractionRefused(
+                    EXTRACTION_STAGE_BYTES, bytes_used=bytes_used,
+                    bytes_limit=bytes_limit, entries_used=entries_used,
+                    entries_limit=max_entries)
+            if max_entries and entries_used + 1 > max_entries:
+                raise _ExtractionRefused(
+                    EXTRACTION_STAGE_ENTRIES, bytes_used=bytes_used,
+                    bytes_limit=bytes_limit, entries_used=entries_used,
+                    entries_limit=max_entries)
+
+            # (5) The entry.
+            conn.execute(entries.insert().values(
+                container_blob_uuid=container, namespace=namespace,
+                name=name, member_blob_uuid=charged, offset=offset,
+                length=length, created_at=now))
+            outcome['committed'] = True
+            return outcome
+
+    try:
+        return _retry_transaction(
+            _commit, f'complete_blob_extraction({container_blob_uuid})')
+    except _ExtractionRefused as refusal:
+        result['failing_stage'] = refusal.stage
+        result['bytes_used'] = refusal.bytes_used
+        result['bytes_limit'] = refusal.bytes_limit
+        result['entries_used'] = refusal.entries_used
+        result['entries_limit'] = refusal.entries_limit
+        return result
+    except IntegrityError:
+        # The name lookup above already answers a repeat and a conflict,
+        # and the container's lock keeps another commit out, so reaching
+        # here means a writer this transaction does not order against.
+        # Report it as the conflict it is rather than as a failure.
+        result['failing_stage'] = EXTRACTION_STAGE_CONFLICT
+        return result
+    except OperationalError as e:
+        LOG.with_fields({
+            'container_blob_uuid': container_blob_uuid,
+            'namespace': namespace,
+            'name': name
+        }).warning(f'MariaDB blob entry commit failed: {e}')
+        result['success'] = False
+        result['error'] = _RESULT_ERROR_DATABASE
+        return result
+
+
+# =============================================================================
 # Blob Transfer Direct Access Functions
 # These provide direct MariaDB access for the database daemon.
 # =============================================================================
@@ -11451,6 +12325,170 @@ def _direct_delete_blob_transfers_for_blob(blob_uuid: str) -> int:
 
 
 # =============================================================================
+# Blob Entry gRPC Client Functions
+# =============================================================================
+
+def _grpc_get_blob_entries_page(
+        container_blob_uuid: UUID, namespace: str, page_size: int,
+        after_name: str = '') -> Optional[BlobEntriesPage]:
+    """Get one page of a container's entries via the database microservice.
+
+    Returns None on error (distinct from an empty page for no entries).
+    """
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.GetBlobEntriesRequest(
+            container_blob_uuid=str(container_blob_uuid),
+            namespace=namespace,
+            page_size=page_size,
+            after_name=after_name)
+        reply = _grpc_call(stub.GetBlobEntries, request)
+        return BlobEntriesPage(
+            entries=[
+                BlobEntry(
+                    container_blob_uuid=UUID(e.container_blob_uuid),
+                    namespace=e.namespace,
+                    name=e.name,
+                    member_blob_uuid=UUID(e.member_blob_uuid),
+                    offset=e.offset,
+                    length=e.length,
+                    created_at=e.created_at)
+                for e in reply.entries
+            ],
+            more_available=bool(reply.more_available))
+    except exceptions.DatabaseCallFailed as e:
+        _log_failed_read('GetBlobEntries', e,
+                         {'container_blob_uuid': container_blob_uuid})
+        return None
+
+
+def _grpc_get_blob_containers_page(
+        member_blob_uuid: UUID, namespace: str, page_size: int,
+        after_container_blob_uuid: Optional[UUID] = None
+) -> Optional[BlobContainersPage]:
+    """Get one page of a member's containers via the database microservice.
+
+    Returns None on error (distinct from an empty page for no containers).
+    """
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.GetBlobContainersRequest(
+            member_blob_uuid=str(member_blob_uuid),
+            namespace=namespace,
+            page_size=page_size,
+            after_container_blob_uuid=str(after_container_blob_uuid or ''))
+        reply = _grpc_call(stub.GetBlobContainers, request)
+        return BlobContainersPage(
+            container_blob_uuids=[UUID(u) for u in reply.container_blob_uuids],
+            more_available=bool(reply.more_available))
+    except exceptions.DatabaseCallFailed as e:
+        _log_failed_read('GetBlobContainers', e,
+                         {'member_blob_uuid': member_blob_uuid})
+        return None
+
+
+def _grpc_complete_blob_extraction(
+        container_blob_uuid: str, namespace: str, name: str,
+        member_blob_uuid: str, offset: int, length: int,
+        bytes_multiple: int, max_entries: int) -> CompleteExtractionResult:
+    """Record a named member of a blob container via the microservice.
+
+    The default call budget rather than the bounded one: this runs at the
+    end of a copy which has already taken as long as the bytes took, so a
+    few more seconds of retry is cheap beside losing the copy. A timeout
+    is ambiguous here in a way an admission's is not -- the entry may have
+    committed before the reply was lost -- but the commit is idempotent,
+    because a repeat of the same name over the same range answers with the
+    entry which is already there and writes nothing. So a caller which
+    cannot tell may simply ask again.
+    """
+    result = _empty_extraction_result()
+    result['member_blob_uuid'] = member_blob_uuid
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.CompleteBlobExtractionRequest(
+            container_blob_uuid=container_blob_uuid,
+            namespace=namespace,
+            name=name,
+            member_blob_uuid=member_blob_uuid,
+            offset=offset,
+            length=length,
+            bytes_multiple=bytes_multiple,
+            max_entries=max_entries)
+        reply = _grpc_call(stub.CompleteBlobExtraction, request)
+        result['success'] = bool(reply.success)
+        result['error'] = reply.error
+        result['committed'] = bool(reply.committed)
+        result['member_blob_uuid'] = reply.member_blob_uuid
+        result['reused'] = bool(reply.reused)
+        result['failing_stage'] = reply.failing_stage
+        result['bytes_used'] = int(reply.bytes_used)
+        result['bytes_limit'] = int(reply.bytes_limit)
+        result['entries_used'] = int(reply.entries_used)
+        result['entries_limit'] = int(reply.entries_limit)
+        return result
+    except exceptions.DatabaseUnavailable as e:
+        LOG.error(f'gRPC CompleteBlobExtraction failed: {e}')
+        result['success'] = False
+        if (isinstance(e, exceptions.DatabaseCallFailed) and
+                e.code() == grpc.StatusCode.UNIMPLEMENTED):
+            # A mixed-version window. This RPC has no Python fallback --
+            # a guard read in one call and a row written in another is
+            # not a guard -- so an old sf-database refuses every
+            # extraction until it is upgraded. Name the cause.
+            result['error'] = (
+                'database service predates CompleteBlobExtraction; '
+                'upgrade sf-database before sf-api')
+        else:
+            result['error'] = _RESULT_ERROR_UNAVAILABLE
+        return result
+
+
+def _grpc_delete_blob_entries_for_blob(blob_uuid: UUID) -> int:
+    """Delete a blob's entry rows via the database microservice."""
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.DeleteBlobEntriesForBlobRequest(
+            blob_uuid=str(blob_uuid)
+        )
+        reply = _grpc_call(stub.DeleteBlobEntriesForBlob, request)
+        return int(reply.count)
+    except exceptions.DatabaseCallFailed as e:
+        # -1 is not a possible count, so this reports a failed call
+        # rather than a delete which found nothing (issue 3373).
+        LOG.error(f'gRPC DeleteBlobEntriesForBlob failed: {e}')
+        return -1
+
+
+def _grpc_delete_blob_chunks_for_blob(blob_uuid: UUID) -> int:
+    """Delete a blob's chunk rows via the database microservice."""
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.DeleteBlobChunksForBlobRequest(
+            blob_uuid=str(blob_uuid)
+        )
+        reply = _grpc_call(stub.DeleteBlobChunksForBlob, request)
+        return int(reply.count)
+    except exceptions.DatabaseCallFailed as e:
+        LOG.error(f'gRPC DeleteBlobChunksForBlob failed: {e}')
+        return -1
+
+
+def _grpc_delete_blob_entries_for_namespace(namespace: str) -> int:
+    """Delete a namespace's entry rows via the database microservice."""
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.DeleteBlobEntriesForNamespaceRequest(
+            namespace=namespace
+        )
+        reply = _grpc_call(stub.DeleteBlobEntriesForNamespace, request)
+        return int(reply.count)
+    except exceptions.DatabaseCallFailed as e:
+        LOG.error(f'gRPC DeleteBlobEntriesForNamespace failed: {e}')
+        return -1
+
+
+# =============================================================================
 # Blob Transfer gRPC Client Functions
 # These call the database microservice for blob transfer operations.
 # =============================================================================
@@ -11623,6 +12661,192 @@ def _grpc_delete_blob_transfers_for_blob(blob_uuid: str) -> int:
         # call rather than faking one (issue 3373).
         LOG.error(f'gRPC DeleteBlobTransfersForBlob failed: {e}')
         return -1
+
+
+# =============================================================================
+# Blob Entry Public API Functions
+# =============================================================================
+
+def get_blob_entries_page(
+        container_blob_uuid: UUID, namespace: str, page_size: int,
+        after_name: str = '') -> Optional[BlobEntriesPage]:
+    """Get one page of a container's entries in a namespace.
+
+    A page is never a complete answer: it can stop short of ``page_size``
+    at the server's byte budget, so only ``more_available`` says whether
+    the walk is finished. There is deliberately no wrapper which loops.
+
+    Entries are in ascending byte order of name. To walk them, start with
+    ``after_name`` '' and pass the last name of each page while
+    ``more_available`` is True.
+
+    Args:
+        container_blob_uuid: The blob whose members are wanted.
+        namespace: The namespace whose names are wanted.
+        page_size: The most entries to return, at least 1. Pages are never
+            larger than BLOB_ENTRY_PAGE_MAX_ROWS.
+        after_name: Only return names which sort after this one.
+
+    Returns:
+        A BlobEntriesPage, or None if the query was refused or failed
+        (distinct from an empty page, which means no matches).
+
+    Raises:
+        DatabaseUnavailable: The database tier could not be reached at all.
+            That is raised rather than answered with None, so that an
+            outage is never read as a refusal.
+    """
+    if page_size < 1:
+        raise ValueError(f'page_size must be at least 1, not {page_size}')
+    if _use_database_service():
+        return _grpc_get_blob_entries_page(
+            container_blob_uuid, namespace, page_size, after_name=after_name)
+    return _direct_get_blob_entries_page(
+        container_blob_uuid, namespace, page_size, after_name=after_name)
+
+
+def get_blob_containers_page(
+        member_blob_uuid: UUID, namespace: str, page_size: int,
+        after_container_blob_uuid: Optional[UUID] = None
+) -> Optional[BlobContainersPage]:
+    """Get one page of the containers holding a member in a namespace.
+
+    Each container appears once. To walk them, pass the last uuid of each
+    page as ``after_container_blob_uuid`` while ``more_available`` is True.
+
+    Args:
+        member_blob_uuid: The member blob.
+        namespace: The namespace whose entries are considered.
+        page_size: The most uuids to return, at least 1. Pages are never
+            larger than BLOB_ENTRY_PAGE_MAX_ROWS.
+        after_container_blob_uuid: Only return uuids greater than this one.
+
+    Returns:
+        A BlobContainersPage, or None if the query was refused or failed
+        (distinct from an empty page, which means no matches).
+
+    Raises:
+        DatabaseUnavailable: The database tier could not be reached at all.
+            That is raised rather than answered with None, so that an
+            outage is never read as a refusal.
+    """
+    if page_size < 1:
+        raise ValueError(f'page_size must be at least 1, not {page_size}')
+    if _use_database_service():
+        return _grpc_get_blob_containers_page(
+            member_blob_uuid, namespace, page_size,
+            after_container_blob_uuid=after_container_blob_uuid)
+    return _direct_get_blob_containers_page(
+        member_blob_uuid, namespace, page_size,
+        after_container_blob_uuid=after_container_blob_uuid)
+
+
+def complete_blob_extraction(
+        container_blob_uuid: str, namespace: str, name: str,
+        member_blob_uuid: str, offset: int, length: int
+) -> CompleteExtractionResult:
+    """Record one named member of a blob container, atomically.
+
+    The member's state transition to ``created``, the write lock which
+    orders this against the container's deletion, both of the namespace's
+    capacity caps and the entry row are one transaction. They are not
+    separable: a cap read in one call and a row written in another is not
+    a cap, which is why this has no composed fallback and why an
+    sf-database which predates it fails loudly rather than degrading.
+
+    The caps come from this process's configuration, as the scheduler's
+    guards do, so the database daemon needs no copy of it. Never take
+    them from an API request body: 0 disables both caps.
+
+    This authorises nothing it is handed. It does not check that the
+    namespace may read the container, nor that the member belongs to that
+    namespace, so a forged member uuid would publish another namespace's
+    blob under a name here and keep it alive. The caller must resolve the
+    container through the requester's own visibility predicate and may
+    name only a member it created for this extraction; the same goes for
+    the namespace, which must be the requester's own.
+
+    Returns:
+
+        {'success': bool, 'error': str,
+         'committed': bool, 'member_blob_uuid': str, 'reused': bool,
+         'failing_stage': '' | 'name' | 'member' | 'container' | 'bytes'
+                             | 'entries' | 'conflict' | 'range',
+         'bytes_used': int, 'bytes_limit': int,
+         'entries_used': int, 'entries_limit': int}
+
+    ``success`` says the transaction ran; ``committed`` says what it
+    decided, and ``failing_stage`` why. A caller which read a refusal as
+    a failure would error a member whose commit was merely over budget,
+    and one which read a failure as a refusal would do the same on a
+    database blip, so the two are deliberately separate.
+
+    ``reused`` with a different ``member_blob_uuid`` means an entry for
+    this exact range already existed and was adopted: the member the
+    caller offered is a surplus copy, holds no entry, and is the caller's
+    to retire. ``committed`` with no write at all is a repeat of a commit
+    which already happened, which is not an error -- it is what makes the
+    call safe to retry after an ambiguous timeout.
+    """
+    if _use_database_service():
+        return _grpc_complete_blob_extraction(
+            container_blob_uuid, namespace, name, member_blob_uuid, offset,
+            length, config.BLOB_EXTRACT_BYTES_MULTIPLE,
+            config.BLOB_EXTRACT_MAX_ENTRIES)
+    return _direct_complete_blob_extraction(
+        container_blob_uuid, namespace, name, member_blob_uuid, offset,
+        length, config.BLOB_EXTRACT_BYTES_MULTIPLE,
+        config.BLOB_EXTRACT_MAX_ENTRIES)
+
+
+def delete_blob_entries_for_blob(blob_uuid: UUID) -> int:
+    """Delete every entry row naming a blob, as container or as member.
+
+    Called on a blob's transition to deleted, and again by the hard
+    delete as the backstop for one deleted before this existed or whose
+    removal failed then.
+
+    Args:
+        blob_uuid: The UUID of the blob.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    if _use_database_service():
+        return _grpc_delete_blob_entries_for_blob(blob_uuid)
+    return _direct_delete_blob_entries_for_blob(blob_uuid)
+
+
+def delete_blob_chunks_for_blob(blob_uuid: UUID) -> int:
+    """Delete the chunk rows describing a blob's own bytes.
+
+    Args:
+        blob_uuid: The UUID of the blob the chunks compose.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    if _use_database_service():
+        return _grpc_delete_blob_chunks_for_blob(blob_uuid)
+    return _direct_delete_blob_chunks_for_blob(blob_uuid)
+
+
+def delete_blob_entries_for_namespace(namespace: str) -> int:
+    """Delete every entry row belonging to a namespace's view.
+
+    Called from Namespace.hard_delete(), which is where a namespace's
+    rows go: the REST delete handler only moves the namespace to deleted,
+    and the deleted object sweep hard deletes it later.
+
+    Args:
+        namespace: The name of the namespace.
+
+    Returns:
+        Number of deleted rows, or -1 on error.
+    """
+    if _use_database_service():
+        return _grpc_delete_blob_entries_for_namespace(namespace)
+    return _direct_delete_blob_entries_for_namespace(namespace)
 
 
 # =============================================================================
@@ -29445,7 +30669,8 @@ def reconcile_scheduler_capacity() -> Optional[dict[str, Any]]:
 # single-table RPCs: the whole point is that these are one transaction.
 # =============================================================================
 
-# MariaDB errnos on which the entire admission transaction is retried.
+# MariaDB errnos on which a whole guarded transaction is retried: the two
+# admission shapes below, and the blob entry commit further up this file.
 # 1213 ER_LOCK_DEADLOCK is the InnoDB deadlock victim, 1205
 # ER_LOCK_WAIT_TIMEOUT is the same contention resolved by the timeout
 # rather than the detector, and 1020 ER_CHECKREAD is "record has changed
@@ -29957,7 +31182,8 @@ def _retry_transaction(fn: Callable[[], _T], op_name: str) -> _T:
     """Run a whole transaction, retrying it on transient contention.
 
     Bounded attempts with jittered exponential backoff, so a burst of
-    concurrent admissions against one node does not synchronise on the
+    transactions contending for one row -- admissions against one node,
+    entry commits against one container -- does not synchronise on the
     next round. Re-raises the last error if every attempt fails, so the
     caller's OperationalError handling still runs.
     """

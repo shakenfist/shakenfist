@@ -11515,3 +11515,359 @@ class ReleaseNamespaceClaimHoldsReply(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___ReleaseNamespaceClaimHoldsReply: _TypeAlias = ReleaseNamespaceClaimHoldsReply  # noqa: Y015
+
+@_typing.final
+class BlobEntry(_message.Message):
+    """Blob Entry and Chunk Operations (MariaDB)
+
+    One named member of a blob container, in one namespace's view.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    CONTAINER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    NAME_FIELD_NUMBER: _builtins.int
+    MEMBER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    OFFSET_FIELD_NUMBER: _builtins.int
+    LENGTH_FIELD_NUMBER: _builtins.int
+    CREATED_AT_FIELD_NUMBER: _builtins.int
+    container_blob_uuid: _builtins.str
+    namespace: _builtins.str
+    name: _builtins.str
+    member_blob_uuid: _builtins.str
+    offset: _builtins.int
+    length: _builtins.int
+    created_at: _builtins.float
+    """Unix timestamp"""
+    def __init__(
+        self,
+        *,
+        container_blob_uuid: _builtins.str = ...,
+        namespace: _builtins.str = ...,
+        name: _builtins.str = ...,
+        member_blob_uuid: _builtins.str = ...,
+        offset: _builtins.int = ...,
+        length: _builtins.int = ...,
+        created_at: _builtins.float = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["container_blob_uuid", b"container_blob_uuid", "created_at", b"created_at", "length", b"length", "member_blob_uuid", b"member_blob_uuid", "name", b"name", "namespace", b"namespace", "offset", b"offset"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___BlobEntry: _TypeAlias = BlobEntry  # noqa: Y015
+
+@_typing.final
+class BlobChunk(_message.Message):
+    """One run of a composite blob's bytes which is stored as another blob."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BLOB_UUID_FIELD_NUMBER: _builtins.int
+    OFFSET_FIELD_NUMBER: _builtins.int
+    LENGTH_FIELD_NUMBER: _builtins.int
+    CHUNK_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    blob_uuid: _builtins.str
+    offset: _builtins.int
+    length: _builtins.int
+    chunk_blob_uuid: _builtins.str
+    def __init__(
+        self,
+        *,
+        blob_uuid: _builtins.str = ...,
+        offset: _builtins.int = ...,
+        length: _builtins.int = ...,
+        chunk_blob_uuid: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["blob_uuid", b"blob_uuid", "chunk_blob_uuid", b"chunk_blob_uuid", "length", b"length", "offset", b"offset"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___BlobChunk: _TypeAlias = BlobChunk  # noqa: Y015
+
+@_typing.final
+class GetBlobEntriesRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    CONTAINER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    PAGE_SIZE_FIELD_NUMBER: _builtins.int
+    AFTER_NAME_FIELD_NUMBER: _builtins.int
+    container_blob_uuid: _builtins.str
+    namespace: _builtins.str
+    page_size: _builtins.int
+    """Must be at least 1: there is no unbounded read"""
+    after_name: _builtins.str
+    """Keyset cursor: return names after this one. '' means from the start."""
+    def __init__(
+        self,
+        *,
+        container_blob_uuid: _builtins.str = ...,
+        namespace: _builtins.str = ...,
+        page_size: _builtins.int = ...,
+        after_name: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["after_name", b"after_name", "container_blob_uuid", b"container_blob_uuid", "namespace", b"namespace", "page_size", b"page_size"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetBlobEntriesRequest: _TypeAlias = GetBlobEntriesRequest  # noqa: Y015
+
+@_typing.final
+class GetBlobEntriesReply(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ENTRIES_FIELD_NUMBER: _builtins.int
+    MORE_AVAILABLE_FIELD_NUMBER: _builtins.int
+    more_available: _builtins.bool
+    """The page stopped early, at page_size rows or at the server's byte
+    budget, so it may be shorter than page_size and still not be the last.
+    """
+    @_builtins.property
+    def entries(self) -> _containers.RepeatedCompositeFieldContainer[Global___BlobEntry]:
+        """In ascending byte order of name"""
+
+    def __init__(
+        self,
+        *,
+        entries: _abc.Iterable[Global___BlobEntry] | None = ...,
+        more_available: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["entries", b"entries", "more_available", b"more_available"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetBlobEntriesReply: _TypeAlias = GetBlobEntriesReply  # noqa: Y015
+
+@_typing.final
+class GetBlobContainersRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    MEMBER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    PAGE_SIZE_FIELD_NUMBER: _builtins.int
+    AFTER_CONTAINER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    member_blob_uuid: _builtins.str
+    namespace: _builtins.str
+    page_size: _builtins.int
+    """Must be at least 1: there is no unbounded read"""
+    after_container_blob_uuid: _builtins.str
+    """Keyset cursor: return containers after this one. '' means from the start."""
+    def __init__(
+        self,
+        *,
+        member_blob_uuid: _builtins.str = ...,
+        namespace: _builtins.str = ...,
+        page_size: _builtins.int = ...,
+        after_container_blob_uuid: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["after_container_blob_uuid", b"after_container_blob_uuid", "member_blob_uuid", b"member_blob_uuid", "namespace", b"namespace", "page_size", b"page_size"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetBlobContainersRequest: _TypeAlias = GetBlobContainersRequest  # noqa: Y015
+
+@_typing.final
+class GetBlobContainersReply(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    CONTAINER_BLOB_UUIDS_FIELD_NUMBER: _builtins.int
+    MORE_AVAILABLE_FIELD_NUMBER: _builtins.int
+    more_available: _builtins.bool
+    @_builtins.property
+    def container_blob_uuids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """Each container once, however many names the member has in it."""
+
+    def __init__(
+        self,
+        *,
+        container_blob_uuids: _abc.Iterable[_builtins.str] | None = ...,
+        more_available: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["container_blob_uuids", b"container_blob_uuids", "more_available", b"more_available"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetBlobContainersReply: _TypeAlias = GetBlobContainersReply  # noqa: Y015
+
+@_typing.final
+class CompleteBlobExtractionRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    CONTAINER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    NAME_FIELD_NUMBER: _builtins.int
+    MEMBER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    OFFSET_FIELD_NUMBER: _builtins.int
+    LENGTH_FIELD_NUMBER: _builtins.int
+    BYTES_MULTIPLE_FIELD_NUMBER: _builtins.int
+    MAX_ENTRIES_FIELD_NUMBER: _builtins.int
+    container_blob_uuid: _builtins.str
+    namespace: _builtins.str
+    name: _builtins.str
+    member_blob_uuid: _builtins.str
+    """The blob the caller extracted the bytes into. The reply may name a
+    different one, which means an entry for this exact range already
+    existed and was adopted instead, so this one holds a surplus copy.
+    """
+    offset: _builtins.int
+    length: _builtins.int
+    bytes_multiple: _builtins.int
+    """The byte budget, as a multiple of the container's own size, and the
+    entry cap. Both come from the calling process's configuration, so the
+    database daemon needs no copy of it. 0 disables either.
+    """
+    max_entries: _builtins.int
+    def __init__(
+        self,
+        *,
+        container_blob_uuid: _builtins.str = ...,
+        namespace: _builtins.str = ...,
+        name: _builtins.str = ...,
+        member_blob_uuid: _builtins.str = ...,
+        offset: _builtins.int = ...,
+        length: _builtins.int = ...,
+        bytes_multiple: _builtins.int = ...,
+        max_entries: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bytes_multiple", b"bytes_multiple", "container_blob_uuid", b"container_blob_uuid", "length", b"length", "max_entries", b"max_entries", "member_blob_uuid", b"member_blob_uuid", "name", b"name", "namespace", b"namespace", "offset", b"offset"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___CompleteBlobExtractionRequest: _TypeAlias = CompleteBlobExtractionRequest  # noqa: Y015
+
+@_typing.final
+class CompleteBlobExtractionReply(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SUCCESS_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    COMMITTED_FIELD_NUMBER: _builtins.int
+    MEMBER_BLOB_UUID_FIELD_NUMBER: _builtins.int
+    REUSED_FIELD_NUMBER: _builtins.int
+    FAILING_STAGE_FIELD_NUMBER: _builtins.int
+    BYTES_USED_FIELD_NUMBER: _builtins.int
+    BYTES_LIMIT_FIELD_NUMBER: _builtins.int
+    ENTRIES_USED_FIELD_NUMBER: _builtins.int
+    ENTRIES_LIMIT_FIELD_NUMBER: _builtins.int
+    success: _builtins.bool
+    """The RPC ran; false means an error, see error"""
+    error: _builtins.str
+    committed: _builtins.bool
+    """An entry for this name now names this range"""
+    member_blob_uuid: _builtins.str
+    """The member the entry names, which differs from the request's when an
+    existing entry for the range was adopted.
+    """
+    reused: _builtins.bool
+    """True when it differs: no copy was needed"""
+    failing_stage: _builtins.str
+    """'' when committed. Otherwise which test refused, so a caller can say
+    why without guessing: 'name' (unusable name), 'member' (the member is
+    neither initial nor created, so it was reaped or errored), 'container'
+    (gone mid-copy), 'bytes' (the byte budget), 'entries' (the entry cap)
+    'conflict' (this name already names a different range) or 'range'
+    (the range reaches past the end of the container).
+    """
+    bytes_used: _builtins.int
+    """What the two caps were measured against, whenever the guard ran, for
+    both the refusal detail and an operator deciding what to raise. The
+    used figures are the state before this entry; a limit of 0 under a
+    disabled cap means "not enforced", not "nothing allowed".
+    """
+    bytes_limit: _builtins.int
+    entries_used: _builtins.int
+    entries_limit: _builtins.int
+    def __init__(
+        self,
+        *,
+        success: _builtins.bool = ...,
+        error: _builtins.str = ...,
+        committed: _builtins.bool = ...,
+        member_blob_uuid: _builtins.str = ...,
+        reused: _builtins.bool = ...,
+        failing_stage: _builtins.str = ...,
+        bytes_used: _builtins.int = ...,
+        bytes_limit: _builtins.int = ...,
+        entries_used: _builtins.int = ...,
+        entries_limit: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bytes_limit", b"bytes_limit", "bytes_used", b"bytes_used", "committed", b"committed", "entries_limit", b"entries_limit", "entries_used", b"entries_used", "error", b"error", "failing_stage", b"failing_stage", "member_blob_uuid", b"member_blob_uuid", "reused", b"reused", "success", b"success"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___CompleteBlobExtractionReply: _TypeAlias = CompleteBlobExtractionReply  # noqa: Y015
+
+@_typing.final
+class DeleteBlobEntriesForBlobRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BLOB_UUID_FIELD_NUMBER: _builtins.int
+    blob_uuid: _builtins.str
+    """Deletes the rows naming this blob as container and as member alike."""
+    def __init__(
+        self,
+        *,
+        blob_uuid: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["blob_uuid", b"blob_uuid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DeleteBlobEntriesForBlobRequest: _TypeAlias = DeleteBlobEntriesForBlobRequest  # noqa: Y015
+
+@_typing.final
+class DeleteBlobChunksForBlobRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BLOB_UUID_FIELD_NUMBER: _builtins.int
+    blob_uuid: _builtins.str
+    def __init__(
+        self,
+        *,
+        blob_uuid: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["blob_uuid", b"blob_uuid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DeleteBlobChunksForBlobRequest: _TypeAlias = DeleteBlobChunksForBlobRequest  # noqa: Y015
+
+@_typing.final
+class DeleteBlobEntriesForNamespaceRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    namespace: _builtins.str
+    def __init__(
+        self,
+        *,
+        namespace: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["namespace", b"namespace"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___DeleteBlobEntriesForNamespaceRequest: _TypeAlias = DeleteBlobEntriesForNamespaceRequest  # noqa: Y015

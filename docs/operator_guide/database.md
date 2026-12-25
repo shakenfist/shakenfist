@@ -1889,6 +1889,43 @@ never pruned. The by-target listing (`GET /clusteroperations?target_*`)
 still reports observational operations, with an `observational` key per
 operation.
 
+#### Blob Container Tables
+
+| Table | Purpose |
+|-------|---------|
+| `blob_entries` | Named members of a blob container: a name, in one namespace's view, for a byte range of one blob which is also held as another blob |
+| `blob_chunks` | The ordered list of blobs which make up a composite blob's bytes |
+
+**There is no way to create a row in either table yet**: no API call, client
+command or background job writes one, so expect both to be empty.
+
+A row naming a blob as a member or a chunk
+[counts as a reference to it](../developer_guide/subsystem_internals.md#blob-containers),
+so it keeps that blob from being reaped. Rows are removed as follows:
+
+* An entry goes when either its container blob or its member blob is deleted.
+* A chunk row goes only when the composite blob it describes is deleted.
+* A namespace's entries go when the namespace is *hard* deleted. That is not
+  when you delete the namespace through the API, but when the
+  [deleted-object sweep](#the-deleted-object-sweep) later reaps it. Until
+  then the entries remain, and so do the members they hold alive.
+
+Two settings limit what one namespace may have extracted from one blob, and
+`0` disables either:
+
+| Setting | Default | Limits |
+|---------|---------|--------|
+| `BLOB_EXTRACT_BYTES_MULTIPLE` | 2 | The total size of the members, as a multiple of the container's size. A member with several names is counted once |
+| `BLOB_EXTRACT_MAX_ENTRIES` | 500 | The number of names |
+
+The byte budget is spent permanently for as long as the container lives: there
+is no verb that deletes a single entry, and an entry keeps its member alive, so
+raising the multiple is the only way to give a namespace more room in a
+container short of deleting the container or hard deleting the namespace. A
+blob with no recorded size, or a size of 0, refuses every extraction at the
+`container` or `range` stage whatever the budget setting, so setting
+`BLOB_EXTRACT_BYTES_MULTIPLE` to 0 does not unblock it.
+
 #### Per-Type Static Value Tables
 
 Each concrete object type that is migrated gets its own table for static

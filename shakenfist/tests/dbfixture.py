@@ -138,6 +138,7 @@ class MariaDBTableFixture:
         self._reset_mariadb_tables()
 
         engine = sa.create_engine('sqlite:///:memory:')
+        register_mariadb_collation_shims(engine)
         if json_shims:
             register_mariadb_json_shims(engine)
         built = [getter() for getter in table_getters]
@@ -149,6 +150,20 @@ class MariaDBTableFixture:
                     keys[0].type = sa.Integer()
         built[0].metadata.create_all(engine, tables=built)
         return engine
+
+
+def register_mariadb_collation_shims(engine):
+    """Teach sqlite the MariaDB collations our column definitions name.
+
+    sqlite refuses to create a table naming a collation it does not know.
+    utf8mb4_nopad_bin compares bytes, which for UTF-8 is code point order,
+    which is how Python compares strings. This is enough to build the
+    table; only a live test shows what MariaDB does with the collation.
+    """
+    @sa.event.listens_for(engine, 'connect')
+    def _on_connect(dbapi_connection, _record):
+        dbapi_connection.create_collation(
+            'utf8mb4_nopad_bin', lambda a, b: (a > b) - (a < b))
 
 
 def register_mariadb_json_shims(engine):

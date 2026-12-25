@@ -342,6 +342,31 @@ class MockMariaDB():
         self.mariadb_remove_all_references_from.start()
         self.test_obj.addCleanup(self.mariadb_remove_all_references_from.stop)
 
+        # Blob container entries and chunks. This double stores no entry
+        # or chunk rows, because nothing writes one through it, so these
+        # answer no rows removed; they exist so that a blob or namespace
+        # hard delete in a mock backed test does not reach a real engine.
+        self.mariadb_delete_blob_entries_for_blob = mock.patch(
+            'shakenfist.mariadb.delete_blob_entries_for_blob',
+            side_effect=lambda blob_uuid: 0)
+        self.mariadb_delete_blob_entries_for_blob.start()
+        self.test_obj.addCleanup(
+            self.mariadb_delete_blob_entries_for_blob.stop)
+
+        self.mariadb_delete_blob_chunks_for_blob = mock.patch(
+            'shakenfist.mariadb.delete_blob_chunks_for_blob',
+            side_effect=lambda blob_uuid: 0)
+        self.mariadb_delete_blob_chunks_for_blob.start()
+        self.test_obj.addCleanup(
+            self.mariadb_delete_blob_chunks_for_blob.stop)
+
+        self.mariadb_delete_blob_entries_for_namespace = mock.patch(
+            'shakenfist.mariadb.delete_blob_entries_for_namespace',
+            side_effect=lambda namespace: 0)
+        self.mariadb_delete_blob_entries_for_namespace.start()
+        self.test_obj.addCleanup(
+            self.mariadb_delete_blob_entries_for_namespace.stop)
+
         # Mock MariaDB Node operations
         self.mariadb_create_node = mock.patch(
             'shakenfist.mariadb.create_node',

@@ -209,6 +209,37 @@ service DatabaseService {
   rpc DeleteArtifactIndex (DeleteArtifactIndexRequest) returns (StatusReply) {}
   rpc DeleteAllArtifactIndexes (DeleteAllArtifactIndexesRequest) returns (DeleteCountReply) {}
 
+  // Blob Entry Listing Operations (MariaDB)
+  // Keyset paged reads of the named members of blob containers.
+  rpc GetBlobEntries (GetBlobEntriesRequest) returns (GetBlobEntriesReply) {}
+  rpc GetBlobContainers (GetBlobContainersRequest) returns (GetBlobContainersReply) {}
+
+  // Blob Entry Commit (MariaDB)
+  // Record a named member of a blob container, atomically: the member's
+  // state transition, the write lock that orders this against the
+  // container's deletion, the budget guard and the entry row are one
+  // transaction. Composed here rather than in Python, for the same reason
+  // as AdmitInstancePlacement: a guard taken in one call and a row written
+  // in another is not a guard. The budget configuration rides in on the
+  // request, so the database daemon needs no copy of it. The caller
+  // records any state event from the reply fields; sf-database emits none.
+  // Authorises nothing it is handed: the container, namespace and member
+  // are trusted as given, so the caller must resolve the container through
+  // the requester's visibility and name only a member it created, and must
+  // never take the caps or those identifiers from a request body.
+  rpc CompleteBlobExtraction (CompleteBlobExtractionRequest) returns (CompleteBlobExtractionReply) {}
+
+  // Blob Entry and Chunk Deletion (MariaDB)
+  // An entry names two blobs and dies with either of them: the container
+  // whose view the name lives in, and the member holding the named bytes.
+  // A chunk row belongs to the blob whose bytes it describes. Entries also
+  // die with the namespace whose view their name belongs to, because a
+  // namespace name can be reused once its row goes and the next owner of
+  // the name must not inherit the old one's entries.
+  rpc DeleteBlobEntriesForBlob (DeleteBlobEntriesForBlobRequest) returns (DeleteCountReply) {}
+  rpc DeleteBlobChunksForBlob (DeleteBlobChunksForBlobRequest) returns (DeleteCountReply) {}
+  rpc DeleteBlobEntriesForNamespace (DeleteBlobEntriesForNamespaceRequest) returns (DeleteCountReply) {}
+
   // NetworkInterface Operations (MariaDB)
   // These manage NetworkInterface static values in MariaDB.
   rpc CreateNetworkInterface (CreateNetworkInterfaceRequest) returns (StatusReply) {}
@@ -3708,4 +3739,109 @@ message ReleaseNamespaceClaimHoldsReply {
   // per-dimension drift the clamp erased. Empty when nothing clamped, or
   // when the reply came from an sf-database predating the field.
   repeated CapacityClampDetail clamps = 5;
+}
+
+// Blob Entry and Chunk Operations (MariaDB)
+
+// One named member of a blob container, in one namespace's view.
+message BlobEntry {
+  string container_blob_uuid = 1;
+  string namespace = 2;
+  string name = 3;
+  string member_blob_uuid = 4;
+  uint64 offset = 5;
+  uint64 length = 6;
+  double created_at = 7;      // Unix timestamp
+}
+
+// One run of a composite blob's bytes which is stored as another blob.
+message BlobChunk {
+  string blob_uuid = 1;
+  uint64 offset = 2;
+  uint64 length = 3;
+  string chunk_blob_uuid = 4;
+}
+
+message GetBlobEntriesRequest {
+  string container_blob_uuid = 1;
+  string namespace = 2;
+  uint32 page_size = 3;       // Must be at least 1: there is no unbounded read
+  // Keyset cursor: return names after this one. '' means from the start.
+  string after_name = 4;
+}
+
+message GetBlobEntriesReply {
+  repeated BlobEntry entries = 1;   // In ascending byte order of name
+  // The page stopped early, at page_size rows or at the server's byte
+  // budget, so it may be shorter than page_size and still not be the last.
+  bool more_available = 2;
+}
+
+message GetBlobContainersRequest {
+  string member_blob_uuid = 1;
+  string namespace = 2;
+  uint32 page_size = 3;       // Must be at least 1: there is no unbounded read
+  // Keyset cursor: return containers after this one. '' means from the start.
+  string after_container_blob_uuid = 4;
+}
+
+message GetBlobContainersReply {
+  // Each container once, however many names the member has in it.
+  repeated string container_blob_uuids = 1;
+  bool more_available = 2;
+}
+
+message CompleteBlobExtractionRequest {
+  string container_blob_uuid = 1;
+  string namespace = 2;
+  string name = 3;
+  // The blob the caller extracted the bytes into. The reply may name a
+  // different one, which means an entry for this exact range already
+  // existed and was adopted instead, so this one holds a surplus copy.
+  string member_blob_uuid = 4;
+  uint64 offset = 5;
+  uint64 length = 6;
+  // The byte budget, as a multiple of the container's own size, and the
+  // entry cap. Both come from the calling process's configuration, so the
+  // database daemon needs no copy of it. 0 disables either.
+  uint32 bytes_multiple = 7;
+  uint32 max_entries = 8;
+}
+
+message CompleteBlobExtractionReply {
+  bool success = 1;             // The RPC ran; false means an error, see error
+  string error = 2;
+  bool committed = 3;           // An entry for this name now names this range
+  // The member the entry names, which differs from the request's when an
+  // existing entry for the range was adopted.
+  string member_blob_uuid = 4;
+  bool reused = 5;              // True when it differs: no copy was needed
+  // '' when committed. Otherwise which test refused, so a caller can say
+  // why without guessing: 'name' (unusable name), 'member' (the member is
+  // neither initial nor created, so it was reaped or errored), 'container'
+  // (gone mid-copy), 'bytes' (the byte budget), 'entries' (the entry cap)
+  // 'conflict' (this name already names a different range) or 'range'
+  // (the range reaches past the end of the container).
+  string failing_stage = 6;
+  // What the two caps were measured against, whenever the guard ran, for
+  // both the refusal detail and an operator deciding what to raise. The
+  // used figures are the state before this entry; a limit of 0 under a
+  // disabled cap means "not enforced", not "nothing allowed".
+  uint64 bytes_used = 7;
+  uint64 bytes_limit = 8;
+  uint32 entries_used = 9;
+  uint32 entries_limit = 10;
+}
+
+message DeleteBlobEntriesForBlobRequest {
+  // Deletes the rows naming this blob as container and as member alike.
+  string blob_uuid = 1;
+}
+
+message DeleteBlobChunksForBlobRequest {
+  string blob_uuid = 1;
+}
+
+message DeleteBlobEntriesForNamespaceRequest {
+  string namespace = 1;
 }

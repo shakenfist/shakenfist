@@ -1161,7 +1161,8 @@ value raises `ValueError` rather than being stored.
 
 This replaces the legacy `ref_count` and `locations` blob attributes with a
 queryable, auditable reference system. Blob reference counts are computed
-dynamically from this table via `mariadb.count_references_to()`. Blob locations
+dynamically via `mariadb.count_references_to()`, from this table and the two
+[blob container](#blob-containers) tables. Blob locations
 are queried via `mariadb.get_references_to()` filtered by `BLOB_LOCATION`.
 
 A `disk` reference is written twice, from two different structures, and
@@ -1190,9 +1191,12 @@ transition (`Blob._state_update()`), because several paths delete a blob by
 assigning `STATE_DELETED` directly. A blob's hard delete repeats the removal
 as a backstop for blobs deleted before that was the case: it is the first of
 the blob's entries in `mariadb.HARD_DELETE_BATCH_FUNCTIONS`, so the batch,
-its per-call fallback and the deleted-object sweep all make it. Anything new
-a blob comes to hold (container members, chunks) has to be cleared in
-`Blob._remove_references_held()` and in those batch entries too.
+its per-call fallback and the deleted-object sweep all make it. A blob's
+[container entries and chunk rows](#blob-containers) are cleared in the same
+two places, as anything else a blob comes to hold has to be:
+`Blob._remove_references_held()` on the transition to deleted, and the
+`ObjectType.BLOB` tuple in `mariadb.HARD_DELETE_BATCH_FUNCTIONS` as the
+backstop. Member reuse crosses namespace boundaries by design.
 
 ### What stops a reaper deleting work in flight
 
@@ -1372,6 +1376,49 @@ placement-writing methods.
 The `last_active` column is updated whenever a reference is observed to still
 be valid (e.g., when a node's cleaner daemon calls `observe()` on local blobs).
 This enables detection of stale references for cleanup.
+
+## Blob containers
+
+A blob can hold other blobs, recorded in two tables. Nothing a user or
+operator can run creates a row in either yet.
+
+An **entry** (`blob_entries`) says that a byte range of one blob, the
+*container*, is available under a name as another blob, the *member*, in one
+namespace's view. Its key is `(container_blob_uuid, namespace, name)`. A
+**chunk** (`blob_chunks`) says that a run of a composite blob's bytes,
+starting at an offset, is another blob. Its key is `(blob_uuid, offset)`.
+Nothing writes a chunk row.
+
+They are separate tables because they share only their arithmetic. Entries
+*describe* bytes which already exist, so gaps and overlaps are ordinary, and
+their identity is a name which belongs to a namespace. Chunks *define* what a
+blob's bytes are, so they must tile it exactly, and they have no namespace or
+name. One primary key cannot serve both.
+
+`blob_chunks` is built from its model, `BlobChunk`. `blob_entries` is built by
+hand in `mariadb.py`, and `BlobEntry` is only a DTO, because `name` needs a
+collation which `pydantic_to_sqlalchemy_table()` cannot express: names are
+compared as bytes, so case and trailing spaces are significant.
+`_get_blob_entries_table()` explains the collations and indexes.
+
+An entry's member and a chunk row's `chunk_blob_uuid` are references to a
+blob. An entry's container is not, or no container with entries could ever be
+reaped. `_direct_count_references_to()` is the only place the reference sum
+may be computed: do not add a term in a reaper, daemon or API handler. A
+gateway then answers with a complete count whatever version the caller runs,
+and every term raises on failure rather than
+[reading as zero](#what-stops-a-reaper-deleting-work-in-flight).
+
+`sf-database` writes an entry in one transaction, the `CompleteBlobExtraction`
+RPC, which also moves the member to `created` and enforces the per-namespace
+limits. Its statement order matters; see
+[the guarded `UPDATE` rules](standards.md#a-guarded-update-must-be-the-transactions-first-statement).
+The listings of a container's entries, and of the containers holding a member,
+are paged. An empty name in the entries cursor means "from the start", which is
+why an entry cannot have an empty name.
+
+For when rows are removed and the settings which bound them, see
+[the operator's view](../operator_guide/database.md#blob-container-tables).
 
 ## The sidechannel executor and its reaper
 

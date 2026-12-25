@@ -88,7 +88,7 @@
 127 27 shakenfist/instance.py
 17 17 shakenfist/managed_executables/dnsmasq.py
 16 16 shakenfist/mapping_rule.py
-1377 87 shakenfist/mariadb.py
+1420 87 shakenfist/mariadb.py
 41 41 shakenfist/mariadb_hard_delete.py
 61 61 shakenfist/namespace.py
 36 36 shakenfist/namespace_claim.py

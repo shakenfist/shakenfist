@@ -180,6 +180,17 @@ REPLY_FIELD_BOUNDS: dict[str, str] = {
         'and the request has no filters at all. Issuers are operator '
         'configuration, but no schema or enumeration caps how many an '
         'operator may create',
+    'GetBlobContainersReply.container_blob_uuids':
+        'bounded: GetBlobContainersRequest.page_size, clamped to '
+        'BLOB_ENTRY_PAGE_MAX_ROWS and refused below 1, caps the page and '
+        'more_available says whether to ask again with '
+        'after_container_blob_uuid as the keyset cursor',
+    'GetBlobEntriesReply.entries':
+        'bounded: GetBlobEntriesRequest.page_size, clamped to '
+        'BLOB_ENTRY_PAGE_MAX_ROWS and refused below 1, caps the page, as '
+        'does the BLOB_ENTRY_PAGE_NAME_BYTES budget on names, and '
+        'more_available says whether to ask again with after_name as the '
+        'keyset cursor',
     'GetBlobHashesReply.hashes':
         'unbounded: #3638 -- GetStaleBlobHashes shares this message and '
         'asks for every hash older than a timestamp cluster-wide, so '

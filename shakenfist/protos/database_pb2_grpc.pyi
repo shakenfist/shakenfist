@@ -226,6 +226,33 @@ class DatabaseServiceStub:
     GetAllArtifactIndexes: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetAllArtifactIndexesRequest, _database_pb2.GetAllArtifactIndexesReply]
     DeleteArtifactIndex: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteArtifactIndexRequest, _database_pb2.StatusReply]
     DeleteAllArtifactIndexes: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteAllArtifactIndexesRequest, _database_pb2.DeleteCountReply]
+    GetBlobEntries: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetBlobEntriesRequest, _database_pb2.GetBlobEntriesReply]
+    """Blob Entry Listing Operations (MariaDB)
+    Keyset paged reads of the named members of blob containers.
+    """
+    GetBlobContainers: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetBlobContainersRequest, _database_pb2.GetBlobContainersReply]
+    CompleteBlobExtraction: _grpc.UnaryUnaryMultiCallable[_database_pb2.CompleteBlobExtractionRequest, _database_pb2.CompleteBlobExtractionReply]
+    """Blob Entry Commit (MariaDB)
+    Record a named member of a blob container, atomically: the member's
+    state transition, the write lock that orders this against the
+    container's deletion, the budget guard and the entry row are one
+    transaction. Composed here rather than in Python, for the same reason
+    as AdmitInstancePlacement: a guard taken in one call and a row written
+    in another is not a guard. The budget configuration rides in on the
+    request, so the database daemon needs no copy of it. The caller
+    records any state event from the reply fields; sf-database emits none.
+    """
+    DeleteBlobEntriesForBlob: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForBlobRequest, _database_pb2.DeleteCountReply]
+    """Blob Entry and Chunk Deletion (MariaDB)
+    An entry names two blobs and dies with either of them: the container
+    whose view the name lives in, and the member holding the named bytes.
+    A chunk row belongs to the blob whose bytes it describes. Entries also
+    die with the namespace whose view their name belongs to, because a
+    namespace name can be reused once its row goes and the next owner of
+    the name must not inherit the old one's entries.
+    """
+    DeleteBlobChunksForBlob: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobChunksForBlobRequest, _database_pb2.DeleteCountReply]
+    DeleteBlobEntriesForNamespace: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForNamespaceRequest, _database_pb2.DeleteCountReply]
     CreateNetworkInterface: _grpc.UnaryUnaryMultiCallable[_database_pb2.CreateNetworkInterfaceRequest, _database_pb2.StatusReply]
     """NetworkInterface Operations (MariaDB)
     These manage NetworkInterface static values in MariaDB.
@@ -684,6 +711,33 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     GetAllArtifactIndexes: _aio.UnaryUnaryMultiCallable[_database_pb2.GetAllArtifactIndexesRequest, _database_pb2.GetAllArtifactIndexesReply]  # type: ignore[assignment]
     DeleteArtifactIndex: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteArtifactIndexRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     DeleteAllArtifactIndexes: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteAllArtifactIndexesRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
+    GetBlobEntries: _aio.UnaryUnaryMultiCallable[_database_pb2.GetBlobEntriesRequest, _database_pb2.GetBlobEntriesReply]  # type: ignore[assignment]
+    """Blob Entry Listing Operations (MariaDB)
+    Keyset paged reads of the named members of blob containers.
+    """
+    GetBlobContainers: _aio.UnaryUnaryMultiCallable[_database_pb2.GetBlobContainersRequest, _database_pb2.GetBlobContainersReply]  # type: ignore[assignment]
+    CompleteBlobExtraction: _aio.UnaryUnaryMultiCallable[_database_pb2.CompleteBlobExtractionRequest, _database_pb2.CompleteBlobExtractionReply]  # type: ignore[assignment]
+    """Blob Entry Commit (MariaDB)
+    Record a named member of a blob container, atomically: the member's
+    state transition, the write lock that orders this against the
+    container's deletion, the budget guard and the entry row are one
+    transaction. Composed here rather than in Python, for the same reason
+    as AdmitInstancePlacement: a guard taken in one call and a row written
+    in another is not a guard. The budget configuration rides in on the
+    request, so the database daemon needs no copy of it. The caller
+    records any state event from the reply fields; sf-database emits none.
+    """
+    DeleteBlobEntriesForBlob: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForBlobRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
+    """Blob Entry and Chunk Deletion (MariaDB)
+    An entry names two blobs and dies with either of them: the container
+    whose view the name lives in, and the member holding the named bytes.
+    A chunk row belongs to the blob whose bytes it describes. Entries also
+    die with the namespace whose view their name belongs to, because a
+    namespace name can be reused once its row goes and the next owner of
+    the name must not inherit the old one's entries.
+    """
+    DeleteBlobChunksForBlob: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobChunksForBlobRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
+    DeleteBlobEntriesForNamespace: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForNamespaceRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
     CreateNetworkInterface: _aio.UnaryUnaryMultiCallable[_database_pb2.CreateNetworkInterfaceRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     """NetworkInterface Operations (MariaDB)
     These manage NetworkInterface static values in MariaDB.
@@ -1887,6 +1941,69 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
     def DeleteAllArtifactIndexes(
         self,
         request: _database_pb2.DeleteAllArtifactIndexesRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.DeleteCountReply, _abc.Awaitable[_database_pb2.DeleteCountReply]]: ...
+
+    @_abc_1.abstractmethod
+    def GetBlobEntries(
+        self,
+        request: _database_pb2.GetBlobEntriesRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.GetBlobEntriesReply, _abc.Awaitable[_database_pb2.GetBlobEntriesReply]]:
+        """Blob Entry Listing Operations (MariaDB)
+        Keyset paged reads of the named members of blob containers.
+        """
+
+    @_abc_1.abstractmethod
+    def GetBlobContainers(
+        self,
+        request: _database_pb2.GetBlobContainersRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.GetBlobContainersReply, _abc.Awaitable[_database_pb2.GetBlobContainersReply]]: ...
+
+    @_abc_1.abstractmethod
+    def CompleteBlobExtraction(
+        self,
+        request: _database_pb2.CompleteBlobExtractionRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.CompleteBlobExtractionReply, _abc.Awaitable[_database_pb2.CompleteBlobExtractionReply]]:
+        """Blob Entry Commit (MariaDB)
+        Record a named member of a blob container, atomically: the member's
+        state transition, the write lock that orders this against the
+        container's deletion, the budget guard and the entry row are one
+        transaction. Composed here rather than in Python, for the same reason
+        as AdmitInstancePlacement: a guard taken in one call and a row written
+        in another is not a guard. The budget configuration rides in on the
+        request, so the database daemon needs no copy of it. The caller
+        records any state event from the reply fields; sf-database emits none.
+        """
+
+    @_abc_1.abstractmethod
+    def DeleteBlobEntriesForBlob(
+        self,
+        request: _database_pb2.DeleteBlobEntriesForBlobRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.DeleteCountReply, _abc.Awaitable[_database_pb2.DeleteCountReply]]:
+        """Blob Entry and Chunk Deletion (MariaDB)
+        An entry names two blobs and dies with either of them: the container
+        whose view the name lives in, and the member holding the named bytes.
+        A chunk row belongs to the blob whose bytes it describes. Entries also
+        die with the namespace whose view their name belongs to, because a
+        namespace name can be reused once its row goes and the next owner of
+        the name must not inherit the old one's entries.
+        """
+
+    @_abc_1.abstractmethod
+    def DeleteBlobChunksForBlob(
+        self,
+        request: _database_pb2.DeleteBlobChunksForBlobRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.DeleteCountReply, _abc.Awaitable[_database_pb2.DeleteCountReply]]: ...
+
+    @_abc_1.abstractmethod
+    def DeleteBlobEntriesForNamespace(
+        self,
+        request: _database_pb2.DeleteBlobEntriesForNamespaceRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_database_pb2.DeleteCountReply, _abc.Awaitable[_database_pb2.DeleteCountReply]]: ...
 

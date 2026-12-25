@@ -31,6 +31,24 @@ NAMESPACE_NAME_MAX_LENGTH = 63
 OBJECT_KEY_MAX_LENGTH = NAMESPACE_NAME_MAX_LENGTH
 
 
+# How long a blob entry's name may be. The name is the last component
+# of a primary key whose others are a CHAR(32) uuid and a namespace, and
+# at utf8mb4 a character costs four index key bytes, so the three spend
+# 2,428 of InnoDB's 3,072 byte limit. 673 characters would be exactly
+# the limit and is therefore the wrong number: a key on the limit cannot
+# have any column widened afterwards without being dropped and rebuilt
+# on a populated table. This leaves 644 bytes, five more uuid columns of
+# headroom, and covers the 256 bytes a ustar member path can reach.
+#
+# It is deliberately short of a 1,024 byte object store key: no VARCHAR
+# shape reaches that inside this key, since 1,024 utf8mb4 characters
+# cost 4,096 bytes alone. Such a key wants its own table.
+#
+# Both the entry model and the hand-built table in shakenfist.mariadb
+# read this, so the declaration and the column cannot drift.
+BLOB_ENTRY_NAME_MAX_LENGTH = 512
+
+
 # Lease length on cluster locks (seconds). Holders refresh every third
 # of this while alive; if a holder dies, the row's lease lapses and
 # another candidate may steal it. Lives here rather than alongside the

@@ -343,10 +343,15 @@ These were leanings from the discussion that produced this placeholder. Phase
    reaper deleting a blob with a cluster operation pending against it, which
    is the 300-second window an in-flight extraction would fall into.
 
-   #5181 is a **prerequisite** of this plan's phase 2 rather than a
+   #5181 was a **prerequisite** of this plan's phase 2 rather than a
    neighbour of it, per `D28`: every argument that the rolling-upgrade
-   hazard is narrow assumes a count of zero means zero. If #5181 has not
-   landed when phase 2 starts, phase 2's first commit is that fix.
+   hazard is narrow assumes a count of zero means zero. It is discharged --
+   PR #5189 merged as `b3be88cde3`, `_direct_count_references_to` now raises
+   `DatabaseUnavailable` (`mariadb.py:9807-9867`) and the servicer answers
+   UNAVAILABLE or INTERNAL (`daemons/database/main.py:1917-1968`) -- so
+   phase 2 inherits the obligation rather than the fix: its entry and chunk
+   count terms must sit inside that same raise-rather-than-return-zero
+   handling.
 8. **Capability `blob-extract`.** *Confirmed, and narrowed.* Clients detect
    support and fall back: the OVA plugin keeps today's per-disk upload,
    without entries, against a server that does not offer it. `D29` narrows
@@ -567,7 +572,10 @@ where a question's own framing turned out to be wrong, that is said.
     state row with `FOR UPDATE` (a snapshot read would see a container
     another transaction has already deleted), and whose third inserts the
     entry. Two residual windows are named rather than waved at, and the
-    queue-latency one is #5182's to close.
+    queue-latency one was #5182's to close. It is closed, by PR #5188
+    (`5cb00491b1`): a blob that is the target of a pending mutating
+    operation is no longer reaped
+    (`daemons/cluster/main.py:552`, `scheduled_tasks.py:706-733`).
 11. **What limits extraction?** Any reader of a container may extract
     from it, and until chunking lands every extraction is a full copy.
     One caller could ask for the same 10 GB range under many names, or
@@ -613,11 +621,12 @@ where a question's own framing turned out to be wrong, that is said.
 >    ([#4559](https://github.com/shakenfist/shakenfist/issues/4559), fixed by
 >    PR #4803), and phase 0's `D7` moves the failed-count fix out of this plan
 >    entirely into
->    [#5181](https://github.com/shakenfist/shakenfist/issues/5181). What
->    remains is the entries table's own garbage collection, which is phase 2's
->    deletion work, so this phase dissolves into phase 2 rather than being
->    planned. #5181 is a prerequisite of phase 2 (sketch point 7), and if it
->    has not landed by then, phase 2's first commit is that fix.
+>    [#5181](https://github.com/shakenfist/shakenfist/issues/5181), which was
+>    fixed by PR #5189 and is on `develop`. What remains is the entries
+>    table's own garbage collection, which is phase 2's deletion work, so this
+>    phase dissolves into phase 2 rather than being planned. #5181 was a
+>    prerequisite of phase 2 (sketch point 7) and is discharged, so phase 2
+>    starts on its own first commit.
 > 2. The two tables of `D10`, their three-layer access functions, `ref_count`
 >    integration, and deletion. Specifically: `blob_entries` hand-built with
 >    its own `_check_table_limits()` call and `blob_chunks` builder-made,
@@ -661,8 +670,18 @@ where a question's own framing turned out to be wrong, that is said.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 0. Decisions pass | [phase 0](PLAN-blob-containers-phase-00-decisions.md) | In progress | — |
-| (later phases) | _to be created_ | Not started | — |
+| 0. Decisions pass | [phase 0](PLAN-blob-containers-phase-00-decisions.md) | Complete | 0212701d0b (#5184) |
+| 1. Garbage-collection groundwork | — | Superseded | — |
+| 2. The entries and chunks tables | [phase 2](PLAN-blob-containers-phase-02-tables.md) | In progress | — |
+| 3. Extraction and `Blob.from_range()` | _to be created_ | Not started | — |
+| 4. The REST API and the client | _to be created_ | Not started | — |
+| 5. The OVA plugin | _to be created_ | Not started | — |
+| 6. Push audit | _to be created_ | Not started | — |
+
+Phase 1 is `Superseded` rather than `Abandoned` because its scope was done
+rather than dropped: #4558 by PR #4609, #4559 by PR #4803, and the failed-count
+fix by PR #5189 under `D7`. What was left of it is phase 2's deletion work, so
+phase 2 is what replaced it.
 
 The `Merged` column records what put each phase on `develop`: the merge commit
 of its pull request, or an explicit `first..last` range where the phase landed
@@ -707,9 +726,10 @@ We will know this plan has been successfully implemented when:
   byte budget and entry cap with a 403 and a published stage, and the
   outstanding-operation cap with a 429.
 * A failed reference count never deletes a blob, and a test proves it. That
-  is [#5181](https://github.com/shakenfist/shakenfist/issues/5181)'s to
-  deliver rather than this plan's, and phase 2 must not land the entries
-  table without it.
+  was [#5181](https://github.com/shakenfist/shakenfist/issues/5181)'s to
+  deliver rather than this plan's, and it has delivered it (PR #5189). Phase
+  2's own count terms must raise on failure in the same way rather than
+  returning zero.
 * The rolling-upgrade contract holds, and is stated as `D28`'s table states
   it: an old reader against a new gateway, a new gateway against an
   un-migrated schema, and a new sf-api against a single old gateway are
@@ -745,6 +765,14 @@ We will know this plan has been successfully implemented when:
 * **A client that hashes members while it uploads,** so that the server need
   not re-read a member to checksum it. This is worth designing together with
   the blob storage roadmap's checksum handling under chunking.
+* **A completeness marker on a container,** deferred by phase 0's `D23`,
+  which records the four triggers that would bring it back. Nothing stores
+  whether every member of a container has been extracted, so a reader cannot
+  tell a partial extraction from a complete one.
+* **Rate limiting extraction,** deferred by phase 0's `D26` with its
+  mechanism and its trigger named. `D26`'s byte budget and entry cap bound
+  what one namespace can store per container; neither bounds the rate at
+  which it asks.
 
 ### Bugs fixed during this work
 
@@ -761,7 +789,9 @@ Phase 0 filed two more, and `D7` keeps both fixes outside this plan:
 [#5181](https://github.com/shakenfist/shakenfist/issues/5181) (a failed blob
 reference count reads as zero, so the reapers delete the blob) and
 [#5182](https://github.com/shakenfist/shakenfist/issues/5182) (the reapers
-delete a blob with a cluster operation pending against it). Phase 0 also
+delete a blob with a cluster operation pending against it). Both are now
+fixed and on `develop`, by PR #5189 (`b3be88cde3`) and PR #5188
+(`5cb00491b1`) respectively. Phase 0 also
 recorded four findings it deliberately did not fix and no plan owns: the
 cross-namespace disclosure on `GET /blobs/<uuid>`, the upload conversion
 holding the artifact lock for six times the gunicorn worker's own timeout,

@@ -161,6 +161,8 @@ EXPECTED_TABLE_NAMES = sorted([
     'blob_hashes',
     'blob_transfers',
     'blob_attributes',
+    'blob_entries',
+    'blob_chunks',
     'nodes',
     'node_attributes',
     'namespaces',

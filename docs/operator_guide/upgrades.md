@@ -604,6 +604,27 @@ upgraded gateway and may log a failed `CreateClusterOperationTarget` call.
 This is expected and harmless: the row was already written by the enqueue,
 and the caller ignores the result.
 
+#### blob_entries and blob_chunks at version 1
+
+This creates two new, empty [blob container tables](database.md#blob-container-tables).
+No existing table changes and no data moves, so the migration is online, and
+re-running it does nothing.
+
+Run `sf-ctl ensure-mariadb-schema` before rolling the daemons. A new
+`sf-database` refuses to start against a database without these tables. An
+older `sf-database` is unaffected by their presence, because it does not read
+them. The usual rule to
+[upgrade `sf-database` before the rest of the tier](#upgrade-sf-database-before-the-rest-of-the-tier)
+applies.
+
+If you run more than one `sf-database` gateway, there is also a window between
+gateways while they are being rolled. An older gateway's reference count does
+not include these tables, so a member blob held only by an entry which a newer
+gateway wrote would look unused to it, and could be deleted. Nothing in this
+release writes an entry through any supported interface, so no action is needed
+beyond finishing the gateway roll. Every gateway must be on a release which
+counts these tables before anything writes to them.
+
 #### namespace_attributes v2 to v3
 
 The v3 migration drops the legacy `keys` JSON column. Namespace keys have

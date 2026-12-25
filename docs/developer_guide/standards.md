@@ -210,23 +210,28 @@ still on 10.11, where it defaults OFF). Under it, a REPEATABLE READ
 transaction whose read view was established by a plain `SELECT` does
 not block and re-evaluate a later `UPDATE` whose target row has moved
 since — it aborts the whole transaction with ER_CHECKREAD (1020). When
-the guarded `UPDATE` is instead the transaction's *first* statement, the
-read view is established by the DML itself, there is no stale-snapshot
-window, and a contending writer
-blocks on the row lock and then re-evaluates its `WHERE`, which is the
-behaviour every guarded-counter design in `shakenfist/mariadb.py`
+the guarded `UPDATE` is instead the transaction's *first* statement there
+is no read view yet for it to be stale against: what opens one is the
+first plain `SELECT`, and neither a DML statement nor a locking read pins
+a snapshot. There is then no stale-snapshot window, and a contending
+writer blocks on the row lock and then re-evaluates its `WHERE`, which is
+the behaviour every guarded-counter design in `shakenfist/mariadb.py`
 depends on.
 
 So in `_direct_admit_instance_placement()` and
 `_direct_release_instance_placement()` the branch selects and presence
 probes run on a separate autocommit connection *before* `engine.begin()`
-(`_probe_admission_rows()`, `_probe_release_rows()`). Reads that happen
-*after* the transaction's own writes are fine, because those rows are
-already locked by them, and a subquery carried inside a guarded `UPDATE`
-is fine because it is part of the DML that establishes the read view.
-Moving a probe back inside the transaction re-introduces the failure: it
-was measured as 46 of 50 concurrent admissions exhausting the retry
-budget and turning an instance create into an HTTP 500.
+(`_probe_admission_rows()`, `_probe_release_rows()`). Moving a probe back
+inside the transaction re-introduces the failure: it was measured as 46
+of 50 concurrent admissions exhausting the retry budget and turning an
+instance create into an HTTP 500.
+
+A subquery carried inside a guarded `UPDATE` is fine, because it is
+evaluated as part of that DML rather than against a snapshot. A plain
+read placed *after* the transaction's own writes is fine for the rows
+those writes locked, which is the usual case -- but it opens a read view
+where there was none, so it is not automatically safe for rows the
+writes did not lock. That is the second rule below.
 
 The structural regression tests are `SnapshotIsolationInvariantTestCase`
 in `shakenfist/tests/test_mariadb_capacity_admission.py`; the
@@ -237,6 +242,22 @@ variable ON. The `schema_enum_widening` job runs the live modules on a
 CI does enforce this in the merge queue — but not on a pull request,
 where that job does not run. See
 `docs/plans/PLAN-scheduler-reservations-phase-03-primitive.md` step 6a.
+
+**The second rule.** A transaction whose guard is an *aggregate* over
+rows it has not itself written, rather than a `WHERE` clause on the row
+it is writing, depends on where the read view opens. In
+`_direct_complete_blob_extraction()` the capacity guard is a `SELECT`
+whose exactness rests on a write lock taken two statements earlier, so
+*every* plain read in that transaction sits below that lock. Hoisting one
+above it
+pins a snapshot from before the point concurrent commits serialise at,
+and the guard then counts a world the transaction it queued behind had
+not committed into — two commits passing a cap of one, measured against
+MariaDB 11.8 in
+`BlobEntryCommitStatementOrderLiveTestCase` and
+`BlobEntryCommitConcurrencyLiveTestCase`. Adding `FOR UPDATE` to the
+guard does not rescue it, because an aggregate reads its rows through
+subqueries the locking clause does not reach.
 
 Those ordering assertions are per-transaction and were opt-in, so a
 transaction added without one failed nothing on a pull request. They are

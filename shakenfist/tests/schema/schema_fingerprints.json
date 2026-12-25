@@ -103,6 +103,44 @@
     ],
     "version": 1
   },
+  "blob_chunks": {
+    "columns": {
+      "blob_uuid": "CHAR(32) NOT NULL",
+      "chunk_blob_uuid": "CHAR(32) NOT NULL",
+      "length": "BIGINT NOT NULL",
+      "offset": "BIGINT NOT NULL"
+    },
+    "indexes": {
+      "idx_blob_chunks_chunk_blob_uuid": "(chunk_blob_uuid)"
+    },
+    "primary_key": [
+      "blob_uuid",
+      "offset"
+    ],
+    "version": 1
+  },
+  "blob_entries": {
+    "columns": {
+      "container_blob_uuid": "CHAR(32) NOT NULL",
+      "created_at": "DOUBLE NOT NULL",
+      "length": "BIGINT NOT NULL",
+      "member_blob_uuid": "CHAR(32) NOT NULL",
+      "name": "VARCHAR(512) COLLATE utf8mb4_nopad_bin NOT NULL",
+      "namespace": "VARCHAR(63) NOT NULL",
+      "offset": "BIGINT NOT NULL"
+    },
+    "indexes": {
+      "idx_blob_entries_member": "(member_blob_uuid, namespace, container_blob_uuid)",
+      "idx_blob_entries_namespace": "(namespace)",
+      "idx_blob_entries_range": "(container_blob_uuid, offset, length)"
+    },
+    "primary_key": [
+      "container_blob_uuid",
+      "namespace",
+      "name"
+    ],
+    "version": 1
+  },
   "blob_hashes": {
     "columns": {
       "algorithm": "VARCHAR(255) NOT NULL",

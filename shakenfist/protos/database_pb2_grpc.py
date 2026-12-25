@@ -659,6 +659,36 @@ class DatabaseServiceStub:
                 request_serializer=database__pb2.DeleteAllArtifactIndexesRequest.SerializeToString,
                 response_deserializer=database__pb2.DeleteCountReply.FromString,
                 _registered_method=True)
+        self.GetBlobEntries = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/GetBlobEntries',
+                request_serializer=database__pb2.GetBlobEntriesRequest.SerializeToString,
+                response_deserializer=database__pb2.GetBlobEntriesReply.FromString,
+                _registered_method=True)
+        self.GetBlobContainers = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/GetBlobContainers',
+                request_serializer=database__pb2.GetBlobContainersRequest.SerializeToString,
+                response_deserializer=database__pb2.GetBlobContainersReply.FromString,
+                _registered_method=True)
+        self.CompleteBlobExtraction = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/CompleteBlobExtraction',
+                request_serializer=database__pb2.CompleteBlobExtractionRequest.SerializeToString,
+                response_deserializer=database__pb2.CompleteBlobExtractionReply.FromString,
+                _registered_method=True)
+        self.DeleteBlobEntriesForBlob = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/DeleteBlobEntriesForBlob',
+                request_serializer=database__pb2.DeleteBlobEntriesForBlobRequest.SerializeToString,
+                response_deserializer=database__pb2.DeleteCountReply.FromString,
+                _registered_method=True)
+        self.DeleteBlobChunksForBlob = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/DeleteBlobChunksForBlob',
+                request_serializer=database__pb2.DeleteBlobChunksForBlobRequest.SerializeToString,
+                response_deserializer=database__pb2.DeleteCountReply.FromString,
+                _registered_method=True)
+        self.DeleteBlobEntriesForNamespace = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/DeleteBlobEntriesForNamespace',
+                request_serializer=database__pb2.DeleteBlobEntriesForNamespaceRequest.SerializeToString,
+                response_deserializer=database__pb2.DeleteCountReply.FromString,
+                _registered_method=True)
         self.CreateNetworkInterface = channel.unary_unary(
                 '/shakenfist.protos.DatabaseService/CreateNetworkInterface',
                 request_serializer=database__pb2.CreateNetworkInterfaceRequest.SerializeToString,
@@ -2067,6 +2097,60 @@ class DatabaseServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def DeleteAllArtifactIndexes(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetBlobEntries(self, request, context):
+        """Blob Entry Listing Operations (MariaDB)
+        Keyset paged reads of the named members of blob containers.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetBlobContainers(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CompleteBlobExtraction(self, request, context):
+        """Blob Entry Commit (MariaDB)
+        Record a named member of a blob container, atomically: the member's
+        state transition, the write lock that orders this against the
+        container's deletion, the budget guard and the entry row are one
+        transaction. Composed here rather than in Python, for the same reason
+        as AdmitInstancePlacement: a guard taken in one call and a row written
+        in another is not a guard. The budget configuration rides in on the
+        request, so the database daemon needs no copy of it. The caller
+        records any state event from the reply fields; sf-database emits none.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteBlobEntriesForBlob(self, request, context):
+        """Blob Entry and Chunk Deletion (MariaDB)
+        An entry names two blobs and dies with either of them: the container
+        whose view the name lives in, and the member holding the named bytes.
+        A chunk row belongs to the blob whose bytes it describes. Entries also
+        die with the namespace whose view their name belongs to, because a
+        namespace name can be reused once its row goes and the next owner of
+        the name must not inherit the old one's entries.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteBlobChunksForBlob(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteBlobEntriesForNamespace(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -3529,6 +3613,36 @@ def add_DatabaseServiceServicer_to_server(servicer, server):
             'DeleteAllArtifactIndexes': grpc.unary_unary_rpc_method_handler(
                     servicer.DeleteAllArtifactIndexes,
                     request_deserializer=database__pb2.DeleteAllArtifactIndexesRequest.FromString,
+                    response_serializer=database__pb2.DeleteCountReply.SerializeToString,
+            ),
+            'GetBlobEntries': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetBlobEntries,
+                    request_deserializer=database__pb2.GetBlobEntriesRequest.FromString,
+                    response_serializer=database__pb2.GetBlobEntriesReply.SerializeToString,
+            ),
+            'GetBlobContainers': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetBlobContainers,
+                    request_deserializer=database__pb2.GetBlobContainersRequest.FromString,
+                    response_serializer=database__pb2.GetBlobContainersReply.SerializeToString,
+            ),
+            'CompleteBlobExtraction': grpc.unary_unary_rpc_method_handler(
+                    servicer.CompleteBlobExtraction,
+                    request_deserializer=database__pb2.CompleteBlobExtractionRequest.FromString,
+                    response_serializer=database__pb2.CompleteBlobExtractionReply.SerializeToString,
+            ),
+            'DeleteBlobEntriesForBlob': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteBlobEntriesForBlob,
+                    request_deserializer=database__pb2.DeleteBlobEntriesForBlobRequest.FromString,
+                    response_serializer=database__pb2.DeleteCountReply.SerializeToString,
+            ),
+            'DeleteBlobChunksForBlob': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteBlobChunksForBlob,
+                    request_deserializer=database__pb2.DeleteBlobChunksForBlobRequest.FromString,
+                    response_serializer=database__pb2.DeleteCountReply.SerializeToString,
+            ),
+            'DeleteBlobEntriesForNamespace': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteBlobEntriesForNamespace,
+                    request_deserializer=database__pb2.DeleteBlobEntriesForNamespaceRequest.FromString,
                     response_serializer=database__pb2.DeleteCountReply.SerializeToString,
             ),
             'CreateNetworkInterface': grpc.unary_unary_rpc_method_handler(
@@ -7506,6 +7620,168 @@ class DatabaseService:
             target,
             '/shakenfist.protos.DatabaseService/DeleteAllArtifactIndexes',
             database__pb2.DeleteAllArtifactIndexesRequest.SerializeToString,
+            database__pb2.DeleteCountReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetBlobEntries(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/GetBlobEntries',
+            database__pb2.GetBlobEntriesRequest.SerializeToString,
+            database__pb2.GetBlobEntriesReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetBlobContainers(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/GetBlobContainers',
+            database__pb2.GetBlobContainersRequest.SerializeToString,
+            database__pb2.GetBlobContainersReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CompleteBlobExtraction(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/CompleteBlobExtraction',
+            database__pb2.CompleteBlobExtractionRequest.SerializeToString,
+            database__pb2.CompleteBlobExtractionReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteBlobEntriesForBlob(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/DeleteBlobEntriesForBlob',
+            database__pb2.DeleteBlobEntriesForBlobRequest.SerializeToString,
+            database__pb2.DeleteCountReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteBlobChunksForBlob(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/DeleteBlobChunksForBlob',
+            database__pb2.DeleteBlobChunksForBlobRequest.SerializeToString,
+            database__pb2.DeleteCountReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteBlobEntriesForNamespace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/DeleteBlobEntriesForNamespace',
+            database__pb2.DeleteBlobEntriesForNamespaceRequest.SerializeToString,
             database__pb2.DeleteCountReply.FromString,
             options,
             channel_credentials,

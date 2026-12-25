@@ -32,6 +32,7 @@ from shakenfist.schema.operations.node_blob_op \
     import create_and_enqueue as nbo_create_and_enqueue
 from shakenfist.schema.operations.node_blob_op \
     import model_tasks as nbo_tasks
+from shakenfist.baseobject import as_uuid
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import DatabaseBackedObjectWithOperations as dbowo
 from shakenfist.config import config
@@ -746,6 +747,14 @@ class Blob(dbowo):
         # to the blob, not from it, so they are untouched and the replicas
         # are still found and removed.
         mariadb.remove_all_references_from(ObjectType.BLOB, self.uuid)
+
+        # A container entry names two blobs and dies with either: this
+        # blob as the container whose view the name belongs to, or as the
+        # member holding the named bytes; chunk rows are this blob's own
+        # runs. A failed removal is left to the hard delete backstop.
+        blob_uuid = as_uuid(self.uuid)
+        mariadb.delete_blob_entries_for_blob(blob_uuid)
+        mariadb.delete_blob_chunks_for_blob(blob_uuid)
 
     def ensure_local(
             self, instance_object: Any = None, wait_for_other_transfers: bool = True

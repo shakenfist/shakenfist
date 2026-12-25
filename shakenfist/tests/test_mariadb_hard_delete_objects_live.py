@@ -47,6 +47,8 @@ ENSURES = [
     mariadb._ensure_blob_hashes_schema,
     mariadb._ensure_blob_transfers_schema,
     mariadb._ensure_blob_attributes_schema,
+    mariadb._ensure_blob_entries_schema,
+    mariadb._ensure_blob_chunks_schema,
     # namespace_attributes is last of the four: its v2->v3 step drops
     # the legacy keys column which the namespace key migration reads.
     mariadb._ensure_namespaces_schema,
@@ -77,6 +79,7 @@ ENSURES = [
 TEST_TABLES = [
     'object_states', 'ipam_reservations', 'uploads', 'dnsmasq', 'blobs',
     'object_references', 'blob_hashes', 'blob_transfers', 'blob_attributes',
+    'blob_entries', 'blob_chunks',
     'namespaces', 'namespace_attributes', 'namespace_key_attributes',
     'namespace_keys', 'trusted_issuer_attributes',
     'trusted_issuers', 'mapping_rule_attributes', 'mapping_rules', 'artifacts',
