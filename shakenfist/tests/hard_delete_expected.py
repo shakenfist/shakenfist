@@ -80,10 +80,13 @@ EXPECTED_DELETES = {
         'delete_cluster_operation_targets_for_object',
     ),
     # The references-held backstop from issue 4558 and the container
-    # entries and chunks which go with it, then Blob's own rows, then the
-    # targets delete from DatabaseBackedObjectWithOperations.
+    # entries and chunks which go with it, then the references which name
+    # the blob and which only the hard delete removes (issue 5431), then
+    # Blob's own rows, then the targets delete from
+    # DatabaseBackedObjectWithOperations.
     ObjectType.BLOB: (
         'remove_all_references_from',
+        'remove_all_references_to',
         'delete_blob_entries_for_blob',
         'delete_blob_chunks_for_blob',
         'delete_blob_hashes',

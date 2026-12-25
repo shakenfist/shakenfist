@@ -197,6 +197,22 @@ def _remove_all_references_from_objects(
         _uuids_in(table.c.source_uuid, uuids)))
 
 
+def _remove_all_references_to_objects(
+        object_type: ObjectType, uuids: list[str]) -> sa.Delete:
+    """As mariadb._direct_remove_all_references_to(), for many objects.
+
+    The references an object did not hold and so never removed itself.
+    A blob keeps its BLOB_LOCATION rows through the transition to
+    deleted on purpose, because that is how each node's copy is still
+    found and removed, so the hard delete is the only thing left to
+    collect them (issue 5431).
+    """
+    table = mariadb._get_object_references_table()
+    return sa.delete(table).where(sa.and_(
+        table.c.target_object_type == str(object_type),
+        _uuids_in(table.c.target_uuid, uuids)))
+
+
 def _delete_blob_entries_for_blobs(
         object_type: ObjectType, uuids: list[str]) -> sa.Delete:
     """As mariadb._direct_delete_blob_entries_for_blob(), for many blobs.
@@ -263,6 +279,10 @@ HARD_DELETE_STATEMENTS: dict[str, HardDeleteStatement] = {
     'remove_all_references_from': HardDeleteStatement(
         _remove_all_references_from_objects,
         lambda t, u: mariadb.remove_all_references_from(t, u)),
+    # mariadb._direct_remove_all_references_to()
+    'remove_all_references_to': HardDeleteStatement(
+        _remove_all_references_to_objects,
+        lambda t, u: mariadb.remove_all_references_to(t, u)),
     # mariadb._direct_delete_all_artifact_indexes()
     'delete_all_artifact_indexes': HardDeleteStatement(
         _delete_where_uuid_in(mariadb._get_artifact_indexes_table, 'artifact_uuid'),
@@ -416,11 +436,13 @@ HARD_DELETE_BATCH_FUNCTIONS: dict[ObjectType, tuple[str, ...]] = {
     # What a blob removes on its own transition to deleted first -- the
     # references it holds, and the container entries and chunks which
     # name it -- because this is the backstop for one deleted before it
-    # did that, or whose removal failed then (issue 4558). Then Blob's
-    # own rows, then the targets every DatabaseBackedObjectWithOperations
-    # has.
+    # did that, or whose removal failed then (issue 4558). Then the
+    # references which name the blob, which it never removes itself and
+    # so only this collects (issue 5431). Then Blob's own rows, then the
+    # targets every DatabaseBackedObjectWithOperations has.
     ObjectType.BLOB: (
         'remove_all_references_from',
+        'remove_all_references_to',
         'delete_blob_entries_for_blob',
         'delete_blob_chunks_for_blob',
         'delete_blob_hashes',

@@ -379,6 +379,22 @@ That line on its own is routine. A node which has just had a disk
 replaced produces a lot of them, and nothing is wrong beyond the copies
 that disk was holding.
 
+The same loop answers a second kind of "no": a location whose blob has
+been deleted outright and whose database row has since been collected by
+the deleted-object sweep. There is no blob left to record anything
+against, so the location is removed by uuid and the pass logs:
+
+```
+Dropping the location of a deleted blob  blob=<uuid>
+```
+
+That is bookkeeping rather than a loss -- the blob was deleted, and this
+is the record of it going. It appears in a burst the first time a node
+runs this version against a cluster which has accumulated such rows, and
+should then be rare: the hard delete removes the locations with the blob,
+so a new one should only appear if a node was down when its blob was
+deleted.
+
 The second question is the one that matters for a running instance: does
 an instance on this node need a blob which is not here? That question
 has to be asked separately, because dropping the location above also

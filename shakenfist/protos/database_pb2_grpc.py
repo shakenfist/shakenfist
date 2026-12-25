@@ -359,6 +359,11 @@ class DatabaseServiceStub:
                 request_serializer=database__pb2.RemoveAllReferencesFromRequest.SerializeToString,
                 response_deserializer=database__pb2.CountReply.FromString,
                 _registered_method=True)
+        self.RemoveAllReferencesTo = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/RemoveAllReferencesTo',
+                request_serializer=database__pb2.RemoveAllReferencesToRequest.SerializeToString,
+                response_deserializer=database__pb2.CountReply.FromString,
+                _registered_method=True)
         self.UpdateLastActive = channel.unary_unary(
                 '/shakenfist.protos.DatabaseService/UpdateLastActive',
                 request_serializer=database__pb2.UpdateLastActiveRequest.SerializeToString,
@@ -1716,6 +1721,12 @@ class DatabaseServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def RemoveAllReferencesTo(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def UpdateLastActive(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -2126,6 +2137,10 @@ class DatabaseServiceServicer:
         in another is not a guard. The budget configuration rides in on the
         request, so the database daemon needs no copy of it. The caller
         records any state event from the reply fields; sf-database emits none.
+        Authorises nothing it is handed: the container, namespace and member
+        are trusted as given, so the caller must resolve the container through
+        the requester's visibility and name only a member it created, and must
+        never take the caps or those identifiers from a request body.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -3313,6 +3328,11 @@ def add_DatabaseServiceServicer_to_server(servicer, server):
             'RemoveAllReferencesFrom': grpc.unary_unary_rpc_method_handler(
                     servicer.RemoveAllReferencesFrom,
                     request_deserializer=database__pb2.RemoveAllReferencesFromRequest.FromString,
+                    response_serializer=database__pb2.CountReply.SerializeToString,
+            ),
+            'RemoveAllReferencesTo': grpc.unary_unary_rpc_method_handler(
+                    servicer.RemoveAllReferencesTo,
+                    request_deserializer=database__pb2.RemoveAllReferencesToRequest.FromString,
                     response_serializer=database__pb2.CountReply.SerializeToString,
             ),
             'UpdateLastActive': grpc.unary_unary_rpc_method_handler(
@@ -6000,6 +6020,33 @@ class DatabaseService:
             target,
             '/shakenfist.protos.DatabaseService/RemoveAllReferencesFrom',
             database__pb2.RemoveAllReferencesFromRequest.SerializeToString,
+            database__pb2.CountReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RemoveAllReferencesTo(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/RemoveAllReferencesTo',
+            database__pb2.RemoveAllReferencesToRequest.SerializeToString,
             database__pb2.CountReply.FromString,
             options,
             channel_credentials,

@@ -432,10 +432,23 @@ class Blob(dbowo):
 
     def remove_location(self, location: str) -> None:
         """Remove the record that this blob is present on the given node."""
+        Blob.remove_location_reference(location, self.uuid)
+
+    @staticmethod
+    def remove_location_reference(
+            location: str, blob_uuid: Union[str, uuid.UUID]) -> None:
+        """Remove the blob location reference.
+
+        The counterpart of record_location(), and keyed by the blob's
+        uuid alone for the same reason: the row names the blob, not the
+        object. _find_missing_blobs() calls it directly for a location
+        whose blob has been hard deleted, where there is no object left
+        to hydrate and the row is the only thing remaining (issue 5431).
+        """
         mariadb.remove_relationship(
             ObjectType.NODE, location,
             RelationshipType.BLOB_LOCATION, None,
-            ObjectType.BLOB, self.uuid)
+            ObjectType.BLOB, blob_uuid)
 
     @property
     def incomplete_locations(self) -> list[dict[str, Any]]:

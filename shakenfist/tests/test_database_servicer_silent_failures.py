@@ -166,8 +166,12 @@ SILENT_FAILURE_ARMS: dict[str, str] = {
 # Deliberately absent from the registry above, and proven below to set a
 # status instead. GetReferencesTo and GetStaleReferences came with the
 # test; GetUploads followed in #5425, where an empty list read as a node
-# with no uploads and the cleaner deleted its whole upload spool.
-CONVERTED_HANDLERS = ('GetReferencesTo', 'GetStaleReferences', 'GetUploads')
+# with no uploads and the cleaner deleted its whole upload spool;
+# RemoveAllReferencesTo was written converted in #5431, because a hard
+# delete which read count=0 as a clean sweep would go on to delete the
+# object's row and orphan every reference naming it.
+CONVERTED_HANDLERS = ('GetReferencesTo', 'GetStaleReferences', 'GetUploads',
+                      'RemoveAllReferencesTo')
 
 
 def _sets_a_status(node: ast.AST) -> bool:

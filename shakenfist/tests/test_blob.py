@@ -879,6 +879,7 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
         self.db.get_state.return_value = State(
             value='created', update_time=1234567890.0)
         for name in ('get_state', 'set_state', 'remove_all_references_from',
+                     'remove_all_references_to',
                      'delete_blob_entries_for_blob',
                      'delete_blob_chunks_for_blob'):
             patcher = mock.patch(
@@ -990,6 +991,19 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
             'remove_all_references_from',
             mariadb_hard_delete.HARD_DELETE_BATCH_FUNCTIONS[ObjectType.BLOB])
 
+    def test_delete_keeps_the_references_which_name_the_blob(self):
+        # The locations are references to the blob, not from it, and a
+        # deleted blob keeps them: that is how each node's cleaner still
+        # finds the copy on its disk and removes it. They are collected
+        # by the hard delete instead (issue 5431), which is the only
+        # thing which may remove them, and the only thing which does.
+        self.blob.state = blob.Blob.STATE_DELETED
+
+        self.db.remove_all_references_to.assert_not_called()
+        self.assertIn(
+            'remove_all_references_to',
+            mariadb_hard_delete.HARD_DELETE_BATCH_FUNCTIONS[ObjectType.BLOB])
+
     @mock.patch(
         'shakenfist.mariadb.delete_cluster_operation_targets_for_object')
     @mock.patch('shakenfist.blob.Blob.add_event')
@@ -1012,6 +1026,8 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
         self.blob.hard_delete()
 
         self.db.remove_all_references_from.assert_called_once_with(
+            ObjectType.BLOB, str(self.blob.uuid))
+        self.db.remove_all_references_to.assert_called_once_with(
             ObjectType.BLOB, str(self.blob.uuid))
         self.db.delete_blob_entries_for_blob.assert_called_once_with(
             UUID(str(self.blob.uuid)))

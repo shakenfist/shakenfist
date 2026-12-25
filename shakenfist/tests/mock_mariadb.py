@@ -342,6 +342,12 @@ class MockMariaDB():
         self.mariadb_remove_all_references_from.start()
         self.test_obj.addCleanup(self.mariadb_remove_all_references_from.stop)
 
+        self.mariadb_remove_all_references_to = mock.patch(
+            'shakenfist.mariadb.remove_all_references_to',
+            side_effect=self._mariadb_remove_all_references_to)
+        self.mariadb_remove_all_references_to.start()
+        self.test_obj.addCleanup(self.mariadb_remove_all_references_to.stop)
+
         # Blob container entries and chunks. This double stores no entry
         # or chunk rows, because nothing writes one through it, so these
         # answer no rows removed; they exist so that a blob or namespace
@@ -1824,6 +1830,20 @@ class MockMariaDB():
         self._trace(
             f'MockMariaDB.remove_all_references_from({object_type}, '
             f'{object_uuid}, {relationship}): {len(doomed)}')
+        return len(doomed)
+
+    def _mariadb_remove_all_references_to(
+            self, object_type: ObjectType, object_uuid: str) -> int:
+        """Mock implementation of mariadb.remove_all_references_to()"""
+        doomed = [
+            key for key, r in self.object_references.items()
+            if r.target_object_type == object_type
+            and r.target_uuid == str(object_uuid)]
+        for key in doomed:
+            del self.object_references[key]
+        self._trace(
+            f'MockMariaDB.remove_all_references_to({object_type}, '
+            f'{object_uuid}): {len(doomed)}')
         return len(doomed)
 
     #

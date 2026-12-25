@@ -131,6 +131,7 @@ class DatabaseServiceStub:
     GetReferencesFrom: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetReferencesFromRequest, _database_pb2.GetReferencesReply]
     CountReferencesTo: _grpc.UnaryUnaryMultiCallable[_database_pb2.CountReferencesToRequest, _database_pb2.CountReply]
     RemoveAllReferencesFrom: _grpc.UnaryUnaryMultiCallable[_database_pb2.RemoveAllReferencesFromRequest, _database_pb2.CountReply]
+    RemoveAllReferencesTo: _grpc.UnaryUnaryMultiCallable[_database_pb2.RemoveAllReferencesToRequest, _database_pb2.CountReply]
     UpdateLastActive: _grpc.UnaryUnaryMultiCallable[_database_pb2.UpdateLastActiveRequest, _database_pb2.StatusReply]
     GetStaleReferences: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetStaleReferencesRequest, _database_pb2.GetReferencesReply]
     UpsertBlobHash: _grpc.UnaryUnaryMultiCallable[_database_pb2.UpsertBlobHashRequest, _database_pb2.StatusReply]
@@ -241,6 +242,10 @@ class DatabaseServiceStub:
     in another is not a guard. The budget configuration rides in on the
     request, so the database daemon needs no copy of it. The caller
     records any state event from the reply fields; sf-database emits none.
+    Authorises nothing it is handed: the container, namespace and member
+    are trusted as given, so the caller must resolve the container through
+    the requester's visibility and name only a member it created, and must
+    never take the caps or those identifiers from a request body.
     """
     DeleteBlobEntriesForBlob: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForBlobRequest, _database_pb2.DeleteCountReply]
     """Blob Entry and Chunk Deletion (MariaDB)
@@ -616,6 +621,7 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     GetReferencesFrom: _aio.UnaryUnaryMultiCallable[_database_pb2.GetReferencesFromRequest, _database_pb2.GetReferencesReply]  # type: ignore[assignment]
     CountReferencesTo: _aio.UnaryUnaryMultiCallable[_database_pb2.CountReferencesToRequest, _database_pb2.CountReply]  # type: ignore[assignment]
     RemoveAllReferencesFrom: _aio.UnaryUnaryMultiCallable[_database_pb2.RemoveAllReferencesFromRequest, _database_pb2.CountReply]  # type: ignore[assignment]
+    RemoveAllReferencesTo: _aio.UnaryUnaryMultiCallable[_database_pb2.RemoveAllReferencesToRequest, _database_pb2.CountReply]  # type: ignore[assignment]
     UpdateLastActive: _aio.UnaryUnaryMultiCallable[_database_pb2.UpdateLastActiveRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     GetStaleReferences: _aio.UnaryUnaryMultiCallable[_database_pb2.GetStaleReferencesRequest, _database_pb2.GetReferencesReply]  # type: ignore[assignment]
     UpsertBlobHash: _aio.UnaryUnaryMultiCallable[_database_pb2.UpsertBlobHashRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
@@ -726,6 +732,10 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     in another is not a guard. The budget configuration rides in on the
     request, so the database daemon needs no copy of it. The caller
     records any state event from the reply fields; sf-database emits none.
+    Authorises nothing it is handed: the container, namespace and member
+    are trusted as given, so the caller must resolve the container through
+    the requester's visibility and name only a member it created, and must
+    never take the caps or those identifiers from a request body.
     """
     DeleteBlobEntriesForBlob: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteBlobEntriesForBlobRequest, _database_pb2.DeleteCountReply]  # type: ignore[assignment]
     """Blob Entry and Chunk Deletion (MariaDB)
@@ -1490,6 +1500,13 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
     ) -> _typing.Union[_database_pb2.CountReply, _abc.Awaitable[_database_pb2.CountReply]]: ...
 
     @_abc_1.abstractmethod
+    def RemoveAllReferencesTo(
+        self,
+        request: _database_pb2.RemoveAllReferencesToRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.CountReply, _abc.Awaitable[_database_pb2.CountReply]]: ...
+
+    @_abc_1.abstractmethod
     def UpdateLastActive(
         self,
         request: _database_pb2.UpdateLastActiveRequest,
@@ -1976,6 +1993,10 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
         in another is not a guard. The budget configuration rides in on the
         request, so the database daemon needs no copy of it. The caller
         records any state event from the reply fields; sf-database emits none.
+        Authorises nothing it is handed: the container, namespace and member
+        are trusted as given, so the caller must resolve the container through
+        the requester's visibility and name only a member it created, and must
+        never take the caps or those identifiers from a request body.
         """
 
     @_abc_1.abstractmethod
