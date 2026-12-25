@@ -368,6 +368,12 @@ class PlacementSnapshot:
         predates the snapshot -- it is not copied here, because a
         charge is answering what the node looks like afterwards rather
         than deciding a refusal.
+
+        The consuming-booking exemption has no mirror here, and needs
+        none: it is only ever granted to a single shape, and
+        find_candidates_for_shapes() raises ValueError on
+        ``consuming_holds`` for a set of more than one, so no charge
+        follows an exempted decision.
         """
         if shape.placed_on == node:
             return
@@ -1315,7 +1321,8 @@ class Scheduler:
                     for instance_uuid in n.instances]
         return memo[node]
 
-    def _has_sufficient_cpu(self, log_ctx, shape, node, snapshot):
+    def _has_sufficient_cpu(self, log_ctx, shape, node, snapshot,
+                            booking=None):
         """A cheap CPU pre-filter, denominated in both ledgers.
 
         This is not the admission decision. The real guard is the
@@ -1340,6 +1347,16 @@ class Scheduler:
         comparison is everything the guard charges: room instances
         occupy plus room a capacity claim has booked and nothing has
         consumed yet.
+
+        ``booking`` is the hold this placement would consume on this
+        node, and it removes the request from that comparison exactly
+        as it is removed from the guard's -- see the consuming clause in
+        ``mariadb._direct_admit_instance_placement()`` and the second
+        ``charged=False`` caller in ``mariadb._capacity_dimension()``.
+        The room is already booked in ``held_cpus`` on the very row
+        being tested, so charging it again here drops the one node its
+        holder reserved, and a node booked exactly to its limit is the
+        normal state for such a create rather than an unusual one.
 
         ``snapshot`` carries both, charged for anything this decision
         has already placed. A node with no committed row is charged
@@ -1372,13 +1389,34 @@ class Scheduler:
         # unchanged placement), so neither does this filter. The
         # exemption is the committed account's alone: a booking is not
         # the instance being replaced, and excusing it would let a
-        # reschedule in on room somebody else has reserved.
+        # reschedule in on room somebody else has reserved. Both
+        # exemptions do apply at once on a start preflight, which
+        # re-places onto the node the instance is already on; they
+        # excuse different accounts rather than the same room twice --
+        # used_cpus the instance being replaced, held_cpus the
+        # request's own room -- and admission still decides.
         if committed_cpus and shape.placed_on == node:
             committed_cpus = max(0, committed_cpus - cpus)
 
         current_cpu = max(measured_cpus, committed_cpus + held_cpus)
 
-        if current_cpu + cpus > limit_cpus:
+        # The consuming exemption, and it needs the row: with no
+        # capacity row there is no held account for the booked room to
+        # be sitting in, and the guard itself falls open rather than
+        # charging anything, so there is nothing to exempt. requested is
+        # still reported below, because an operator reading the refusal
+        # wants to know what the placement would have added.
+        charged_cpus = 0 if (booking and row) else cpus
+
+        # It is the ledger branch's exemption alone, which is the split
+        # _has_sufficient_ram() makes between its live and ledger
+        # checks: cpu_total_instance_vcpus holds no booked room, so
+        # there is no double count to correct there and a consuming
+        # create is charged its request against it. Exempt both and such
+        # a create is charged nothing wherever the measurement runs
+        # ahead of the ledger.
+        if max(measured_cpus + cpus,
+               committed_cpus + held_cpus + charged_cpus) > limit_cpus:
             reason = {
                 'reason': 'would exceed hard max CPUs',
                 'current_cpus': current_cpu,
@@ -1392,13 +1430,36 @@ class Scheduler:
                 'cpu_schedulable': cpu_base,
                 'cpu_schedulable_from_fallback': from_fallback,
             }
+            # Absent rather than zero on an unheld create, for the
+            # reason mariadb._capacity_dimension() gives for its own
+            # keyword-only breakdowns: there is no booking to report,
+            # and reporting one as empty would assert that this
+            # comparison considered a booking and found none.
+            if booking:
+                reason['hold'] = booking['uuid']
+                reason['charged_cpus'] = charged_cpus
             log_ctx.with_fields({'node': node, **reason}).debug(
                 'Scheduling on node would exceed hard maximum CPUs')
             return False, reason
 
         return True, None
 
-    def _has_sufficient_ram(self, log_ctx, shape, node, snapshot):
+    def _has_sufficient_ram(self, log_ctx, shape, node, snapshot,
+                            booking=None):
+        """Is there room for this shape's memory on this node?
+
+        ``booking`` is the hold this placement would consume here, and
+        the two checks below which charge booked room treat it
+        differently because they ask different questions. The ledger
+        check at the foot is the guard's arithmetic, so it drops the
+        request term as the guard's consuming clause does (see
+        _has_sufficient_cpu()). The live check is not the guard's, and a
+        hold does not promise live memory, so the request stays charged
+        there; what stops is counting the room this create is about to
+        occupy as somebody's future residency *as well*, which counted
+        the same room twice. The rest of the booking is not that room
+        and stays counted.
+        """
         # There are two things to track here... We must always leave the
         # node's published memory reservation (operating system tasks, plus
         # cluster-wide daemons on infra-role nodes) untouched -- assume
@@ -1424,8 +1485,20 @@ class Scheduler:
         # is the residue beyond the instance that took it -- so an
         # instance which has booted is not charged twice.
         held_mb = row['held_memory_mb'] if row else 0
+        # What this create is about to occupy is the double count, and
+        # all of it: admission moves exactly the request out of
+        # held_memory_mb and into used_memory_mb, so the rest of the
+        # booking stays booked and stays future residency this create
+        # has to make way for. A booking is only consumable when the
+        # request fits inside it, so the min() is the request in every
+        # reachable case and the floor is what keeps a drifted counter
+        # from handing out negative room.
+        other_held_mb = held_mb
+        if booking and row:
+            other_held_mb = max(
+                0, held_mb - min(booking['memory_mb'], memory))
         available = (node_metrics.get('memory_available', 0) - reserved
-                     - held_mb)
+                     - other_held_mb)
         if available - memory < 0.0:
             reason = {
                 'reason': 'insufficient memory',
@@ -1434,6 +1507,11 @@ class Scheduler:
                 'memory_reserved_mb': reserved,
                 'held_memory_mb': held_mb,
             }
+            # Absent rather than zero when nothing is booked for this
+            # create: see _has_sufficient_cpu().
+            if booking:
+                reason['hold'] = booking['uuid']
+                reason['other_held_memory_mb'] = other_held_mb
             log_ctx.with_fields({'node': node, **reason}).debug(
                 'Insufficient memory')
             return False, reason
@@ -1477,11 +1555,13 @@ class Scheduler:
             committed_mb = row['used_memory_mb']
             # An instance already placed here is in used_memory_mb, and a
             # reschedule which lands it back on the same node does not
-            # charge it a second time. Booked room is not exempted:
-            # a hold is not the instance being replaced.
+            # charge it a second time. Booked room is not exempted here:
+            # a hold is not the instance being replaced. A create which
+            # consumes one drops the request term instead, below.
             if committed_mb and shape.placed_on == node:
                 committed_mb = max(0, committed_mb - memory)
-            if committed_mb + held_mb + memory > row['limit_memory_mb']:
+            charged_mb = 0 if (booking and row) else memory
+            if committed_mb + held_mb + charged_mb > row['limit_memory_mb']:
                 reason = {
                     'reason': 'would exceed committed memory',
                     'committed_memory_mb': committed_mb,
@@ -1489,6 +1569,9 @@ class Scheduler:
                     'requested_memory_mb': memory,
                     'limit_memory_mb': row['limit_memory_mb'],
                 }
+                if booking:
+                    reason['hold'] = booking['uuid']
+                    reason['charged_memory_mb'] = charged_mb
                 log_ctx.with_fields({'node': node, **reason}).debug(
                     'Scheduling on node would exceed committed memory')
                 return False, reason
@@ -1612,7 +1695,7 @@ class Scheduler:
             related_objects, f'schedule at stage {stage}',
             extra=extra, figures=figures)
 
-    def find_candidates(self, inst, candidates=None):
+    def find_candidates(self, inst, candidates=None, consuming_holds=False):
         """Candidate nodes for one instance, best first.
 
         The one-shape caller of find_candidates_for_shapes(). It turns
@@ -1622,6 +1705,14 @@ class Scheduler:
 
         Returns that one shape's PlacementCandidates, which carries the
         ordered candidate list and the stage each dropped node left at.
+
+        ``consuming_holds`` is for a caller that goes on to
+        ``place_on_candidates()``, which consumes a booking when one
+        fits: the capacity stages are then asked to charge this instance
+        the way admission will. The self-preflight on start does not
+        consume anything, so it leaves this off; the multi-shape callers
+        of the core cannot set it, because booking a claim's holds
+        places new ones and the dry run places nothing at all.
         """
         related_objects = [inst]
         if candidates:
@@ -1640,11 +1731,13 @@ class Scheduler:
             assignment = self.find_candidates_for_shapes(
                 [PlacementShape.from_instance(inst)], candidates=candidates,
                 related_objects=related_objects,
+                consuming_holds=consuming_holds,
                 log_ctx=self.log.with_fields({'instance': inst}))
             return assignment[0]
 
     def find_candidates_for_shapes(self, shapes, candidates=None,
-                                   related_objects=None, log_ctx=None):
+                                   related_objects=None, log_ctx=None,
+                                   consuming_holds=False):
         """Candidate nodes for a set of requested shapes, all or nothing.
 
         Every shape is walked through the whole filter, affinity and
@@ -1698,6 +1791,16 @@ class Scheduler:
         publishes none -- which is how a speculative evaluation stays
         out of the event log.
 
+        ``consuming_holds`` says that the caller will consume one of
+        this namespace's shape holds if a candidate carries one that
+        fits, which changes what the two ledger-reading capacity stages
+        charge: see _has_sufficient_cpu(). It is off by default because
+        the two set-shaped callers consume nothing, and it refuses a set
+        of more than one shape rather than guessing -- two shapes of one
+        set would each be exempted against the same booking, which one
+        create is going to take, so the pre-filter would report room
+        twice over that admission will only hand out once.
+
         Returns a mapping of each shape's index in ``shapes`` to that
         shape's PlacementCandidates, in the order the shapes were given.
         The head of each shape's candidate list is the node that shape
@@ -1726,6 +1829,11 @@ class Scheduler:
             # asking whether a set fits would read as "all of it does".
             raise ValueError(
                 'find_candidates_for_shapes() needs at least one shape')
+
+        if consuming_holds and len(shapes) != 1:
+            raise ValueError(
+                'consuming_holds is for a single placement: one booking '
+                'cannot be exempted for every shape of a set')
 
         if related_objects is None:
             related_objects = []
@@ -1761,7 +1869,7 @@ class Scheduler:
             try:
                 assignment[index] = self._find_candidates_for_shape(
                     shape, candidates, related_objects, log_ctx, snapshot,
-                    metrics_refreshed, placements)
+                    metrics_refreshed, placements, consuming_holds)
             except exceptions.SchedulerException as e:
                 # Which shape was being walked is attached here rather
                 # than at each of the stages which raise, because this
@@ -1790,7 +1898,7 @@ class Scheduler:
 
     def _find_candidates_for_shape(self, shape, candidates, related_objects,
                                    log_ctx, snapshot, metrics_refreshed,
-                                   placements):
+                                   placements, consuming_holds=False):
         """Walk one shape through the filter, affinity and ranking stages.
 
         Every figure comes from the snapshot rather than from this
@@ -1938,10 +2046,39 @@ class Scheduler:
                                'measurement only; admission is '
                                'unchanged and still guarded'),
                 })
+
+        # The bookings the two stages below will exempt, resolved once.
+        # It has to happen before them and cannot happen after: a node
+        # they drop never becomes a candidate, so place_on_candidates()
+        # -- which resolves bookings only over the list it is handed --
+        # never sees the booking on it, and the holder's own create was
+        # refused on the node it had reserved (issue 5389).
+        #
+        # Affinity runs after those stages and is deliberately not
+        # exempted: a booking promises room on a node, never that the
+        # create's own hard constraints are satisfied there. The
+        # exemption reaches exactly as far as the admission guard's own
+        # consuming clause and no further.
+        #
+        # Re-read by place_on_candidates() rather than handed on,
+        # because a booking can be taken in between and the walk has a
+        # stage for that; the fresher answer should decide.
+        bookings = {}
+        if consuming_holds and not capacity_degraded:
+            bookings = instance.best_fit_holds(
+                shape.namespace,
+                (shape.cpus, shape.memory_mb, shape.disk_gb),
+                candidates)
+            if bookings:
+                add_event_multi(
+                    EVENT_TYPE_AUDIT, related_objects,
+                    'schedule resolved candidate shape holds',
+                    extra={'holds': {node: row['uuid']
+                                     for node, row in bookings.items()}})
         dropped = {}
         for c in list(candidates):
             ok, reason = self._has_sufficient_cpu(
-                log_ctx, shape, c, snapshot)
+                log_ctx, shape, c, snapshot, booking=bookings.get(c))
             if not ok:
                 dropped[c] = reason
                 candidates.remove(c)
@@ -1956,7 +2093,7 @@ class Scheduler:
         dropped = {}
         for c in list(candidates):
             ok, reason = self._has_sufficient_ram(
-                log_ctx, shape, c, snapshot)
+                log_ctx, shape, c, snapshot, booking=bookings.get(c))
             if not ok:
                 dropped[c] = reason
                 candidates.remove(c)

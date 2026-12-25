@@ -580,8 +580,17 @@ test and not a capacity guard.
 The node guard for a consuming create is `used_* + held_* <= limit_*`: the
 `+ request` term drops out because the room is already booked. It is the
 allocation clauses only. The `demand` clause and the live pre-filters still
-apply, which is what a hold does not promise. `_admission_denial_dimensions()`
-must apply the same rule when it recomputes which dimensions were exceeded, or
+apply, which is what a hold does not promise. The scheduler's two ledger-reading
+*filter* stages (idle CPU and idle memory) apply the same rule, so
+`find_candidates(consuming_holds=True)` resolves the namespace's bookings
+itself, before those stages: a node they dropped would never reach the walk,
+and the holder would be refused on the node it had reserved. Only the create
+handler and the preflight redirect pass it; the start preflight's self-check
+consumes nothing and does not. The live memory check exempts only the room the
+request will occupy, `min(booking, request)`. Affinity is not exempted. The
+ranker's memory band is a third ledger reader and is deliberately not
+exempted: it only orders, and the hold-first walk already puts the booked
+node first. `_admission_denial_dimensions()` must apply the same rule when it recomputes which dimensions were exceeded, or
 `CapacityAdmissionDenied.demand_only` reads false on a node booked exactly to
 its limit and the pass which waives demand never runs.
 
@@ -594,9 +603,11 @@ fitting hold to the front, each group in its existing rank order, because the
 ranker deliberately spreads allocation away from the most committed nodes and a
 hold the ranker routes the create past defends nothing. With no holds the
 candidate list is returned unchanged, so a namespace using none sees no change.
-A namespace with no active claim costs one claim read and no hold read, and
-a failed read raises rather than answering "no holds", which would silently
-turn a held create into an unheld one.
+The pre-filter reads the holds once and the walk reads them again, deliberately,
+so a booking taken in between is seen by the walk's own stage: a create with an
+active claim pays the hold read twice. A namespace with no active claim costs
+one claim read and no hold read, and a failed read raises rather than answering
+"no holds", which would silently turn a held create into an unheld one.
 
 **A named hold** (the `hold` parameter on `POST /instances`) pins the walk to
 the one node it is booked on: `place_on_candidates()` raises on more than one
@@ -619,6 +630,9 @@ held increment is not floored, since an increment cannot go negative and a
 ceiling would hide an overbooked row. A move carries the booking: the hold's
 `node_uuid` follows the instance and the `held_*` residue moves with it in the
 same transaction as the `used_*` transfer, node rows locked in uuid order.
+`hard_delete()`'s backstop also clears a booking still naming an instance with
+no placement rows left; that clear moves no counter, since the reference rows
+are the only authority for a charge, and the reconciler corrects `held_*`.
 
 A move which is **also** a consumption carries nothing. The preflight redirect
 (`operations/node_inst_netdesc_op.py`) resolves the namespace's bookings

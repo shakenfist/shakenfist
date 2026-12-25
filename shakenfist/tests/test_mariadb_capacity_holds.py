@@ -2979,14 +2979,99 @@ class ReleasedHoldTestCase(placement._PlacementMixin,
     def test_a_second_release_opens_no_transaction_at_all(self):
         # The instance_location rows are the record of what is charged,
         # so once they are gone there is nothing to release: no counter
-        # moves, and the booking is not credited a second time.
-        router = self._router(reference_nodes=[])
+        # moves, and the booking is not credited a second time. The
+        # first release cleared instance_uuid, so the probe's hold read
+        # -- which filters on it -- matches nothing the second time
+        # round, which is what leaves this release with no work at all.
+        router = self._router(reference_nodes=[], holds=[])
         result = self._run(router)
 
         self.assertFalse(result['released'])
         self.assertEqual([], result['unconsumed_holds'])
         self.assertEqual([], router.transactional)
         self.assertEqual([], router.statements('UPDATE'))
+
+    def test_a_stranded_booking_is_cleared_with_no_placement_left(self):
+        # Issue 5389's sibling: hard_delete()'s backstop exists for the
+        # cases _delete_globally() can miss, and a booking consumed by
+        # an instance with no surviving instance_location row is one of
+        # them. Before this it was stranded -- instance_uuid stayed set,
+        # so every read of a spendable booking filtered it out and the
+        # room was owed to the claim but unspendable by it.
+        router = self._router(reference_nodes=[])
+        result = self._run(router)
+
+        clears = router.statements('UPDATE namespace_claim_holds')
+        self.assertEqual(1, len(clears))
+        self.assertIn('instance_uuid=NULL', clears[0])
+        self.assertEqual(1, len(result['unconsumed_holds']))
+        self.assertEqual(
+            str(HOLD1), result['unconsumed_holds'][0]['uuid'])
+        self.assertEqual(
+            '', result['unconsumed_holds'][0]['instance_uuid'])
+
+    def test_a_stranded_booking_clear_moves_no_counter(self):
+        # The reference rows are the sole authority for what is charged,
+        # so with none left this must not credit held_* or decrement
+        # used_*: the room may never have been charged at all. The
+        # reconciler recomputes held_* from the row this corrected.
+        router = self._router(reference_nodes=[])
+        result = self._run(router)
+
+        self.assertFalse(result['released'])
+        self.assertEqual([], self._node_updates(router))
+        self.assertEqual(
+            [], [text for text in router.statements('UPDATE')
+                 if text.startswith('UPDATE namespace_claims')])
+
+    def test_a_stranded_booking_clear_opens_with_a_guarded_update(self):
+        # The ER_CHECKREAD invariant holds on this path too: the hold
+        # clear is itself a guarded UPDATE, so it is a legal first
+        # statement and the probe's reads stay in autocommit.
+        router = self._router(reference_nodes=[])
+        self._run(router)
+
+        self.assertEqual(
+            ['UPDATE namespace_claim_holds'],
+            _statement_shapes(router.transactional))
+
+    def test_a_named_release_leaves_another_nodes_booking_alone(self):
+        # A named release is a filter over the located rows, and with
+        # nothing located it must not reach past the node it named --
+        # the row and its charge always travel together. The probe's
+        # hold read is therefore narrowed to that node rather than
+        # asking about every node this instance booked on.
+        router = self._router(reference_nodes=[])
+        self._run(router, node_uuid=str(NODE2))
+
+        reads = [text for text in router.autocommit
+                 if 'FROM namespace_claim_holds' in text]
+        self.assertEqual(1, len(reads))
+        self.assertIn('node_uuid IN', reads[0])
+
+    def test_an_unnamed_release_asks_about_every_node(self):
+        # hard_delete()'s sweep names no node, and the booking it has to
+        # find may be on a node this instance has no reference row for
+        # -- which is the whole case. So the read is by instance uuid
+        # alone, with no node filter to exclude it.
+        router = self._router(reference_nodes=[])
+        self._run(router)
+
+        reads = [text for text in router.autocommit
+                 if 'FROM namespace_claim_holds' in text]
+        self.assertEqual(1, len(reads))
+        self.assertNotIn('node_uuid IN', reads[0])
+
+    def test_a_stranded_booking_clear_does_not_read_the_claim(self):
+        # Nothing on this path decrements a claim's counters, and the
+        # hold row names its own claim, so the branch select the charged
+        # path needs is not issued here.
+        router = self._router(reference_nodes=[])
+        self._run(router)
+
+        self.assertEqual(
+            [], [text for text in router.autocommit
+                 if 'FROM namespace_claims' in text])
 
     def test_the_booking_read_runs_outside_the_transaction(self):
         # The ER_CHECKREAD invariant: the transaction's first statement

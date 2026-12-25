@@ -453,7 +453,7 @@ its own merge.
 | 4. Shape holds: consumption, release and displacement | [PLAN-placeable-capacity-phase-04-holds-lifecycle.md](PLAN-placeable-capacity-phase-04-holds-lifecycle.md) | Complete | `c9615ab0ad` (#5154) |
 | 5. The refusal contract | [PLAN-placeable-capacity-phase-05-refusal-contract.md](PLAN-placeable-capacity-phase-05-refusal-contract.md) | Complete | `86ff4df1c7` (#5175) |
 | 6. Client, modules and documentation | [PLAN-placeable-capacity-phase-06-client-docs.md](PLAN-placeable-capacity-phase-06-client-docs.md) | Complete | `4d2f2c7d0c` (#5252); client-python `5eab5df` (#483) |
-| 7. Push audit | [PLAN-placeable-capacity-phase-07-push-audit.md](PLAN-placeable-capacity-phase-07-push-audit.md) | In progress | — |
+| 7. Push audit | [PLAN-placeable-capacity-phase-07-push-audit.md](PLAN-placeable-capacity-phase-07-push-audit.md) | Complete | `d9b374f14a` (#5388) |
 
 The order follows placeable-claims phase 0's `D1` and `D9`: `C`
 first, `A` second, on one core, and the live-memory measurement
@@ -809,7 +809,27 @@ audit of its own is out of scope, as it was for the
 scheduler-reservations audit that faced the same gap.
 
 Findings land as their own pull request; the plan is not complete until
-they are resolved or declined in writing.
+they are resolved or declined in writing. That pull request fixed four
+of the five blocking findings -- the fifth, `sf_claim` not catching
+`IncapableException`, had been fixed independently as #5406 the day
+after the audit was written -- and it is where this row's `Merged` cell
+and the plan's `Complete` status were recorded, because an audit cannot
+record its own merge.
+
+Two of those four are the same defect from opposite ends, and naming
+the class is worth more than either fix. Held room is charged twice
+over: the scheduler's pre-filter charged a consuming create the room
+its own booking already holds, and the reconciler's held fold went on
+netting out an instance the usage fold had stopped counting. Both
+make a node report capacity it does not have the authority to hand
+out, and both were invisible to every per-phase review because each
+half was correct against the phase that wrote it. The pre-filter half
+also needed a seam the audit did not name: bookings are resolved over
+the candidate list, so the stage that *decides* the candidate list
+could not see them, and the fix has the pre-filter resolve them
+itself -- for the two stages the guard's own consuming clause exempts,
+and no further, so affinity goes on dropping a booked node which fails
+a hard constraint.
 
 ## Relationship to other plans
 

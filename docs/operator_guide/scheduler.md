@@ -1027,7 +1027,14 @@ charges: the room is counted against the node's vCPU, memory and disk
 allocation limits, so no other namespace's create can be admitted into it. A
 create which consumes a hold is not refused by the node guard's allocation
 dimensions on the node the hold is on, because the room it needs was already
-charged. Through the memory ledger sitting below it, it also holds the KSM ceiling
+charged. The scheduler's cheap pre-filter drops the same term for the same
+reason, so the booked node is still a candidate for its own holder: a node
+booked exactly to its limit is the normal state for such a create, and
+charging the request on top of the booking there would refuse the create on
+the one node reserved for it. What both still assert is that the node's
+existing commitments fit inside its limits, so a node the reconciler has
+recomputed into an overbooked state refuses a consuming create too. Through
+the memory ledger sitting below it, it also holds the KSM ceiling
 while the overcommit ratio stands.
 
 It does **not** promise any of these, and an operator or a holder who believes
@@ -1042,9 +1049,15 @@ it does will be surprised at the worst moment:
   guard, which can still refuse a create on a node it is booked on. Two
   narrowings reduce the gap without closing it: every other create's live check
   counts a node's unconsumed holds as if they were resident, and a hold's own
-  booking counts memory placed but not yet running. Resident-set growth and the
-  host's own use stay out of reach, which is why a holder keeps its own bounded
-  wait.
+  booking counts memory placed but not yet running. The live memory check is
+  the one place a booking enters a measured figure, and a consuming create is
+  charged there for every booking on the node *except the room it is about to
+  occupy* -- counting that as somebody else's future residency and charging the
+  request on top would be the same memory twice. The rest of its own booking
+  stays charged: admission moves only the request out of the booked figure, and
+  what is left over is still room that will be resident when something takes it.
+  Resident-set growth and the host's own use stay out of reach, which is why a
+  holder keeps its own bounded wait.
 - **It is not affinity.** A hold carries none. The affinity a create is
   filtered against is the create's own, applied to the create's own candidate
   list, so a hold on a node the create's affinity excludes is simply not used.
@@ -1115,6 +1128,22 @@ the hold on the node it was last on, so the node's committed-plus-booked figure
 does not move and the hold keeps binding other namespaces without a gap. A
 delete-and-recreate does not lose the slot. **Moving a held instance carries its
 hold** to the new node in the same step.
+
+It is returned on the hard delete as well, which is the backstop for the cases
+the ordinary delete can miss -- the node's capacity row gone, the placement
+record lost, or an earlier delete that only got part way. No counter moves
+there, because the placement records are the only account of what a node was
+charged and there are none left to read; what the hard delete does is take the
+instance's name off the booking, so the holder can spend it again. The
+reconciler's next pass restates the node's booked figure from the rows this
+release corrected. Until then the row reads unconsumed while the node's held
+figure carries only its residue, so a concurrent claim expiry can over-decrement
+and clamp (logged); crediting the figure here without a matching used decrement
+would inflate used plus held.
+
+The memory band of the load-aware ranker still charges a consuming create's own
+booking. It only orders candidates, and the hold-first walk already tries the
+booked node first.
 
 #### When every candidate is refused by booked room
 

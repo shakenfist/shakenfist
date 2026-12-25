@@ -262,7 +262,14 @@ Each item is falsifiable.
 - `PLAN-placeable-capacity.md:451` reads `Complete` and its `Merged`
   cell names both `4d2f2c7d0c` (#5252) and `client-python 5eab5df`
   (#483). `grep -c '—' ` over the `Merged` column returns 1, the push
-  audit's own row.
+  audit's own row. **That count is the state this phase's own planning
+  commit leaves, not the state it ends in**: the master plan's `Merged`
+  column convention says in terms that "the push-audit row's `Merged`
+  cell is filled, and its status moved to `Complete`, by the findings
+  pull request, since an audit cannot record its own merge", so once
+  that pull request has landed the count is 0 and every row names a
+  commit. The two statements were read as contradicting each other
+  once; they do not, and the convention is the one that governs.
 - No sentence in `PLAN-placeable-capacity.md` describes the audit range
   as accumulated, cumulative, or the whole plan's diff:
   `grep -n 'accumulated diff\|whole plan.s diff' docs/plans/PLAN-placeable-capacity.md`
@@ -357,6 +364,27 @@ All five are tracked as issues (`B1` #5389, `B2` #5390, `B3` #5391,
 merge commit and marks the plan `Complete`. None is fixed here: an audit
 that edits the code it audits cannot be read as a record of what it
 found.
+
+**Disposition, written by that pull request.** `B1` to `B4` are fixed in
+it. `B5` is not, and is not refiled: it was fixed independently as
+#5406 (merge `07c6b5f284`) the day after this record was written, with
+tests in `shakenfist/tests/test_ansible_sf_claim.py` -- checked against
+the code and the merge rather than against the issue's state, because
+this ecosystem has issues that read closed and measured still broken.
+Four fixes, not five.
+
+Two things the fixes settled that this record could not. The first is
+that `B1` and `B2` are one defect class seen from two ends: both are a
+place where held room is charged twice over, once by the pre-filter
+against a create that already owns it and once by the held fold against
+an instance the usage fold has stopped counting. The second is that
+`B1`'s fix needs a seam this audit did not name -- the pre-filter has to
+resolve the namespace's bookings itself, because
+`place_on_candidates()` resolves them only over the list the pre-filter
+hands it, so the exemption cannot be added where the finding was
+written. That resolution is confined to the two stages the guard's own
+consuming clause exempts; affinity runs after them and exempts nothing,
+so the 409 a booked node failing a hard constraint earns is unchanged.
 
 **`B1`. The scheduler pre-filter never received the consuming
 exemption, so a hold does not defend its own node.** Found independently
@@ -709,7 +737,8 @@ record above:
   notice if it stopped being.
 - **The five blocking findings (`B1` to `B5`).** One follow-up pull
   request, which records this phase's merge commit and moves the plan to
-  `Complete`.
+  `Complete`. Landed as four fixes: see the disposition under Blocking
+  findings for why `B5` is not among them.
 - **The advisory code and documentation findings (`A2` to `A24`).**
   Entries in the master plan's Future work, which `D8` allows in place
   of an issue each. Several are one sweep rather than one fix: the

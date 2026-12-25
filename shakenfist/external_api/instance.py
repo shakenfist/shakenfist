@@ -899,6 +899,35 @@ def _refusal_with_fields(httpcode, message, extra):
     return resp
 
 
+def _hold_read_failure(inst, log, e):
+    """The 503 a create answers when it cannot read its namespace's holds.
+
+    A booking is a promise the cluster made to a holder, so neither the
+    scheduler's capacity pre-filter nor the placement walk will proceed
+    as though there were none -- both raise, and both land here. Written
+    once because the two sites must answer identically: they are the
+    same outage asked about by two stages of one create, and a caller
+    which saw a 503 from one and a 507 from the other would conclude
+    something about the cluster that is not true.
+
+    The cleanup is best-effort and the 503 is returned either way, for
+    the reason a failed placement write's is: on the outage that got us
+    here the cleanup write may fail too, and an instance abandoned in
+    'initial' is recoverable where a response that never names its uuid
+    is not. Caught at all, rather than left to the 503 decorator every
+    handler carries, because that one would abandon this half-built
+    instance with no response naming it (issue 4246).
+    """
+    try:
+        inst.enqueue_delete_due_error('placement capacity read failed')
+    except exceptions.DatabaseException as cleanup_error:
+        log.error(
+            'Could not clean up instance after failed capacity '
+            f'hold read: {cleanup_error}')
+    return api_base.retryable_error(
+        503, f'could not read capacity state for instance {inst.uuid}: {e}')
+
+
 def _hold_refusal(reason, hold=None):
     """A 409 naming why a booking a create asked for cannot be used.
 
@@ -1671,13 +1700,15 @@ class InstancesEndpoint(api_base.Resource):
         if not SCHEDULER:
             SCHEDULER = scheduler.Scheduler()
 
+        log = LOG.with_fields({'instance_uuid': inst.uuid})
         try:
             # Have we been placed?
             if not placed_on:
-                placement_candidates = SCHEDULER.find_candidates(inst)
+                placement_candidates = SCHEDULER.find_candidates(
+                    inst, consuming_holds=True)
             else:
                 placement_candidates = SCHEDULER.find_candidates(
-                    inst, candidates=[placed_on])
+                    inst, candidates=[placed_on], consuming_holds=True)
             candidates = placement_candidates.candidates
 
         # This clause must stay *above* the LowResourceException one:
@@ -1732,6 +1763,13 @@ class InstancesEndpoint(api_base.Resource):
                            extra={'message': str(e)})
             inst.enqueue_delete_due_error('scheduling failed')
             return sf_api.error(404, 'node not found: %s' % e, suppress_traceback=True)
+
+        except exceptions.DatabaseUnavailable as e:
+            # Any DatabaseUnavailable out of the pre-filter is answered
+            # here; the booking read is why one can happen at all. Treated
+            # exactly as the walk's own failed read -- see
+            # _hold_read_failure().
+            return _hold_read_failure(inst, log, e)
 
         # The fifth refusal a named hold can get, and the only one which
         # needs the candidate list. A booking promises a shape on a
@@ -1796,7 +1834,6 @@ class InstancesEndpoint(api_base.Resource):
                 'scheduling failed', stage=dropped_at or None)
             return _hold_refusal(HOLD_NODE_NOT_A_CANDIDATE, hold=hold)
 
-        log = LOG.with_fields({'instance_uuid': inst.uuid})
         # Record placement, by claiming the capacity to do so. The
         # scheduler's filters run against a metrics snapshot up to a
         # minute stale, so its ordered candidate list is a preference,
@@ -1834,24 +1871,7 @@ class InstancesEndpoint(api_base.Resource):
                 hold=hold or '')
 
         except exceptions.DatabaseUnavailable as e:
-            # The walk could not read this namespace's shape bookings. A
-            # booking is a promise the cluster made to a holder, so the
-            # walk raises rather than placing the instance as though
-            # there were none -- and the answer is the 503 with
-            # best-effort cleanup that a failed placement write below
-            # gets, for the same reasons. Caught here rather than left
-            # to the 503 decorator every handler carries, because that
-            # one would abandon this half-built instance in 'initial'
-            # with no response naming it (issue 4246).
-            try:
-                inst.enqueue_delete_due_error('placement hold read failed')
-            except exceptions.DatabaseException as cleanup_error:
-                log.error(
-                    'Could not clean up instance after failed capacity '
-                    f'hold read: {cleanup_error}')
-            return api_base.retryable_error(
-                503, f'could not read capacity holds for instance '
-                f'{inst.uuid}: {e}')
+            return _hold_read_failure(inst, log, e)
 
         except exceptions.WriteException as e:
             # The placement write could not reach the database. This is

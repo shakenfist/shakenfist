@@ -88,7 +88,7 @@
 127 27 shakenfist/instance.py
 17 17 shakenfist/managed_executables/dnsmasq.py
 16 16 shakenfist/mapping_rule.py
-1362 87 shakenfist/mariadb.py
+1377 87 shakenfist/mariadb.py
 41 41 shakenfist/mariadb_hard_delete.py
 61 61 shakenfist/namespace.py
 36 36 shakenfist/namespace_claim.py
@@ -101,7 +101,7 @@
 51 19 shakenfist/operations/node_inst_netdesc_op.py
 16 16 shakenfist/operations/node_inst_op.py
 22 22 shakenfist/operations/node_net_op.py
-112 51 shakenfist/scheduler.py
+128 51 shakenfist/scheduler.py
 35 18 shakenfist/schema/agentoperation_attributes.py
 16 16 shakenfist/schema/agentoperation_data.py
 18 18 shakenfist/schema/agentoperation_dependency.py

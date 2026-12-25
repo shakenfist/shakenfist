@@ -157,6 +157,7 @@ class PreflightRedirectTestCase(base.ShakenFistTestCase):
                 candidates=list(candidates), dropped_at={}),
         ]
         fake_scheduler.metrics = {c: {} for c in candidates}
+        self.last_scheduler = fake_scheduler
 
         with mock.patch(
                 'shakenfist.operations.node_inst_netdesc_op.scheduler.'
@@ -182,6 +183,17 @@ class PreflightRedirectTestCase(base.ShakenFistTestCase):
         self.last_instance_events = events
         self.last_op_events = op_events
         return op, mock_enqueue, raised
+
+    def test_only_the_redirect_consumes_holds(self):
+        # The start self-check consumes nothing, so it must not be
+        # exempted from the room it never takes; the redirect does.
+        inst = FakeInstance('created')
+        self._redirect(inst, [str(uuid4())])
+
+        calls = self.last_scheduler.find_candidates.call_args_list
+        self.assertEqual(2, len(calls))
+        self.assertNotIn('consuming_holds', calls[0].kwargs)
+        self.assertIs(True, calls[1].kwargs.get('consuming_holds'))
 
     def test_redirect_uses_schema_create_and_enqueue(self):
         inst = FakeInstance('created')

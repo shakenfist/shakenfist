@@ -3056,10 +3056,11 @@ class HasSufficientCPUPredicateTestCase(SchedulerTestCase):
     this file.
 
     Pins both sides of the capacity-row boundary (the strictly
-    greater-than comparison ``current_cpu + cpus > limit_cpus``) and the
-    exact shape of the reason dict returned on refusal, since that dict is
-    what the sufficient_idle_cpu audit event publishes and what a later
-    refactor could silently change.
+    greater-than comparison against ``limit_cpus``, charged on the
+    measured and ledger branches separately) and the exact shape of the
+    reason dict returned on refusal, since that dict is what the
+    sufficient_idle_cpu audit event publishes and what a later refactor
+    could silently change.
     """
 
     def _baseline(self, **overrides):
@@ -3080,7 +3081,8 @@ class HasSufficientCPUPredicateTestCase(SchedulerTestCase):
             log_ctx, scheduler.PlacementShape.from_instance(inst), node,
             self._snapshot(s, capacity))
 
-    def _call_shape(self, shape, node, capacity, **metrics_overrides):
+    def _call_shape(self, shape, node, capacity, booking=None,
+                    **metrics_overrides):
         """The same call for a request with no instance row behind it.
 
         The reschedule exemption is a property of the shape's
@@ -3092,12 +3094,119 @@ class HasSufficientCPUPredicateTestCase(SchedulerTestCase):
         s = scheduler.Scheduler()
         log_ctx = s.log.with_fields({'instance': None})
         return s._has_sufficient_cpu(
-            log_ctx, shape, node, self._snapshot(s, capacity))
+            log_ctx, shape, node, self._snapshot(s, capacity),
+            booking=booking)
 
     def _shape(self, cpus, placed_on=None):
         return scheduler.PlacementShape(
             cpus=cpus, memory_mb=1024, disk_gb=0, affinity={},
             namespace='unittest', placed_on=placed_on)
+
+    def _booking(self, node, cpus=4, memory_mb=1024, disk_gb=0):
+        """A hold row as best_fit_holds() hands one to the filter."""
+        return {'uuid': 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+                'node_uuid': str(node), 'cpus': cpus,
+                'memory_mb': memory_mb, 'disk_gb': disk_gb,
+                'instance_uuid': ''}
+
+    def test_a_booking_defends_the_node_it_was_booked_on(self):
+        # Issue 5389. The node a booking sits on is booked to its limit
+        # by construction -- that is what a booking is -- so charging
+        # the request on top refuses the holder's own create on the one
+        # node reserved for it. The guard's consuming clause drops the
+        # request term, and this must agree with the guard or the
+        # pre-filter drops the node before the guard is ever asked.
+        node = self._node_uuid('node2')
+        capacity = {node: {'limit_cpus': 8, 'used_cpus': 4,
+                           'held_cpus': 4}}
+
+        # Without the booking: 4 committed + 4 booked + 4 requested is
+        # over a limit of 8, so the node leaves the candidate list.
+        ok, reason = self._call_shape(self._shape(4), node, capacity)
+        self.assertFalse(ok)
+        self.assertEqual(8, reason['current_cpus'])
+
+        # With it, the room asked for is the room already booked on this
+        # very row, so only the node's existing commitments are tested.
+        ok, reason = self._call_shape(
+            self._shape(4), node, capacity,
+            booking=self._booking(node))
+        self.assertTrue(ok)
+        self.assertIsNone(reason)
+
+    def test_a_booking_does_not_excuse_the_measured_branch(self):
+        # The exemption answers a double count in the ledger -- the room
+        # is already in held_cpus -- and cpu_total_instance_vcpus holds
+        # no booked room at all, so there is nothing to correct there. A
+        # node measuring 8 vCPUs of running instances against a limit of
+        # 8, whose ledger has caught up with only the 4 booked, must
+        # still refuse a consuming create: exempting the measured branch
+        # as well would charge it nothing whatever.
+        node = self._node_uuid('node2')
+        capacity = {node: {'limit_cpus': 8, 'used_cpus': 0,
+                           'held_cpus': 4}}
+
+        ok, reason = self._call_shape(
+            self._shape(4), node, capacity,
+            booking=self._booking(node), cpu_total_instance_vcpus=8)
+
+        self.assertFalse(ok)
+        self.assertEqual(8, reason['measured_cpus'])
+        self.assertEqual(0, reason['charged_cpus'])
+        # The ledger branch alone would have admitted it: 0 committed
+        # plus 4 booked plus nothing charged is inside the limit.
+        ok, _ = self._call_shape(
+            self._shape(4), node, capacity,
+            booking=self._booking(node))
+        self.assertTrue(ok)
+
+    def test_a_booking_does_not_excuse_an_overbooked_row(self):
+        # What the consuming clause still asserts is that the node's
+        # existing commitments fit inside its limits, so a row the
+        # reconciler has recomputed into an overbooked state cannot be
+        # drawn on further. Dropping the request term is not the same as
+        # waiving the check.
+        node = self._node_uuid('node2')
+        capacity = {node: {'limit_cpus': 8, 'used_cpus': 5,
+                           'held_cpus': 4}}
+
+        ok, reason = self._call_shape(
+            self._shape(4), node, capacity,
+            booking=self._booking(node))
+
+        self.assertFalse(ok)
+        self.assertEqual(9, reason['current_cpus'])
+        self.assertEqual(0, reason['charged_cpus'])
+        self.assertEqual(
+            'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', reason['hold'])
+
+    def test_a_booking_on_a_node_with_no_capacity_row_exempts_nothing(self):
+        # With no row there is no held account for the booked room to be
+        # sitting in and the guard falls open rather than charging
+        # anything, so there is nothing to exempt. The hard max still
+        # binds: 65 vCPUs against a 64 vCPU ceiling is refused whether a
+        # booking is named or not.
+        node = self._node_uuid('node2')
+
+        ok, reason = self._call_shape(
+            self._shape(65), node, {}, booking=self._booking(node, cpus=65))
+
+        self.assertFalse(ok)
+        self.assertEqual(65, reason['charged_cpus'])
+
+    def test_an_unheld_refusal_reports_no_booking_keys(self):
+        # Absent rather than zero, like _capacity_dimension()'s own
+        # breakdowns: reporting an empty hold would assert that this
+        # comparison considered a booking and found none.
+        node = self._node_uuid('node2')
+        capacity = {node: {'limit_cpus': 8, 'used_cpus': 5,
+                           'held_cpus': 0}}
+
+        ok, reason = self._call_shape(self._shape(4), node, capacity)
+
+        self.assertFalse(ok)
+        self.assertNotIn('hold', reason)
+        self.assertNotIn('charged_cpus', reason)
 
     def test_booked_room_is_charged_beside_committed_room(self):
         # The ledger side of the comparison is committed + held, so a
@@ -3241,6 +3350,193 @@ class HasSufficientCPUPredicateTestCase(SchedulerTestCase):
             'cpu_schedulable': 4,
             'cpu_schedulable_from_fallback': False,
         }, reason)
+
+
+class ConsumingHoldPrefilterTestCase(SchedulerTestCase):
+    """A booking defends its own node through the whole pipeline.
+
+    The predicate tests above pin the arithmetic. This pins the thing
+    issue 5389 was actually about: the pre-filter is what decides
+    whether the booked node is ever a candidate at all, and
+    ``place_on_candidates()`` resolves bookings only over the list the
+    pre-filter hands it -- so a node dropped here is a booking the walk
+    never sees.
+    """
+
+    def _baseline(self, **overrides):
+        # cpu_schedulable=1 against the fake config's ratio of 16 caps
+        # each node at 16 vCPUs, and the measurement claims none are in
+        # use -- which is the state a booked node is in, because nothing
+        # has consumed the booking yet.
+        metrics = {
+            'cpu_max_per_instance': 16,
+            'cpu_max': 4,
+            'cpu_schedulable': 1,
+            'memory_available': 22000,
+            'memory_max': 24000,
+            'disk_free_instances': 2000*GiB,
+            'cpu_total_instance_vcpus': 0,
+            'cpu_available': 12,
+        }
+        metrics.update(overrides)
+        return metrics
+
+    def _booked_node(self, cpus=8, memory_mb=2048, used_cpus=4):
+        """node2, sized and booked, with the claim that booked it.
+
+        ``used_cpus`` plus the booking plus the request has to exceed
+        the node's limit while the booking plus the commitments alone
+        does not: that is the band a booking exists for, and the band
+        the defect fired in.
+        """
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        node = self._node_uuid('node2')
+        self.mock_mariadb.set_node_capacity(
+            node, limit_cpus=16, limit_memory_mb=100000,
+            limit_disk_gb=10000, used_cpus=used_cpus)
+        claim = self.mock_mariadb.set_namespace_claim(
+            'unittest', limit_cpus=64, limit_memory_mb=100000,
+            limit_disk_gb=10000)
+        result = mariadb.book_claim_holds(claim['uuid'], [{
+            'node_uuid': str(node), 'cpus': cpus,
+            'memory_mb': memory_mb, 'disk_gb': 21}])
+        self.assertTrue(result['booked'], result)
+        return node
+
+    def test_the_booked_node_survives_the_capacity_stages(self):
+        # 4 committed and 8 booked of 16, with an 8 vCPU create: the
+        # unheld arithmetic (4 + 8 + 8) exceeds the limit, and the
+        # consuming arithmetic (4 + 8) does not. The create is in the
+        # namespace that booked the room, so it keeps its node.
+        node = self._booked_node()
+        inst = self.mock_mariadb.create_instance(
+            'held-create', cpus=8, memory=2048)
+
+        candidates = scheduler.Scheduler().find_candidates(
+            inst, consuming_holds=True).candidates
+
+        self.assertIn(node, candidates)
+
+    def test_a_caller_which_consumes_nothing_gets_no_exemption(self):
+        # The start self-preflight asks whether an instance can stay
+        # where it is and consumes no booking, so the booking must not
+        # shrink what it is charged: 4 + 8 + 8 exceeds the limit.
+        node = self._booked_node()
+        inst = self.mock_mariadb.create_instance(
+            'held-create', cpus=8, memory=2048)
+
+        candidates = scheduler.Scheduler().find_candidates(inst).candidates
+
+        self.assertNotIn(node, candidates)
+
+    def test_another_namespaces_create_is_still_dropped(self):
+        # The same node and the same request from a namespace holding
+        # nothing. A booking binds every other namespace's creates --
+        # that is what makes it a reservation rather than a hint -- so
+        # this one leaves at the vCPU stage.
+        node = self._booked_node()
+        inst = self.mock_mariadb.create_instance(
+            'unheld-create', cpus=8, memory=2048, namespace='other')
+
+        result = scheduler.Scheduler().find_candidates(
+            inst, consuming_holds=True)
+
+        self.assertNotIn(node, result.candidates)
+        self.assertEqual('sufficient_idle_cpu', result.dropped_at[node])
+
+    def test_a_create_too_large_for_the_booking_is_dropped(self):
+        # A booking promises a shape, and a request which does not fit
+        # inside it on every dimension is an ordinary unheld create on
+        # that node: get_consumable_claim_holds() does not return the
+        # row, so there is nothing to exempt.
+        node = self._booked_node(cpus=8)
+        inst = self.mock_mariadb.create_instance(
+            'too-big', cpus=12, memory=2048)
+
+        result = scheduler.Scheduler().find_candidates(
+            inst, consuming_holds=True)
+
+        self.assertNotIn(node, result.candidates)
+
+    def test_a_consumed_booking_defends_nothing(self):
+        # Only an unconsumed booking is exempted. Once an instance has
+        # taken one its room is in used_* and the residue is what is
+        # left booked, so a second create gets no exemption from it.
+        node = self._booked_node()
+        hold = list(
+            self.mock_mariadb.namespace_claim_holds.values())[0]
+        hold['instance_uuid'] = str(self.mock_mariadb.next_uuid())
+        inst = self.mock_mariadb.create_instance(
+            'second-create', cpus=8, memory=2048)
+
+        result = scheduler.Scheduler().find_candidates(
+            inst, consuming_holds=True)
+
+        self.assertNotIn(node, result.candidates)
+
+    def test_a_set_of_shapes_is_refused_the_exemption(self):
+        # One booking cannot be exempted once per shape of a set: one
+        # create is going to take it, so the pre-filter would report
+        # room twice over that admission hands out once. The two
+        # set-shaped callers consume nothing, so neither asks for this.
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        shape = scheduler.PlacementShape(
+            cpus=1, memory_mb=1024, disk_gb=1, affinity={},
+            namespace='unittest')
+
+        self.assertRaises(
+            ValueError,
+            scheduler.Scheduler().find_candidates_for_shapes,
+            [shape, shape], consuming_holds=True)
+
+    def test_an_unreadable_hold_read_leaves_the_pre_filter(self):
+        # best_fit_holds() deliberately does not catch this, and the
+        # pre-filter must not either: resolving no bookings would
+        # schedule a held create as though it held nothing, which
+        # quietly discards the guarantee its holder paid for. The create
+        # handler answers the raise as a retryable 503
+        # (external_api.instance._hold_read_failure); what is pinned
+        # here is that find_candidates() lets it out at all, since
+        # swallowing it would turn that 503 into a silent mis-schedule.
+        node = self._booked_node()
+        inst = self.mock_mariadb.create_instance(
+            'held-create', cpus=8, memory=2048)
+
+        with mock.patch('shakenfist.mariadb.get_consumable_claim_holds',
+                        side_effect=exceptions.DatabaseUnavailable('nope')):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                scheduler.Scheduler().find_candidates, inst,
+                consuming_holds=True)
+
+        # And the booked node is a candidate when the read succeeds, so
+        # it is the read that failed and not the fixture.
+        self.assertIn(
+            node, scheduler.Scheduler().find_candidates(
+                inst, consuming_holds=True).candidates)
+
+    def test_a_degraded_capacity_read_resolves_no_bookings(self):
+        # With the counters unreadable there is no held account to
+        # exempt anything from, and the stages fall back to measurement
+        # alone. Resolving bookings would be a read whose answer nothing
+        # could act on.
+        node = self._booked_node()
+        inst = self.mock_mariadb.create_instance(
+            'held-create', cpus=8, memory=2048)
+
+        with mock.patch(
+                'shakenfist.mariadb.get_consumable_claim_holds') as holds:
+            with mock.patch(
+                    'shakenfist.mariadb.get_scheduler_node_capacity',
+                    return_value=mariadb.SchedulerNodeCapacityRead(
+                        rows=[], degraded=True)):
+                candidates = scheduler.Scheduler().find_candidates(
+                    inst, consuming_holds=True).candidates
+
+        holds.assert_not_called()
+        # Nothing was pruned on a ledger, so the node is still a
+        # candidate -- on the measurement, not on its booking.
+        self.assertIn(node, candidates)
 
 
 class CpuCeilingAgreementTestCase(SchedulerTestCase):
@@ -3412,14 +3708,23 @@ class HasSufficientRAMPredicateTestCase(SchedulerTestCase):
             log_ctx, scheduler.PlacementShape.from_instance(inst), node,
             self._snapshot(s, capacity))
 
-    def _call_shape(self, shape, node, capacity, **metrics_overrides):
+    def _call_shape(self, shape, node, capacity, booking=None,
+                    **metrics_overrides):
         """The same call for a request with no instance row behind it."""
         self.mock_mariadb.set_node_metrics_same(
             self._baseline(**metrics_overrides))
         s = scheduler.Scheduler()
         log_ctx = s.log.with_fields({'instance': None})
         return s._has_sufficient_ram(
-            log_ctx, shape, node, self._snapshot(s, capacity))
+            log_ctx, shape, node, self._snapshot(s, capacity),
+            booking=booking)
+
+    def _booking(self, node, memory_mb=1024):
+        """A hold row as best_fit_holds() hands one to the filter."""
+        return {'uuid': 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+                'node_uuid': str(node), 'cpus': 1,
+                'memory_mb': memory_mb, 'disk_gb': 0,
+                'instance_uuid': ''}
 
     def _shape(self, memory_mb, placed_on=None):
         return scheduler.PlacementShape(
@@ -3533,6 +3838,149 @@ class HasSufficientRAMPredicateTestCase(SchedulerTestCase):
 
         self.assertTrue(ok)
         self.assertIsNone(reason)
+
+    def test_a_booking_defends_its_node_against_the_committed_limit(self):
+        # Issue 5389, the ledger half. The guard's consuming clause
+        # tests used + held <= limit and drops the request term, because
+        # the room asked for is already sitting in held_memory_mb on the
+        # very row being tested. A node booked exactly to its limit is
+        # the normal state for such a create.
+        node = self._node_uuid('node2')
+        capacity = {node: self._row(limit_memory_mb=1000,
+                                    used_memory_mb=500, held_memory_mb=500)}
+
+        ok, reason = self._call_shape(self._shape(500), node, capacity)
+        self.assertFalse(ok)
+        self.assertEqual('would exceed committed memory', reason['reason'])
+
+        ok, reason = self._call_shape(
+            self._shape(500), node, capacity,
+            booking=self._booking(node, memory_mb=500))
+        self.assertTrue(ok)
+        self.assertIsNone(reason)
+
+    def test_a_booking_does_not_excuse_an_overbooked_row(self):
+        # The clause still asserts that the node's existing commitments
+        # fit inside its limits, so an overbooked row refuses a
+        # consuming create too.
+        node = self._node_uuid('node2')
+        capacity = {node: self._row(limit_memory_mb=1000,
+                                    used_memory_mb=600, held_memory_mb=500)}
+
+        ok, reason = self._call_shape(
+            self._shape(500), node, capacity,
+            booking=self._booking(node, memory_mb=500))
+
+        self.assertFalse(ok)
+        self.assertEqual(0, reason['charged_memory_mb'])
+        self.assertEqual(
+            'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', reason['hold'])
+
+    def test_the_live_check_subtracts_other_bookings_and_not_its_own(self):
+        # The live check is not the guard's arithmetic and a hold does
+        # not promise live memory, so the request stays charged against
+        # really available memory. What stops is subtracting this
+        # holder's own booking *as well* -- the same room counted twice,
+        # which refused the create on the node it had reserved whenever
+        # live room sat between one and two times the request.
+        #
+        # 2048 MB available and 1536 of it booked for this create. An
+        # unheld 1536 MB request sees 512 and is refused; exempt the
+        # room this create is about to occupy and the whole 2048 is
+        # available to it.
+        node = self._node_uuid('node2')
+        capacity = {node: self._row(held_memory_mb=1536)}
+
+        ok, reason = self._call_shape(
+            self._shape(1536), node, capacity, memory_available=2048)
+        self.assertFalse(ok)
+        self.assertEqual(512, reason['available_mb'])
+
+        ok, reason = self._call_shape(
+            self._shape(1536), node, capacity, memory_available=2048,
+            booking=self._booking(node, memory_mb=1536))
+        self.assertTrue(ok)
+        self.assertIsNone(reason)
+
+    def test_the_live_check_exempts_the_room_taken_and_not_the_residue(self):
+        # The realizable relationship between a booking and the request
+        # consuming it: get_consumable_claim_holds() answers only holds
+        # the request fits *inside*, so a booking strictly larger than
+        # the request is the ordinary case and an equal one the edge.
+        # Admission moves exactly the request out of held_memory_mb, so
+        # the rest of the booking stays booked and stays this check's
+        # subject -- crediting the whole 8192 to a 2048 MB create would
+        # hand it 6144 MB of room that is still spoken for.
+        node = self._node_uuid('node2')
+        capacity = {node: self._row(held_memory_mb=8192)}
+        booking = self._booking(node, memory_mb=8192)
+
+        ok, reason = self._call_shape(
+            self._shape(2048), node, capacity, memory_available=8000,
+            booking=booking)
+
+        self.assertFalse(ok)
+        self.assertEqual('insufficient memory', reason['reason'])
+        # held minus the request, not held minus the booking.
+        self.assertEqual(8192 - 2048, reason['other_held_memory_mb'])
+        self.assertEqual(8000 - 6144, reason['available_mb'])
+
+        # And the exemption is real rather than absent: the same request
+        # with nothing booked for it sees the whole 8192 charged.
+        ok, unheld = self._call_shape(
+            self._shape(2048), node, capacity, memory_available=8000)
+        self.assertFalse(ok)
+        self.assertEqual(8000 - 8192, unheld['available_mb'])
+
+    def test_the_live_check_still_charges_the_request(self):
+        # A hold promises the ledger charges, not a node's live memory,
+        # so a node which really has no room left still refuses a
+        # consuming create -- and that refusal is the transient one the
+        # holder's own bounded wait is for.
+        node = self._node_uuid('node2')
+        capacity = {node: self._row(held_memory_mb=1536)}
+
+        ok, reason = self._call_shape(
+            self._shape(1536), node, capacity, memory_available=1024,
+            booking=self._booking(node, memory_mb=1536))
+
+        self.assertFalse(ok)
+        self.assertEqual('insufficient memory', reason['reason'])
+        # The booking was fully exempted -- nothing else is booked here
+        # -- and the node is refused anyway, on the measurement alone.
+        self.assertEqual(0, reason['other_held_memory_mb'])
+        self.assertEqual(1024, reason['available_mb'])
+
+    def test_another_namespaces_booking_is_still_charged(self):
+        # held_memory_mb is every booking on the node. Only this
+        # create's own is exempted; the rest is future residency it has
+        # to make way for exactly as an unheld create does.
+        node = self._node_uuid('node2')
+        capacity = {node: self._row(held_memory_mb=2048)}
+
+        ok, reason = self._call_shape(
+            self._shape(1024), node, capacity, memory_available=1536,
+            booking=self._booking(node, memory_mb=1024))
+
+        self.assertFalse(ok)
+        self.assertEqual(2048, reason['held_memory_mb'])
+        self.assertEqual(1024, reason['other_held_memory_mb'])
+        self.assertEqual(512, reason['available_mb'])
+
+    def test_the_other_held_floor_survives_a_drifted_counter(self):
+        # held_memory_mb is a residue the reconciler recomputes, so it
+        # can read below this booking's own size between passes. The
+        # subtraction is floored rather than handing out negative room.
+        node = self._node_uuid('node2')
+        capacity = {node: self._row(held_memory_mb=256)}
+
+        ok, reason = self._call_shape(
+            self._shape(4096), node, capacity, memory_available=2048,
+            booking=self._booking(node, memory_mb=4096))
+
+        self.assertFalse(ok)
+        self.assertEqual(0, reason['other_held_memory_mb'])
+        self.assertEqual(2048, reason['available_mb'])
 
     def test_exactly_the_available_memory_is_sufficient(self):
         # available - memory == 0.0, not < 0.0, so landing exactly on the

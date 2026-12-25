@@ -3333,9 +3333,11 @@ class MockMariaDB():
         caller is already moving for that node, so a booking standing
         somewhere else is left to the release or move of the placement
         which is actually there. The namespace gate is the real read's
-        too: a booking can only be consumed under an active claim, so
-        there is nothing to look for without one, and a lapsed claim's
-        bookings are the expiry sweep's to collect.
+        too, on the paths which move a counter: a booking can only be
+        consumed under an active claim, so there is nothing to look for
+        without one, and a lapsed claim's bookings are the expiry
+        sweep's to collect. The hard-delete backstop, which moves no
+        counter, reads without it and does not come through here.
 
         These are the mutable stored rows rather than reply copies,
         because both callers go on to change them.
@@ -4043,15 +4045,14 @@ class MockMariaDB():
             node_uuid=''):
         """Mock implementation of mariadb.release_instance_placement()
 
-        Release is reference-gated in both call forms, as the real
-        implementation is: the INSTANCE_LOCATION rows are the only
-        record of what is charged, and node_uuid filters them rather
-        than replacing them. So a release naming a node the instance
-        holds no reference on releases nothing and reports
-        released=False, which is what makes a repeat delete of an
-        errored instance -- whose never-cleared placement attribute
-        keeps naming its old node -- a no-op instead of a second
-        decrement.
+        Reference gating governs the counters, not the booking row: the
+        INSTANCE_LOCATION rows are the only record of what is charged,
+        and node_uuid filters them rather than replacing them. So a
+        release naming a node the instance holds no reference on
+        releases nothing and reports released=False, which is what makes
+        a repeat delete of an errored instance -- whose never-cleared
+        placement attribute keeps naming its old node -- a no-op instead
+        of a second decrement.
         """
         result = {
             'success': True, 'error': '', 'released': False, 'clamped': False,
@@ -4067,6 +4068,26 @@ class MockMariaDB():
             nodes = [n for n in nodes if str(n) == str(node_uuid)]
 
         if not nodes:
+            # No reference, so no counter moves. A booking naming this
+            # instance is still cleared: the row is authority enough for
+            # itself, and nothing else would ever release it.
+            #
+            # Read without the claim gate _holds_consumed_by() applies,
+            # because mariadb._probe_release_rows() does not read the
+            # claim on this branch either -- a hard delete under a
+            # claim which has lapsed clears the booking on the real
+            # server, and a mock that stranded it would answer the
+            # backstop's own case wrongly. A named node still filters,
+            # so such a release leaves another node's row alone.
+            wanted = {str(node_uuid)} if node_uuid else None
+            stranded_rows = [
+                row for row in self.namespace_claim_holds.values()
+                if row['instance_uuid'] == str(instance_uuid)
+                and (wanted is None or row['node_uuid'] in wanted)]
+            for stranded in stranded_rows:
+                stranded['instance_uuid'] = ''
+                stranded['updated_at'] = time.time()
+                result['unconsumed_holds'].append(self._hold_row(stranded))
             self._trace(
                 f'MockMariaDB.release_instance_placement({instance_uuid}): '
                 f'nothing to release')

@@ -1,6 +1,7 @@
 import base64
 import json
 import logging
+import re
 from unittest import mock
 from uuid import uuid4
 
@@ -833,6 +834,13 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
         return mock.patch(
             'shakenfist.external_api.instance.SCHEDULER', fake)
 
+    def _raises(self, exc):
+        """A scheduler whose find_candidates() raises."""
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = exc
+        return mock.patch(
+            'shakenfist.external_api.instance.SCHEDULER', fake)
+
     def _full(self, node):
         # Every limit at zero, so any request at all is refused.
         self.mock_mariadb.set_node_capacity(node)
@@ -1090,10 +1098,55 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
         self.assertEqual(503, resp.status_code, resp.get_json())
         self.assertEqual('15', resp.headers.get('Retry-After'))
         self.assertIn(
-            'could not read capacity holds', resp.get_json()['error'])
+            'could not read capacity state', resp.get_json()['error'])
         # Nothing was placed: the read happens before the walk.
         self.assertFalse(place.called)
-        delete.assert_called_once_with('placement hold read failed')
+        delete.assert_called_once_with('placement capacity read failed')
+
+    def test_an_unreadable_hold_read_in_the_pre_filter_is_a_503(self):
+        # The second place one create asks the same question. The
+        # capacity pre-filter resolves the namespace's bookings before
+        # it drops a node, so the outage reaches the handler from
+        # find_candidates() as well as from the walk -- and both must
+        # answer alike, or a caller seeing a 503 from one stage and a
+        # 507 from the other would conclude the cluster is full when it
+        # is merely unreachable. Pinned separately from the walk's arm
+        # because the two are different except clauses on different
+        # try blocks.
+        with self._raises(exceptions.DatabaseUnavailable('database gone')):
+            with mock.patch('shakenfist.instance.Instance.'
+                            'enqueue_delete_due_error') as delete:
+                resp = self._post('prefilter-holds-unreadable')
+
+        self.assertEqual(503, resp.status_code, resp.get_json())
+        self.assertEqual('15', resp.headers.get('Retry-After'))
+        self.assertIn(
+            'could not read capacity state', resp.get_json()['error'])
+        # The body names the instance, because the cleanup is
+        # best-effort: a caller whose instance survived this needs to be
+        # able to delete it once the database returns.
+        named = re.search(
+            r'for instance ([0-9a-f-]{36})', resp.get_json()['error'])
+        self.assertIsNotNone(named, resp.get_json())
+        self.assertIn(named.group(1), self.mock_mariadb.instance_objects)
+        delete.assert_called_once_with('placement capacity read failed')
+
+    def test_a_pre_filter_hold_read_failure_with_failed_cleanup_is_a_503(self):
+        # As for the walk's arm: the cleanup is itself a database write
+        # and may fail on the very outage that got here. The 503 is
+        # returned regardless, because an instance abandoned in
+        # 'initial' is recoverable and a response that never names its
+        # uuid is not (issue 4246).
+        with self._raises(exceptions.DatabaseUnavailable('database gone')):
+            with mock.patch(
+                    'shakenfist.instance.Instance.enqueue_delete_due_error',
+                    side_effect=exceptions.DatabaseUnavailable('still gone')):
+                resp = self._post('prefilter-cleanup-also-down')
+
+        self.assertEqual(503, resp.status_code, resp.get_json())
+        self.assertEqual('15', resp.headers.get('Retry-After'))
+        self.assertIn(
+            'could not read capacity state', resp.get_json()['error'])
 
     def test_a_database_failure_with_failed_cleanup_is_still_a_503(self):
         # The cleanup is itself a database write, so on the exact
@@ -1130,12 +1183,6 @@ class ExternalApiAffinityRefusalTestCase(
     clause caught it. These tests are here because this is the only
     level at which the ordering is observable.
     """
-
-    def _raises(self, exc):
-        fake = mock.MagicMock()
-        fake.find_candidates.side_effect = exc
-        return mock.patch(
-            'shakenfist.external_api.instance.SCHEDULER', fake)
 
     def test_unsatisfiable_affinity_is_a_409(self):
         constraint = ('no node satisfies require_with_tag=[\'database\'] '

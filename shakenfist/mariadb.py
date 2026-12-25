@@ -28213,6 +28213,15 @@ def _reconcile_fetch_usage(
 # are only consistent while both round one instance's disks the same
 # way.
 #
+# The deleted-instance filter is there for the same reason, one step
+# further on. The usage fold counts an instance only while its state is
+# not 'deleted', so the residue has to stop netting that instance's
+# request out at the same moment or ``used + held`` understates the node
+# by one instance for the whole delete backlog -- long enough to admit
+# another namespace into room this claim is still owed. It guards the
+# two joins rather than the WHERE clause on purpose: a hold whose
+# instance is deleted contributes its *whole* size, not nothing at all.
+#
 # Format note, and it is the opposite of pitfall 6 rather than another
 # instance of it. Every uuid column joined here -- the hold's claim and
 # instance uuids, namespace_claims.uuid and instances.uuid -- is a
@@ -28224,6 +28233,12 @@ def _reconcile_fetch_usage(
 # looks entirely successful overwrites every booked counter with zero.
 # The live suite is where that shows, because a mock will return
 # whatever rows the test handed it whatever the join says.
+#
+# object_states is the exception, and needs pitfall 6 run backwards: its
+# object_uuid is dashed, so the hold's undashed uuid is reassembled
+# rather than object_uuid being stripped. REPLACE() there would read the
+# same and scan, where a per-row constant leaves (object_type,
+# object_uuid) usable as the primary key it is.
 #
 # GREATEST(0, ...) clamps each hold's residue rather than the node's
 # total, so an instance which somehow consumes more than was booked for
@@ -28257,8 +28272,17 @@ _RECONCILE_HELD_SQL = sa.text('''
       FROM namespace_claim_holds h
       JOIN namespace_claims c
         ON c.uuid = h.claim_uuid
+      LEFT JOIN object_states s
+        ON s.object_uuid = CONCAT_WS('-',
+               SUBSTRING(h.instance_uuid, 1, 8),
+               SUBSTRING(h.instance_uuid, 9, 4),
+               SUBSTRING(h.instance_uuid, 13, 4),
+               SUBSTRING(h.instance_uuid, 17, 4),
+               SUBSTRING(h.instance_uuid, 21, 12))
+       AND s.object_type = :instance_object_type
       LEFT JOIN instances i
         ON i.uuid = h.instance_uuid
+       AND (s.state_value IS NULL OR s.state_value != 'deleted')
       LEFT JOIN (
                SELECT i2.uuid AS instance_uuid,
                       COALESCE(SUM(jt.size_gb), 0) AS disk_gb
@@ -28270,6 +28294,7 @@ _RECONCILE_HELD_SQL = sa.text('''
                 WHERE JSON_TYPE(i2.disk_spec) = 'ARRAY'
                 GROUP BY i2.uuid) d
         ON d.instance_uuid = h.instance_uuid
+       AND (s.state_value IS NULL OR s.state_value != 'deleted')
      WHERE c.state = :claim_state
        AND h.node_uuid IS NOT NULL
      GROUP BY h.node_uuid
@@ -28294,10 +28319,18 @@ def _reconcile_fetch_held(
 
     A node uuid that does not parse is skipped with a warning, like the
     usage fold's: it cannot be attributed to a capacity row anyway.
+
+    The instance object type is bound from the same helper the usage
+    fold binds it from, because the two statements must agree about
+    which instances count and a second spelling of the enum is a second
+    chance to disagree -- silently, under a case-insensitive collation.
     """
     held: dict[UUID, tuple[int, int, int]] = {}
     rows = conn.execute(
-        _RECONCILE_HELD_SQL, {'claim_state': CLAIM_STATE_ACTIVE}).fetchall()
+        _RECONCILE_HELD_SQL,
+        {'claim_state': CLAIM_STATE_ACTIVE,
+         'instance_object_type':
+             _reconcile_reference_params()['instance_object_type']}).fetchall()
     for row in rows:
         try:
             node_uuid = UUID(str(row.node_uuid))
@@ -30423,7 +30456,7 @@ def _carry_hold_residue(
 
 def _consumed_hold_rows(
         conn: sa.Connection, instance_uuid: str,
-        nodes: list[UUID]) -> list['NamespaceClaimHoldRow']:
+        nodes: Optional[list[UUID]]) -> list['NamespaceClaimHoldRow']:
     """The holds this instance has consumed, booked on one of these nodes.
 
     Read on the probe connection, outside the write transaction, for the
@@ -30439,8 +30472,14 @@ def _consumed_hold_rows(
     uuid holds nothing, which is the tolerance _instance_location_nodes()
     shows one for the same reason: nothing can be charged to a uuid the
     column cannot store, so there is nothing to credit back either.
+
+    ``None`` asks for every node instead, and is a different question
+    from an empty list. It is what the hard-delete backstop asks, where
+    there is no located node to filter by and the booking still names
+    this instance: see _probe_release_rows(). An empty list remains
+    "these nodes, of which there are none" and answers nothing.
     """
-    if not nodes:
+    if nodes is not None and not nodes:
         return []
     try:
         instance_key = UUID(instance_uuid)
@@ -30451,9 +30490,10 @@ def _consumed_hold_rows(
         return []
 
     holds = _get_namespace_claim_holds_table()
-    rows = conn.execute(_hold_select().where(sa.and_(
-        holds.c.instance_uuid == instance_key,
-        holds.c.node_uuid.in_(nodes)))).fetchall()
+    where = [holds.c.instance_uuid == instance_key]
+    if nodes is not None:
+        where.append(holds.c.node_uuid.in_(nodes))
+    rows = conn.execute(_hold_select().where(sa.and_(*where))).fetchall()
     return [_hold_row_to_dict(row) for row in rows]
 
 
@@ -30765,13 +30805,27 @@ def _probe_release_rows(
     nothing else; in production the instance's attribute lock serialises
     the callers anyway.
 
-    The hold read is the third input, and it runs only for a namespace
-    whose claim is active: a booking can only be consumed under one, so
-    a release in an unclaimed namespace -- which is nearly all of them
-    -- issues exactly the statements it always has. A claim that has
-    lapsed is left to the expiry sweep, which releases its holds and
-    takes their room off whichever node they stand on, so a delete in
-    that window simply has no booking to credit.
+    The hold read is the third input, and with a node located it runs
+    only for a namespace whose claim is active: a booking can only be
+    consumed under one, so a release in an unclaimed namespace -- which
+    is nearly all of them -- issues exactly the statements it always
+    has. A claim that has lapsed is left to the expiry sweep, which
+    releases its holds and takes their room off whichever node they
+    stand on, so a delete in that window simply has no booking to
+    credit.
+
+    **With no node located the hold read still runs, and that is the
+    hard-delete backstop's reason for existing.** The paragraph above
+    about reference rows being the sole authority is about *charge*: it
+    is why no counter may be touched here. It says nothing about the
+    booking row, which names this instance in a column of its own and
+    is authority enough for itself. ``Instance.hard_delete()`` runs
+    this for exactly the cases ``_delete_globally()`` can miss -- node
+    row gone, placement lost, a partial earlier delete -- and a booking
+    left naming its instance is filtered out by
+    ``get_consumable_claim_holds()`` and ``_read_departing_node_holds``,
+    so it could be neither consumed nor re-placed while its claim
+    lived. This costs one indexed read per reference-less release.
     """
     engine = _get_engine()
     with engine.connect() as conn:
@@ -30779,9 +30833,20 @@ def _probe_release_rows(
         if named_node is not None:
             nodes = [n for n in nodes if n == named_node]
         if not nodes:
-            # Nothing is held, so there is no transaction to open and no
-            # branch to select.
-            return _ReleaseProbe(nodes=[], claim_uuid=None, holds=[])
+            # No node holds anything for this instance, so there is no
+            # counter to move and no claim branch to select -- but a
+            # booking can still name it, and that is the backstop's
+            # whole subject. The hold rows are read by instance uuid,
+            # which is one of this table's three indexes, and narrowed
+            # to the node a named release named so that such a release
+            # still leaves another node's row alone. The claim is not
+            # read: nothing here decrements a claim's counters, and the
+            # hold row names its own claim.
+            return _ReleaseProbe(
+                nodes=[], claim_uuid=None,
+                holds=_consumed_hold_rows(
+                    conn, instance_uuid,
+                    [named_node] if named_node is not None else None))
         claim = _active_claim_for_namespace(conn, namespace)
         holds: list['NamespaceClaimHoldRow'] = []
         if claim is not None:
@@ -31735,12 +31800,16 @@ def _direct_release_instance_placement(
     second call -- whether it names a node or not -- finds nothing left
     to release, touches no counter and returns ``released=False``. The
     booking credit is idempotent the same way and then once more over:
-    the second call opens no transaction at all, and a concurrent second
-    call -- which does, because both probes saw the reference rows --
-    finds the hold row already unconsumed and so matches nothing and
-    credits nothing. A
-    named node is a filter over those rows rather than an assertion
-    that they exist (see _probe_release_rows()), and a named release
+    the second call opens no transaction unless a booking still names
+    this instance, and a concurrent second call -- which does, because
+    both probes saw the reference rows -- finds the hold row already
+    unconsumed and so matches nothing and credits nothing. The booking
+    clear which runs with no reference row left is idempotent on the
+    same guard and for the same reason, and it is the only work this
+    function does which does not need one: see the backstop paragraph in
+    _probe_release_rows(). A named node is a filter over those rows
+    rather than an assertion that they exist (see
+    _probe_release_rows()), and a named release
     leaves any row on *another* node alone, charge and all: the row and
     its charge always travel together, so a historical duplicate stays
     consistently charged until ``hard_delete()``'s unnamed sweep or the
@@ -31781,8 +31850,45 @@ def _direct_release_instance_placement(
             # row (or none on the node the caller named). Decrementing
             # here would take capacity away from an instance that no
             # longer holds any -- a double release -- so the counters are
-            # left alone, no transaction is opened at all, and the caller
-            # is told this was a no-op.
+            # left alone and the caller is told this was a no-op.
+            #
+            # A booking still naming this instance is answered anyway:
+            # no counter moves, as above, and the clear gives it back to
+            # its claim as unconsumed (every spendable read filters on
+            # instance_uuid IS NULL). Until the reconciler restates
+            # held_*, a concurrent _release_hold_rows() credits the whole
+            # size against the residue and clamps (logged); crediting
+            # here would inflate used + held.
+            if not probe.holds:
+                return outcome
+            with engine.begin() as conn:
+                # INVARIANT, unchanged and for the same reason: the
+                # first statement on this connection is a guarded
+                # UPDATE, _consumed_hold_guard()'s. See
+                # _probe_admission_rows()'s block comment.
+                instance_key = UUID(instance_uuid)
+                holds = _get_namespace_claim_holds_table()
+                for hold in probe.holds:
+                    if conn.execute(sa.update(holds).where(
+                            _consumed_hold_guard(hold, instance_key)).values(
+                                instance_uuid=sa.null(),
+                                updated_at=_now_microseconds())
+                            ).rowcount == 0:
+                        log.with_fields({
+                            'hold_uuid': hold['uuid'],
+                            'node_uuid': hold['node_uuid']
+                        }).info(
+                            'Not returning booking to unconsumed: it is no '
+                            'longer booked on this node for this instance')
+                        continue
+                    unconsumed = hold.copy()
+                    unconsumed['instance_uuid'] = ''
+                    outcome['unconsumed_holds'].append(unconsumed)
+            # released stays False: this released no capacity, and a
+            # caller which read it as "capacity came back" would event a
+            # placement release that did not happen. The bookings are
+            # reported in their own field, which is where a caller that
+            # cares about them already looks.
             return outcome
 
         with engine.begin() as conn:
@@ -35372,10 +35478,22 @@ def get_consumable_claim_holds(
     one of the candidate nodes in ``node_uuids`` and which a request of
     this size fits inside on all three dimensions. Restricting the
     answer to the candidate list is what makes a held create obey the
-    filters an unheld one obeys: every node in that list has already
-    satisfied the create's hard affinity and the live pre-filters, so a
-    hold is matched against a node this placement would have been
-    willing to use anyway.
+    filters an unheld one obeys: a hold is matched against a node this
+    placement would have been willing to use anyway, rather than
+    dragging the create onto one it would not.
+
+    Which filters those are depends on which caller is asking, and both
+    callers ask about a list the scheduler built.
+    ``Instance.place_on_candidates()`` asks about the finished list, so
+    every node in it has satisfied the create's hard affinity and every
+    pre-filter. The scheduler's own capacity stages ask earlier, about a
+    list which has only lost the nodes that are not hypervisors or
+    cannot host this many vCPUs, because those stages are where a
+    booking has to be seen -- a node they drop never becomes a
+    candidate, so a booking on it would never be resolved here at all.
+    Affinity is unaffected either way: it runs after those stages and
+    exempts nothing, so a booked node which fails a hard constraint is
+    still dropped.
 
     Ordered smallest first by memory, then by vCPUs, then by disk, then
     oldest first, then by uuid -- so the first row for a node is that
