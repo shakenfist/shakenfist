@@ -132,6 +132,7 @@ nav:
             - "Release Automation": components/development/release-automation.md
             - "Retiring finished plans": components/development/plan-retirement.md
             - "The template caller convention": components/development/templates.md
+            - "Working as one of several sessions": components/development/swarm.md
             - Audits:
                 - "Audit: Agent instruction file naming": components/development/audits/llm-doc-naming.md
                 - "Audit: AGENTS.md / ARCHITECTURE.md structure": components/development/audits/llm-doc-structure.md

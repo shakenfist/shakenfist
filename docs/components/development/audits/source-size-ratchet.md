@@ -96,11 +96,11 @@ diffs.
 So every file longer than 1,500 lines -- the length at which
 `templates/shared-blocks/source-file-size.md` says a file wants a
 stated reason to stay whole -- is listed in `tools/source-size-baseline`
-with its current length, and the baseline is exactly the list of files
+with a length at or under its own -- a floor, not a measurement -- and the baseline is exactly the list of files
 that owe such a reason. A listed file may stay that long for ever. It
-may not grow, and no new file may cross the line, unless the pull
-request that does it also edits the baseline: a one-line diff a
-reviewer cannot scroll past.
+may not grow past its entry plus 5% headroom, and no new file may
+cross the line, unless the pull request that does it also edits the
+baseline: a one-line diff a reviewer cannot scroll past.
 
 ## What this does not check
 
@@ -113,6 +113,11 @@ reads a missing length baseline as an empty one and fails any file over
 the threshold, so a repository with nothing that long is compliant
 without the file. Neither exclude file is required: each is for a
 repository that has a generated or vendored tree to leave out.
+
+The hook's `verbose:` setting is not read either: the criterion
+compares the script's bytes and finds the hook by its `entry:`. An
+adopter can pass the audit with the 5% band and none of the notes that
+make it visible, so the notes are advisory for adopters.
 
 Nor is the comment baseline compared with the tree. A repository can
 commit only the header while its tree holds oversize blocks; the
