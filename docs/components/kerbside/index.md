@@ -177,6 +177,11 @@ Guides for working on Kerbside itself:
   packaging the Rust proxy, dependency pinning, review tracking,
   vendored web assets, and debugging
 
+- [Releasing](/components/kerbside/releasing/) - Cutting a release: what to check before
+  tagging, what `release.yml` does, the two-package lockstep, dev
+  releases and pruning them, verification, and the one-time PyPI,
+  GitHub and Ansible Galaxy setup
+
 - [Testing](/components/kerbside/testing/) - Running the test suite, the CI tiers and lane
   mechanics, the credential scan and how to accept a finding, the
   Ryll-based harnesses, the oVirt console probe, the Tempest plugin,

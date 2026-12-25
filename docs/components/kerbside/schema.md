@@ -56,8 +56,10 @@ erDiagram
 
     consoletokens ||--o{ proxychannels: "consoletokens authenticate proxychannels"
     proxychannels {
-        string node PK
-        string pid PK
+        integer id PK "surrogate, migration 9a3f1c7b2e40"
+        string node "nullable"
+        integer pid "nullable, legacy Python proxy"
+        string connection_ref "nullable, unique, the gRPC path's key"
         datetime created
         string client_ip
         integer client_port
@@ -283,8 +285,10 @@ Active SPICE channel connections being proxied.
 
 | Column | Type | Description |
 |--------|------|-------------|
-| node | string | Primary key part, proxy node hostname |
-| pid | string | Primary key part, worker process ID |
+| id | integer | Surrogate autoincrement primary key (migration 9a3f1c7b2e40) |
+| node | string | Nullable since migration 9a3f1c7b2e40; proxy node hostname |
+| pid | integer | Legacy per-worker process ID from the retired Python proxy. Always NULL on the gRPC path, which keys rows by `connection_ref` |
+| connection_ref | string | Nullable, unique (`ix_proxychannels_connection_ref`). The per-connection key the gRPC path writes and looks rows up by |
 | created | datetime | Connection establishment time |
 | client_ip | string | Client IP address |
 | client_port | integer | Client source port |
@@ -295,7 +299,8 @@ Active SPICE channel connections being proxied.
 
 ### auditevents
 
-Audit log for console access and protocol events.
+Audit log for console access and protocol events. The `pid` column name is historical: rows written by the retired
+Python proxy, which are retained, hold an OS process ID there instead of a `connection_ref`.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -305,7 +310,7 @@ Audit log for console access and protocol events.
 | channel | string | Channel type or "session" for session events |
 | timestamp | datetime | Event time with microsecond precision (PK part) |
 | node | string | Proxy node that recorded the event |
-| pid | string | Worker process ID |
+| pid | string | The connection's `connection_ref` for per-connection events, whether written by the proxy or by the servicer on a connection's behalf. NULL for events with no connection (discovery, token reaping, API refusals) |
 | message | text | Event description, with control characters (and backslash) written as escapes so that one event is always one row and one log line |
 
 ### sf_token_jtis

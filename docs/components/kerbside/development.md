@@ -884,8 +884,8 @@ Three things about it only matter while developing:
 - `release.yml` runs the cross-compiled matrix build and publishes both
   packages, proxy first, from a single `v*` tag; `dev-proxy-wheel.yml`
   publishes dev wheels of the proxy (only), unattended. See
-  `RELEASE-SETUP.md` for the trusted publishers and the dev-release
-  trust posture.
+  [releasing.md](/components/kerbside/releasing/) for the trusted publishers and the
+  dev-release trust posture.
 
 ### Validating the firewall against a real client
 
@@ -944,111 +944,10 @@ time. The release runs it on the proxy wheels too.
 
 ## Releasing
 
-Pushing a `v*` tag triggers `release.yml`. Its jobs, in order:
-
-1. `ci-gate` checks that `functional-tests.yml` succeeded on the tagged
-   commit, in its merge queue run. How the gate decides is documented
-   with the action, as
-   [`require-ci-success`](https://github.com/shakenfist/actions/blob/main/docs/actions.md#require-ci-success).
-   It has no override.
-2. `build`, `build-collection` and `build-proxy-wheels` build the
-   packages, the Ansible collection and the proxy wheels, and the wheel
-   builds run `check-dist`. They run only if the gate passed.
-3. The publishing jobs wait for approval in the `release` environment,
-   re-sign the tag with gitsign, and publish the proxy wheels, then
-   kerbside, to PyPI, the collection to Ansible Galaxy, and a GitHub
-   release.
-
-So tag a commit that is on `develop` and went through the merge queue,
-and wait for its `functional-tests.yml` run to finish first.
-
-The gate does not cover the oVirt, OpenStack and Proxmox lanes, which run
-nightly rather than in the merge queue (see "CI tiers" in
-[testing.md](/components/kerbside/testing/#ci-tiers)). Before tagging, check that no
-`Nightly oVirt lane failing`, `Nightly OpenStack lane failing` or
-`Nightly proxmox lane failing` issue is open and that the last nightly
-ran on or after the commit you are tagging.
-
-The second half of that check used to rest entirely on you noticing.
-`nightly-watchdog.yml` now files the same issue when a lane's newest
-run of `develop` is more than 48 hours old (see "The nightly watchdog"
-in [testing.md](/components/kerbside/testing/#the-nightly-watchdog)), so a lane that has
-stopped running reaches the first half of the check too. It does not
-replace the second half: the watchdog's threshold is an age, not a
-commit, so a lane whose last run predates the commit you are tagging
-by less than two days is still yours to notice.
-
-The same watchdog closes one of these issues when the lane's newest run
-of `develop` is both recent and green, which is what the issue bodies
-have always asked a reader to do. Until it did, nothing did: the
-OpenStack lane ran green for a month while its issue stayed open saying
-coverage of `develop` had stopped, so this gate was held by a claim that
-was no longer true. An issue you find open here is therefore about a
-lane that was red or missing at the last watchdog run, not one that
-might have recovered weeks ago.
-
-**Not every `Nightly <lane> lane failing` issue blocks a tag.** Three
-do, and they are the three named above: oVirt, OpenStack and proxmox.
-Two others share the title's shape and do not:
-
-* `Nightly demo-compose lane failing` means the demo
-  [installation.md](/components/kerbside/installation/) documents is broken *today*
-  against the current release. One of its two honest fixes is to
-  release, so gating a tag on it could deadlock -- the reasoning is in
-  "The compose demo lane's two modes" in
-  [testing.md](/components/kerbside/testing/#the-compose-demo-lanes-two-modes). Worth
-  reading before you tag, and not a blocker.
-* `Nightly watchdog broken` is the watchdog reporting itself, filed
-  under a title that deliberately does not match the pattern above.
-  The watchdog gates nothing, so neither does its breakage. It does
-  mean the staleness half of this check told you nothing on that run.
-
-So grep the titles, and then check which lane each one names rather
-than treating the pattern as the gate.
-
-Identifying the nightly run itself takes a little care. Since the crons
-were retired, no `schedule` badge marks the nightly run of these lanes,
-and the conductor dispatches with the same account a person does, so
-its runs are not distinguishable by actor either. That does not matter
-here: any `workflow_dispatch` run of `develop` at or after the commit
-covers it, whoever asked for it. What to confirm instead is that the
-run exercised the lanes you need -- for `functional-tests.yml` both
-cloud lanes rather than one, since a hand dispatch may have selected a
-single target. If not, dispatch
-`functional-tests.yml` on `develop` with both cloud targets selected,
-and `proxmox-functional.yml` on `develop` when its last nightly
-predates the commit, and tag once they pass. A dispatch of `develop`
-reports on `develop` exactly as the conductor's nightly dispatch
-does, so one of these checks failing files the same `Nightly ... lane
-failing` issue a nightly would have -- which then blocks the release
-until you close it, once
-the lane is green again. That is the intended behaviour: `develop`
-really is red. Expect to close the issue you caused. A merge
-that bypassed the queue has no merge queue run, so it cannot be
-released until a later non-docs queue entry has gone through the queue:
-one that changes something outside `docs/`, so the code lanes run. A
-docs-only entry skips those lanes yet still concludes successfully, so
-it would pass the gate without the queue ever having tested the
-bypassed code. A gate
-failure means nothing was signed or published, so every failure is
-recoverable: the release template's
-[recovery table](https://github.com/shakenfist/development/blob/main/templates/release-automation/README.md#recovering-from-a-gate-failure)
-says what to do for each cause, which is usually moving the tag. A run
-started some other way, such as a `workflow_dispatch`, does not count.
-
-A flaky queue run is not recovered by re-running it. The queue merges
-an entry only once `Can merge` passes, so a failed queue run gets its
-entry ejected and the commit it built never reaches `develop`: no tag
-can name it. Re-queue the pull request instead, and tag the commit
-that merges. Re-running a queue run helps only when the tagged
-commit's own run was re-run after it merged and that later attempt
-failed, because the gate judges each run at its latest attempt. Then
-use "Re-run failed jobs" on that run, and re-run the `ci-gate` job.
-
-Running `release.yml` by hand with `workflow_dispatch` skips the gate
-and the publishing jobs, and only builds and checks the packages. The
-one-time setup, and how to verify a release, are in
-[`RELEASE-SETUP.md`](https://github.com/shakenfist/kerbside/blob/develop/RELEASE-SETUP.md).
+Cutting a release, and the one-time configuration behind it, are in
+[releasing.md](/components/kerbside/releasing/). The short version: tag a commit that is
+on `develop` and went through the merge queue, check the nightly lanes
+first, and approve the release in the `release` environment.
 
 ## Scripts in tools/
 

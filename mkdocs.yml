@@ -343,6 +343,7 @@ nav:
             - "Installation": components/kerbside/installation.md
             - "Kerbside Proxy Architecture": components/kerbside/proxy-architecture.md
             - "Network Ports": components/kerbside/network-ports.md
+            - "Releasing Kerbside": components/kerbside/releasing.md
             - "Testing": components/kerbside/testing.md
             - "The direct-qemu mock harness": components/kerbside/direct-qemu-harness.md
             - Deployment:
