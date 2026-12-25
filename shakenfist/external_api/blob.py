@@ -360,6 +360,16 @@ blob_events_example = """[
 
 
 class BlobEventsEndpoint(api_base.Resource):
+    # Administrators only: a blob's events name the cluster's machines
+    # rather than the blob, "created transfer request" carrying both node
+    # fqdns, the requesting node's mesh IP and the transfer port. Node
+    # identity on a blob is already system-only in Blob.external_view()'s
+    # `locations` and in the Node-endpoint references
+    # references_to_grouped_dict() drops (issue 3862); an event stream has
+    # no per-field filter to apply that test in, so the guard is the whole
+    # endpoint. Nor is there a namespace to scope it to instead, because
+    # blobs are deduplicated and one stream covers every namespace whose
+    # objects share the blob.
     @swag_from(api_base.swagger_helper(
         'blobs', 'Get blob event information.',
         [
@@ -370,11 +380,17 @@ class BlobEventsEndpoint(api_base.Resource):
              'capped at 1000.', False, {'minimum': 1, 'maximum': 1000})
         ],
         [(200, 'Event information about a single blob.', blob_events_example),
-         (404, 'Blob not found.', None)]))
+         (404, 'Blob not found.', None)],
+        requires_admin=True))
+    @api_base.caller_is_admin
     @api_base.log_token_use
-    def get(self, blob_uuid=None, event_type=None, limit=100):
+    @arg_is_blob_uuid
+    def get(self, blob_uuid=None, event_type=None, limit=100,
+            blob_from_db=None):
+        # The lookup is what makes the declared 404 reachable; without it a
+        # blob which never existed answered an empty event list.
         return api_base.object_events_response(
-            'blob', blob_uuid, limit, event_type)
+            'blob', str(blob_from_db.uuid), limit, event_type)
 
 
 class BlobChecksumEndpoint(api_base.Resource):

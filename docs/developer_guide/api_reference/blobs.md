@@ -9,6 +9,14 @@ This is because blobs can be shared between objects if the data for those
 objects is currently the identical. This is also why only administrators can list
 all blobs in a given Shaken Fist cluster.
 
+A blob's event stream is the other administrator-only exception, and for a
+related reason. Possession of a UUID is evidence you should see the blob, but a
+blob's events describe the cluster the blob lives in rather than the blob
+itself: a transfer between nodes is recorded with both node names, the mesh IP
+which asked for it and the port the transfer listened on. There is also nobody
+to scope the stream to, because the deduplication above means one blob backs
+objects in several namespaces and one event stream covers all of them.
+
 ???+ note
 
     For a detailed reference on the state machine for blobs, see the
@@ -25,6 +33,7 @@ the REST API, as well as fetching the actual data the blob is storing as well.
     * [GET /blobs/{blob_uuid}](https://openapi.shakenfist.com/#/blobs/get_blobs__blob_uuid_): Get information about a specific blob.
     * [GET /blobs/{blob_uuid}/data](https://openapi.shakenfist.com/#/blobs/get_blobs__blob_uuid__data): Get the stored data for a specific blob.
     * [GET /blob_checksums/sha512/{hash}](https://openapi.shakenfist.com/#/blobs/get_blob_checksums_sha512__hash_): Find a blob with this hash.
+    * [GET /blobs/{blob_uuid}/events](https://openapi.shakenfist.com/#/blobs/get_blobs__blob_uuid__events): Get the event stream for a specific blob. You must be an administrator to make this call.
 
 ??? example "Python API client: get a specific blob"
 

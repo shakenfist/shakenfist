@@ -5,6 +5,7 @@ from xml.etree import ElementTree
 from testtools import content
 
 from shakenfist_ci import base
+from shakenfist_client import apiclient
 
 
 # NOTE(mikal): yes, I know not all objects are represented here yet.
@@ -183,3 +184,54 @@ class TestEvents(base.BaseNamespacedTestCase):
                 'never give space back and its image grows to its full '
                 'provisioned size (issue 5008). The most likely cause is a '
                 'hypervisor running an older copy of libvirt.tmpl.')
+
+    def test_blob_events_are_administrator_only(self):
+        """A blob's events describe the cluster, so only admins read them.
+
+        The stream carries "created transfer request", whose extra is the
+        transfer row: the source and destination node fqdns, the
+        requesting node's mesh IP and the port the transfer listened on.
+        A blob's own view has published node identity to administrators
+        alone since issue 3862, and this endpoint was the way around that
+        (issue 5417). Asserted here rather than only in the unit suite
+        because the refusal has to hold for the client a real caller uses,
+        on a blob which genuinely exists.
+        """
+        blobs = self.system_client.get_blobs()
+        self.assertNotEqual(
+            0, len(blobs),
+            'the cluster has no blobs, so the CI image was never fetched')
+        blob_uuid = blobs[0]['uuid']
+
+        # The administrator reads them. Without this the refusal below
+        # could be a missing blob or a broken route rather than a refusal.
+        events = self.system_client.get_blob_events(blob_uuid)
+        self.addDetail('admin_events', content.text_content(json.dumps(
+            events, indent=4, sort_keys=True)))
+
+        # The tenant can still see the blob itself, which is the part of
+        # the "possession of a UUID is enough" model that did not change --
+        # and it is what makes the refusal below about the event stream
+        # rather than about the blob.
+        blob = self.test_client.get_blob(blob_uuid)
+        self.addDetail('tenant_blob', content.text_content(json.dumps(
+            blob, indent=4, sort_keys=True)))
+        self.assertEqual(blob_uuid, blob['uuid'])
+        self.assertNotIn(
+            'locations', blob,
+            'GET /blobs/<uuid> published node names to a tenant, which is '
+            'the policy the events endpoint is now guarded to match')
+
+        # The client raises a different exception class per status, and
+        # this assertion is about the status, so the raise is unwound back
+        # into one as test_console_keys.py does.
+        try:
+            self.test_client.get_blob_events(blob_uuid)
+            status = 200
+        except apiclient.APIException as e:
+            status = e.status_code
+
+        self.assertEqual(
+            401, status,
+            'namespace %s read the events of blob %s, which name the nodes '
+            'its data has moved between' % (self.namespace, blob_uuid))
