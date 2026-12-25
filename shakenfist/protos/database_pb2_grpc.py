@@ -2126,6 +2126,10 @@ class DatabaseServiceServicer:
         in another is not a guard. The budget configuration rides in on the
         request, so the database daemon needs no copy of it. The caller
         records any state event from the reply fields; sf-database emits none.
+        Authorises nothing it is handed: the container, namespace and member
+        are trusted as given, so the caller must resolve the container through
+        the requester's visibility and name only a member it created, and must
+        never take the caps or those identifiers from a request body.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
