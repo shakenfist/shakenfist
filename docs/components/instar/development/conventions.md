@@ -323,8 +323,9 @@ exemptions is switched off in practice. The knee of the distribution
 is around 300; 320 is the middle of the widest gap near it, between
 the longest function the lint does not flag (310 lines) and the
 shortest it does (333), because the lint container is rebuilt from
-`rust:1.97` on every CI run and clippy's own counting can shift by a
-line or two between patch releases. A threshold sitting on top of an
+the stable `rust:` image pinned in `.devcontainer/rust-lint/Dockerfile`
+on every CI run and clippy's own counting can shift by a line or two
+between releases. A threshold sitting on top of an
 existing function would turn that into a red build, or into an
 `#[expect]` that no longer holds.
 

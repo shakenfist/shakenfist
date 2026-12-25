@@ -158,10 +158,10 @@ into the binary so there is no directory to ship beside it.
   the token, including `{"type": "offer", "sdp": "v=0"}`, ended the
   attached viewer's session, and one such request per second kept it
   down. It is the parse alone: an offer that parses can still be
-  refused at the SDP exchange for having no media section this bridge
-  can answer, and that still costs the previous viewer its session,
-  because deciding it needs a peer connection and building one needs
-  the encoder the restart step provides.
+  refused at the SDP exchange for, say, a media section carrying no
+  ICE credentials, and that still costs the previous viewer its
+  session, because deciding it needs a peer connection and building
+  one needs the encoder the restart step provides.
 - **Plain HTTP by default.** The browser only *receives* media, and
   `RTCPeerConnection`, keyboard and pointer events all work in
   non-secure contexts, so the default needs no certificate. The cost

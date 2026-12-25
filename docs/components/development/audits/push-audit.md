@@ -21,9 +21,9 @@ Repositories that carry a pre-push audit runbook must:
   itself worth raising in review, framed as the cost of re-reading a
   whole file rather than as taste, because where review is tracked
   per file every change discards the review of all of it, and the
-  ratchet rule that a file over 1,500 lines may not grow, nor any
-  file cross 1,500, without a reviewed edit to the repository's
-  baseline;
+  ratchet rule that a file over 1,500 lines may not grow past its
+  entry plus 5%, nor any file cross 1,500, without a reviewed edit
+  to the repository's baseline;
 * embed the current **`plan-references-in-code`** shared block
   alongside those -- code, comments and configuration describe the
   software as it is, so they cite no plan phase, step or decision
@@ -48,6 +48,14 @@ Repositories that carry a pre-push audit runbook must:
   are kept apart from tests of what it ships (see the
   [test-tooling-separation](/components/development/audits/test-tooling-separation/) audit, which
   measures the cases a parse can see);
+* embed the current **`evidence-controls`** shared block in the
+  same test-review section, beside `test-tooling-separation` -- a
+  negative result asserted without a positive control through the
+  same code path is a finding, a claim says what was
+  compared rather than what kind of check it was, and a count drawn
+  from a file is reconciled against it by a recorded command. It
+  also points at [`swarm.md`](/components/development/swarm/) for sessions
+  coordinating with other agents;
 * keep every embedded block verbatim and at the current version; and
 * be **referenced from `AGENTS.md`**, so a session can discover it.
 
@@ -128,6 +136,17 @@ which is the exact feedback loop that bloats READMEs.
 
 ### Recently enforced
 
+**`evidence-controls` became a required block on 2026-12-25.** It
+was prompted by sessions reporting a negative result (nothing found,
+no drift, all counts match) without showing the check could have
+found anything, and by claims worded as stronger comparisons than
+were made. The block asks for a positive control behind every
+negative result and for each claim to say what was compared; see
+[the swarm page](/components/development/swarm/) for the multi-session half. Every
+repository with a `PUSH-AUDIT.md` is non-compliant from the next
+run, and the fix is a verbatim copy of
+`templates/shared-blocks/evidence-controls.md`.
+
 **`test-tooling-separation` became a required block on 2026-12-24**,
 with the [test-tooling-separation](/components/development/audits/test-tooling-separation/)
 criterion that it carries the judgment half of. Every repository with
@@ -202,6 +221,13 @@ comments as a finding. v1 was advisory for argued reasons, and the
 plan's mission section says why a ratchet does not fall foul of them.
 Every repository carrying v1 is non-compliant from the next run, and
 the fix is a verbatim copy of the v2 block.
+
+**`source-file-size` v3** changes one clause: a file over 1,500 lines
+may grow to 5% past its baseline entry before the ratchet fails,
+rather than not at all, because an exact entry is a merge conflict
+between any two pull requests that grow the file. Every repository
+carrying v2 is non-compliant from the next run, and the fix is a
+verbatim copy of the v3 block.
 
 **`plan-references-in-code` became a required block on 2026-09-24.**
 It extends to code the rule `plan-phase-references` already applies
