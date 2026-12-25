@@ -111,6 +111,7 @@ service DatabaseService {
   rpc GetReferencesFrom (GetReferencesFromRequest) returns (GetReferencesReply) {}
   rpc CountReferencesTo (CountReferencesToRequest) returns (CountReply) {}
   rpc RemoveAllReferencesFrom (RemoveAllReferencesFromRequest) returns (CountReply) {}
+  rpc RemoveAllReferencesTo (RemoveAllReferencesToRequest) returns (CountReply) {}
   rpc UpdateLastActive (UpdateLastActiveRequest) returns (StatusReply) {}
   rpc GetStaleReferences (GetStaleReferencesRequest) returns (GetReferencesReply) {}
 
@@ -1272,6 +1273,11 @@ message RemoveAllReferencesFromRequest {
   ObjectType source_type = 1;
   string source_uuid = 2;
   RelationshipType relationship = 3;  // Optional: 0 (UNSPECIFIED) means all
+}
+
+message RemoveAllReferencesToRequest {
+  ObjectType target_type = 1;
+  string target_uuid = 2;
 }
 
 message UpdateLastActiveRequest {

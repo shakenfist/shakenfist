@@ -10180,6 +10180,53 @@ def _direct_remove_all_references_from(
         'shakenfist.daemons.database',
         'shakenfist.mariadb'
     )
+def _direct_remove_all_references_to(
+    target_type: ObjectType,
+    target_uuid: str | UUID
+) -> int:
+    """Remove every reference which names an object, directly from MariaDB.
+
+    The other direction of _direct_remove_all_references_from(), and the
+    hard delete's only caller of it. A reference whose target has no row
+    is wrong by construction, and nothing else collects it: the blob
+    hard delete used to leave each of its BLOB_LOCATION rows behind, and
+    the cleaner pass which reads them re-read every one on every pass
+    for ever (issue 5431).
+
+    Raises exceptions.DatabaseUnavailable when the delete failed, rather
+    than answering zero as the _from sibling does. A hard delete which
+    believed a failed delete removed nothing would go on to delete the
+    object's own row, which is how the rows this fixes were orphaned in
+    the first place: the caller has to be able to stop.
+
+    Args:
+        target_type: The type of the referenced object.
+        target_uuid: The identifier of the referenced object.
+
+    Returns:
+        The number of references deleted.
+    """
+    engine = _get_engine()
+    table = _get_object_references_table()
+
+    try:
+        with engine.connect() as conn:
+            stmt = sa.delete(table).where(sa.and_(
+                table.c.target_object_type == str(target_type),
+                table.c.target_uuid == str(target_uuid)))
+            result = conn.execute(stmt)
+            conn.commit()
+            return result.rowcount
+    except OperationalError as e:
+        raise exceptions.DatabaseUnavailable(
+            f'MariaDB remove_all_references_to {target_type}/{target_uuid} '
+            f'failed: {e}') from e
+
+
+@util_callstack.restrict_caller(
+        'shakenfist.daemons.database',
+        'shakenfist.mariadb'
+    )
 def _direct_update_last_active(
     source_type: ObjectType,
     source_uuid: str | UUID,
@@ -10793,6 +10840,22 @@ def _grpc_remove_all_references_from(
     return int(reply.count)
 
 
+def _grpc_remove_all_references_to(
+    target_type: ObjectType,
+    target_uuid: str | UUID
+) -> int:
+    """Remove every reference to an object via the database microservice."""
+    stub = _get_database_stub()
+    request = database_pb2.RemoveAllReferencesToRequest(
+        target_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_type.proto_id),
+        target_uuid=str(target_uuid)
+    )
+    reply = _grpc_call(stub.RemoveAllReferencesTo, request)
+    return int(reply.count)
+
+
 def _grpc_update_last_active(
     source_type: ObjectType,
     source_uuid: str | UUID,
@@ -11240,6 +11303,33 @@ def remove_all_references_from(
             source_type, source_uuid, relationship)
     return _direct_remove_all_references_from(
         source_type, source_uuid, relationship)
+
+
+def remove_all_references_to(
+    target_type: ObjectType,
+    target_uuid: str | UUID
+) -> int:
+    """Remove every reference which names an object.
+
+    Used by the hard delete, which is the last chance to collect a
+    reference the deleted object did not hold and so did not remove on
+    its own transition to deleted -- a blob's BLOB_LOCATION rows above
+    all (issue 5431).
+
+    Args:
+        target_type: The type of the referenced object.
+        target_uuid: The identifier of the referenced object.
+
+    Returns:
+        The number of references deleted.
+
+    Raises:
+        exceptions.DatabaseUnavailable: the delete failed, and so may
+            not be read as having found nothing to do.
+    """
+    if _use_database_service():
+        return _grpc_remove_all_references_to(target_type, target_uuid)
+    return _direct_remove_all_references_to(target_type, target_uuid)
 
 
 def update_last_active(

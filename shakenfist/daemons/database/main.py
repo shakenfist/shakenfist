@@ -2021,6 +2021,48 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 'database RemoveAllReferencesFrom failed', e)
             return database_pb2.CountReply(count=0)
 
+    def RemoveAllReferencesTo(
+        self,
+        request: database_pb2.RemoveAllReferencesToRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.CountReply:
+        """Remove every reference which names a target object."""
+        try:
+            self.monitor.counters['remove_all_references_to'].inc()
+            target_type = ObjectType.from_proto_id(request.target_type)
+            if target_type is None:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details('unknown target object type')
+                return database_pb2.CountReply(count=0)
+            count = mariadb._direct_remove_all_references_to(
+                target_type, request.target_uuid)
+            if count > 0:
+                eventlog.add_event(
+                    EVENT_TYPE_MUTATE,
+                    target_type.value, request.target_uuid,
+                    'removed all references to object',
+                    extra={'count': count})
+            return database_pb2.CountReply(count=count)
+        except exceptions.DatabaseUnavailable as e:
+            # count=0 is this reply's only way to say "there was nothing
+            # to remove", so a transient MariaDB failure has to be said
+            # on the status or the hard delete reads it as a clean sweep
+            # and deletes the object's row anyway -- which is how the
+            # orphaned locations of issue 5431 were made.
+            LOG.with_fields({
+                'target_type': request.target_type,
+                'target_uuid': request.target_uuid
+            }).warning(f'RemoveAllReferencesTo transient MariaDB error: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('reference removal failed')
+            return database_pb2.CountReply(count=0)
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database RemoveAllReferencesTo failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('RemoveAllReferencesTo'))
+            return database_pb2.CountReply(count=0)
+
     def UpdateLastActive(
         self,
         request: database_pb2.UpdateLastActiveRequest,
@@ -7569,7 +7611,8 @@ class Monitor(daemon.WorkerPoolDaemon):
             # MariaDB object reference operations
             'record_relationship', 'remove_relationship', 'get_references_to',
             'get_references_from', 'count_references_to',
-            'remove_all_references_from', 'update_last_active',
+            'remove_all_references_from', 'remove_all_references_to',
+            'update_last_active',
             'get_stale_references',
             # MariaDB blob hash operations
             'upsert_blob_hash', 'get_blob_hashes', 'find_blob_by_hash',

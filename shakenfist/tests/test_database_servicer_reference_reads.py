@@ -176,6 +176,113 @@ class GetReferencesToServicerTestCase(base.ShakenFistTestCase):
         self.assertEqual([], list(reply.references))
 
 
+class RemoveAllReferencesToServicerTestCase(base.ShakenFistTestCase):
+    """The write side of the same conflation.
+
+    ``CountReply`` has nowhere to say a delete did not happen, so a
+    handler which answered count=0 on a failure would tell the blob hard
+    delete it had collected every reference naming the blob. The hard
+    delete would then remove the blob's own row, and every location left
+    behind would name an object nothing can look up -- which is exactly
+    the population issue 5431 found. Written converted for that reason,
+    unlike its RemoveAllReferencesFrom sibling.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.servicer = daemons_database_main.DatabaseService(
+            mock.MagicMock())
+        self.request = database_pb2.RemoveAllReferencesToRequest(
+            target_type=ObjectType.BLOB.proto_id,
+            target_uuid=TARGET_UUID)
+
+    @mock.patch('shakenfist.mariadb._direct_remove_all_references_to',
+                side_effect=exceptions.DatabaseUnavailable('gone away'))
+    def test_a_failed_delete_is_unavailable(self, mock_remove):
+        context = mock.MagicMock()
+
+        reply = self.servicer.RemoveAllReferencesTo(self.request, context)
+
+        context.set_code.assert_called_once_with(grpc.StatusCode.UNAVAILABLE)
+        self.assertEqual(0, reply.count)
+
+    @mock.patch('shakenfist.mariadb._direct_remove_all_references_to',
+                return_value=0)
+    def test_a_delete_which_found_nothing_is_not_an_error(self, mock_remove):
+        context = mock.MagicMock()
+
+        reply = self.servicer.RemoveAllReferencesTo(self.request, context)
+
+        context.set_code.assert_not_called()
+        self.assertEqual(0, reply.count)
+
+    @mock.patch('shakenfist.mariadb._direct_remove_all_references_to',
+                return_value=4)
+    def test_the_count_is_answered(self, mock_remove):
+        context = mock.MagicMock()
+
+        reply = self.servicer.RemoveAllReferencesTo(self.request, context)
+
+        mock_remove.assert_called_once_with(ObjectType.BLOB, TARGET_UUID)
+        self.assertEqual(4, reply.count)
+
+    @mock.patch('shakenfist.mariadb._direct_remove_all_references_to',
+                side_effect=ValueError('boom'))
+    def test_an_unexpected_exception_is_internal(self, mock_remove):
+        context = mock.MagicMock()
+
+        reply = self.servicer.RemoveAllReferencesTo(self.request, context)
+
+        context.set_code.assert_called_once_with(grpc.StatusCode.INTERNAL)
+        self.assertEqual(0, reply.count)
+
+    @mock.patch('shakenfist.mariadb._direct_remove_all_references_to')
+    def test_an_unknown_object_type_is_a_bad_request(self, mock_remove):
+        # Proto id 0 is UNSPECIFIED. Deleting nothing and saying so
+        # quietly is the same lie by another route.
+        context = mock.MagicMock()
+
+        reply = self.servicer.RemoveAllReferencesTo(
+            database_pb2.RemoveAllReferencesToRequest(
+                target_type=0, target_uuid=TARGET_UUID),
+            context)
+
+        context.set_code.assert_called_once_with(
+            grpc.StatusCode.INVALID_ARGUMENT)
+        mock_remove.assert_not_called()
+        self.assertEqual(0, reply.count)
+
+
+class RemoveAllReferencesToClientTestCase(base.ShakenFistTestCase):
+    @mock.patch('shakenfist.mariadb._get_database_stub')
+    @mock.patch('shakenfist.mariadb._use_database_service',
+                return_value=True)
+    def test_the_count_crosses_the_wire(self, mock_use, mock_stub):
+        mock_stub.return_value.RemoveAllReferencesTo.return_value = (
+            database_pb2.CountReply(count=2))
+
+        self.assertEqual(
+            2,
+            mariadb.remove_all_references_to(ObjectType.BLOB, TARGET_UUID))
+
+        request = mock_stub.return_value.RemoveAllReferencesTo.call_args[0][0]
+        self.assertEqual(ObjectType.BLOB.proto_id, request.target_type)
+        self.assertEqual(TARGET_UUID, request.target_uuid)
+
+    @mock.patch('shakenfist.mariadb._get_database_stub')
+    @mock.patch('shakenfist.mariadb._use_database_service',
+                return_value=True)
+    def test_unimplemented_raises(self, mock_use, mock_stub):
+        # A gateway too old to serve the delete has not served it, and
+        # the hard delete must not continue as though it had.
+        mock_stub.return_value.RemoveAllReferencesTo.side_effect = (
+            FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
+
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            mariadb.remove_all_references_to, ObjectType.BLOB, TARGET_UUID)
+
+
 class GetStaleReferencesServicerTestCase(base.ShakenFistTestCase):
     def setUp(self):
         super().setUp()

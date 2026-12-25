@@ -393,11 +393,30 @@ class Monitor(daemon.Daemon):
         for blob_uuid in n.blobs:
             self.pet_watchdog()
             if not os.path.exists(Blob.filepath(blob_uuid)):
+                # The location is wrong either way: the file is not here,
+                # and that was settled above with no database involved.
+                # The blob read decides only which of the two things has
+                # happened and therefore what to say about it, which is
+                # why a read that cannot tell an absent blob from an
+                # unreadable one is tolerable here -- both arms remove
+                # the same row.
                 b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
                 if b:
                     LOG.with_fields({
                         'blob': blob_uuid}).warning('Blob missing from node')
                     b.drop_node_location(config.NODE_NAME)
+                else:
+                    # A location whose blob has been hard deleted. Nothing
+                    # else collects it: remove_all_references_from() in the
+                    # delete path removes only the references the blob
+                    # holds, and before issue 5431 the hard delete removed
+                    # none of those which name it -- so this location
+                    # survived, and every pass of this loop read the
+                    # missing blob again for ever.
+                    LOG.with_fields({'blob': blob_uuid}).warning(
+                        'Dropping the location of a deleted blob')
+                    Blob.remove_location_reference(
+                        config.NODE_NAME, blob_uuid)
 
         self._recover_blobs_instances_need(n)
 

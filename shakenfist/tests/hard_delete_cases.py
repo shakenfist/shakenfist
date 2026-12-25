@@ -70,6 +70,13 @@ ROWS = {
     'remove_all_references_from': (
         mariadb._get_object_references_table,
         lambda t, u: {'source_object_type': t.value, 'source_uuid': u}),
+    # The same table from the other end. The two rows cannot collide:
+    # each leaves the other end of the reference to a random filler, so
+    # the source keyed row's target is not this object and the target
+    # keyed row's source is not either.
+    'remove_all_references_to': (
+        mariadb._get_object_references_table,
+        lambda t, u: {'target_object_type': t.value, 'target_uuid': u}),
     'delete_all_artifact_indexes': (
         mariadb._get_artifact_indexes_table,
         lambda t, u: {'artifact_uuid': UUID(u)}),
@@ -151,7 +158,8 @@ BASE_ROWS = {
 TYPE_KEYED_ROWS = ['delete_state', 'delete_object_metadata',
                    'delete_object_events',
                    'delete_cluster_operation_targets_for_object',
-                   'remove_all_references_from']
+                   'remove_all_references_from',
+                   'remove_all_references_to']
 
 FINAL_STATES = ['deleted', 'error']
 

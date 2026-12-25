@@ -81,6 +81,7 @@ metrics. The headlines:
 - A node's name is not a node, and the collection of them is not a
   set.
 - A reference is written where the value is resolved.
+- A hard delete removes the references which name the object.
 
 ## Things that will bite you
 

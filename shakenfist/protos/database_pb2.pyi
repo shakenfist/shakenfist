@@ -2917,6 +2917,28 @@ class RemoveAllReferencesFromRequest(_message.Message):
 Global___RemoveAllReferencesFromRequest: _TypeAlias = RemoveAllReferencesFromRequest  # noqa: Y015
 
 @_typing.final
+class RemoveAllReferencesToRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TARGET_TYPE_FIELD_NUMBER: _builtins.int
+    TARGET_UUID_FIELD_NUMBER: _builtins.int
+    target_type: _shakenfist_enums_pb2.ObjectType.ValueType
+    target_uuid: _builtins.str
+    def __init__(
+        self,
+        *,
+        target_type: _shakenfist_enums_pb2.ObjectType.ValueType = ...,
+        target_uuid: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["target_type", b"target_type", "target_uuid", b"target_uuid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RemoveAllReferencesToRequest: _TypeAlias = RemoveAllReferencesToRequest  # noqa: Y015
+
+@_typing.final
 class UpdateLastActiveRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
