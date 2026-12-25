@@ -16060,7 +16060,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-01-08</td>
 <td><a href="blob-storage-roadmap/">Blob storage roadmap</a></td>
-<td>Composite blobs, lazy deduplication and content-defined chunking. Phase 2 can now be planned: the parts-table shape it was blocked on was decided on 2026-12-03 by <a href="PLAN-blob-containers/">blobs as containers</a> phase 0 — chunks get a <code>blob_chunks</code> table keyed on the byte offset, not <code>object_references</code> rows, which is what makes a repeated chunk recordable — and the answer is written into its own Chunk Storage section. Two things it still owns: the ownership model a 2026-12-02 survey found assumes a blob owner that does not exist, which that decision deliberately did not need and so did not settle, and #5181 as a prerequisite</td>
+<td>Composite blobs, lazy deduplication and content-defined chunking. Phase 2 can now be planned: the parts-table shape it was blocked on was decided on 2026-12-03 by <a href="PLAN-blob-containers/">blobs as containers</a> phase 0 — chunks get a <code>blob_chunks</code> table keyed on the byte offset, not <code>object_references</code> rows, which is what makes a repeated chunk recordable — and the answer is written into its own Chunk Storage section. Two things it still owns: the ownership model a 2026-12-02 survey found assumes a blob owner that does not exist, which that decision deliberately did not need and so did not settle, and a chunk count term that raises rather than reading as zero now that #5181 is fixed</td>
 <td>In progress</td>
 <td>1 of 4</td>
 </tr>
@@ -16361,9 +16361,9 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-10-17</td>
 <td><a href="PLAN-blob-containers/">Blobs as containers</a></td>
-<td>Record that one immutable blob contains others under a name, with a server-side extraction call so the record is true by construction; motivated by keeping whole OVAs in the cluster, and shaped to serve a later S3 API and blob-backed filesystem. Its survey found that <code>object_references</code> cannot hold the blob storage roadmap's chunk list either, so its phase 0 decided the parts-table shape for both plans — two tables, not one — and the <a href="blob-storage-roadmap/">blob storage roadmap</a>'s phase 2 is no longer blocked on it. Phase 0 answered all eleven open questions as decisions later phases cite by number, deferred one, and filed the two latent data-loss defects both plans were carrying as #5181 and #5182 so that neither has to land before they are fixed. Phases 1 to 6 are described but not yet cut</td>
+<td>Record that one immutable blob contains others under a name, with a server-side extraction call so the record is true by construction; motivated by keeping whole OVAs in the cluster, and shaped to serve a later S3 API and blob-backed filesystem. Its survey found that <code>object_references</code> cannot hold the blob storage roadmap's chunk list either, so its phase 0 decided the parts-table shape for both plans — two tables, not one — and the <a href="blob-storage-roadmap/">blob storage roadmap</a>'s phase 2 is no longer blocked on it. Phase 0 answered all eleven open questions as decisions later phases cite by number, deferred one, and filed the two latent data-loss defects both plans were carrying as #5181 and #5182 so that neither has to land before they are fixed; both are now fixed. Phase 0 is complete, phase 1 was superseded, and phase 2 lands the <code>blob_entries</code> and <code>blob_chunks</code> tables and the commit RPC.</td>
 <td>In progress</td>
-<td>—</td>
+<td>1 of 7</td>
 </tr>
 <tr>
 <td>2026-10-18</td>

@@ -16642,9 +16642,11 @@ parts-table shape this phase was blocked on has been decided: it belonged to
 ran on 2026-12-03, and the answer is written into <em>Chunk Storage</em> below. Chunks get their own
 <code>blob_chunks</code> table rather than <code>object_references</code> rows, so this phase can now be planned. Two
 things it should settle before it is: the ownership question under <em>Open Questions</em>, which the
-decisions pass deliberately did not answer, and whether it still wants
-<a href="https://github.com/shakenfist/shakenfist/issues/5181">#5181</a> fixed first — the containers plan
-treats that fix as a hard prerequisite of its own table for the same reason this phase should.</p>
+decisions pass deliberately did not answer, and how its chunk count term raises rather than
+returning zero when the count fails.
+<a href="https://github.com/shakenfist/shakenfist/issues/5181">#5181</a>, which the containers plan treated
+as a hard prerequisite of its own table for the same reason this phase should, is fixed and on
+<code>develop</code> (PR #5189), so what is left here is the obligation rather than the fix.</p>
 <p><strong>What it enables</strong>:
 - Storage savings when identical content is uploaded multiple times
 - Incremental deduplication (happens lazily, no big migration)

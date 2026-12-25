@@ -15961,6 +15961,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#blob-containers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Blob containers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-sidechannel-executor-and-its-reaper" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -17195,7 +17206,8 @@ then breaks every later reference read for that object (#4559). Too long a
 value raises <code>ValueError</code> rather than being stored.</p>
 <p>This replaces the legacy <code>ref_count</code> and <code>locations</code> blob attributes with a
 queryable, auditable reference system. Blob reference counts are computed
-dynamically from this table via <code>mariadb.count_references_to()</code>. Blob locations
+dynamically via <code>mariadb.count_references_to()</code>, from this table and the two
+<a href="#blob-containers">blob container</a> tables. Blob locations
 are queried via <code>mariadb.get_references_to()</code> filtered by <code>BLOB_LOCATION</code>.</p>
 <p>A <code>disk</code> reference is written twice, from two different structures, and
 both are needed. <code>Instance._populate_block_devices()</code> writes one for every
@@ -17222,9 +17234,12 @@ transition (<code>Blob._state_update()</code>), because several paths delete a b
 assigning <code>STATE_DELETED</code> directly. A blob's hard delete repeats the removal
 as a backstop for blobs deleted before that was the case: it is the first of
 the blob's entries in <code>mariadb.HARD_DELETE_BATCH_FUNCTIONS</code>, so the batch,
-its per-call fallback and the deleted-object sweep all make it. Anything new
-a blob comes to hold (container members, chunks) has to be cleared in
-<code>Blob._remove_references_held()</code> and in those batch entries too.</p>
+its per-call fallback and the deleted-object sweep all make it. A blob's
+<a href="#blob-containers">container entries and chunk rows</a> are cleared in the same
+two places, as anything else a blob comes to hold has to be:
+<code>Blob._remove_references_held()</code> on the transition to deleted, and the
+<code>ObjectType.BLOB</code> tuple in <code>mariadb.HARD_DELETE_BATCH_FUNCTIONS</code> as the
+backstop. Member reuse crosses namespace boundaries by design.</p>
 <h3 id="what-stops-a-reaper-deleting-work-in-flight">What stops a reaper deleting work in flight<a class="headerlink" href="#what-stops-a-reaper-deleting-work-in-flight" title="Permanent link">&para;</a></h3>
 <p>Two sweeps delete an unreferenced blob: <code>_cluster_wide_cleanup()</code> in the
 cluster daemon and <code>_process_per_blob_queue()</code> in its scheduled tasks.
@@ -17391,6 +17406,41 @@ placement-writing methods.</p>
 <p>The <code>last_active</code> column is updated whenever a reference is observed to still
 be valid (e.g., when a node's cleaner daemon calls <code>observe()</code> on local blobs).
 This enables detection of stale references for cleanup.</p>
+<h2 id="blob-containers">Blob containers<a class="headerlink" href="#blob-containers" title="Permanent link">&para;</a></h2>
+<p>A blob can hold other blobs, recorded in two tables. Nothing a user or
+operator can run creates a row in either yet.</p>
+<p>An <strong>entry</strong> (<code>blob_entries</code>) says that a byte range of one blob, the
+<em>container</em>, is available under a name as another blob, the <em>member</em>, in one
+namespace's view. Its key is <code>(container_blob_uuid, namespace, name)</code>. A
+<strong>chunk</strong> (<code>blob_chunks</code>) says that a run of a composite blob's bytes,
+starting at an offset, is another blob. Its key is <code>(blob_uuid, offset)</code>.
+Nothing writes a chunk row.</p>
+<p>They are separate tables because they share only their arithmetic. Entries
+<em>describe</em> bytes which already exist, so gaps and overlaps are ordinary, and
+their identity is a name which belongs to a namespace. Chunks <em>define</em> what a
+blob's bytes are, so they must tile it exactly, and they have no namespace or
+name. One primary key cannot serve both.</p>
+<p><code>blob_chunks</code> is built from its model, <code>BlobChunk</code>. <code>blob_entries</code> is built by
+hand in <code>mariadb.py</code>, and <code>BlobEntry</code> is only a DTO, because <code>name</code> needs a
+collation which <code>pydantic_to_sqlalchemy_table()</code> cannot express: names are
+compared as bytes, so case and trailing spaces are significant.
+<code>_get_blob_entries_table()</code> explains the collations and indexes.</p>
+<p>An entry's member and a chunk row's <code>chunk_blob_uuid</code> are references to a
+blob. An entry's container is not, or no container with entries could ever be
+reaped. <code>_direct_count_references_to()</code> is the only place the reference sum
+may be computed: do not add a term in a reaper, daemon or API handler. A
+gateway then answers with a complete count whatever version the caller runs,
+and every term raises on failure rather than
+<a href="#what-stops-a-reaper-deleting-work-in-flight">reading as zero</a>.</p>
+<p><code>sf-database</code> writes an entry in one transaction, the <code>CompleteBlobExtraction</code>
+RPC, which also moves the member to <code>created</code> and enforces the per-namespace
+limits. Its statement order matters; see
+<a href="../standards/#a-guarded-update-must-be-the-transactions-first-statement">the guarded <code>UPDATE</code> rules</a>.
+The listings of a container's entries, and of the containers holding a member,
+are paged. An empty name in the entries cursor means "from the start", which is
+why an entry cannot have an empty name.</p>
+<p>For when rows are removed and the settings which bound them, see
+<a href="../../operator_guide/database/#blob-container-tables">the operator's view</a>.</p>
 <h2 id="the-sidechannel-executor-and-its-reaper">The sidechannel executor and its reaper<a class="headerlink" href="#the-sidechannel-executor-and-its-reaper" title="Permanent link">&para;</a></h2>
 <p>The sidechannel daemon on an instance's placement node runs at most one
 executor thread for that instance, and it is the only process which

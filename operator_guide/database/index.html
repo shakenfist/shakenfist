@@ -15848,6 +15848,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#blob-container-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Blob Container Tables
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#per-type-static-value-tables" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -17152,6 +17163,17 @@
     <span class="md-ellipsis">
       
         Cluster Operation Target Tracking
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#blob-container-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Blob Container Tables
       
     </span>
   </a>
@@ -19379,6 +19401,68 @@ operation has reached a terminal state are removed; in-flight operations are
 never pruned. The by-target listing (<code>GET /clusteroperations?target_*</code>)
 still reports observational operations, with an <code>observational</code> key per
 operation.</p>
+<h4 id="blob-container-tables">Blob Container Tables<a class="headerlink" href="#blob-container-tables" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>blob_entries</code></td>
+<td>Named members of a blob container: a name, in one namespace's view, for a byte range of one blob which is also held as another blob</td>
+</tr>
+<tr>
+<td><code>blob_chunks</code></td>
+<td>The ordered list of blobs which make up a composite blob's bytes</td>
+</tr>
+</tbody>
+</table>
+<p><strong>There is no way to create a row in either table yet</strong>: no API call, client
+command or background job writes one, so expect both to be empty.</p>
+<p>A row naming a blob as a member or a chunk
+<a href="../../developer_guide/subsystem_internals/#blob-containers">counts as a reference to it</a>,
+so it keeps that blob from being reaped. Rows are removed as follows:</p>
+<ul>
+<li>An entry goes when either its container blob or its member blob is deleted.</li>
+<li>A chunk row goes only when the composite blob it describes is deleted.</li>
+<li>A namespace's entries go when the namespace is <em>hard</em> deleted. That is not
+  when you delete the namespace through the API, but when the
+  <a href="#the-deleted-object-sweep">deleted-object sweep</a> later reaps it. Until
+  then the entries remain, and so do the members they hold alive.</li>
+</ul>
+<p>Two settings limit what one namespace may have extracted from one blob, and
+<code>0</code> disables either:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BLOB_EXTRACT_BYTES_MULTIPLE</code></td>
+<td>2</td>
+<td>The total size of the members, as a multiple of the container's size. A member with several names is counted once</td>
+</tr>
+<tr>
+<td><code>BLOB_EXTRACT_MAX_ENTRIES</code></td>
+<td>500</td>
+<td>The number of names</td>
+</tr>
+</tbody>
+</table>
+<p>The byte budget is spent permanently for as long as the container lives: there
+is no verb that deletes a single entry, and an entry keeps its member alive, so
+raising the multiple is the only way to give a namespace more room in a
+container short of deleting the container or hard deleting the namespace. A
+blob with no recorded size, or a size of 0, refuses every extraction at the
+<code>container</code> or <code>range</code> stage whatever the budget setting, so setting
+<code>BLOB_EXTRACT_BYTES_MULTIPLE</code> to 0 does not unblock it.</p>
 <h4 id="per-type-static-value-tables">Per-Type Static Value Tables<a class="headerlink" href="#per-type-static-value-tables" title="Permanent link">&para;</a></h4>
 <p>Each concrete object type that is migrated gets its own table for static
 values (immutable data set at creation time):</p>
