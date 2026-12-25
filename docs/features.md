@@ -65,7 +65,7 @@ The following operations are exposed on blobs by the REST API:
 
 Shaken Fist has an event logging system for the main object types. So for example, instead of reading through log files to find all the state changes that an instance went through, you can simply ask for a list of the events for that instance. This also means that the instance owner can see those logs without having to be given access to your log files.
 
-The following object types currently record events: artifacts; blobs; instances; networks; networkinterfaces; nodes; and uploads. In general, events are exposed in the API as operations on the object they relate to. So for example there is a `instance events` command, which calls the `get_instance_events()` API client call. Those various calls are documented by their object type.
+The following object types currently record events: artifacts; blobs; instances; networks; networkinterfaces; nodes; and uploads. In general, events are exposed in the API as operations on the object they relate to. So for example there is a `instance events` command, which calls the `get_instance_events()` API client call. Those various calls are documented by their object type. Blob and node events are the two administrator-only streams, because they describe the cluster's own machines rather than a tenant's objects: a blob's events name the nodes its data has been transferred between. A tenant follows a fetch through the artifact's events instead.
 
 <!-- document common event format once it has been finalized -->
 
