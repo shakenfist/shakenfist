@@ -17170,6 +17170,17 @@ call site, so the pair exists rather than a flag on one accessor. See the
 shape a new accessor should have, and
 <a href="../../plans/PLAN-grpc-bounded-replies/"><code>PLAN-grpc-bounded-replies.md</code></a>
 for the reply-size work this came out of.</p>
+<p><code>get_uploads()</code> is the third, and it is the same defect on another
+object type (issue 5425). <code>remove_stale_uploads_for_this_node()</code> unlinks
+every UUID-named file in a node's upload spool whose uuid is absent from
+the node-filtered list, so that list is a complement set too. Here there
+is no tolerant twin: <code>_direct_get_uploads()</code> answers <code>None</code> on an
+<code>OperationalError</code>, <code>GetUploads</code> turns that into <code>UNAVAILABLE</code>, and the
+wrapper raises on both transports, because neither of the two callers
+wants a collapsed failure. The abandoned-upload sweep only iterates its
+result, but a sweep which reports a healthy pass over a queue it could
+not read is the quieter half of the same defect, so it catches and logs
+a skipped pass rather than being handed an empty list.</p>
 <p>The credential readers are the other exception, and there the reason
 is authentication rather than deletion. A read which decides whether a
 caller authenticates must not answer "no such issuer" when what
