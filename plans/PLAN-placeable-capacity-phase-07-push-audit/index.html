@@ -16312,7 +16312,14 @@ from this repository, and the shared block is tracked at
 <li><code>PLAN-placeable-capacity.md:451</code> reads <code>Complete</code> and its <code>Merged</code>
   cell names both <code>4d2f2c7d0c</code> (#5252) and <code>client-python 5eab5df</code>
   (#483). <code>grep -c '—'</code> over the <code>Merged</code> column returns 1, the push
-  audit's own row.</li>
+  audit's own row. <strong>That count is the state this phase's own planning
+  commit leaves, not the state it ends in</strong>: the master plan's <code>Merged</code>
+  column convention says in terms that "the push-audit row's <code>Merged</code>
+  cell is filled, and its status moved to <code>Complete</code>, by the findings
+  pull request, since an audit cannot record its own merge", so once
+  that pull request has landed the count is 0 and every row names a
+  commit. The two statements were read as contradicting each other
+  once; they do not, and the convention is the one that governs.</li>
 <li>No sentence in <code>PLAN-placeable-capacity.md</code> describes the audit range
   as accumulated, cumulative, or the whole plan's diff:
   <code>grep -n 'accumulated diff\|whole plan.s diff' docs/plans/PLAN-placeable-capacity.md</code>
@@ -16516,6 +16523,25 @@ lane that could cover them does not reach this surface (<code>A1</code>).</p>
 merge commit and marks the plan <code>Complete</code>. None is fixed here: an audit
 that edits the code it audits cannot be read as a record of what it
 found.</p>
+<p><strong>Disposition, written by that pull request.</strong> <code>B1</code> to <code>B4</code> are fixed in
+it. <code>B5</code> is not, and is not refiled: it was fixed independently as</p>
+<h1 id="5406-merge-07c6b5f284-the-day-after-this-record-was-written-with">5406 (merge <code>07c6b5f284</code>) the day after this record was written, with<a class="headerlink" href="#5406-merge-07c6b5f284-the-day-after-this-record-was-written-with" title="Permanent link">&para;</a></h1>
+<p>tests in <code>shakenfist/tests/test_ansible_sf_claim.py</code> -- checked against
+the code and the merge rather than against the issue's state, because
+this ecosystem has issues that read closed and measured still broken.
+Four fixes, not five.</p>
+<p>Two things the fixes settled that this record could not. The first is
+that <code>B1</code> and <code>B2</code> are one defect class seen from two ends: both are a
+place where held room is charged twice over, once by the pre-filter
+against a create that already owns it and once by the held fold against
+an instance the usage fold has stopped counting. The second is that
+<code>B1</code>'s fix needs a seam this audit did not name -- the pre-filter has to
+resolve the namespace's bookings itself, because
+<code>place_on_candidates()</code> resolves them only over the list the pre-filter
+hands it, so the exemption cannot be added where the finding was
+written. That resolution is confined to the two stages the guard's own
+consuming clause exempts; affinity runs after them and exempts nothing,
+so the 409 a booked node failing a hard constraint earns is unchanged.</p>
 <p><strong><code>B1</code>. The scheduler pre-filter never received the consuming
 exemption, so a hold does not defend its own node.</strong> Found independently
 by the G2 and the G3/G4 lenses, from the ledger arithmetic and from the
@@ -16837,7 +16863,8 @@ record above:</p>
   notice if it stopped being.</li>
 <li><strong>The five blocking findings (<code>B1</code> to <code>B5</code>).</strong> One follow-up pull
   request, which records this phase's merge commit and moves the plan to
-  <code>Complete</code>.</li>
+  <code>Complete</code>. Landed as four fixes: see the disposition under Blocking
+  findings for why <code>B5</code> is not among them.</li>
 <li><strong>The advisory code and documentation findings (<code>A2</code> to <code>A24</code>).</strong>
   Entries in the master plan's Future work, which <code>D8</code> allows in place
   of an issue each. Several are one sweep rather than one fix: the

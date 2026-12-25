@@ -16583,8 +16583,13 @@ hunting for a holder who is not the problem.</p>
 The stage is published on the instance's <code>error_stage</code> field too, for a create
 which was refused after it was accepted.</p>
 <p>A create which names a hold with the <code>hold</code> parameter and cannot use it is not
-this refusal. It is a <code>404</code> or a <code>409</code> with a <code>reason</code> key, described with the
-<a href="../scheduler/#how-a-create-uses-a-hold">hold parameter</a>.</p>
+this refusal either. It gets one of three answers: a <code>404</code> if the uuid is not a
+hold of the active claim of the instance's namespace, a <code>409</code> with a <code>reason</code>
+key if the hold cannot be used, or -- when the node the hold is booked on was
+dropped by a momentary shortage -- a transient <code>507</code> naming the stage which
+dropped it. All three are set out under
+<a href="#a-create-which-names-a-hold">a create which names a hold</a> below, and under
+<a href="../scheduler/#how-a-create-uses-a-hold">the hold parameter</a>.</p>
 <h2 id="refusals-of-a-claim-request">Refusals of a claim request<a class="headerlink" href="#refusals-of-a-claim-request" title="Permanent link">&para;</a></h2>
 <p>Everything above is about a create. The requests which make and change a
 <a href="../scheduler/#namespace-capacity-claims">claim</a> and its

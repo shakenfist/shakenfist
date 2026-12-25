@@ -18575,7 +18575,12 @@ admission arithmetic), recomputes usage counters from placed instances,
 recomputes the decaying expected-demand signal, re-places or displaces any
 <a href="../scheduler/#when-a-node-with-holds-leaves">shape holds</a> booked on a node
 whose capacity row it removes, and rebuilds the
-<code>cluster_capacity</code> singleton. The tables are created by <code>sf-ctl
+<code>cluster_capacity</code> singleton. Both halves of a node's
+<code>used + held</code> figure count an instance only while its state is not
+<code>deleted</code>: the usage half stops charging the instance at that moment, so
+the booked half stops netting it out of its hold's remainder at the same
+moment, and a node's total does not dip for the length of the delete
+backlog. The tables are created by <code>sf-ctl
 ensure-mariadb-schema</code> (run it before rolling the daemons after an
 upgrade, as always).</p>
 <p>The counters are consumed for admission, not just observed. Instance

@@ -16751,8 +16751,8 @@ its own merge.</p>
 <tr>
 <td>7. Push audit</td>
 <td><a href="../PLAN-placeable-capacity-phase-07-push-audit/">PLAN-placeable-capacity-phase-07-push-audit.md</a></td>
-<td>In progress</td>
-<td>—</td>
+<td>Complete</td>
+<td><code>d9b374f14a</code> (#5388)</td>
 </tr>
 </tbody>
 </table>
@@ -17086,7 +17086,26 @@ an audit, so there is nothing to cite; writing that repository a push
 audit of its own is out of scope, as it was for the
 scheduler-reservations audit that faced the same gap.</p>
 <p>Findings land as their own pull request; the plan is not complete until
-they are resolved or declined in writing.</p>
+they are resolved or declined in writing. That pull request fixed four
+of the five blocking findings -- the fifth, <code>sf_claim</code> not catching
+<code>IncapableException</code>, had been fixed independently as #5406 the day
+after the audit was written -- and it is where this row's <code>Merged</code> cell
+and the plan's <code>Complete</code> status were recorded, because an audit cannot
+record its own merge.</p>
+<p>Two of those four are the same defect from opposite ends, and naming
+the class is worth more than either fix. Held room is charged twice
+over: the scheduler's pre-filter charged a consuming create the room
+its own booking already holds, and the reconciler's held fold went on
+netting out an instance the usage fold had stopped counting. Both
+make a node report capacity it does not have the authority to hand
+out, and both were invisible to every per-phase review because each
+half was correct against the phase that wrote it. The pre-filter half
+also needed a seam the audit did not name: bookings are resolved over
+the candidate list, so the stage that <em>decides</em> the candidate list
+could not see them, and the fix has the pre-filter resolve them
+itself -- for the two stages the guard's own consuming clause exempts,
+and no further, so affinity goes on dropping a booked node which fails
+a hard constraint.</p>
 <h2 id="relationship-to-other-plans">Relationship to other plans<a class="headerlink" href="#relationship-to-other-plans" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>shakenfist/private-ci <code>PLAN-placeable-claims</code>.</strong> This plan is
