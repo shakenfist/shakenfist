@@ -12,6 +12,7 @@ from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.config import config
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist import eventlog
+from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.schema.upload import UploadData
@@ -170,11 +171,24 @@ def remove_stale_uploads_for_this_node() -> None:
     This function compares the upload files on disk for this node against
     the uploads recorded in the database. Any files that don't have a
     corresponding database record are deleted.
+
+    The list is a complement set, so a read which did not happen must not
+    arrive as a node with no uploads: that is an instruction to delete the
+    whole spool (#5425). Like the cleaner's blob maintenance, a failed read
+    skips the pass; the next one is five minutes away and the files are
+    still there. The skip has no metric because sf-cleaner exports no
+    Prometheus endpoint -- see the future work section of
+    docs/plans/PLAN-grpc-bounded-replies.md.
     """
-    # Get all upload UUIDs that should be on this node from the database
-    uploads_on_this_node: set[str] = {
-        str(u.uuid) for u in mariadb.get_uploads(node=config.NODE_NAME)
-    }
+    try:
+        uploads_on_this_node: set[str] = {
+            str(u.uuid) for u in mariadb.get_uploads(node=config.NODE_NAME)
+        }
+    except exceptions.DatabaseUnavailable as e:
+        LOG.with_fields({'error': str(e)}).warning(
+            'Could not read this node\'s uploads, skipping stale upload '
+            'removal this pass')
+        return
 
     upload_path = os.path.join(config.STORAGE_PATH, 'uploads')
     os.makedirs(upload_path, exist_ok=True)
@@ -198,10 +212,24 @@ def remove_abandoned_uploads() -> None:
 
     Uploads older than 7 days are considered abandoned and are deleted
     from both the database and disk.
+
+    This caller only iterates its work list, so a failed read can only
+    under-act -- but it is still caught here rather than allowed out, so
+    that an unreadable upload list does not abandon the rest of the
+    cluster daemon's maintenance pass. Nothing downstream of here depends
+    on this sweep having run.
     """
     cutoff: float = time.time() - 7 * 24 * 3600
 
-    for upload_data in mariadb.get_uploads(created_before=cutoff):
+    try:
+        abandoned = mariadb.get_uploads(created_before=cutoff)
+    except exceptions.DatabaseUnavailable as e:
+        LOG.with_fields({'error': str(e)}).warning(
+            'Could not read the upload list, skipping abandoned upload '
+            'cleanup this pass')
+        return
+
+    for upload_data in abandoned:
         upload = Upload(upload_data)
         upload.add_event(EVENT_TYPE_AUDIT, 'cleaning up abandoned upload')
         upload.hard_delete()

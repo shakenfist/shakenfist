@@ -8929,7 +8929,7 @@ def _direct_get_upload(upload_uuid: UUID) -> Optional[UploadData]:
 def _direct_get_uploads(
     node: Optional[str] = None,
     created_before: Optional[float] = None
-) -> list[UploadData]:
+) -> Optional[list[UploadData]]:
     """Get uploads from MariaDB with optional filters.
 
     Args:
@@ -8938,7 +8938,12 @@ def _direct_get_uploads(
             Unix timestamp.
 
     Returns:
-        List of UploadData objects.
+        List of UploadData objects, or None if the read failed. None is not
+        [] because the node-filtered form is a complement set: the cleaner
+        unlinks every upload file on disk whose uuid is absent from it, so a
+        lock wait timeout read as "this node has no uploads" deletes the
+        node's whole upload spool (#5425). get_uploads() turns the None into
+        DatabaseUnavailable.
     """
     engine = _get_engine()
     table = _get_uploads_table()
@@ -8966,7 +8971,7 @@ def _direct_get_uploads(
             ]
     except OperationalError as e:
         LOG.warning(f'MariaDB query failed for uploads: {e}')
-        return []
+        return None
 
 
 def _direct_delete_upload(upload_uuid: UUID) -> bool:
@@ -9370,17 +9375,36 @@ def get_uploads(
 ) -> list[UploadData]:
     """Get uploads with optional filters.
 
+    Raises exceptions.DatabaseUnavailable if the read failed, for the same
+    reason get_active_blob_uuids() does: remove_stale_uploads_for_this_node()
+    uses the node-filtered list as a complement set and unlinks every upload
+    file on disk whose uuid is not in it, so an empty answer from a read which
+    did not happen is an instruction to delete the node's whole upload spool
+    (#5425). The gRPC path already raised -- _grpc_call surfaces the failure
+    -- and the direct path flattened it to [], so the hazard only existed on
+    a node reading MariaDB itself, which is the failure mode where
+    sf-database is healthy and nothing else notices. Both paths now raise.
+
+    There is no tolerant twin because neither caller wants one: the
+    abandoned-upload sweep only iterates the result, but a sweep which
+    reports a healthy pass over a queue it could not read is the quieter
+    half of the same defect, so it catches and logs a skipped pass instead.
+
     Args:
         node: If provided, only return uploads on this node.
         created_before: If provided, only return uploads created before this
             Unix timestamp.
 
     Returns:
-        List of UploadData objects.
+        List of UploadData objects, empty if no upload matched.
     """
     if _use_database_service():
         return _grpc_get_uploads(node, created_before)
-    return _direct_get_uploads(node, created_before)
+    rows = _direct_get_uploads(node, created_before)
+    if rows is None:
+        raise exceptions.DatabaseUnavailable(
+            'could not read the list of uploads')
+    return rows
 
 
 def delete_upload(upload_uuid: UUID) -> bool:
