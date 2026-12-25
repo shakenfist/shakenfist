@@ -16508,18 +16508,24 @@ to be distinguishable from a complete one.</p>
 <p>Two further call sites belong in the same audit, both found while
 documenting the blob fetch path's version of this question (pull request
 5359).</p>
-<p><code>mariadb._direct_get_node_daemon_state()</code> catches <code>OperationalError</code> and
-returns <code>None</code>, which is also what it returns for a row which is not
-there. <code>Node.get_daemon_state()</code> turns <code>None</code> into <code>State(value=None,
+<p><code>mariadb._direct_get_node_daemon_state()</code> caught <code>OperationalError</code> and
+returned <code>None</code>, which is also what it returns for a row which is not
+there. <code>Node.get_daemon_state()</code> turned <code>None</code> into <code>State(value=None,
 update_time=0)</code>, a value every caller reads as "that daemon is not
-running", so a read which failed asserts that a daemon is down. The gRPC
-tier does not close this: <code>_grpc_call()</code> raises only on a transport or
+running", so a read which failed asserted that a daemon is down. The gRPC
+tier did not close this: <code>_grpc_call()</code> raises only on a transport or
 status failure, and the <code>GetNodeDaemonState</code> servicer
-(<code>daemons/database/main.py:2958</code>, the hop at <code>:2988-2990</code>) is itself a direct caller, which
-turns the <code>None</code> into an OK reply with <code>found=False</code>. The client maps
-that to <code>None</code> as well, so the sentinel survives the tier and the audit
-covers both halves of the call site. The same servicer hop applies to
-<code>GetAllNodeDaemonStates</code> (<code>daemons/database/main.py:3008</code>, the flatten at <code>:3018-3019</code>), which
+(<code>daemons/database/main.py:2959</code>, the hop at <code>:2988-2991</code>) is itself a direct
+caller, which turned the <code>None</code> into an OK reply with <code>found=False</code>. The
+client maps that to <code>None</code> as well, so the sentinel survived the tier.
+<strong>Both halves of that call site are now fixed</strong> (issue 5419): the direct
+accessor raises <code>DatabaseUnavailable</code>, and the servicer answers
+<code>UNAVAILABLE</code>, which <code>_grpc_call</code> retries and then raises. It is kept in
+the audit as the worked example of a handler whose status arm was dead
+code because the accessor below it had already flattened the error. The
+same servicer hop applies to
+<code>GetAllNodeDaemonStates</code> (<code>daemons/database/main.py:3023</code>, the flatten at
+<code>:3033-3034</code>), which
 flattens an unreadable read to an empty reply, so
 <code>Node.get_degraded_daemons()</code> -- which returns <code>None</code> for an unreadable
 read on the direct path and on a transport failure -- returns an empty
