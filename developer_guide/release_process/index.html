@@ -16531,9 +16531,8 @@ stops and you can investigate the logs.</p>
 uses
 <a href="https://github.com/shakenfist/actions/blob/main/docs/actions.md#require-ci-success"><code>require-ci-success</code></a>
 to check that <code>functional-tests.yml</code> succeeded on the tagged commit. The run
-that counts is the commit's merge queue run: a run started by hand, as
-<code>pr-retest.yml</code> does with <code>workflow_dispatch</code>, does not. So a change merged
-around the queue, by an administrator bypassing it, cannot be released until
+that counts is the commit's merge queue run: a run started by hand with
+<code>workflow_dispatch</code> does not. So a change merged around the queue, by an administrator bypassing it, cannot be released until
 a later commit has gone through the queue. How the gate decides is documented
 with the action, and it has no override.</p>
 <p>A gate failure means nothing was built, signed or published, so every failure

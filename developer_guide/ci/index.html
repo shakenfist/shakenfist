@@ -16031,21 +16031,6 @@ commands available on a PR.</p>
 <td><code>@shakenfist-bot please re-review</code></td>
 </tr>
 <tr>
-<td><code>pr-retest.yml</code></td>
-<td>Re-run the functional tests on bot command</td>
-<td><code>@shakenfist-bot please retest</code></td>
-</tr>
-<tr>
-<td><code>pr-fix-tests.yml</code></td>
-<td>Fix test failures on bot command</td>
-<td><code>@shakenfist-bot please attempt to fix</code></td>
-</tr>
-<tr>
-<td><code>test-drift-fix.yml</code></td>
-<td>Unit test fixer (called by <code>pr-fix-tests.yml</code>)</td>
-<td>workflow_call, workflow_dispatch</td>
-</tr>
-<tr>
 <td><code>issue-fix.yml</code></td>
 <td>Triage open issues, propose a fix as a draft PR</td>
 <td>workflow_dispatch</td>
@@ -18036,35 +18021,37 @@ has already passed review, on the same runner fleet <code>issue-fix.yml</code> a
 hands a model with the same flags. Anything stronger means a disposable runner,
 not a longer flag list.</p>
 <h3 id="developer-automation-bot-commands">Developer Automation (Bot Commands)<a class="headerlink" href="#developer-automation-bot-commands" title="Permanent link">&para;</a></h3>
-<p>Authorized users can trigger automation by commenting on PRs:</p>
-<ul>
-<li><strong><code>@shakenfist-bot please re-review</code></strong> - Triggers a fresh automated
-  review of the PR using the shared review action.</li>
-<li><strong><code>@shakenfist-bot please retest</code></strong> - Dispatches
-  <code>functional-tests.yml</code> against the PR branch, which is how a run is
-  re-tried after a bot commit or an infrastructure failure without
-  pushing a new commit. <strong>This is the merge queue's lane, not the pull
-  request's, and it is the most expensive thing a comment can start
-  here.</strong> The dispatch arrives as a <code>workflow_dispatch</code> event, and
-  <code>functional_lanes</code> and <code>schema_enum_widening</code> are each gated on
-  <code>merge_group || workflow_dispatch</code> -- so a retest runs the multi-node
-  nested-cluster merge lanes on top of the pull request set. It does not
-  run the weekly lanes (see <a href="#merge-lanes-and-weekly-lanes">Merge lanes and weekly
-  lanes</a>), the Ansible modules and Node
-  lifecycle lanes among them, so a retest of a change to either suite
-  does not exercise it; dispatch <code>scheduled-tests.yml</code> for that. Nor
-  does the docs-only skip apply: <code>check_paths</code> runs its path filter
-  only for events other than <code>workflow_dispatch</code> and otherwise defaults
-  <code>code_changed</code> to <code>true</code>, so a documentation-only branch gets the
-  whole suite. That is usually what you want, because the failure worth
-  re-trying is normally a merge queue one -- but it is a poor way to
-  re-run a lint job, and on a busy day it is several nested clusters'
-  worth of under-cloud capacity. Re-run the individual failed workflow
-  from the Actions tab when that is all that is needed.</li>
-<li><strong><code>@shakenfist-bot please attempt to fix</code></strong> - Runs Claude Code to fix
-  unit test failures (<code>tox -ecover</code>). Uses <code>test-drift-fix.yml</code> with
-  structured commit summaries.</li>
-</ul>
+<p>An authorized user can comment <code>@shakenfist-bot please re-review</code> on a PR
+to trigger a fresh automated review using the shared review action. That is
+the only bot command: the retest and test-drift-fix comment commands, and the
+manual unit-test drift fixing that came with them, were retired. Drift in a
+unit test is now fixed by hand, or by dispatching <code>issue-fix.yml</code> against the
+issue number.</p>
+<p>The <code>shakenfist/development</code> templates <code>ci-review-automation/pr-retest.yml</code>
+and <code>test-drift-fix/</code> (and the <code>pr-fix-tests.yml</code> lane) are deliberately not
+adopted here. The imported mirrors under <code>docs/components/development/</code> still
+describe them as part of the standard fleet; a template re-sync must not
+reintroduce them.</p>
+<h4 id="running-the-tests-again-by-hand">Running the tests again by hand<a class="headerlink" href="#running-the-tests-again-by-hand" title="Permanent link">&para;</a></h4>
+<p>For a PR whose checks failed, re-run the individual failed workflow from the
+Actions tab when that is all that is needed. Otherwise -- the checks are
+green, or never ran -- dispatch the workflow against the branch:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>functional-tests.yml<span class="w"> </span>--ref<span class="w"> </span>&lt;branch&gt;
+</code></pre></div>
+<p><strong>A dispatch is the merge queue's lane, not the pull request's, and it is
+the most expensive way to run the tests here.</strong> <code>functional_lanes</code> and
+<code>schema_enum_widening</code> are each gated on <code>merge_group ||
+workflow_dispatch</code>, so it runs the multi-node nested-cluster merge lanes
+on top of the pull request set. It does not run the weekly lanes (see
+<a href="#merge-lanes-and-weekly-lanes">Merge lanes and weekly lanes</a>), the Ansible
+modules and Node lifecycle lanes among them, so a change to either suite is
+not exercised by it; dispatch <code>scheduled-tests.yml</code> for that. Nor does the
+docs-only skip apply: <code>check_paths</code> runs its path filter only for events
+other than <code>workflow_dispatch</code> and otherwise defaults <code>code_changed</code> to
+<code>true</code>, so a documentation-only branch gets the whole suite. That makes it a
+poor way to re-run a lint job, and on a busy day it is several nested
+clusters' worth of under-cloud capacity.</p>
+<h3 id="automated-issue-fixes">Automated issue fixes<a class="headerlink" href="#automated-issue-fixes" title="Permanent link">&para;</a></h3>
 <p><code>issue-fix.yml</code> is required to check a proposed fix against the plans
 in <code>docs/plans/</code> before writing any code. Triage skims
 <code>docs/plans/index.md</code> and deprioritises issues an unlanded plan
