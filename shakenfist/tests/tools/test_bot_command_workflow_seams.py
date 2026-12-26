@@ -6,7 +6,7 @@ One bot command remains. These guards were learned from a command holding
 `contents: write` which lacked the bot-comment exclusion its siblings had, so
 its self-retrigger could write commits rather than merely burn a runner.
 
-So the set under test is derived from the tree (every workflow triggered by
+The set under test is derived from the tree (every workflow triggered by
 `issue_comment`) rather than listed, and `KNOWN_BOT_COMMAND_WORKFLOWS` is a
 floor rather than the set: another bot command is covered the day it is
 added, and a derivation which silently finds nothing still fails.
@@ -56,7 +56,7 @@ CI_DOC = os.path.join('docs', 'developer_guide', 'ci.md')
 DOCUMENTED_RE = re.compile(r'`@shakenfist-bot ([^`]+)`')
 
 
-GH_WORKFLOW_RUN_RE = re.compile(r'gh workflow run ([\w.-]+\.ya?ml)')
+GH_WORKFLOW_RUN_RE = re.compile(r'gh workflow run\s+(?:--\S+\s+\S+\s+)*([\w.-]+\.ya?ml)')
 
 
 def _repo_root():
@@ -207,14 +207,25 @@ class BotCommandWorkflowSeamsTestCase(base.ShakenFistTestCase):
         # is renamed or loses its workflow_dispatch trigger the instruction
         # fails with nothing listening.
         with open(os.path.join(self.root, CI_DOC)) as f:
-            named = set(GH_WORKFLOW_RUN_RE.findall(f.read()))
-        self.assertTrue(named, 'no `gh workflow run <file>` found in %s' % CI_DOC)
+            text = f.read()
+        named = set(GH_WORKFLOW_RUN_RE.findall(text))
+        mentions = text.count('gh workflow run')
+        self.assertTrue(
+            named, 'no `gh workflow run <file>` found in %s' % CI_DOC)
+        self.assertEqual(
+            mentions, len(GH_WORKFLOW_RUN_RE.findall(text)),
+            '%s has a `gh workflow run` the dispatch pattern cannot parse'
+            % CI_DOC)
 
         for name in sorted(named):
             path = os.path.join(self.root, '.github', 'workflows', name)
-            self.assertTrue(os.path.exists(path), '%s documents a dispatch of the missing workflow %s' % (CI_DOC, name))
+            self.assertTrue(
+                os.path.exists(path),
+                '%s documents a dispatch of the missing workflow %s'
+                % (CI_DOC, name))
             with open(path) as f:
                 parsed = yaml.safe_load(f)
             self.assertIn(
                 'workflow_dispatch', _triggers(parsed),
-                '%s documents dispatching %s, which has no workflow_dispatch trigger' % (CI_DOC, name))
+                '%s documents dispatching %s, which has no '
+                'workflow_dispatch trigger' % (CI_DOC, name))
