@@ -2055,13 +2055,16 @@ not a longer flag list.
 ### Developer Automation (Bot Commands)
 
 An authorized user can comment `@shakenfist-bot please re-review` on a PR
-to trigger a fresh automated review using the shared review action.
+to trigger a fresh automated review using the shared review action. That is
+the only bot command: the retest and test-drift-fix comment commands, and the
+manual unit-test drift fixing that came with them, were retired. Drift in a
+unit test is now fixed by hand, or by `issue-fix.yml` when an issue has been
+filed.
 
-### Running the tests again
+#### Running the tests again by hand
 
-For a PR whose checks failed, use *Rerun CI* on the fleet's CI dashboard,
-or re-run the individual failed workflow from the Actions tab when that is
-all that is needed. Otherwise -- the checks are green, or never ran --
+For a PR whose checks failed, re-run the individual failed workflow from the
+Actions tab when that is all that is needed. Otherwise -- the checks are green, or never ran --
 dispatch the workflow against the branch:
 
 ```bash

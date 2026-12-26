@@ -76,9 +76,8 @@ stops and you can investigate the logs.
 uses
 [`require-ci-success`](https://github.com/shakenfist/actions/blob/main/docs/actions.md#require-ci-success)
 to check that `functional-tests.yml` succeeded on the tagged commit. The run
-that counts is the commit's merge queue run: a run started by hand
-with `workflow_dispatch` does not. So a change merged
-around the queue, by an administrator bypassing it, cannot be released until
+that counts is the commit's merge queue run: a run started by hand with
+`workflow_dispatch` does not. So a change merged around the queue, by an administrator bypassing it, cannot be released until
 a later commit has gone through the queue. How the gate decides is documented
 with the action, and it has no override.
 

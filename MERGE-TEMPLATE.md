@@ -401,10 +401,9 @@ Look at:
   this pass covers what it cannot pattern-match.
 - Any newly added files whose purpose is unclear.
 
-This repository runs several automated agents against pull
-requests — `automated_delinter`, `automated_reviewer`,
-and the `issue-fix` lane — so "an AI
-assistant reading the PR" is not hypothetical here. All but
+This repository runs two automated agents against pull requests,
+`automated_delinter` and `automated_reviewer`, and the `issue-fix` lane, so
+"an AI assistant reading the PR" is not hypothetical here. All but
 `automated_reviewer` are fork-guarded or gated in
 `shakenfist/actions`, which is worth knowing while judging
 severity. `automated_reviewer` reads this diff and this tree

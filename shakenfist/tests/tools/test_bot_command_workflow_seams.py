@@ -2,11 +2,9 @@
 
 """Tests for the workflows an authorized user starts by commenting on a PR.
 
-Such workflows are near-copies of each other, which is the problem: a guard
-added to one is not added to the others, and nothing fails when it is
-missed. A command holding `contents: write` once lacked the bot-comment
-exclusion its siblings had, so its self-retrigger could write commits
-rather than merely burn a runner.
+One bot command remains. These guards were learned from a command holding
+`contents: write` which lacked the bot-comment exclusion its siblings had, so
+its self-retrigger could write commits rather than merely burn a runner.
 
 So the set under test is derived from the tree (every workflow triggered by
 `issue_comment`) rather than listed, and `KNOWN_BOT_COMMAND_WORKFLOWS` is a
@@ -56,6 +54,9 @@ CI_DOC = os.path.join('docs', 'developer_guide', 'ci.md')
 
 
 DOCUMENTED_RE = re.compile(r'`@shakenfist-bot ([^`]+)`')
+
+
+GH_WORKFLOW_RUN_RE = re.compile(r'gh workflow run ([\w.-]+\.ya?ml)')
 
 
 def _repo_root():
@@ -200,3 +201,20 @@ class BotCommandWorkflowSeamsTestCase(base.ShakenFistTestCase):
             % (CI_DOC,
                ', '.join(sorted(documented - implemented)) or 'none',
                ', '.join(sorted(implemented - documented)) or 'none'))
+
+    def test_documented_dispatches_name_dispatchable_workflows(self):
+        # ci.md tells a reader to start CI by hand; if the workflow it names
+        # is renamed or loses its workflow_dispatch trigger the instruction
+        # fails with nothing listening.
+        with open(os.path.join(self.root, CI_DOC)) as f:
+            named = set(GH_WORKFLOW_RUN_RE.findall(f.read()))
+        self.assertTrue(named, 'no `gh workflow run <file>` found in %s' % CI_DOC)
+
+        for name in sorted(named):
+            path = os.path.join(self.root, '.github', 'workflows', name)
+            self.assertTrue(os.path.exists(path), '%s documents a dispatch of the missing workflow %s' % (CI_DOC, name))
+            with open(path) as f:
+                parsed = yaml.safe_load(f)
+            self.assertIn(
+                'workflow_dispatch', _triggers(parsed),
+                '%s documents dispatching %s, which has no workflow_dispatch trigger' % (CI_DOC, name))
