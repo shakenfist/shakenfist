@@ -116,15 +116,12 @@ class BlobIncompleteHealthyLocationsTestCase(base.ShakenFistTestCase):
                 [('sf-1', '10.0.0.1'), ('sf-2', '10.0.0.2')]))
 
 
-class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
-    """request_replication() counts the copies which are going to exist.
+class RequestReplicationMixin:
+    """The cluster, the roster and the lock request_replication() reads.
 
-    A blob with a copy on one node of a two node cluster and a transfer in
-    flight to the other has nowhere left to put a copy, and the method
-    gives up. That is the right answer only while the transfer is real: a
-    transfer to a node which has gone away leaves the blob one copy short
-    with nothing on the way, which is exactly when replication must run.
-    The same goes for a completed copy on a node which has left.
+    A mixin rather than a base class with tests in it, because a test case
+    which inherits from another runs that one's tests a second time and the
+    unit suite has a cpu budget.
     """
 
     def setUp(self):
@@ -140,7 +137,8 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
             fetched_at=1234567890.0, version=blob.Blob.current_version))
 
     def _request_replication(self, transfers, cluster=None,
-                             locations=None, free_disk=None):
+                             locations=None, free_disk=None, allow_excess=0,
+                             factor=2):
         # cluster is (fqdn, mesh ip, in service) per node, because the
         # roster reads only see the nodes which are in service while
         # Node.from_db() sees them all -- which is the difference a copy on
@@ -158,7 +156,7 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
             return by_fqdn.get(fqdn)
 
         with mock.patch('shakenfist.blob.config',
-                        FakeConfig(BLOB_REPLICATION_FACTOR=2)), \
+                        FakeConfig(BLOB_REPLICATION_FACTOR=factor)), \
                 mock.patch('shakenfist.mariadb.get_blob_transfers_for_blob',
                            return_value=transfers), \
                 mock.patch('shakenfist.node.Nodes',
@@ -177,8 +175,21 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
                 mock.patch.object(type(self.blob), 'size',
                                   new_callable=mock.PropertyMock,
                                   return_value=1024):
-            self.blob.request_replication()
+            self.blob.request_replication(allow_excess=allow_excess)
         return nbo
+
+
+class RequestReplicationAccountingTestCase(
+        RequestReplicationMixin, base.ShakenFistTestCase):
+    """request_replication() counts the copies which are going to exist.
+
+    A blob with a copy on one node of a two node cluster and a transfer in
+    flight to the other has nowhere left to put a copy, and the method
+    gives up. That is the right answer only while the transfer is real: a
+    transfer to a node which has gone away leaves the blob one copy short
+    with nothing on the way, which is exactly when replication must run.
+    The same goes for a completed copy on a node which has left.
+    """
 
     def test_a_transfer_to_a_departed_node_does_not_stop_replication(self):
         nbo = self._request_replication([_fake_transfer('10.0.0.9')])
@@ -231,3 +242,82 @@ class RequestReplicationAccountingTestCase(base.ShakenFistTestCase):
                      ('sf-3', '10.0.0.3', True)],
             locations=['sf-1', 'sf-2'], free_disk=['sf-3'])
         nbo.assert_not_called()
+
+
+class RequestReplicationTargetArithmeticTestCase(
+        RequestReplicationMixin, base.ShakenFistTestCase):
+    """How many new copies request_replication() asks for.
+
+    The target is the replication factor, plus whatever excess the caller
+    asked for, less the copies which exist and the copies which are on their
+    way -- which is what docs/user_guide/artifacts.md promises a user. The
+    original added the transfers in flight instead of subtracting them
+    (issue 5416), asking for two extra copies of a large blob per transfer
+    already running, and the give-up guard hid that on any cluster with no
+    more nodes than the replication factor, which is every CI lane. The
+    cluster here is therefore three nodes wide so the guard cannot answer
+    for the arithmetic.
+    """
+
+    THREE_NODES = [('sf-1', '10.0.0.1', True), ('sf-2', '10.0.0.2', True),
+                   ('sf-3', '10.0.0.3', True)]
+
+    def _enqueued_nodes(self, nbo):
+        # nbo_create_and_enqueue() is called with a node uuid, and the
+        # roster fixture derives each from the fqdn's last character.
+        return sorted(call.args[0][-1] for call in nbo.call_args_list)
+
+    def test_a_transfer_in_flight_is_not_a_reason_for_another_copy(self):
+        # One copy, one copy arriving, and a factor of two: the blob is
+        # already going to have what it needs, so nothing is asked for even
+        # though there is a node free to take a copy.
+        nbo = self._request_replication(
+            [_fake_transfer('10.0.0.2')], cluster=self.THREE_NODES,
+            locations=['sf-1'], free_disk=['sf-2', 'sf-3'])
+        nbo.assert_not_called()
+
+    def test_a_blob_short_of_the_factor_asks_for_the_difference(self):
+        # Factor of three with one copy and one arriving leaves exactly one
+        # copy to ask for, and it goes to the node which is not already
+        # receiving one -- subtracting a transfer from the target and then
+        # sending that node the request anyway would leave the blob short.
+        nbo = self._request_replication(
+            [_fake_transfer('10.0.0.2')], cluster=self.THREE_NODES,
+            locations=['sf-1'], free_disk=['sf-2', 'sf-3'], factor=3)
+        self.assertEqual(['3'], self._enqueued_nodes(nbo))
+
+    def test_a_transfer_to_a_node_which_has_a_copy_is_not_a_second_copy(self):
+        # A transfer whose destination already holds a completed copy, which
+        # a stale location row and a refetch can produce. Counting it as a
+        # pending replica would leave the blob on one node.
+        nbo = self._request_replication(
+            [_fake_transfer('10.0.0.1')], cluster=self.THREE_NODES,
+            locations=['sf-1'], free_disk=['sf-2', 'sf-3'])
+        self.assertEqual(['2'], self._enqueued_nodes(nbo))
+
+    def test_two_transfers_to_one_node_are_one_pending_copy(self):
+        # Two rows naming the same destination are one copy on its way, so
+        # the blob is still short of a factor of three by one.
+        nbo = self._request_replication(
+            [_fake_transfer('10.0.0.2'), _fake_transfer('10.0.0.2')],
+            cluster=self.THREE_NODES, locations=['sf-1'],
+            free_disk=['sf-2', 'sf-3'], factor=3)
+        self.assertEqual(['3'], self._enqueued_nodes(nbo))
+
+    def test_excess_asks_for_exactly_the_excess(self):
+        # The cluster daemon asks for one extra copy when a blob at the
+        # factor sits on a node which is low on disk, so that it has
+        # somewhere to move the copy to. One extra means one.
+        nbo = self._request_replication(
+            [], cluster=self.THREE_NODES, locations=['sf-1', 'sf-2'],
+            free_disk=['sf-3'], allow_excess=1)
+        self.assertEqual(['3'], self._enqueued_nodes(nbo))
+
+    def test_excess_is_also_reduced_by_a_transfer_in_flight(self):
+        # The same request while the second copy is still arriving: the
+        # excess copy is the only one outstanding, and the node receiving
+        # the second copy is not where it goes.
+        nbo = self._request_replication(
+            [_fake_transfer('10.0.0.2')], cluster=self.THREE_NODES,
+            locations=['sf-1'], free_disk=['sf-2', 'sf-3'], allow_excess=1)
+        self.assertEqual(['3'], self._enqueued_nodes(nbo))
