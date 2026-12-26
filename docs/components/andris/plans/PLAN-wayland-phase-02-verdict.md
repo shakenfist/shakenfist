@@ -316,6 +316,65 @@ Falsifiable items. Each is checkable by someone who was not here.
   Step 2d records that beside the numbers rather than comparing the
   two as like for like.
 
+- **2026-12-25 AEST. Gate 1 opened, and steps 2b and 2d ran.** Mikal
+  logged a GNOME Wayland session in at `seat0` as a **second user
+  account**, which is the detail that made it possible: a Wayland
+  GNOME session does not co-exist with the X11 desktop andris is
+  developed in, and phase 2 had assumed the console login would be
+  the same user. It was not, and that is an improvement -- see the
+  note below.
+- **The spike was driven over `ssh` into that account**, not from a
+  terminal inside the session, because the development session has
+  to outlive the measurement and must not sit inside the display
+  under test. `console.sh` needed no change to work that way, but it
+  did need `$XDG_SESSION_ID` set to the console session's real id:
+  over `ssh` the variable names the `ssh` session, which is
+  `Remote=yes` with no seat, and the seat check rightly refuses it.
+  `CONSOLE_SKIP_SEAT_CHECK=1` was deliberately *not* used -- it
+  suppresses the check instead of satisfying it, and the evidence is
+  the point. The id is minted at each login, so the script is worth
+  teaching to look it up before the reboot run.
+- **Phase 2's "the spike needs no environment of its own" is wrong
+  for a second user**, and step 2a's reasoning for it has been
+  corrected in `docs/wayland.md`. `systemd --user` is per user, so a
+  *different* user's console session has its own bus, portal and
+  `gnome-shell`. That turned out better than the same-user plan: the
+  portal started after the GNOME session, so both interfaces were
+  exported with no restart needed, and restarting it would disturb
+  no other desktop.
+- **The result that matters: damage on a real 3440x1440 head is
+  sound but uninformative.** 0 changed tiles outside all reported
+  damage of 118 changed over 59 comparisons, with coarseness a flat
+  1.0000 across all 60 frames. The #4380 fear was that damage would
+  be *wrong* on physical hardware; it is not wrong, it is
+  whole-frame. Slot starvation is excluded: 32 of 32 slots
+  negotiated and no `Not enough buffers` logged for the run. The
+  split is therefore by source **kind**, as decision 7 anticipated,
+  and now on physical hardware rather than by inference.
+- **Two of the three carried limitations dissolved.** The clipboard
+  `Invalid state` did not reproduce at `seat0` -- `enabled on the
+  session: true`, 34 bytes written, transfer in 5 ms -- so it was an
+  artefact of the headless arrangement. The cursor shape was
+  exercised for the first time: 3 images, `RGBA` 24x24, hot spot
+  (7, 5) inside the image. Both are recorded in `docs/wayland.md` at
+  their own sections and in open question 5. Definition-of-done item
+  6 shrinks accordingly: `InputSink::lock_state` is the only
+  limitation still needing a home, and it already has a Future work
+  entry.
+- **`input` was not run**, because `console.sh`'s default mode does
+  not run it, so the lock-key gap is exactly as phase 1 left it.
+- **Gate 4 is the only gate still shut, and it stopped being a
+  trip.** A restore token for the physical monitor is now on disk, so
+  the reboot half costs a reboot of any cause, a console login and
+  one `console.sh replay`. Note for whoever takes it: open question 4
+  records that a monitor session's grant is keyed by **monitor
+  identity**, so taking the answer against a different display -- a
+  virtual machine's emulated head, for instance -- would not transfer
+  to this one.
+- **Reports are kept this time**, unlike phase 1's, under the
+  runner's `$XDG_STATE_HOME/wayland-spike/console/` and copied off
+  that account to survive the reboot.
+
 ## Back brief
 
 Before executing any step, back brief Mikal on the understanding of

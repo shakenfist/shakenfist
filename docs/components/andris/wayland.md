@@ -418,7 +418,7 @@ reaches the soundness number. Both rules apply to anything that measures this.
 | Headless virtual monitor, `--source monitor` | `RecordMonitor` | 64/64 | 1.0000, min and max alike | 0 outside, of 3 changed | 32 of 32 |
 | Headless virtual monitor, `--source virtual` | `RecordVirtual` | 18/18 | mean 0.7247, min 0.0011, max 1.0000 | 0 outside, of 1998 changed | 32 of 32 |
 | Headless virtual monitor, `--source window` | `RecordWindow` | not tried | not tried | not tried | not tried |
-| Physical monitor, any source | -- | not tried | not tried | not tried | not tried |
+| Physical monitor at `seat0`, `--source monitor` | `RecordMonitor` | 60/60 | 1.0000, min and max alike | 0 outside, of 118 changed | 32 of 32 |
 
 Both measured rows had the same stimulus on screen: `gnome-terminal`
 running `watch -n 0.2 date`, and nothing else. They differ in the
@@ -443,18 +443,21 @@ reports themselves, only the numbers transcribed into the tables here.
 Anyone re-running these rows should keep the report, which is what
 `--json PATH` is for.
 
-Two rows were not tried, and neither is blocked by a gate in the
+One row was not tried, and it is not blocked by a gate in the
 plan's list. `--source window` needs a window chosen from the
 portal's own picker, and each such choice is a separate consent; the
 source reading says it passes `NULL` exactly as the monitor path
 does (`meta-screen-cast-window-stream-src.c`), so it is predicted to
 be whole-frame and measuring it would have spent a consent to
-confirm what the monitor row already shows. The physical-monitor row
-is the one that matters and could not be reached at all: it needs a
-GNOME Wayland login at `seat0`, which needs a GNOME Wayland session at `seat0`, and
-that gate was not opened -- see the gates table below. Mutter issue #4380 is
-specifically about physical monitors, so nothing here tests the case
-the issue describes.
+confirm what the monitor row already shows.
+
+The physical-monitor row is the one that matters, and it was filled
+on 2026-12-25, once a GNOME Wayland login at `seat0` was arranged as
+a second user -- see [a console GNOME session at
+`seat0`](#what-the-spike-measured-a-console-gnome-session-at-seat0)
+below. Mutter issue #4380 is specifically about physical monitors,
+so that row, and only that row, tests the case the issue describes.
+It reports the whole frame too.
 
 **The prediction holds.** A monitor stream reported one whole-frame
 rectangle on every one of 64 frames across two runs: minimum and
@@ -693,6 +696,18 @@ Everything in the three paragraphs above is a source reading of the
 installed packages, not a measurement. What was measured is the
 refusal itself, twice.
 
+**The refusal did not reproduce at `seat0`, and the round trip
+half-works.** On the console session of 2026-12-25 the same
+subcommand, against the same binary and the same package versions,
+reported `Clipboard v1, enabled on the session: true` and wrote 34
+bytes: `SetSelection` was sent and the transfer requested 5 ms
+later. So `Invalid state` was a property of the headless
+arrangement, not of the portal, and none of the three guards above
+is a standing obstacle. What is still unmeasured is the inward half:
+`console.sh` leaves `CLIPBOARD_INBOUND_SECONDS` at zero, because
+that half needs a person to copy text in another application while
+the spike waits.
+
 ### Cursor metadata
 
 The metadata channel works and no shape was seen. `cursor --source
@@ -708,6 +723,17 @@ crossed a surface that asks for a different cursor. So what is
 established is that `CursorShape` can be fed from this path -- the
 metadata is negotiated and present on every frame -- and what is not
 is the content of an update, which needs a pointer that moves.
+
+**A pointer moved on 2026-12-25, and shapes arrived.** On the
+console session, `cursor --source monitor` negotiated the same
+`CursorMode(4)` out of `CursorMode(7)` and carried metadata on
+244 of 244 buffers, of which 244 carried data and **3 carried an
+image**: `RGBA` 24x24, stride 96, rows packed, hot spot (7, 5)
+inside the image. That settles the content question. `CursorSource`
+is satisfiable from this path, the hot spot is where the trait needs
+it, and the format is `RGBA` rather than the `BGRX` the screen
+stream negotiates -- so a backend converts the cursor, or declines
+it.
 
 ### Persistence asked for on the wrong call
 
@@ -730,28 +756,24 @@ both interfaces, so asking on the wrong one compiles.
 
 | Gate | Status |
 |---|---|
-| A GNOME Wayland session at `seat0` | Not opened. The physical-monitor case is untested; every number here would have come from a virtual monitor. |
+| A GNOME Wayland session at `seat0` | **Opened on 2026-12-25**, as a second user logged in at the machine's own screen, which is what let it co-exist with the X11 desktop andris is developed in. The physical-monitor row of the damage table is measured. |
 | `apt install mutter` | Not opened, and now redundant: the installed `gnome-shell` 48.7 offers `--headless --virtual-monitor`, so a headless virtual-monitor session needs no package. |
 | Enable `gnome-remote-desktop-headless.service` | Deliberately skipped. It is a consumer of Mutter's private screen-cast API, not a session source. |
-| Reboot the host | Not taken in this work; tracked outside this repository, to ride along with a kernel security update. |
+| Reboot the host | Still not taken, but no longer a measurement trip. A restore token for the physical monitor is on disk from the console run, so the reboot half now needs a reboot of any cause, a console login, and one `console.sh replay`. |
 | Run `gnome-remote-desktop` as a viewer | **Opened, then undone.** Stored RDP credentials (`grdctl rdp set-credentials`), a self-signed certificate and `/usr/libexec/gnome-remote-desktop-daemon` run by hand in the session, authorised by the operator so that they could answer the consent dialog. See [Answering the dialog on a headless session](#answering-the-dialog-on-a-headless-session) for the exposure and the undo steps. |
 | A fresh portal consent for a screen cast | **Opened.** The operator answered the dialog twice, through an RDP view onto the headless session, which is what unblocked every number above. |
 
 ### Still unverified
 
-- The clipboard round trip, and whether `Invalid state` is the
-  frontend holding a stale impl version for the backend. Starting the
-  backend first and restarting the frontend against it, then re-running
-  `clipboard`, settles it at the cost of one consent.
-- Whether a cursor bitmap and hot spot arrive. The metadata is
-  negotiated and present on every buffer; what is missing is a
-  pointer that moves onto a surface asking for a different shape.
-- The physical-monitor case entirely. Every number here came from a
-  virtual monitor, and Mutter issue #4380 is specifically about
-  physical ones.
+- The inward half of the clipboard round trip. The outward half
+  works at `seat0`; reading text back needs a person to copy
+  something in another application while the spike waits, which is
+  why `console.sh` leaves that half off by default.
 - Whether a physical monitor's match string survives a reboot, which
   decides whether a restore token is worth anything to a backend
-  exporting a real screen. Tracked outside this repository.
+  exporting a real screen. A token for the physical monitor is now
+  stored, so this costs a reboot and one `console.sh replay` rather
+  than a measurement trip. It is the last gate phase 2 has open.
 - Soundness at scale. 1998 changed tiles over 17 comparisons found
   no omission; an omission that depends on a race would not
   necessarily appear in a sample that size.
@@ -799,6 +821,107 @@ window cannot be dragged onto a virtual monitor that the capture
 created -- which is why the virtual measurement needs a session with
 no pre-created monitor instead.
 
+## What the spike measured: a console GNOME session at `seat0`
+
+Gate 1 was opened on 2026-12-25, which is what the headless
+measurements above could not reach. The numbers were taken between
+`2026-12-25T06:24:23Z` and `2026-12-25T06:25:34Z` against the same
+package versions as the headless runs and the same spike binary
+(SHA-256 `17056e4b1283...`, recorded in full in the report). Unlike
+the headless runs, **the reports were kept**: `console.sh` writes
+them under `$XDG_STATE_HOME/wayland-spike/console/`, one text report
+and one JSON file per subcommand.
+
+One stamp is weaker than it should be. The report's `spike commit`
+field reads `unknown`, with `spike dirty: 0 changed paths`, so the
+build is identified by the binary's hash rather than by a revision.
+The binary was built from the phase 2 branch and nothing in the
+spike changed between the build and the run, but a reader cannot
+check that from the report alone, which is the provenance gap phase
+1 was bitten by in the other direction.
+
+### The session the measurement ran against
+
+A GNOME Wayland login at the machine's own screen, as a **second
+user account**. That detail is not incidental: a Wayland GNOME
+session does not co-exist with the X11 desktop andris is developed
+in, and a separate account is what let both run at once.
+
+| Property | Value |
+|---|---|
+| `loginctl` | `Seat=seat0`, `Remote=no`, `Type=wayland`, `Service=gdm-password`, `State=active` |
+| Connector | `card0-HDMI-A-1` connected; the eight other heads on `card0` disconnected |
+| Monitor | `HDMI-1`, `GSM`, "LG ULTRAWIDE", `3440x1440@59.973`, `is-current` and `is-preferred` |
+| Compositor | `gnome-shell` 48.7-0+deb13u2, owning `org.gnome.Mutter.ScreenCast` |
+| Other screen-cast clients | None. `gnome-remote-desktop` was inactive and its RDP listener disabled for the whole run, so the spike was the only client of the monitor source. |
+
+Two things about the arrangement contradict what phase 1's notes
+predicted, and both matter to anyone repeating it.
+
+**A second user means a second `systemd --user`.** Phase 1 recorded
+that `systemd --user` is per user rather than per session, and
+concluded that a console login and the RDP desktop would share one
+bus and one portal instance, so the spike would need no environment
+of its own. That holds only while both sessions belong to the *same*
+user. A separate account gives the console session its own bus, its
+own `xdg-desktop-portal` and its own `gnome-shell` -- and that turns
+out to be the better arrangement. The portal starts *after* the
+GNOME session exists, so it exports `ScreenCast` and `RemoteDesktop`
+without the restart the runbook warns may be needed, and restarting
+it disturbs no other desktop. The spike does then need an
+environment of its own.
+
+**The runner has to be told which session it is in.** `console.sh`
+proves `seat0` by reading `$XDG_SESSION_ID` from its own environment
+and asking `loginctl` about that session. Driven over `ssh`, as it
+was here, the variable names the `ssh` session, which has no seat
+and `Remote=yes`, so the check refuses. It was satisfied by passing
+the console session's real id -- which `loginctl` independently
+confirms as `Seat=seat0 Remote=no Type=wayland` -- and not by
+`CONSOLE_SKIP_SEAT_CHECK=1`, which suppresses the check rather than
+answering it. The id is minted at each login, so a script that
+looked it up itself would be worth having before the reboot run.
+
+### What it found
+
+| Subcommand | Exit | Result |
+|---|---|---|
+| `persist` | 0 | Session started in 13465 ms, fresh consent, 1 stream, `DeviceType(3)`; a token returned and stored |
+| `capture --source monitor` | 0 | Node 45, 3440x1440, `VideoFormat::BGRx`, `DataType::MemFd`; 4 buffers allocated, 60 dequeued, 60 measured, 0 corrupted, 0 too short |
+| `cursor` | 0 | 244/244 buffers carried metadata, 244 updates with data, 3 images |
+| `clipboard --no-token` | 0 | `Clipboard v1, enabled on the session: true`; 34 bytes written, transfer requested after 5 ms |
+
+The damage numbers are the point of the run, and they are in the
+table under [Damage: arrival, coarseness and
+soundness](#damage-arrival-coarseness-and-soundness) with the other
+sources, where they can be compared. In short: **arrival 60/60,
+coarseness a flat 1.0000, soundness 0 changed tiles outside reported
+damage of 118 changed over 59 comparisons, 32 of 32 slots
+negotiated.**
+
+The consent cost 13465 ms of a person's time, against the 13978 ms
+the headless run's did -- two independent measurements of the same
+thing, which is a human reading a dialog and clicking it.
+
+### What the run does not establish
+
+- **The stimulus is inferred, not observed.** `console.sh` starts
+  `xterm` running `watch -n 0.2 date`, a screen that changes in one
+  small place, and the operator did not have eyes on the screen for
+  the capture step. That the stimulus worked is read back out of the
+  numbers: 118 changed tiles over 59 comparisons is about two tiles
+  per comparison, which is a small localised change rather than a
+  still screen or a whole-screen repaint. A run with the stimulus
+  confirmed on screen would be tidier, and would cost one consent.
+- **`input` was not run.** `console.sh` in its default mode runs
+  `persist`, `capture`, `cursor` and `clipboard`, so the lock-key
+  gap recorded under open question 6 is untouched by this run and
+  `InputSink::lock_state` is no better understood than before.
+- **The inward clipboard half was off**, as it is by default.
+- **`--source window` and `--source virtual` were not run against
+  this session**, so the physical row covers the monitor source
+  alone.
+
 ## The master plan's open questions
 
 Every number below was taken between `2026-12-22T20:02Z` and
@@ -811,14 +934,22 @@ Daylight Time). They ran against
 and `reis` 0.7.1.
 
 **1. Does Mutter report real damage, and does it differ between a
-physical monitor and a virtual one? Partly answered.** `wayland-spike
-capture --source monitor` and `--source virtual` answer the second
-half with the three numbers in the table above: damage differs
-absolutely between a monitor source and a virtual one, 1.0000 against
-a minimum of 0.0011. But that is virtual *against monitor*, not
-physical against virtual: every run here used a headless virtual
-monitor, because a GNOME Wayland session at `seat0` was not available. The comparison #4380
-actually makes is untested.
+physical monitor and a virtual one? Answered, and the axis was the
+wrong one.** `wayland-spike capture --source monitor` and `--source
+virtual` differ absolutely, 1.0000 against a minimum of 0.0011. The
+console run of 2026-12-25 then measured a real 3440x1440 head and
+found 1.0000 on every one of 60 frames -- identical to the headless
+*monitor* source, and nothing like the virtual one. So the split is
+by source **kind**, not by physical against virtual, which is a
+sharper reading than #4380 invites.
+
+What a physical monitor does report is **sound**: 0 changed tiles
+outside all reported damage, of 118 changed, over 59 comparisons.
+The damage is not wrong, it is uninformative. Two benign
+explanations are also excluded -- 32 damage slots were requested and
+32 negotiated, and the compositor logged no `Not enough buffers` for
+the run -- so whole-frame reporting is the monitor source's own
+behaviour and not slot starvation.
 
 **2. If damage is whole-screen, is andris still worth running? Not
 answered here; [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) owns it.** It needs the per-frame
@@ -835,8 +966,12 @@ on the evidence above -- its daemon is a client of Mutter's private
 `org.gnome.Mutter.ScreenCast`, attaching to a compositor as andris
 would. `mutter --headless` needs no package: the installed
 `gnome-shell` 48.7 does it, and `scripts/wayland-spike/session.sh`
-is the invocation every number here was taken against. The console
-`seat0` session was not tried; that gate was not opened.
+is the invocation every headless number here was taken against. The
+console `seat0` session was tried on 2026-12-25 and works as a
+source: a second user's GNOME Wayland login at the machine's own
+screen, which andris attaches to rather than creates. That is the
+candidate closest to "attach, do not own", and it is now the only
+one of the three still standing.
 
 **4. Does a restore token survive a user-unit restart and a reboot?
 Restarts answered, reboot not.** `wayland-spike persist` restored in
@@ -848,15 +983,26 @@ is that the answer depends on the source -- a virtual session's
 stream is stored as a type tag and comes back every time, a monitor
 session's is stored by monitor identity and was watched degrading to
 input-only once the compositor restarted. The reboot half was not
-taken; the gate on a reboot of the host was not opened, and it is tracked outside this repository.
+taken, and it is the last thing phase 2 is waiting on. It is now
+cheap to take: the console run stored a token for the physical
+monitor, so the test is a reboot of any cause, a console login and
+`console.sh replay`, which reports whether the file survived and
+whether a dialog appeared. Note what the restart finding implies for
+it -- a monitor session's grant is keyed by monitor identity, so an
+answer taken against any *other* display, in a virtual machine for
+instance, would not transfer to this one.
 
-**5. Does the Clipboard portal work? Not answered.** `wayland-spike
-clipboard` never reached a round trip: `RequestClipboard` was
-refused with `org.freedesktop.DBus.Error.Failed: Invalid state`, and
-it reproduces against a freshly started frontend and backend. No gate
-blocks it: what blocks it is one consent spent on the daemon-ordering
-test recorded above, which is the only one of the three guards that
-reading 1.20.3's source leaves standing.
+**5. Does the Clipboard portal work? Outward yes, inward
+unmeasured.** On the headless session `RequestClipboard` was refused
+with `org.freedesktop.DBus.Error.Failed: Invalid state`, reproducibly
+and against a freshly started frontend and backend. On the console
+session at `seat0` the same binary reported the clipboard `enabled on
+the session: true` and wrote 34 bytes, with the transfer requested 5
+ms later. The refusal therefore belonged to the headless
+arrangement, and none of the three guards read out of 1.20.3's source
+is a standing obstacle. Reading text back is the half still
+unmeasured, and it needs a person at the keyboard rather than a
+gate.
 
 **6. Does libei inject everything andris needs? Mostly, with one
 real gap.** `wayland-spike input` resumed three libei devices through

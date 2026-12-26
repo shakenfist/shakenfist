@@ -86,7 +86,9 @@ was fixed by deleting the line. Those fixes also moved the shakenfist
 and occystrap copies of `test-drift-fix.yml` from
 `secrets.GITHUB_TOKEN` to `github.token`, as the template already
 has, so that they do not depend on the secrets context of a called
-workflow at all; instar#617 does the same for instar's copy.
+workflow at all; instar#617 does the same for instar's copy. The
+`test-drift-fix/` template has since been retired, and its copies are
+being deleted.
 
 Local callees are measured even though the moving-ref half of the
 argument does not apply to them: the declared list is still what makes

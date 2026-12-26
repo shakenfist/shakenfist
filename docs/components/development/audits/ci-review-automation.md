@@ -9,13 +9,12 @@ and the only ones that produce an issue. The rest of this section is
 part of the same standard; it is simply not decidable from the
 workflow files alone, so a reviewer confirms it instead.
 
-* Both developer workflows are present: `pr-re-review.yml`, which
-  triggers another review, and `pr-retest.yml`, which re-runs the
-  functional tests.
+* The developer workflow `pr-re-review.yml`, which triggers another
+  review, is present.
 * An automatic reviewer reaches Claude Code through the shared action
   `shakenfist/actions/review-pr-with-claude@main`, rather than a
-  per-project script: some workflow other than the two developer
-  workflows either calls
+  per-project script: some workflow other than `pr-re-review.yml`
+  either calls
   `shakenfist/actions/.github/workflows/pr-auto-review.yml@main`, which
   reaches the action itself, or uses the action directly, on a line
   that is not a comment.
@@ -25,9 +24,10 @@ workflow files alone, so a reviewer confirms it instead.
   rather than open-coding the phrase match, permission lookup, reaction
   and refusal reply.
 * No caller passes `secrets: inherit`.
-* In both developer workflows, the trigger job exports
-  `pr-bot-trigger`'s `same-repo` output, and the job that needs it
-  requires that export to be `'true'` in its `if:`.
+* In `pr-re-review.yml`, and in a `pr-retest.yml` copy which has not yet
+  been deleted, the trigger job exports `pr-bot-trigger`'s `same-repo`
+  output, and the job that needs it requires that export to be `'true'`
+  in its `if:`.
 * `pr-re-review.yml` confirms that the tree it checked out is the commit
   its resolve step validated, on the head fallback path as well as the
   merge path. The confirm step has no `if:`, and it is either a call to
@@ -59,8 +59,6 @@ workflow files alone, so a reviewer confirms it instead.
   the `external-review-ok` label -- see the Why section below. Whether a project opts in, and whether it did
   the setup the opt-in needs, is not part of this criterion; see the
   template README.
-* Optional, for suites prone to drift: `pr-fix-tests.yml` +
-  `test-drift-fix.yml`.
 * The reviewer prompt asks it to check that `docs/` was updated for
   user-visible changes.
 
@@ -88,10 +86,11 @@ finding for its callers.
 
 **The fork gate is stated twice.** `pr-bot-trigger` already folds its
 fork check into `authorized`, so requiring `same_repo` on the work job
-again is redundant, and required anyway: both workflows put a pull
-request's code, or a dispatch against its ref, next to a write-scoped
-token, and the action is taken at `@main`, so a regression there must
-not be able to quietly widen what runs. Both halves are measured
+again is redundant, and required anyway: `pr-re-review.yml` puts a pull
+request's code next to a write-scoped token, and an undeleted
+`pr-retest.yml` dispatches against its ref with one (the two drop out
+of the measurement together). The action is taken at `@main`, so a
+regression there must not be able to quietly widen what runs. Both halves are measured
 because either alone is no gate -- without the export the `if:` reads
 an empty string and the job silently never runs. The rule covers
 every job which `needs:` the trigger job, not only the one doing the
@@ -128,7 +127,7 @@ runner pool in a job that holds a write-capable token. Claude Code runs
 there with read-only tools, confined to the checkout and without the
 token in its environment (shakenfist/actions#168), but a fork's diff
 would reach it with nobody having read it first. So the
-comment-triggered lanes never review a fork pull request, whoever
+comment-triggered lane never reviews a fork pull request, whoever
 asks; that is what this criterion measures. The automatic lane can
 review a fork when the project opts in with `allow_external: true` and
 a maintainer labels the pull request (see
@@ -157,14 +156,18 @@ and schema are dead weight the next project copies. Deleting the
 workflow but keeping the scripts leaves exactly the copy that
 propagates. Background: `templates/ci-review-automation/README.md`.
 
+**`pr-retest.yml` is retired.** It dispatched the test workflow from a
+comment. A copy which has not been deleted yet is not a finding unless it
+has lost the fork gate above, which is still measured because the copy
+still runs. Delete it rather than maintain it; see
+[Running the tests again](/components/development/ci-review-automation/#running-the-tests-again)
+for what replaces it.
+
 ## Template
 
 Template: `templates/ci-review-automation/`
 See: `templates/ci-review-automation/README.md`
 Docs: `docs/ci-review-automation.md`, `docs/automated-pr-review.md`
-
-Test drift fixing template: `templates/test-drift-fix/`
-See: `templates/test-drift-fix/README.md`
 
 ## Projects
 
