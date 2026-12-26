@@ -20,10 +20,8 @@
 72 38 .github/workflows/mermaid-lint.yml
 42 25 .github/workflows/pin-indirect-dependencies.yml
 111 55 .github/workflows/pr-re-review.yml
-18 18 .github/workflows/pr-retest.yml
 83 34 .github/workflows/release.yml
 62 25 .github/workflows/scheduled-tests.yml
-32 32 .github/workflows/test-drift-fix.yml
 28 28 .gitleaks.toml
 243 97 examples/_shared/site.yml
 18 18 examples/cluster/group_vars/all.yml

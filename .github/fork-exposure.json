@@ -102,9 +102,5 @@
   "functional-lanes.yml:node_lifecycle_collection": {
     "exposure": "UNREACHABLE",
     "reason": "Reached only through functional_lanes, whose if: admits merge_group and workflow_dispatch only. It runs on the bound pool, so a pull_request event that did reach it would hold a bound runner."
-  },
-  "test-drift-fix.yml:test-and-fix": {
-    "exposure": "UNREACHABLE",
-    "reason": "Declares workflow_dispatch and workflow_call only, and is called from the issue_comment lanes, which shakenfist/actions' pr-bot-trigger gates on its authorized and same-repo outputs. Those gates are a control with nothing behind them here."
   }
 }

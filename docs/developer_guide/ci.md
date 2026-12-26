@@ -20,9 +20,6 @@ Every workflow in `.github/workflows/`:
 | `ci-headroom-health.yml` | Harvest the ten newest merge runs' CI headroom bundles and assert the probe which wrote them is still working (runs `tools/ci_headroom_health.py`; see [Is the instrument still alive?](ci_cloud_sizing.md#is-the-instrument-still-alive)). The one headroom check allowed to fail, because it is scheduled: it must never gain a PR or merge_group trigger | Weekly schedule (Mondays 07:30 UTC), manual |
 | `export-repo-config.yml` | Export GitHub repo settings to version control, via a shared reusable workflow in the `actions/` repository | Daily schedule |
 | `pr-re-review.yml` | Re-review PR on bot command | `@shakenfist-bot please re-review` |
-| `pr-retest.yml` | Re-run the functional tests on bot command | `@shakenfist-bot please retest` |
-| `pr-fix-tests.yml` | Fix test failures on bot command | `@shakenfist-bot please attempt to fix` |
-| `test-drift-fix.yml` | Unit test fixer (called by `pr-fix-tests.yml`) | workflow_call, workflow_dispatch |
 | `issue-fix.yml` | Triage open issues, propose a fix as a draft PR | workflow_dispatch |
 | `merge-failure-triage.yml` | Triage a failed merge queue run: PR-caused or systemic, record the occurrence, post a verdict | workflow_run (a failed `Functional tests` merge group run), workflow_dispatch |
 | `pr-review-publish.yml` | Post the automated review that a fork's CI run staged as an artifact, from a run whose token can write (see [Publishing a fork's review](#publishing-a-forks-review)); a run which staged nothing is a no-op | workflow_run (`Functional tests` completing), workflow_dispatch |
@@ -2057,34 +2054,44 @@ not a longer flag list.
 
 ### Developer Automation (Bot Commands)
 
-Authorized users can trigger automation by commenting on PRs:
+An authorized user can comment `@shakenfist-bot please re-review` on a PR
+to trigger a fresh automated review using the shared review action. That is
+the only bot command: the retest and test-drift-fix comment commands, and the
+manual unit-test drift fixing that came with them, were retired. Drift in a
+unit test is now fixed by hand, or by dispatching `issue-fix.yml` against the
+issue number.
 
-- **`@shakenfist-bot please re-review`** - Triggers a fresh automated
-  review of the PR using the shared review action.
-- **`@shakenfist-bot please retest`** - Dispatches
-  `functional-tests.yml` against the PR branch, which is how a run is
-  re-tried after a bot commit or an infrastructure failure without
-  pushing a new commit. **This is the merge queue's lane, not the pull
-  request's, and it is the most expensive thing a comment can start
-  here.** The dispatch arrives as a `workflow_dispatch` event, and
-  `functional_lanes` and `schema_enum_widening` are each gated on
-  `merge_group || workflow_dispatch` -- so a retest runs the multi-node
-  nested-cluster merge lanes on top of the pull request set. It does not
-  run the weekly lanes (see [Merge lanes and weekly
-  lanes](#merge-lanes-and-weekly-lanes)), the Ansible modules and Node
-  lifecycle lanes among them, so a retest of a change to either suite
-  does not exercise it; dispatch `scheduled-tests.yml` for that. Nor
-  does the docs-only skip apply: `check_paths` runs its path filter
-  only for events other than `workflow_dispatch` and otherwise defaults
-  `code_changed` to `true`, so a documentation-only branch gets the
-  whole suite. That is usually what you want, because the failure worth
-  re-trying is normally a merge queue one -- but it is a poor way to
-  re-run a lint job, and on a busy day it is several nested clusters'
-  worth of under-cloud capacity. Re-run the individual failed workflow
-  from the Actions tab when that is all that is needed.
-- **`@shakenfist-bot please attempt to fix`** - Runs Claude Code to fix
-  unit test failures (`tox -ecover`). Uses `test-drift-fix.yml` with
-  structured commit summaries.
+The `shakenfist/development` templates `ci-review-automation/pr-retest.yml`
+and `test-drift-fix/` (and the `pr-fix-tests.yml` lane) are deliberately not
+adopted here. The imported mirrors under `docs/components/development/` still
+describe them as part of the standard fleet; a template re-sync must not
+reintroduce them.
+
+#### Running the tests again by hand
+
+For a PR whose checks failed, re-run the individual failed workflow from the
+Actions tab when that is all that is needed. Otherwise -- the checks are
+green, or never ran -- dispatch the workflow against the branch:
+
+```bash
+gh workflow run functional-tests.yml --ref <branch>
+```
+
+**A dispatch is the merge queue's lane, not the pull request's, and it is
+the most expensive way to run the tests here.** `functional_lanes` and
+`schema_enum_widening` are each gated on `merge_group ||
+workflow_dispatch`, so it runs the multi-node nested-cluster merge lanes
+on top of the pull request set. It does not run the weekly lanes (see
+[Merge lanes and weekly lanes](#merge-lanes-and-weekly-lanes)), the Ansible
+modules and Node lifecycle lanes among them, so a change to either suite is
+not exercised by it; dispatch `scheduled-tests.yml` for that. Nor does the
+docs-only skip apply: `check_paths` runs its path filter only for events
+other than `workflow_dispatch` and otherwise defaults `code_changed` to
+`true`, so a documentation-only branch gets the whole suite. That makes it a
+poor way to re-run a lint job, and on a busy day it is several nested
+clusters' worth of under-cloud capacity.
+
+### Automated issue fixes
 
 `issue-fix.yml` is required to check a proposed fix against the plans
 in `docs/plans/` before writing any code. Triage skims
