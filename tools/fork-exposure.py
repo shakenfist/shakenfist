@@ -21,9 +21,9 @@ cannot edit the table that describes its own job.
 
 The scope is what the approval click starts: `pull_request`,
 `pull_request_target` and `workflow_call`. The `issue_comment` bot
-lanes (pr-fix-tests, pr-re-review, pr-retest) can also be reached from a
-comment on a fork's pull request; shakenfist/actions' pr-bot-trigger
-gates them, and they are not measured here. Nor are `workflow_run`
+lane (pr-re-review) can also be reached from a comment on a fork's pull
+request; shakenfist/actions' pr-bot-trigger gates it on its `authorized`
+and `same-repo` outputs, and it is not measured here. Nor are `workflow_run`
 publishers such as pr-review-publish.yml, which post fork-produced content
 with write scope from the default branch; their guard is the bundle
 validation in shakenfist/actions' publish-pr-review.sh.
@@ -299,14 +299,8 @@ EXPOSURE = {
     ('functional-lanes.yml', 'ansible_modules_collection'): UNREACHABLE,
     # Reachable only through a caller that a pull_request event cannot
     # satisfy. functional-lanes.yml is called by functional_lanes, whose
-    # if: admits merge_group and workflow_dispatch only; test-drift-fix
-    # declares workflow_dispatch and workflow_call and is called from the
-    # issue_comment lanes, which shakenfist/actions' pr-bot-trigger gates
-    # on its `authorized` and `same-repo` outputs instead. Those gates
-    # are the second control in ci.md with no red light behind them, and
-    # nothing here checks them.
+    # if: admits merge_group and workflow_dispatch only.
     ('functional-lanes.yml', 'node_lifecycle_collection'): UNREACHABLE,
-    ('test-drift-fix.yml', 'test-and-fix'): UNREACHABLE,
 }
 
 

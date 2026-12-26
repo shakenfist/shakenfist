@@ -2,24 +2,16 @@
 
 """Tests for the workflows an authorized user starts by commenting on a PR.
 
-There are three of them and they are near-copies of each other, which is the
-whole problem: a guard added to one is not added to the others, and nothing
-fails when it is missed. That is not hypothetical. `pr-fix-tests.yml` was
-the workflow which did *not* get the bot-comment exclusion when the other
-two did -- and it is the one holding `contents: write`, so its
-self-retrigger writes commits rather than burning a runner. These tests are
-what would have caught it.
+Such workflows are near-copies of each other, which is the problem: a guard
+added to one is not added to the others, and nothing fails when it is
+missed. A command holding `contents: write` once lacked the bot-comment
+exclusion its siblings had, so its self-retrigger could write commits
+rather than merely burn a runner.
 
 So the set under test is derived from the tree (every workflow triggered by
 `issue_comment`) rather than listed, and `KNOWN_BOT_COMMAND_WORKFLOWS` is a
-floor rather than the set: a fourth bot command is covered the day it is
+floor rather than the set: another bot command is covered the day it is
 added, and a derivation which silently finds nothing still fails.
-
-The other seam is `pr-retest.yml`'s dispatch. It names its target workflow
-as a literal string in a `gh workflow run` argument and relies on that file
-carrying a `workflow_dispatch` trigger. Neither is checked anywhere else;
-the workflow anticipates the failure in its own error message, and the
-error message is what a requester sees instead of a test run.
 """
 
 import os
@@ -35,8 +27,6 @@ from shakenfist.tests import base
 # matches nothing fails instead of passing vacuously.
 KNOWN_BOT_COMMAND_WORKFLOWS = {
     'pr-re-review.yml',
-    'pr-retest.yml',
-    'pr-fix-tests.yml',
 }
 
 
@@ -81,7 +71,7 @@ def _triggers(workflow):
     """The workflow's trigger events, always as a dict keyed by event name.
 
     Two normalisations, and both of them are the difference between this
-    file testing the tree and this file testing three files it already
+    file testing the tree and this file testing only the files it already
     knows about.
 
     YAML 1.1 reads a bare "on" as the boolean true, which is what
@@ -90,7 +80,7 @@ def _triggers(workflow):
     And "on:" takes three shapes, not one. "on: push" is a string,
     "on: [push, issue_comment]" is a list, and only the block form is a
     dict. Returning them unnormalised meant the caller's isinstance
-    check dropped the other two silently -- so a fourth bot command
+    check dropped the other two silently -- so a new bot command
     written "on: [issue_comment]" would have been excluded from every
     assertion here, with nothing failing to say so. That is precisely
     the workflow this file exists to cover.
@@ -152,7 +142,7 @@ class BotCommandWorkflowSeamsTestCase(base.ShakenFistTestCase):
                 BOT_EXCLUSION, job.get('if', ''),
                 'the %s job in %s does not exclude comments posted by a '
                 'bot, so model-generated text quoting its trigger phrase '
-                're-fires it. This is the exact gap pr-fix-tests.yml had.'
+                're-fires it.'
                 % (job_name, name))
 
     def test_every_bot_command_only_fires_on_pull_requests(self):
@@ -185,30 +175,6 @@ class BotCommandWorkflowSeamsTestCase(base.ShakenFistTestCase):
                 'pr-bot-trigger matches %r'
                 % (job_name, name, found[0],
                    MENTION + step['with']['trigger-phrase']))
-
-    def test_retest_dispatches_a_workflow_which_exists_and_accepts_dispatch(self):
-        with open(os.path.join(_workflow_dir(), 'pr-retest.yml')) as f:
-            text = f.read()
-        dispatched = re.findall(r'gh workflow run\s+(\S+)', text)
-        self.assertEqual(
-            1, len(dispatched),
-            'pr-retest.yml no longer dispatches exactly one workflow, so '
-            'this test does not know what to check')
-
-        target = os.path.join(_workflow_dir(), dispatched[0])
-        self.assertTrue(
-            os.path.exists(target),
-            'pr-retest.yml dispatches %s, which does not exist. The failure '
-            'is a comment on the pull request telling the requester to '
-            'check exactly this, which is not the same as anything '
-            'noticing.' % dispatched[0])
-
-        with open(target) as f:
-            triggers = _triggers(yaml.safe_load(f))
-        self.assertIn(
-            'workflow_dispatch', triggers,
-            '%s has no workflow_dispatch trigger, so "please retest" '
-            'cannot start it' % dispatched[0])
 
     def test_the_documented_commands_are_the_implemented_ones(self):
         # The drift this repairs is the one that produced the finding:

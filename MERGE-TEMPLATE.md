@@ -403,7 +403,7 @@ Look at:
 
 This repository runs several automated agents against pull
 requests — `automated_delinter`, `automated_reviewer`,
-`test-drift-fix`, and the `issue-fix` lane — so "an AI
+and the `issue-fix` lane — so "an AI
 assistant reading the PR" is not hypothetical here. All but
 `automated_reviewer` are fork-guarded or gated in
 `shakenfist/actions`, which is worth knowing while judging
@@ -727,10 +727,10 @@ a few jobs carry one, and the rest do not, by design;
 computed, and any count written in this document is a snapshot.
 
 The inventory covers what the approval click starts. The
-`issue_comment` bot lanes (`pr-fix-tests.yml`, `pr-re-review.yml`,
-`pr-retest.yml`) can also be reached from a comment on a fork's
-pull request; they are gated by `shakenfist/actions`'
-`pr-bot-trigger` and are not measured by the script.
+`issue_comment` bot lane (`pr-re-review.yml`) can also be reached
+from a comment on a fork's pull request; it is gated by
+`shakenfist/actions`' `pr-bot-trigger` and is not measured by the
+script.
 
 `tools/fork-exposure.py`, which Wave 0 runs, prints what
 approval would start. At the time of writing five jobs run the
