@@ -135,16 +135,30 @@ class TestArtifactCommandLine(base.BaseNamespacedTestCase):
         # NOTE(mikal): blobs use strings as indexes in this test as the
         # output from the command line client is JSON not a python dict.
 
+        # inst2 below boots from a snapshot of inst1's disk, so the two
+        # are deliberately co-located: the pin is what keeps that blob
+        # local instead of pulling it across the mesh. The node is
+        # therefore chosen for both of them before either exists, rather
+        # than taken from wherever the scheduler put inst1 -- a node with
+        # room for one instance is not a node with room for two, and
+        # nothing in the test frees inst1 to make the second fit (issue
+        # 5385). With no such node both go unpinned, which costs a blob
+        # transfer and asserts the same thing.
+        disk = [
+            {
+                'size': 8,
+                'base': base.CLUSTER_CI_IMAGE,
+                'type': 'disk'
+            }
+        ]
+        host = self._hypervisor_with_room(2, 1, 1024, disk)
+        placement = host['name'] if host else None
+        self.addDetail('placement', content.text_content(str(placement)))
+
         # Create an instance
         inst1 = self.create_instance(
-            'test-artifact-show', 1, 1024, None,
-            [
-                {
-                    'size': 8,
-                    'base': base.CLUSTER_CI_IMAGE,
-                    'type': 'disk'
-                }
-            ], None, None)
+            'test-artifact-show', 1, 1024, None, disk, None, None,
+            force_placement=placement)
         self.addDetail('inst1', content.text_content(json.dumps(
             inst1, indent=4, sort_keys=True)))
         self._await_instance_ready(inst1['uuid'])
@@ -187,7 +201,7 @@ class TestArtifactCommandLine(base.BaseNamespacedTestCase):
                     'base': 'sf://snapshot/%s' % snap_uuid,
                     'type': 'disk'
                 }
-            ], None, None, force_placement=inst1['node'])
+            ], None, None, force_placement=placement)
         self.addDetail('inst2', content.text_content(json.dumps(
             inst2, indent=4, sort_keys=True)))
         self._await_instance_ready(inst2['uuid'])

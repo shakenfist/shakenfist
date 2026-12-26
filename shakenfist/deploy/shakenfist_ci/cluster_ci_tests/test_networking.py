@@ -387,7 +387,28 @@ class TestNetworking(base.BaseNamespacedTestCase):
             self.skipTest(
                 'This test needs two hypervisors to put a second node in '
                 'the mesh, and this cluster has %d' % len(hypervisors))
-        first, second = hypervisors[0]['name'], hypervisors[1]['name']
+        # dup1 and dup2 share a hypervisor and dup3 sits on another:
+        # that shape is the test. *Which* hypervisors they are is not,
+        # so they are chosen for the instances they will hold rather
+        # than by position in the roster -- hypervisors[0] on
+        # `slim-primary` is the network node, whose whole ledger is
+        # three vCPU, and two instances pinned there cannot be waited
+        # into room by anything, since one of them is already on it
+        # (issue 5385). Roster order is the fallback, which fails no
+        # differently than it did before.
+        disk = [
+            {
+                'size': 8,
+                'base': base.CLUSTER_CI_IMAGE,
+                'type': 'disk'
+            }
+        ]
+        pair = self._hypervisor_with_room(2, 1, 1024, disk)
+        lone = self._hypervisor_with_room(
+            1, 1, 1024, disk, exclude=[pair] if pair else None)
+        if pair is None or lone is None:
+            pair, lone = hypervisors[0], hypervisors[1]
+        first, second = pair['name'], lone['name']
         self.addDetail('hypervisors', content.text_content(json.dumps(
             [first, second], indent=4, sort_keys=True)))
 
@@ -407,14 +428,7 @@ class TestNetworking(base.BaseNamespacedTestCase):
                     {
                         'network_uuid': dupnet['uuid']
                     }
-                ],
-                [
-                    {
-                        'size': 8,
-                        'base': base.CLUSTER_CI_IMAGE,
-                        'type': 'disk'
-                    }
-                ], None, None, force_placement=node)
+                ], disk, None, None, force_placement=node)
             self.addDetail(
                 name, content.text_content(json.dumps(inst, indent=4,
                                                       sort_keys=True)))

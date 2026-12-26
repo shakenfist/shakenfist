@@ -36,28 +36,43 @@ class TestStateChanges(base.BaseNamespacedTestCase):
         self._await_networks_ready([self.net['uuid']])
 
         # We need to start a spare instance on the same node / network so that
-        # the network doesn't get torn down during any of the tests.
+        # the network doesn't get torn down during any of the tests. That
+        # protection only covers the node the keepalive is on, so every
+        # target instance this class starts is pinned there too -- two
+        # instances on one hypervisor for the whole of each test.
+        #
+        # The node is therefore chosen for the pair before the keepalive
+        # is created, rather than read back off it afterwards: the
+        # scheduler chose for one instance and knew nothing of the
+        # target to come, and a node sized for one cannot be waited into
+        # room for two while this class's own keepalive sits on it
+        # (issue 5385). Room for one is the fallback, which keeps the
+        # co-location the keepalive exists for and is no worse than
+        # taking whatever the scheduler picked.
+        disk = [
+            {
+                'size': 8,
+                'base': base.CLUSTER_CI_IMAGE,
+                'type': 'disk'
+            }
+        ]
+        host = (self._hypervisor_with_room(2, 1, 1024, disk)
+                or self._hypervisor_with_room(1, 1, 1024, disk))
+        self.node = host['name'] if host else None
+
         inst = self.create_instance(
             'keepalive-statechanges', 1, 1024,
             [
                 {
                     'network_uuid': self.net['uuid']
                 },
-            ],
-            [
-                {
-                    'size': 8,
-                    'base': base.CLUSTER_CI_IMAGE,
-                    'type': 'disk'
-                }
-            ], None, None)
+            ], disk, None, None, force_placement=self.node)
         self.addDetail(
             'keepalive inst',
             content.text_content(json.dumps(inst, indent=4, sort_keys=True)))
         self._emit_tracing_event({
             'msg': 'Started keep network alive instance'
         })
-        self.node = inst['node']
 
     def _start_target(self, suffix):
         self._emit_tracing_event({

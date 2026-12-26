@@ -226,6 +226,46 @@ def best_node(per_node, request, node=None):
     return best
 
 
+def nodes_with_room(per_node, cpus, memory_mb, disk_gb, count=1):
+    """Roster keys which could admit ``count`` creates of this shape.
+
+    Emptiest first, ranked by the fraction of the whole request the node
+    covers -- the same coverage best_node() ranks a pinned wait by, so a
+    target chosen here and a wait on that target read the roster the
+    same way.
+
+    This is what a test needs *before* it pins. force_placement takes
+    the choice away from the scheduler, so cluster-wide slack buys
+    nothing and the only ledger which matters is the pinned node's. A
+    test which lets the scheduler place its first instance and then pins
+    a second onto whatever was chosen has asked a node sized for one
+    instance to take two, and the wrapper's wait cannot clear it,
+    because the test's own first instance is part of what fills the node
+    (shakenfist/shakenfist#5385).
+
+    The request is multiplied by count and compared against the
+    published headroom, which node_available_cpus() and
+    node_available_memory_mb() have already clamped to the node's
+    per-instance caps. Those caps bound one instance rather than the
+    sum, so scaling against them is conservative: it can pass over a
+    node which would have taken the whole set, but it cannot offer one
+    which would not.
+
+    Ties break on the roster key so the ranking is a total order and the
+    choice can be reproduced from a roster printed in a failure message.
+    """
+    request = {'cpus': (cpus or 0) * count,
+               'memory_mb': (memory_mb or 0) * count,
+               'disk_gb': (disk_gb or 0) * count}
+    ranked = []
+    for key, entry in (per_node or {}).items():
+        coverage, _ = coverage_of(node_headroom(entry), request)
+        if coverage >= 1.0:
+            ranked.append((coverage, key))
+    ranked.sort(key=lambda pair: (-pair[0], pair[1]))
+    return [key for _, key in ranked]
+
+
 def wait_for_capacity(poll, cpus, memory_mb, disk_gb, node, deadline,
                       clock=time.time, sleep=time.sleep, interval=10,
                       minimum_sleep=0, blind=False):
