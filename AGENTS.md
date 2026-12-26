@@ -113,6 +113,8 @@ and it says what each one is and which page owns it. The headlines:
 - Node error never clears automatically, and nor does node deleted
 - A raw `create_instance()` in the CI suite needs a `# raw-create:
   <reason>` comment
+- A pinned create in the CI suite names a node chosen for every
+  instance it will hold
 - A CI suite request body names declared parameters only
 - A unit test's log output is captured, and a test must not add a second
   log handler to an already-handled logger
