@@ -17240,6 +17240,19 @@ two places, as anything else a blob comes to hold has to be:
 <code>Blob._remove_references_held()</code> on the transition to deleted, and the
 <code>ObjectType.BLOB</code> tuple in <code>mariadb.HARD_DELETE_BATCH_FUNCTIONS</code> as the
 backstop. Member reuse crosses namespace boundaries by design.</p>
+<p>The references which name a blob are the other direction, and they are not
+removed on the transition to deleted: a deleted blob keeps its
+<code>BLOB_LOCATION</code> rows, because that is how each node's cleaner still finds
+the copy on its disk and removes it. That makes the hard delete the only
+thing which can ever remove them, which is why <code>remove_all_references_to</code>
+is in the same tuple, before the delete of the blob's own row.
+<code>mariadb.remove_all_references_to()</code> raises rather than answering a count
+on a failed delete, for the same reason <code>count_references_to()</code> does:
+before <a href="https://github.com/shakenfist/shakenfist/issues/5431">#5431</a> the
+hard delete removed none of these rows, so every location of a hard
+deleted blob survived and sf-cleaner's <code>_find_missing_blobs()</code> re-read the
+missing blob on every pass for ever. That loop now removes such a location
+itself, which collects the rows orphaned before the fix.</p>
 <h3 id="what-stops-a-reaper-deleting-work-in-flight">What stops a reaper deleting work in flight<a class="headerlink" href="#what-stops-a-reaper-deleting-work-in-flight" title="Permanent link">&para;</a></h3>
 <p>Two sweeps delete an unreferenced blob: <code>_cluster_wide_cleanup()</code> in the
 cluster daemon and <code>_process_per_blob_queue()</code> in its scheduled tasks.

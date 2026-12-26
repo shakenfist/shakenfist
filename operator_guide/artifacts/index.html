@@ -16462,6 +16462,18 @@ makes the database honest, and logs:</p>
 <p>That line on its own is routine. A node which has just had a disk
 replaced produces a lot of them, and nothing is wrong beyond the copies
 that disk was holding.</p>
+<p>The same loop answers a second kind of "no": a location whose blob has
+been deleted outright and whose database row has since been collected by
+the deleted-object sweep. There is no blob left to record anything
+against, so the location is removed by uuid and the pass logs:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Dropping the location of a deleted blob  blob=&lt;uuid&gt;
+</code></pre></div>
+<p>That is bookkeeping rather than a loss -- the blob was deleted, and this
+is the record of it going. It appears in a burst the first time a node
+runs this version against a cluster which has accumulated such rows, and
+should then be rare: the hard delete removes the locations with the blob,
+so a new one should only appear if a node was down when its blob was
+deleted.</p>
 <p>The second question is the one that matters for a running instance: does
 an instance on this node need a blob which is not here? That question
 has to be asked separately, because dropping the location above also
@@ -16581,22 +16593,22 @@ the cleaner's own conversion -- run this on the node hosting the instance
 for each blob the event named, with the same cluster size Shaken Fist
 transcodes with -- a backing file with a different one still works,
 but every instance built on it then differs from the rest of the cluster:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>qemu-img convert -t none -o cluster_size=2048K -O qcow2 \
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    $STORAGE_PATH/blobs/&lt;first two characters of uuid&gt;/&lt;blob uuid&gt; \
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    $STORAGE_PATH/image_cache/&lt;blob uuid&gt;.qcow2 -c
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>qemu-img convert -t none -o cluster_size=2048K -O qcow2 \
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    $STORAGE_PATH/blobs/&lt;first two characters of uuid&gt;/&lt;blob uuid&gt; \
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    $STORAGE_PATH/image_cache/&lt;blob uuid&gt;.qcow2 -c
 </code></pre></div>
 <p><code>2048K</code> is <code>QCOW2_CLUSTER_SIZE</code> in <code>shakenfist/constants.py</code>; check it
 there rather than trusting this page, because the page cannot follow the
 constant.</p>
 <p>Where the blob is already qcow2 with that cluster size Shaken Fist hard
 links it rather than converting, which is cheaper and equivalent:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ln $STORAGE_PATH/blobs/&lt;first two characters of uuid&gt;/&lt;blob uuid&gt; \
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    $STORAGE_PATH/image_cache/&lt;blob uuid&gt;.qcow2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>ln $STORAGE_PATH/blobs/&lt;first two characters of uuid&gt;/&lt;blob uuid&gt; \
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    $STORAGE_PATH/image_cache/&lt;blob uuid&gt;.qcow2
 </code></pre></div>
 <p>Check with <code>qemu-img info</code> before choosing. Either way, finish with the
 ownership change Shaken Fist makes on every cache entry it creates
 itself, so that the restored one is not the odd entry out on the node:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>chown libvirt-qemu:libvirt-qemu $STORAGE_PATH/image_cache/&lt;blob uuid&gt;.qcow2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>chown libvirt-qemu:libvirt-qemu $STORAGE_PATH/image_cache/&lt;blob uuid&gt;.qcow2
 </code></pre></div>
 <p>The user and group are <code>LIBVIRT_USER</code> and <code>LIBVIRT_GROUP</code> in the node's
 configuration, and those are their defaults. Then start the instance.</p>

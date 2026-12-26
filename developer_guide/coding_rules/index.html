@@ -17497,6 +17497,41 @@ irreversible should corroborate rather than take one signal's word (see
 lifetime which depends on somebody else's reference is a bug waiting for
 a scheduling change: say which reference keeps a thing alive, and check
 that it is the one being written.</p>
+<h2 id="a-hard-delete-removes-the-references-which-name-the-object">A hard delete removes the references which name the object<a class="headerlink" href="#a-hard-delete-removes-the-references-which-name-the-object" title="Permanent link">&para;</a></h2>
+<p>An object's delete transition removes the references it <em>holds</em>. That is
+<code>Blob._remove_references_held()</code>, and it is deliberately one direction
+only: a deleted blob keeps its <code>BLOB_LOCATION</code> rows, because they are how
+each node's cleaner still finds the copy on its disk and removes it.</p>
+<p>The rows then had nothing left to remove them. The hard-delete sequence
+for <code>ObjectType.BLOB</code> filtered <code>object_references</code> on <code>source_uuid</code>, so a
+row whose <em>target</em> was the blob was untouched, and the loop that would
+have dropped the location -- <code>_find_missing_blobs()</code> in sf-cleaner --
+read <code>Blob.from_db()</code>, got <code>None</code> for a blob whose row was gone, and did
+nothing. So the location outlived the blob, and the next pass read the
+missing blob again, for ever. On sfcbr that one caller's <code>GetBlob</code> rate
+rose from 0.99 to 2.55 qps over five weeks with the instance count flat,
+against 60 genuine findings in 24 hours: about 750 rows naming blobs
+which no longer existed, re-read every pass (issue 5431).</p>
+<p>So the rule is about the asymmetry. A reference the object does not hold
+is not removed when the object is deleted, by design, which makes the
+hard delete the last and only thing which can remove it -- so it has to,
+and <code>remove_all_references_to</code> is in the <code>HARD_DELETE_BATCH_FUNCTIONS</code>
+sequence for that reason. Two corollaries. The removal goes <em>before</em> the
+delete of the object's own row, so a failure aborts the hard delete with
+the object still readable rather than leaving rows naming something
+nothing can look up. And it must not answer "there was nothing to remove"
+on a failed delete, which is why <code>_direct_remove_all_references_to()</code>
+raises where its <code>_from</code> sibling returns zero: a hard delete which
+believed a failed removal is how the orphans were made in the first
+place.</p>
+<p>A sweep which reads a reference is also the place to collect one which is
+wrong, when it can do so for nothing. <code>_find_missing_blobs()</code> has already
+proved the file is absent, locally, with no database involved, so the
+location is wrong whichever way the blob read lands; the read decides only
+what to say about it. That is what makes it safe to act on a read which
+cannot tell an absent blob from an unreadable one -- both arms remove the
+same row -- and it is the only shape in which that is true. See
+<a href="#a-key-which-is-present-is-not-a-value-which-is-there">A key which is present is not a value which is there</a>.</p>
 
 
 
