@@ -1914,3 +1914,40 @@ what to say about it. That is what makes it safe to act on a read which
 cannot tell an absent blob from an unreadable one -- both arms remove the
 same row -- and it is the only shape in which that is true. See
 [A key which is present is not a value which is there](#a-key-which-is-present-is-not-a-value-which-is-there).
+
+## A copy on its way is a copy
+
+`Blob.request_replication()` asks for
+`BLOB_REPLICATION_FACTOR + allow_excess` copies, less the copies the blob
+already has, less the copies which are being transferred to it right now.
+For four years it *added* the transfers in flight instead:
+`targets = BLOB_REPLICATION_FACTOR + current_transfers + allow_excess -
+replica_count`, which asks for two extra copies of the blob per transfer
+already running. The comment immediately above it said the transfers were
+counted "to avoid over replicating very large blobs", and the log line
+immediately below it printed the contradiction in full — "we have 1, and 1
+inflight ... target is therefore 2 new copies" (issue 5416).
+
+Two things kept it invisible for four years. The give-up guard beneath it
+returns when the completed copies plus the transfers in flight account for
+every node in the cluster, so on any cluster with no more nodes than the
+replication factor — a single node deployment, and every CI lane — the
+arithmetic is never reached with a transfer outstanding. And an
+over-replicated blob is not a visible fault: the extra copies are
+deliberately tolerated, and are reclaimed later from whichever node runs
+low on disk, so the symptom is disk and inter-node bandwidth rather than
+an error.
+
+So a pending copy is subtracted from what is needed, never added to it,
+and the subtraction has a second half which is easy to omit: the node
+receiving that copy is not a candidate for another one. Counting a
+transfer against the target and then handing its destination the request
+anyway spends the request and leaves the blob genuinely short. For the
+same reason the pending copies are counted by destination node and
+against the completed copies — two transfer rows naming one node, or a
+transfer to a node which already holds a copy, are one copy of the blob
+and not two. See
+[A node's name is not a node, and the collection of them is not a set](#a-nodes-name-is-not-a-node-and-the-collection-of-them-is-not-a-set),
+which is the same function's previous defect, and
+`docs/user_guide/artifacts.md`, which has promised a user the correct
+arithmetic throughout.

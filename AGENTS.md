@@ -82,6 +82,7 @@ metrics. The headlines:
   set.
 - A reference is written where the value is resolved.
 - A hard delete removes the references which name the object.
+- A copy on its way is a copy.
 
 ## Things that will bite you
 
