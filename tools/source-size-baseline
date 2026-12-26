@@ -17,7 +17,7 @@
 8091 shakenfist/daemons/database/main.py
 3204 shakenfist/daemons/sidechannel/main.py
 1930 shakenfist/deploy/collection/plugins/modules/sf_instance.py
-2385 shakenfist/deploy/shakenfist_ci/base.py
+2426 shakenfist/deploy/shakenfist_ci/base.py
 4133 shakenfist/external_api/auth.py
 3914 shakenfist/external_api/base.py
 3401 shakenfist/external_api/instance.py
@@ -53,6 +53,7 @@
 1835 shakenfist/tests/test_net.py
 1655 shakenfist/tests/test_node.py
 5881 shakenfist/tests/test_scheduler.py
+1566 shakenfist/tests/tools/test_ci_capacity_wait.py
 3245 shakenfist/tests/tools/test_ci_headroom_report.py
 3191 tools/ci_headroom_report.py
 1683 tools/operation-timeline.py

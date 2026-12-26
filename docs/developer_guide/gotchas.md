@@ -179,6 +179,18 @@ reference passed to `assertRaises` as well as a call; use
 `self.create_instance()` instead unless the test must see a 507 directly. See
 [ci.md](ci.md#creating-instances-in-the-functional-suite).
 
+## A pinned create in the CI suite names a node chosen for every instance it will hold
+
+`force_placement` takes the choice away from the scheduler, so a pinned create
+cannot fall through to a node with room and cluster-wide slack buys it nothing.
+Pinning a second instance onto `inst['node']` therefore asks a node the
+scheduler chose for one instance to take another, and no wait clears that
+because the test's own first instance is part of what fills it. Choose the node
+with `BaseTestCase._hypervisor_with_room()` before the first create, for the
+number of instances the test will put there; an `ast`-based unit test fails the
+build on a pin read back off a placement. See
+[ci.md](ci.md#a-pin-names-a-node-chosen-for-the-instances-it-will-hold).
+
 ## A CI suite request body names declared parameters only
 
 An undeclared body key is refused with a 400 before the handler runs, so a

@@ -119,15 +119,30 @@ class TestHTTPFetch(base.BaseNamespacedTestCase):
             f'Command failed:\n\tstdout = {p.stdout}\n\tstderr = {p.stderr}\n')
 
         url = 'http://10.0.0.10/debian-12-disappearing-instance'
+        # Both instances go on one hypervisor on purpose: the second is
+        # built after the source file is gone, and it is the first
+        # instance's node which holds the cached image whose version
+        # check then has to survive a 404. So the node is chosen for the
+        # pair before either exists, rather than read back off inst1 --
+        # the scheduler picked that node for one instance and knew
+        # nothing of the second, and no wait can free a node which this
+        # test's own instance is filling (issue 5385). With no such node
+        # both go unpinned, which exercises the peer-fetch path instead
+        # and still asserts that the create succeeds.
+        disk = [
+            {
+                'size': 20,
+                'base': url,
+                'type': 'disk'
+            }
+        ]
+        host = self._hypervisor_with_room(2, 1, 1024, disk)
+        placement = host['name'] if host else None
+        self.addDetail('placement', content.text_content(str(placement)))
+
         inst1 = self.create_instance(
-            'inst1', 1, 1024, None,
-            [
-                {
-                    'size': 20,
-                    'base': url,
-                    'type': 'disk'
-                }
-            ], None, None)
+            'inst1', 1, 1024, None, disk, None, None,
+            force_placement=placement)
         self.addDetail('inst1', content.text_content(json.dumps(
             inst1, indent=4, sort_keys=True)))
         self._await_instance_ready(inst1['uuid'])
@@ -142,14 +157,8 @@ class TestHTTPFetch(base.BaseNamespacedTestCase):
 
         # Ensure we can still start an instance
         inst = self.create_instance(
-            'inst2', 1, 1024, None,
-            [
-                {
-                    'size': 20,
-                    'base': url,
-                    'type': 'disk'
-                }
-            ], None, None, force_placement=inst1['node'])
+            'inst2', 1, 1024, None, disk, None, None,
+            force_placement=placement)
         self.addDetail('inst2', content.text_content(json.dumps(
             inst, indent=4, sort_keys=True)))
         self._await_instance_ready(inst['uuid'])

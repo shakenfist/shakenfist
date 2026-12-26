@@ -1397,3 +1397,170 @@ class EnsureCapacityWaitTraceTestCase(test_base.ShakenFistTestCase):
             'create is refused leaves no file and its zero reads as '
             'unknown.')
         self.assertEqual(0, os.path.getsize(self.trace))
+
+
+class NodesWithRoomTestCase(test_base.ShakenFistTestCase):
+    """Choosing a pin target for the instances it will actually hold.
+
+    ``force_placement`` takes the choice away from the scheduler, so a
+    pinned create cannot fall through to a node with room and cluster
+    wide slack buys it nothing. A test which puts two instances on one
+    node therefore has to ask for room for two before it creates the
+    first -- the question ``nodes_with_room()`` answers.
+    """
+
+    def test_a_node_with_room_for_one_is_not_offered_for_two(self):
+        """The defect, in one assertion.
+
+        Issue 5385: a test let the scheduler place its first instance,
+        then pinned a second onto whatever was chosen. On slim-primary
+        that is often the network node, whose whole ledger is three
+        vCPU, and the wait which follows can never be satisfied because
+        the test's own first instance is part of what fills it.
+        """
+        per_node = {'small': node(1, cpu_limit=3, cpu_committed=2)}
+
+        self.assertEqual(
+            ['small'], retries.nodes_with_room(per_node, 1, 1024, 8))
+        self.assertEqual(
+            [], retries.nodes_with_room(per_node, 1, 1024, 8, count=2))
+
+    def test_the_committed_ledger_binds_and_not_the_live_figure(self):
+        """A node whose capacity row is full still measures as idle.
+
+        cpu_total_instance_vcpus counts running domains, so a node
+        holding two placed-but-unbooted instances publishes a live
+        cpu_available which admission will not honour. Choosing a pin
+        target off that figure picks the one node guaranteed to refuse.
+        """
+        per_node = {'drifted': node(8, cpu_limit=3, cpu_committed=3)}
+
+        self.assertEqual(
+            [], retries.nodes_with_room(per_node, 1, 1024, 8),
+            'The live overcommit figure was believed over the ledger '
+            'the admission guard actually measures against.')
+
+    def test_the_emptiest_node_is_offered_first(self):
+        per_node = {
+            'tight': node(2, cpu_limit=8, cpu_committed=6),
+            'roomy': node(8, cpu_limit=16, cpu_committed=8),
+            'middling': node(4, cpu_limit=8, cpu_committed=4),
+        }
+
+        self.assertEqual(
+            ['roomy', 'middling', 'tight'],
+            retries.nodes_with_room(per_node, 1, 1024, 8, count=2))
+
+    def test_memory_and_disk_are_scaled_by_the_count_too(self):
+        """All three dimensions, for wait_for_capacity()'s own reason.
+
+        A chooser which scaled cpus alone would hand back a node which
+        has four vCPU left and room for one instance's memory, and the
+        second create would be refused for the dimension nobody checked.
+        """
+        per_node = {'thin-ram': node(8, cpu_limit=16, ram_available=1536)}
+
+        self.assertEqual(
+            ['thin-ram'], retries.nodes_with_room(per_node, 1, 1024, 8))
+        self.assertEqual(
+            [], retries.nodes_with_room(per_node, 1, 1024, 8, count=2))
+
+        per_node = {'thin-disk': node(8, cpu_limit=16, disk_available=12)}
+        self.assertEqual(
+            [], retries.nodes_with_room(per_node, 1, 1024, 8, count=2))
+
+    def test_an_empty_roster_offers_nothing_rather_than_raising(self):
+        """A degraded read is not a node with room.
+
+        per_node is empty for a cluster whose capacity mapping could not
+        be read, and the caller's fallback is an unpinned create -- which
+        is a far better answer than a KeyError inside a test's setUp.
+        """
+        self.assertEqual([], retries.nodes_with_room(None, 1, 1024, 8))
+        self.assertEqual([], retries.nodes_with_room({}, 1, 1024, 8))
+
+
+class HypervisorWithRoomTestCase(test_base.ShakenFistTestCase):
+    """The suite-side half: a node dict a test can pin to."""
+
+    def _harness(self, per_node, nodes):
+        client = FakeInstanceClient(
+            [{'uuid': 'unused'}], resources=roster(per_node), nodes=nodes)
+        return _WrapperHarness(client)
+
+    def test_the_chosen_node_is_returned_whole(self):
+        """A caller pins by name and asserts on uuid, so it needs both."""
+        harness = self._harness(
+            {'u-1': node(8, cpu_limit=16)},
+            [{'uuid': 'u-1', 'name': 'sf2', 'is_hypervisor': True}])
+
+        chosen = harness._hypervisor_with_room(
+            2, 1, 1024, [{'size': 8, 'type': 'disk'}])
+
+        self.assertEqual('sf2', chosen['name'])
+        self.assertEqual('u-1', chosen['uuid'])
+
+    def test_no_node_with_room_is_none_rather_than_a_bad_pin(self):
+        """None is the caller's signal to fall back, not a node to pin.
+
+        Returning a node anyway would reintroduce the defect on exactly
+        the cluster which cannot take it, which is the one case the
+        choice exists for.
+        """
+        harness = self._harness(
+            {'u-1': node(1, cpu_limit=3, cpu_committed=2)},
+            [{'uuid': 'u-1', 'name': 'sf1', 'is_hypervisor': True}])
+
+        self.assertIsNone(harness._hypervisor_with_room(
+            2, 1, 1024, [{'size': 8, 'type': 'disk'}]))
+
+    def test_a_node_which_is_not_a_hypervisor_is_never_chosen(self):
+        """per_node holds hypervisors, but the pin has to resolve to one.
+
+        A node which is in the roster and not in the hypervisor list is
+        one whose role changed between the two reads, and pinning to it
+        answers 404 rather than waiting.
+        """
+        harness = self._harness(
+            {'u-1': node(16, cpu_limit=32), 'u-2': node(8, cpu_limit=16)},
+            [{'uuid': 'u-1', 'name': 'primary', 'is_hypervisor': False},
+             {'uuid': 'u-2', 'name': 'sf2', 'is_hypervisor': True}])
+
+        chosen = harness._hypervisor_with_room(1, 1, 1024, [])
+
+        self.assertEqual('sf2', chosen['name'])
+
+    def test_an_excluded_node_is_passed_over(self):
+        """For a test which needs two different hypervisors.
+
+        test_duplicate_packets puts two instances on one node and a
+        third on another, and the second choice must not be the first.
+        """
+        nodes = [{'uuid': 'u-1', 'name': 'sf2', 'is_hypervisor': True},
+                 {'uuid': 'u-2', 'name': 'sf3', 'is_hypervisor': True}]
+        harness = self._harness(
+            {'u-1': node(16, cpu_limit=32), 'u-2': node(8, cpu_limit=16)},
+            nodes)
+
+        first = harness._hypervisor_with_room(2, 1, 1024, [])
+        second = harness._hypervisor_with_room(1, 1, 1024, [],
+                                               exclude=[first])
+
+        self.assertEqual('sf2', first['name'])
+        self.assertEqual('sf3', second['name'])
+
+    def test_the_disk_argument_is_a_spec_and_not_a_gigabyte_count(self):
+        """The same list the caller hands create_instance().
+
+        Two eight gigabyte disks ask for sixteen, and a count of two
+        asks for thirty-two -- which this node does not have. A helper
+        which read the argument as a number would ask for 2 GB and offer
+        the node.
+        """
+        harness = self._harness(
+            {'u-1': node(16, cpu_limit=32, disk_available=20)},
+            [{'uuid': 'u-1', 'name': 'sf2', 'is_hypervisor': True}])
+
+        self.assertIsNone(harness._hypervisor_with_room(
+            2, 1, 1024,
+            [{'size': 8, 'type': 'disk'}, {'size': 8, 'type': 'disk'}]))

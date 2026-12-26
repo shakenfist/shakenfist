@@ -1182,6 +1182,63 @@ tests planned in
 need the marker too, to assert that a genuinely full cluster refuses
 rather than have the refusal waited away.
 
+### A pin names a node chosen for the instances it will hold
+
+`force_placement` takes the choice away from the scheduler. A pinned create
+cannot fall through to a node with room, so cluster-wide slack is irrelevant
+to it and the only ledger which matters is the pinned node's. The wrapper's
+wait reflects that -- `_placement_roster_key()` resolves the pin and the wait
+watches that one roster entry -- but a wait can only survive a refusal
+something else will clear.
+
+The shape which nothing clears is a test that lets the scheduler place its
+first instance and then pins a second onto `inst['node']`. That hands the
+choice to a decision made for one instance which knew nothing of the second,
+and the test's own first instance is part of what then fills the node and is
+not going anywhere until the test ends. On `slim-primary` the node so chosen
+is often `sf1`, the network node, whose reservation clamps it to one
+schedulable thread and so to a ledger of three vCPU in total
+([ci_cloud_sizing.md](ci_cloud_sizing.md#the-two-ci-topologies-and-the-ledgers-they-yield)):
+two instances of the test's own plus one sibling's fills it exactly. The
+create then waits the full `CLUSTER_HEADROOM_WAIT` and fails for capacity
+while the rest of the cluster sits idle, which is what issue 5385 was.
+
+So a test which puts more than one instance on a node it pins chooses that
+node for the whole set, before the first create:
+
+```python
+host = self._hypervisor_with_room(2, 1, 1024, disk)
+placement = host['name'] if host else None
+```
+
+`BaseTestCase._hypervisor_with_room(count, cpus, memory, disk)` returns a node
+dict, or None when no hypervisor has room for all `count` of them. It ranks
+the roster with `retries.nodes_with_room()`, which reads the same two CPU
+ledgers the pinned wait does: `cpu_available` is live overcommit arithmetic
+and `cpu_limit` is the capacity row's `limit_cpus`, and a node holding placed
+but unbooted instances is full on the second while still measuring idle on the
+first. A chooser which read only the live figure would pick the one node
+guaranteed to refuse. Memory and disk are scaled by `count` too, for the same
+reason the wait models three dimensions.
+
+None is a real answer and each caller decides what it means. Where the
+co-location is only an optimisation -- `test_artifact_show` pins so a
+snapshot's blob stays local -- the fallback is an unpinned create, which costs
+a blob transfer and asserts the same thing. Where it is load-bearing --
+`test_state_changes`'s keepalive instance only protects the network on its own
+node -- the fallback is a node with room for one, which is no worse than the
+scheduler's own choice was.
+
+A pin whose *identity* is the subject of the assertion is a different thing
+and is left alone: `test_placement.py` pins to a name that does not exist to
+assert the 404, `test_saturation.py` pins to assert which stage refuses, and
+`test_coalescing.py` pins round robin because spreading the burst is what it
+measures. What those have in common is that the node is named for a reason; a
+node named only because an earlier instance landed on it is not.
+`shakenfist/tests/tools/test_ci_pinned_creates.py` walks the suite with `ast`
+and fails the build on a `force_placement` read back off a placement. It sees
+the call site and not the data flow, so it is a floor rather than a proof.
+
 ## Request bodies in the functional suite
 
 Request validation refuses an undeclared body key outright --
