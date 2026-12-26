@@ -16899,6 +16899,14 @@ advertises the <code>agentoperations-octal-mode</code> capability.</p>
   blob whose references they could not count.</li>
 <li><code>GET /blobs</code> answers 503 when the database is unavailable instead of 200
   with an empty list.</li>
+<li><strong><code>GET /blobs/{blob_uuid}/events</code> is administrator-only</strong>, as the node
+  events endpoint already was. A blob has no owning namespace to scope the
+  stream to, and its events name the nodes a transfer ran between, the
+  requesting node's mesh IP and the port the transfer listened on, so any
+  authenticated namespace could read the cluster's private network out of
+  them. Artifact and instance events are unchanged, and are where a tenant
+  follows its own fetches. The same call now also answers 404 for a blob
+  which does not exist, where it answered 200 with an empty list.</li>
 <li><strong>A failed database RPC no longer reports the SQL to its caller.</strong> It
   previously passed the exception's rendering back, which for a SQLAlchemy
   error is the failing statement and its bound parameters — including into

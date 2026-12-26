@@ -16250,42 +16250,56 @@ the counter above are the things to monitor.</p>
 <tr>
 <th>Endpoint</th>
 <th>Object type</th>
+<th>Access</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>GET /instances/&lt;ref&gt;/events</code></td>
 <td>Instance</td>
+<td>Owner</td>
 </tr>
 <tr>
 <td><code>GET /artifacts/&lt;ref&gt;/events</code></td>
 <td>Artifact</td>
+<td>Any namespace the artifact is visible to</td>
 </tr>
 <tr>
 <td><code>GET /networks/&lt;ref&gt;/events</code></td>
 <td>Network</td>
+<td>Owner</td>
 </tr>
 <tr>
 <td><code>GET /nodes/&lt;node&gt;/events</code></td>
 <td>Node</td>
+<td>Administrator</td>
 </tr>
 <tr>
 <td><code>GET /blobs/&lt;uuid&gt;/events</code></td>
 <td>Blob</td>
+<td>Administrator</td>
 </tr>
 <tr>
 <td><code>GET /auth/namespaces/&lt;namespace&gt;/events</code></td>
 <td>Namespace</td>
+<td>Administrator</td>
 </tr>
 <tr>
 <td><code>GET /auth/namespaces/&lt;namespace&gt;/claims/&lt;claim_ref&gt;/events</code></td>
 <td>Namespace claim</td>
+<td>Administrator</td>
 </tr>
 </tbody>
 </table>
-<p>The last two are admin-gated, unlike the first five: a namespace's
-event trail can name the instances, nodes and other namespaces its
-capacity accounting involved. See <a href="../scheduler/#namespace-capacity-claims">Namespace capacity
+<p>The four admin-gated endpoints are the ones whose events describe the
+cluster rather than a tenant's own objects. A namespace's event trail
+can name the instances, nodes and other namespaces its capacity
+accounting involved; a node's names the node; and a blob's names the
+nodes a transfer ran between, the requesting node's mesh IP and the
+transfer port it listened on. A blob has no owning namespace to test a
+caller against in any case -- blobs are deduplicated, so one blob backs
+artifacts in several namespaces and one event trail describes all of
+them. See <a href="../scheduler/#namespace-capacity-claims">Namespace capacity
 claims</a> for what the claim
 exceedance event carries and why calibrating a claim means reading
 the namespace's events rather than the claim's own.</p>
