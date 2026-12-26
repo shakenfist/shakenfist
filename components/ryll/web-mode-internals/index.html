@@ -2162,6 +2162,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../development/swarm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Working as one of several sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -2171,10 +2199,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -2192,8 +2220,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4354,10 +4382,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_13" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_13" id="__nav_3_6_13_label" tabindex="0">
             
   
   
@@ -4375,8 +4403,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_12">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_13">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16955,10 +16983,10 @@ into the binary so there is no directory to ship beside it.</p>
   the token, including <code>{"type": "offer", "sdp": "v=0"}</code>, ended the
   attached viewer's session, and one such request per second kept it
   down. It is the parse alone: an offer that parses can still be
-  refused at the SDP exchange for having no media section this bridge
-  can answer, and that still costs the previous viewer its session,
-  because deciding it needs a peer connection and building one needs
-  the encoder the restart step provides.</li>
+  refused at the SDP exchange for, say, a media section carrying no
+  ICE credentials, and that still costs the previous viewer its
+  session, because deciding it needs a peer connection and building
+  one needs the encoder the restart step provides.</li>
 <li><strong>Plain HTTP by default.</strong> The browser only <em>receives</em> media, and
   <code>RTCPeerConnection</code>, keyboard and pointer events all work in
   non-secure contexts, so the default needs no certificate. The cost

@@ -2162,6 +2162,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../../swarm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Working as one of several sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -2175,10 +2203,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_11" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" checked>
         
           
-          <label class="md-nav__link" for="__nav_3_6_11" id="__nav_3_6_11_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
             
   
   
@@ -2196,8 +2224,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_6_11">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_6_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4482,10 +4510,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_12" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6_13" >
         
           
-          <label class="md-nav__link" for="__nav_3_6_12" id="__nav_3_6_12_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_6_13" id="__nav_3_6_13_label" tabindex="0">
             
   
   
@@ -4503,8 +4531,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_12_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_6_12">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_6_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6_13">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16151,11 +16179,11 @@ diffs.</p>
 <p>So every file longer than 1,500 lines -- the length at which
 <code>templates/shared-blocks/source-file-size.md</code> says a file wants a
 stated reason to stay whole -- is listed in <code>tools/source-size-baseline</code>
-with its current length, and the baseline is exactly the list of files
+with a length at or under its own -- a floor, not a measurement -- and the baseline is exactly the list of files
 that owe such a reason. A listed file may stay that long for ever. It
-may not grow, and no new file may cross the line, unless the pull
-request that does it also edits the baseline: a one-line diff a
-reviewer cannot scroll past.</p>
+may not grow past its entry plus 5% headroom, and no new file may
+cross the line, unless the pull request that does it also edits the
+baseline: a one-line diff a reviewer cannot scroll past.</p>
 <h2 id="what-this-does-not-check">What this does not check<a class="headerlink" href="#what-this-does-not-check" title="Permanent link">&para;</a></h2>
 <p>The ratchet is not re-run here. Whether the baseline is honoured is
 the hook's job on every pull request, and an audit that re-judged it
@@ -16165,6 +16193,10 @@ reads a missing length baseline as an empty one and fails any file over
 the threshold, so a repository with nothing that long is compliant
 without the file. Neither exclude file is required: each is for a
 repository that has a generated or vendored tree to leave out.</p>
+<p>The hook's <code>verbose:</code> setting is not read either: the criterion
+compares the script's bytes and finds the hook by its <code>entry:</code>. An
+adopter can pass the audit with the 5% band and none of the notes that
+make it visible, so the notes are advisory for adopters.</p>
 <p>Nor is the comment baseline compared with the tree. A repository can
 commit only the header while its tree holds oversize blocks; the
 script then fails every pull request until the baseline lists them, so
