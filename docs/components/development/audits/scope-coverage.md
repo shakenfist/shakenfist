@@ -71,14 +71,25 @@ list, so requiring a decision for all of them costs nothing to adopt.
 
 The case that settles it is a repository dormant for years that nobody
 archived: an `isArchived` filter passes it silently, which is the exact
-failure this criterion exists to remove. `kerbside-client` is that
-repository. Its code never moved into `shakenfist/kerbside`, nothing
-references it, and it is a single "Initial commit" from 2024 carrying
-real client code with an empty test tree -- pushed once and left, not
-archived and not superseded, so it is in scope and held to the
-standard like anything else. Where a repository really is
-finished, archiving it and listing it as excluded are both cheap, and
-between them they say so in two places a reader can see.
+failure this criterion exists to remove. `kerbside-client` was that
+repository when this check was written -- a single "Initial commit"
+from 2024 carrying real client code with an empty test tree, pushed
+once and left, neither archived nor superseded, and in scope and held
+to the standard like anything else.
+
+It has since woken up, and that is the stronger form of the argument.
+By December 2026 it carried ninety-nine commits on `develop`, its own
+plans index, review tracking and a push that week. Dormancy is not a
+durable property of a repository, so a filter keyed on it exempts one
+for as long as nobody touches it and then silently re-admits it on the
+first commit after -- which is the commit nobody has yet read the
+conventions against, in the repository that has drifted from them
+longest. A decision recorded in a list survives the repository waking
+up; a filter inferred from activity does not.
+
+Where a repository really is finished, archiving it and listing it as
+excluded are both cheap, and between them they say so in two places a
+reader can see.
 
 ## How to fix it
 

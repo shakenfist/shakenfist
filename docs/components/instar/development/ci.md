@@ -686,6 +686,53 @@ The CI workflow runs nightly at 04:00 UTC. Crashes are minimized and
 filed as GitHub Issues with the `security-audit` label immediately.
 See `src/fuzz/` for target implementations.
 
+### Review-only pull requests
+
+A review session's pull request changes `REVIEWS.md` and the weAudit
+files under `.vscode/`, and nothing a build reads. Three classes of
+check, three answers, which is the fleet convention and is argued in
+[code review
+tracking](https://github.com/shakenfist/development/blob/main/docs/code-review-tracking.md):
+
+- The code-shaped and expensive jobs skip. `check_paths`'s `code`
+  filter in `functional-tests.yml` excludes the two weAudit paths
+  (`REVIEWS.md` falls under its existing `!**/*.md`), so `ci-tooling`,
+  `build-and-test`, the integration jobs and the package matrix all
+  skip; `Can enqueue` and `Can merge` count a skipped dependency as
+  success, so the pull request is still mergeable.
+  `codeql-analysis.yml` skips them with a trigger-level `paths-ignore`,
+  which it can because `Analyze` is not a required check here.
+- The content scanners do not skip. gitleaks in `supply-chain.yml`
+  reads the whole tree and gets no filter of any kind: review notes
+  are prose, and prose is where a secret or a smuggled Unicode
+  character would land. `mermaid-lint.yml` drops `REVIEWS.md` alone,
+  since it has no diagrams, and still renders every other markdown
+  file.
+- The whole-tree checks skip, but on a filter of their own. The source
+  size ratchet measures the tree against
+  `tools/source-size-baseline` and `tools/comment-block-baseline`
+  rather than reading the diff, so the `code` output is the wrong gate
+  for it: that output also drops `docs/**`, and a source file under
+  `docs/` does move the ratchet. It is gated on `check_paths`'s second
+  filter key, `non_review`, which excludes the review paths and
+  nothing else. Without that, a review-only pull request inherits
+  whatever overrun is already on `develop` -- a failure the review
+  session did not cause and cannot fix on its branch.
+
+`.vscode/review-scope.toml` is deliberately in none of the
+pull-request filters but CodeQL's. It decides which files are reviewed
+at all, so a pull request narrowing it gets the full gate and the
+automated reviewer like any other change; CodeQL skips it because
+CodeQL does not analyse it. Such a pull request happens a few times a
+year and paying for a full run is the point.
+
+Adding a workflow with a `pull_request` trigger means deciding which
+of the three classes it falls in. The `review-tracking-adoption` skill
+in shakenfist/development carries the verification procedure; it is a
+judgment call rather than a deterministic audit, because which
+mechanism a workflow needs depends on whether it backs a required
+status check.
+
 ## Dependency updates
 
 No workflow here runs Renovate. It runs centrally, from
@@ -761,6 +808,7 @@ Each review item has an `action` field:
 - `.github/workflows/agent-context.yml` - skillsaw lint of `AGENTS.md`, `CLAUDE.md` and `.claude/`, by running the pre-commit hook (PR and push to develop, both path-filtered)
 - `.github/workflows/lint.yml` - rustfmt and clippy in the containerised toolchain (PR, path-filtered to the Rust tree)
 - `.github/workflows/export-repo-config.yml` - nightly export of this repository's GitHub settings for the fleet configuration audit
+- `.github/workflows/prune-reviews.yml` - on `develop` only (push, daily cron and dispatch): prunes whole-file review marks the pushed change made stale, imports reviews of byte-identical files from shakenfist/development, and lands both as one shakenfist-bot commit (see [Review tracking](/components/instar/development/conventions/#review-tracking))
 - `.github/workflows/mermaid-lint.yml` - renders every mermaid diagram in the repository's markdown and fails on any that does not parse, by calling the shared `shakenfist/actions/mermaid-lint@main` composite action over this checkout (PR, push to develop, and workflow_dispatch; path-filtered to markdown)
 
 The self-hosted runners have no Docker preinstalled, so any job touching

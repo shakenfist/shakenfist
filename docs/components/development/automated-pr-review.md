@@ -124,16 +124,18 @@ Items are categorized for easier filtering and prioritization:
 
 ## Bot Commands
 
-Comment on a PR with these commands (requires write access to the repository):
+Comment on a PR with this command (requires write access to the repository):
 
 | Command | Description |
 |---------|-------------|
-| `@shakenfist-bot please retest` | Re-run the functional test suite |
 | `@shakenfist-bot please re-review` | Request a fresh automated code review |
-| `@shakenfist-bot please attempt to fix` | Have Claude attempt to fix failing tests |
 
-These commands are processed by GitHub Actions workflows that use shared actions
-from the [shakenfist/actions](https://github.com/shakenfist/actions) repository.
+It is processed by a GitHub Actions workflow that uses shared actions from the
+[shakenfist/actions](https://github.com/shakenfist/actions) repository. There is
+no command which re-runs the tests: `please retest` is retired, though it
+may still answer in a repository whose `pr-retest.yml` has not been deleted
+yet (see [Retired workflows](/components/development/ci-review-automation/#retired-workflows)).
+See [Running the tests again](/components/development/ci-review-automation/#running-the-tests-again).
 
 ## How the Reviewer Works
 
@@ -198,10 +200,7 @@ triages the review -- but it is read by people now, not by a workflow.
 
 - `.github/workflows/sanity-checks.yml` or `functional-tests.yml` - Main CI with
   automated review
-- `.github/workflows/pr-retest.yml` - Manual re-run of functional tests
 - `.github/workflows/pr-re-review.yml` - Manual re-review trigger
-- `.github/workflows/pr-fix-tests.yml` - Test failure fixing trigger
-- `.github/workflows/test-drift-fix.yml` - Test failure fixing implementation
 
 ## Shared Actions
 
@@ -226,10 +225,10 @@ This composite action handles the common pattern of:
 - uses: shakenfist/actions/pr-bot-trigger@main
   id: trigger
   with:
-    trigger-phrase: 'please retest'
+    trigger-phrase: 'please re-review'
     reaction: 'rocket'
     starting-message: |
-      Starting tests on branch `{pr_ref}`...
+      Starting a review of branch `{pr_ref}`...
       [View workflow run]({run_url})
 
 - name: Do something once the request is confirmed

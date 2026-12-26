@@ -219,6 +219,7 @@ nav:
                 - "Comment discipline": components/development/plans/PLAN-comment-discipline.md
                 - "Consistency audits v2": components/development/plans/PLAN-consistency-audits-v2.md
                 - "Contributor review posture": components/development/plans/PLAN-contributor-review-posture.md
+                - "Every managed repository carries a pre-push audit runbook": components/development/plans/PLAN-push-audit-everywhere.md
                 - "External audit targets": components/development/plans/PLAN-external-audit-targets.md
                 - "Fork guards across the audited fleet": components/development/plans/PLAN-fork-guards.md
                 - "Metric naming: a contract, and a criterion that enforces it": components/development/plans/PLAN-metric-naming.md

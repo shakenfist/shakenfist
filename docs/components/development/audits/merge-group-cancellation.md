@@ -97,8 +97,10 @@ exceptions take an `audit-ok: merge-group-cancellation` comment, read
 per job -- a marker inside a job exempts that job, and only a marker
 above the `jobs:` key exempts the file, because one job's stated
 exception should not quietly stop the other fourteen being measured.
-The fleet has one: `test-drift-fix.yml` is reusable, but its only
-caller is `pr-fix-tests.yml` on `issue_comment`.
+A reusable workflow whose only caller runs on `issue_comment` is the
+shape it exists for. The fleet's remaining exceptions are the undeleted
+`test-drift-fix.yml` copies, retired on 2026-12-26 and awaiting
+deletion; drop this sentence when they are gone.
 
 ## Why
 

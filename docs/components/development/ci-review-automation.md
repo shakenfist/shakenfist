@@ -24,19 +24,38 @@ are worked through by the contributor, which is the subject of
 
 ### Bot Commands
 
-Repository collaborators with write access can trigger these
-commands by commenting on a PR:
+Repository collaborators with write access can trigger this
+command by commenting on a PR:
 
 | Command | Workflow | Description |
 |---------|----------|-------------|
-| `@shakenfist-bot please retest` | `pr-retest.yml` | Re-run the test workflow |
 | `@shakenfist-bot please re-review` | `pr-re-review.yml` | Fresh automated review |
-| `@shakenfist-bot please attempt to fix` | `pr-fix-tests.yml` | Fix failing tests (separate template) |
 
-Repeating a command while the first one is still running does not run
-it twice. Both `pr-re-review.yml` and `pr-retest.yml` group their work
-per pull request and cancel the earlier run, so the last request wins
-and the run that cancelled its predecessor posts its own confirmation.
+Repeating the command while the first one is still running does not
+run it twice. `pr-re-review.yml` groups its work per pull request and
+cancels the earlier run, so the last request wins.
+
+### Running the tests again
+
+No bot command does this. The conductor dashboard is Shaken Fist's
+private CI console; only maintainers can reach it, so anyone else
+should skip to the `gh workflow run` form below. For a pull request
+whose own checks failed, press **Rerun CI** there, which re-runs every
+failed workflow run on the head commit, so the result replaces the
+failure in the pull request's checks. It is offered only there: a green
+pull request, or one with no failed run, has nothing for it to re-run.
+For those, start the test workflow by hand:
+
+```bash
+gh workflow run <workflow> --repo shakenfist/<repo> --ref <branch>
+```
+
+That needs the workflow to carry a `workflow_dispatch:` trigger, and it
+is a new run rather than a re-run: it uses the workflow's dispatch
+defaults and does not attach to the pull request's checks. A pull request whose
+checks never ran (a bot commit does not trigger them) needs a new
+event instead: push an empty commit to the head branch, or close and
+reopen the pull request.
 
 ### Which commit a re-review sees
 
@@ -82,7 +101,7 @@ These workflows run with elevated permissions, from an
    where a maintainer labelled it: see
    [Reviewing an external contribution](#reviewing-an-external-contribution)
 
-   The work job in `pr-re-review.yml` and `pr-retest.yml` then
+   The work job in `pr-re-review.yml` then
    requires the trigger job's `same_repo` export to be `'true'` as
    well as `authorized`. That is deliberately redundant: callers take
    the action at `@main`, so a regression there would otherwise widen
@@ -101,17 +120,16 @@ These workflows run with elevated permissions, from an
    not the PR, preventing execution of malicious PR code
 3. **No credential persistence** -- `persist-credentials: false`
    prevents tokens from being stored in the checkout
-4. **Git hooks disabled** -- the workflows that put a pull request's
-   code on the runner (`pr-re-review.yml`, and `test-drift-fix.yml`
-   behind `pr-fix-tests.yml`) set `core.hooksPath=/dev/null` on the
-   checkout before running anything over it. `pr-retest.yml` never
-   checks out pull request code at all. The setting is repository
+4. **Git hooks disabled** -- the workflow that puts a pull request's
+   code on the runner (`pr-re-review.yml` as the templates ship it) sets
+   `core.hooksPath=/dev/null` on the checkout before running anything
+   over it. The setting is repository
    local rather than `--global`, so it cannot affect any other
-   repository's jobs on the same runner -- these jobs run on the
+   repository's jobs on the same runner -- the job runs on the
    shared, long-lived `claude-code` pool, not on a throwaway VM.
    For a project that opts in to [reviewing external
    contributions](#reviewing-an-external-contribution),
-   `pr-auto-review.yml` joins that first group: its checkout of the
+   the same has to hold of `pr-auto-review.yml`: its checkout of the
    fork's tree is a property of the callee at `shakenfist/actions@main`
    (shakenfist/actions#328), which this repository cannot vouch for,
    so confirm there that it sets `persist-credentials: false` and
@@ -124,24 +142,20 @@ These workflows run with elevated permissions, from an
    the `ci-review-automation` criterion does not yet look for it, so the
    weekly audit will not tell you which ones
 5. **No pre-commit** -- pre-commit hooks execute repository code and
-   are skipped in privileged workflows. `test-drift-fix.yml` is the
-   deliberate exception: fixing test drift means running the pull
-   request's own tests, and its prompt asks Claude to run `pre-commit
-   run --all-files` too, so the pull request's hooks do execute in a
-   privileged job. `core.hooksPath` does not cover that -- it stops
-   git-invoked hooks, not an explicit `pre-commit run`. That workflow
-   rests instead on maintainer-only triggering and runner isolation,
-   as its own file header states
+   are skipped in privileged workflows. The templates ship none that
+   runs it; the undeleted `test-drift-fix.yml` copies in the three
+   adopters still do, and remain the exception until they are deleted
+   (see [Retired workflows](#retired-workflows))
 6. **Just-in-time auth** -- `gh auth setup-git` is used only when
    pushing, not during the entire workflow
 
 `pr-review-publish.yml` is elevated for a different reason: it runs
 from the default branch with `pull-requests: write` and `issues: write`
 and consumes an artifact written by a run whose workflow definition a
-fork controls. Like `pr-retest.yml` it checks nothing out, and unlike it the stub
-runs no step of its own, so layer 4 has nothing to apply to. It treats the
-bundle as untrusted data instead: the validation lives in
-`shakenfist/actions`' `tools/publish-pr-review.sh`, which makes three checks.
+fork controls. It checks nothing out and the stub runs no step of
+its own, so layer 4 has nothing to apply to. It treats the bundle as
+untrusted data instead: the validation lives in `shakenfist/actions`'
+`tools/publish-pr-review.sh`, which makes three checks.
 
 1. The named pull request's commits must include the commit the bundle says
    it reviewed.
@@ -314,25 +328,14 @@ Templates are in
 | Template | Customisation | Description |
 |----------|---------------|-------------|
 | `pr-re-review.yml` | None | Manual re-review trigger |
-| `pr-retest.yml` | `RETEST_WORKFLOW` repository variable, if the test workflow is not `functional-tests.yml` | Manual test re-run |
 | `pr-review-publish.yml` | The `workflows:` list must name this repository's CI workflow (and the comment above it may be rewritten) | Posts a review the CI run staged as an artifact |
 
-`pr-re-review.yml` and `pr-retest.yml` are project-agnostic and copy
+`pr-re-review.yml` is project-agnostic and copies
 directly. `pr-review-publish.yml` carries one edit: a `workflow_run`
 trigger's `workflows:` list takes no expression or variable, so it has
 to name the CI workflow literally; the template README has the detail. It is only useful where the
 reviewer stages a review rather than posting it, which today means a
 pull request from a fork.
-
-`pr-retest.yml` dispatches `functional-tests.yml` unless the `RETEST_WORKFLOW`
-repository variable names another workflow; see the
-[template README](https://github.com/shakenfist/development/tree/main/templates/ci-review-automation/README.md#choosing-what-a-retest-dispatches).
-
-For projects with large test suites that would benefit from
-automatic test fixing, see the separate
-[`templates/test-drift-fix/`](https://github.com/shakenfist/development/tree/main/templates/test-drift-fix)
-templates which provide `pr-fix-tests.yml` and
-`test-drift-fix.yml`.
 
 ## Adding CI Review Automation to a Project
 
@@ -342,22 +345,9 @@ templates which provide `pr-fix-tests.yml` and
 # From the target project root:
 cp /path/to/development/templates/ci-review-automation/pr-re-review.yml \
     .github/workflows/
-cp /path/to/development/templates/ci-review-automation/pr-retest.yml \
-    .github/workflows/
 # Only where the reviewer stages reviews, and edit its workflows: list:
 cp /path/to/development/templates/ci-review-automation/pr-review-publish.yml \
     .github/workflows/
-```
-
-For projects with large test suites, also copy from
-`templates/test-drift-fix/`:
-
-```bash
-cp /path/to/development/templates/test-drift-fix/pr-fix-tests.yml \
-    .github/workflows/
-cp /path/to/development/templates/test-drift-fix/test-drift-fix.yml \
-    .github/workflows/
-# Then customise test-drift-fix.yml for your project
 ```
 
 ### Step 2: Add Automated Reviewer to CI
@@ -424,3 +414,15 @@ Which projects have which of these is measured weekly rather
 than listed here, because a hand-maintained table of fleet state goes
 stale silently: see the `ci-review-automation` section of
 [the compliance page](/components/development/audits/compliance/#ci-review-automation).
+
+## Retired workflows
+
+`pr-retest.yml` and the `test-drift-fix/` template (`pr-fix-tests.yml`
+and `test-drift-fix.yml`) were retired on 2026-12-26, but copies remain
+in the repositories that adopted them. They are `issue_comment`
+triggered and privileged, so they should go. Each is deleted by the
+`standards-alignment` pass over its repository, which is the owner;
+nothing here files a per-repository finding for a copy that is merely
+present. `pr-retest.yml` leaves `CI_REVIEW_FORK_GATED_WORKFLOWS` in
+the change that deletes the last copy, which is confirmed by searching
+the fleet for the file name.

@@ -91,8 +91,8 @@ code on this project's runners. In detail, per lane:
   no `allow_external`, so the reusable workflow documents a
   same-repository guard and no review is expected on a fork (see
   [reviewing an external contribution](/components/development/ci-review-automation/#reviewing-an-external-contribution)). The
-  comment-triggered workflows (`pr-retest.yml`, `pr-re-review.yml`)
-  run only when a maintainer comments.
+  comment-triggered workflow (`pr-re-review.yml`) runs only when a
+  maintainer comments.
 
 So the files to read before approving are the ones that decide what
 and where the two gate jobs will run: `.pre-commit-config.yaml`,

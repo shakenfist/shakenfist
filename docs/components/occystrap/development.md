@@ -85,8 +85,7 @@ edit: `--update` lowers entries. `python3 -I tools/source-size-ratchet.py
 --report` lists the oversize blocks. Like the length half, `--init` is
 for adoption only. `tools/comment-block-exclude` holds the template
 copies whose oversize comments would otherwise need a baseline edit on
-every re-sync; `test-drift-fix.yml`, which is deliberately not identical
-to its template, is in the baseline instead.
+every re-sync.
 
 The hook gates commits made by somebody who has pre-commit installed.
 The `Source size ratchet` job in `python-unit-tests.yml` is what gates
@@ -187,9 +186,9 @@ markdown skips them, because nothing they run reads those files: a
 `Check paths` job in each workflow decides, and the lane's jobs skip on
 its output. A push to `develop` (and a merge queue entry, when the
 queue is enabled) always runs both in full. To test a documentation-only
-branch anyway, run the functional workflow by hand
-(`workflow_dispatch`, which the filter does not apply to) or comment
-`@shakenfist-bot please retest` on the pull request. The `Supply chain`
+branch anyway, run the functional workflow by hand, since the filter
+does not apply to `workflow_dispatch`:
+`gh workflow run functional-tests.yml --ref <branch>`. The `Supply chain`
 lane is deliberately not filtered.
 
 Every lane that runs on a pull request checks out the pull request's own
@@ -325,8 +324,8 @@ Pushing a `v*` tag triggers `release.yml`. Its jobs, in order:
 1. `ci-gate` checks that `python-unit-tests.yml` and
    `functional-tests.yml` both succeeded on the tagged commit, in their
    runs from the push to `develop` (or their merge queue runs, when the
-   queue is enabled). A run started by hand, as `pr-retest.yml` does
-   with `workflow_dispatch`, does not count. A failed push run can be
+   queue is enabled). A run started by hand with `workflow_dispatch`
+   does not count. A failed push run can be
    re-run with "Re-run jobs", and then `ci-gate` with it. With the
    queue enabled, a queue run that fails, flaky or not, ejects its
    entry, so the commit it built never reaches `develop` and
@@ -363,47 +362,35 @@ for one-time configuration steps.
 
 ## Developer automation
 
-This project supports automated CI helpers via PR comments. To use these
-commands, comment on a pull request with one of the following:
+Comment `@shakenfist-bot please re-review` on a pull request to request
+another automated code review. The command is only available to
+repository collaborators with write access, on pull requests from this
+repository rather than from a fork.
 
-- `@shakenfist-bot please retest` - Re-run the functional test suite
-- `@shakenfist-bot please attempt to fix` - Have Claude Code attempt to
-  fix unit test failures
-- `@shakenfist-bot please re-review` - Request another automated code review
+To run the tests again on a pull request whose checks failed, use
+"Rerun CI" on the fleet's CI dashboard, or "Re-run jobs" in the Actions
+tab. Otherwise -- the checks are green, or never ran -- start the suite
+by hand:
 
-These commands are only available to repository collaborators with write
-access, on pull requests from this repository rather than from a fork.
-
-`please attempt to fix` runs `tox -epy3`, and only that. It lands on
-the shared `claude-code` runner pool, which has docker but no root, so
-the functional suite in `deploy/occystrap_ci/` -- which mounts overlays
-and drives runc against a local registry -- cannot run there at all. A
-functional failure needs a person, or `please retest` if it looked like
-a flake.
-
-There used to be a `please address comments` command, which had Claude
-Code push fixes for the review's findings onto the branch. It is retired
-across the fleet: it held write access to the pull request branch for a
-feature nobody used, and applying a review is work for whoever wrote the
-change.
+```bash
+gh workflow run functional-tests.yml --ref <branch>
+```
 
 ## Workflows taken from the fleet templates
 
-Seven files here are byte-identical copies of templates in
+Five files here are byte-identical copies of templates in
 [shakenfist/development](https://github.com/shakenfist/development),
 kept that way so that drift is a `diff` rather than a judgement:
 
 | This repository | Template | Taken at |
 |-----------------|----------|----------|
 | `.github/workflows/pr-re-review.yml` | `templates/ci-review-automation/pr-re-review.yml` | `3b5142c` |
-| `.github/workflows/pr-retest.yml` | `templates/ci-review-automation/pr-retest.yml` | `5e9a4b3` |
-| `.github/workflows/pr-fix-tests.yml` | `templates/test-drift-fix/pr-fix-tests.yml` | `aec16db` |
 | `.github/workflows/mermaid-lint.yml` | `templates/mermaid-lint/mermaid-lint.yml` | `a0dcf84` |
 | `tools/mermaid-lint.sh` | `templates/mermaid-lint/mermaid-lint.sh` | `5279ac3` |
 | `tools/source-size-ratchet.py` | `templates/source-size-ratchet/source-size-ratchet.py` | `fdff717` |
 | `.github/workflows/codeql-analysis.yml` | `templates/codeql/codeql-analysis.yml` | `37bd666` |
 
-The same seven paths are listed in `tools/comment-block-exclude`, so
+The same five paths are listed in `tools/comment-block-exclude`, so
 adding a copy here means adding it there too, and a copy that stops
 being byte-identical moves to `tools/comment-block-baseline` instead.
 
@@ -413,20 +400,6 @@ was rewritten was that the previous hand-rolled copy had quietly
 diverged from the shared action's fork handling. Anything genuinely
 occystrap-specific belongs in this file instead, which is why the note
 about runner containment above is here and not in a workflow header.
-
-`pr-retest.yml` dispatches the workflow named by the `RETEST_WORKFLOW`
-repository variable, or `functional-tests.yml` when it is unset.
-occystrap leaves it unset: `functional-tests.yml` is the suite a retest
-is for, and it carries the `workflow_dispatch` trigger the dispatch
-needs.
-
-`test-drift-fix.yml` is the one copy that cannot be byte-identical:
-the template ships `{{PLACEHOLDER}}` markers for the dependency
-install, the test command and the Claude prompt, because those are the
-project's to write. It tracks
-`templates/test-drift-fix/test-drift-fix.yml` at `4cb0c43` and differs
-only at those three points, each marked in the file, so a diff against
-the template still reads cleanly.
 
 ## Dependency updates
 

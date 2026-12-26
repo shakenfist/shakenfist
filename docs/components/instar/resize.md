@@ -621,6 +621,34 @@ Raw / vmdk / vpc / vhdx grow and shrink have no analogous
 metadata-staging step and are bounded only by filesystem
 capacity.
 
+### A qcow2 whose L1 table is larger than its virtual size needs is refused
+
+An `l1_size` may describe more entries than the virtual size
+requires. qemu bounds the field only by its absolute
+`QCOW_MAX_L1_SIZE` and refuses a table that is too *small*, never one
+that is too large, so such an image is valid: a 512 MiB + 32 KiB image
+at 512-byte clusters carries 16385 L1 entries, and re-declaring its
+`size` as 1 MiB leaves a refcount-consistent image that
+`qemu-img check` 10.0.13 passes with no errors. `qemu-img resize` then
+grows it to 512 MiB, keeps the 16385-entry table and still reports no
+errors.
+
+instar refuses it. The grow planner sizes the rebuilt L1 region for
+the *target* table, so when the refcount tables grow and the L1 does
+not — the one flavour that copies the old table into a region sized for
+the new one — the staged table can have more entries than the rebuilt
+header declares. The planner refuses on the entry count, with a header
+mismatch, rather than copying past the region or dropping the extra
+entries. Supporting the image instead would
+mean sizing that region from whichever table is larger and refcounting
+the result, which is why it is a refusal and not a carry.
+
+The operator sees "the image's metadata is internally inconsistent or
+changed between the host's pre-probe and the guest's read ... retry the
+operation, or run `instar check` if the image may be corrupt". For this
+image neither helps: it is consistent, so a retry refuses again and
+`instar check` reports nothing.
+
 ## Future work
 
 - Copy-on-write the metadata a `--shrink` shares with an internal
