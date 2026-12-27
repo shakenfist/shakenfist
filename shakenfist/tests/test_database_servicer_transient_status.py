@@ -55,23 +55,19 @@ SERVICER_SOURCE = os.path.join(_HERE, 'daemons', 'database', 'main.py')
 MARIADB_SOURCE = os.path.join(_HERE, 'mariadb.py')
 
 
-# Handlers which call a mariadb.py function that raises
-# DatabaseUnavailable, and answer a transient failure with something
-# other than UNAVAILABLE. Two dispositions:
+# Handlers which call a mariadb.py function that raises DatabaseUnavailable
+# and answer a transient failure with something other than UNAVAILABLE:
 #
-# 'deliberate' -- the handler reports the failure in the reply body on
-# purpose, with the reasoning written down where it is made, so that
-# raising stays the caller's choice rather than every reader's. These
-# are correct as they stand and are expected to remain.
+# 'deliberate' -- reports the failure in the reply body on purpose, reasoned
+# where it is made, so that raising stays the caller's choice rather than
+# every reader's. Correct as it stands, and expected to remain.
 #
-# 'unconverted' -- the handler answers INTERNAL, which is honest but
-# non-retryable, so a database blip fails the call on its first attempt
-# instead of trying another gateway. Converting one is per-RPC work:
-# the client wrapper starts raising DatabaseUnavailable where it raised
-# DatabaseCallFailed, and any caller with a fallback arm catching the
-# narrower exception by name stops seeing it. None of these wrappers
-# has such an arm today, but each caller needs checking, and the two
-# authentication groups additionally trade login latency for the retry.
+# 'unconverted' -- answers INTERNAL, which is honest but non-retryable, so a
+# blip fails the call without trying another gateway. Converting is per-RPC:
+# the client wrapper then raises DatabaseUnavailable, not DatabaseCallFailed,
+# which a caller's fallback arm naming the latter would miss (none did when
+# this was written; check each). The two authentication groups also trade
+# login latency for the retry.
 TRANSIENT_AS_INTERNAL: dict[str, str] = {
     'GetClusterConfig':
         'deliberate: read_failed in the reply rather than a status, so a '
