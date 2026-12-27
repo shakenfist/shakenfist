@@ -6,6 +6,7 @@
 import base64
 import contextlib
 import json
+import random
 from unittest import mock
 
 import bcrypt
@@ -101,12 +102,31 @@ class NamespaceKeyCreationTestCase(NamespaceKeyTestCase):
             'wrong'.encode('utf-8'), base64.b64decode(stored)))
 
     def test_new_generates_a_nonce(self):
-        with mock.patch('shakenfist.namespace_key.sfrandom.random_id',
-                        return_value='noncenonce') as mock_random_id:
+        with mock.patch(
+                'shakenfist.namespace_key.credentials.'
+                'generate_internal_secret',
+                return_value='noncenonce') as mock_generate:
             k = NamespaceKey.new('banana', 'deploy', 'sekrit')
 
-        mock_random_id.assert_called_once_with()
+        mock_generate.assert_called_once_with()
         self.assertEqual('noncenonce', k.nonce.get_secret_value())
+
+    def test_a_nonce_is_not_drawn_from_the_global_random_stream(self):
+        """A nonce is a secret, so a seeded Mersenne Twister cannot say it.
+
+        The nonce is what revokes an outstanding token, and publishing
+        one tells a holder of captured tokens which are still live, so
+        it is secret material minted from the CSPRNG rather than from
+        random_id() (issue 5413). Two keys minted either side of the
+        same seed must differ.
+        """
+        random.seed(5413)
+        first = NamespaceKey.new('banana', 'deploy', 'sekrit')
+        random.seed(5413)
+        second = NamespaceKey.new('banana', 'release', 'sekrit')
+
+        self.assertNotEqual(first.nonce.get_secret_value(),
+                            second.nonce.get_secret_value())
 
     def test_new_stores_expiry_scopes_and_provenance(self):
         k = NamespaceKey.new(

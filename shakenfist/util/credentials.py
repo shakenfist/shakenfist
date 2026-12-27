@@ -65,6 +65,31 @@ def generate():
     return payload + _checksum(payload)
 
 
+# Internal secrets: the credentials the cluster mints for its own
+# machinery rather than for a caller. A blob transfer's bearer token
+# and a namespace key's nonce are the two. They carry neither the
+# prefix nor the checksum, because both exist so that a key secret
+# which escaped into a log can be recognised, and these are never shown
+# to anybody who could paste one anywhere.
+#
+# What they do share with generate() is where the randomness comes
+# from. `secrets` draws on the operating system's CSPRNG; the `random`
+# module is a Mersenne Twister whose state is recoverable from its
+# output, and anything minted from it is predictable to a reader of
+# enough of its other draws (issue 5413).
+INTERNAL_SECRET_LENGTH = 16
+
+
+def generate_internal_secret(length=INTERNAL_SECRET_LENGTH):
+    """A new secret for the cluster's own machinery.
+
+    The default length is 16 base62 characters, about 95 bits, which is
+    what the transfer token and the key nonce have always been: this is
+    a change of generator and not of shape.
+    """
+    return ''.join(secrets.choice(ALPHABET) for _ in range(length))
+
+
 def has_prefix(secret):
     """Does this secret claim to be cluster-minted?
 
