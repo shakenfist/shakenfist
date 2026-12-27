@@ -411,7 +411,7 @@ copy lives in shakenfist/development at
 
 - In this project the size ratchet is adopted: the
   `source-size-ratchet` hook and CI job fail a file over 1,500 lines
-  that has grown past its entry, or has none, in
+  that has grown more than 5% past its entry, or has none, in
   `tools/source-size-baseline`, and a comment block over fifteen lines
   that has grown past its file's entry, or whose file has none, in
   `tools/comment-block-baseline`. The push auditor checks that the

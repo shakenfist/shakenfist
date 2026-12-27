@@ -1,14 +1,18 @@
 # Source files over the 1,500-line threshold, one "<lines> <path>"
 # per line, sorted by path. Written by tools/source-size-ratchet.py, which fails
-# when a file over the threshold is missing from this list or is longer
-# than its entry here.
+# when a file over the threshold is missing from this list or is more than
+# 5% longer than its entry here.
+#
+# An entry is a floor with 5% of headroom above it, not the file's
+# length, so growing a file a little needs no edit here, and two pull
+# requests that both grow one file do not conflict over this line.
 #
 # Shrinking a file needs no edit by hand: `tools/source-size-ratchet.py --update`
 # lowers entries and drops files that fell under the threshold, and never
 # raises one. Raising an entry or adding a file is a deliberate hand edit:
-# make it in the pull request that grows the file, and say in the
-# pull request description why the file should grow rather than split.
-# Comments here are not preserved when the tool rewrites this file.
+# make it in the pull request that takes the file past its headroom, and
+# say in the pull request description why the file should grow rather than
+# split. Comments here are not preserved when the tool rewrites this file.
 
 1691 shakenfist/blob.py
 1805 shakenfist/config.py

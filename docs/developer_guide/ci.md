@@ -1775,25 +1775,26 @@ carries a comment.
 The `source_size_ratchet` job in `functional-tests.yml` runs
 `tools/source-size-ratchet.py`, which measures every tracked source
 file against `tools/source-size-baseline`. The baseline lists each file
-over 1,500 lines with its current length. A listed file may stay that
-long for ever; it may not grow, and no new file may cross the line,
-unless the same change raises or adds its entry.
+over 1,500 lines. An entry is a floor with 5% headroom (truncated) above
+it: a listed file may grow inside that with no edit, which prints a
+note, but may not pass it, and no new file may cross the line, unless
+the same change raises or adds its entry.
 
 That is the whole mechanism, and it exists because a file that is
 already too long never got there in one pull request. It grows a few
 dozen lines at a time, each landing reviewable on its own merits, and a
 review scoped to a diff cannot see growth that only shows up across
-fifty of them. Editing the baseline turns that growth into a one-line
+fifty of them. Past the headroom, that growth needs a one-line baseline
 diff a reviewer cannot scroll past.
 
-When a change has a good reason to make an oversize file longer, raise
-that file's entry by hand to the new length and say in the pull request
-description why the file should grow rather than split. A new file
-crossing the threshold is the same: add its line, sorted by path.
-Shrinking needs nothing -- an entry higher than its file is not a
+When a change has a good reason to take an oversize file past its
+headroom, raise that file's entry by hand to the new length and say in
+the pull request description why the file should grow rather than split.
+A new file crossing the threshold is the same: add its line, sorted by
+path. Shrinking needs nothing -- an entry higher than its file is not a
 failure -- and `tools/source-size-ratchet.py --update` tightens the
-baseline when you want it tightened, lowering entries and dropping
-files that fell under the threshold, but never raising one. Do not run
+baseline when you want it tightened, lowering entries and dropping files
+that fell under the threshold, but never raising one. Do not run
 `--init` after adoption: it silently accepts whatever has grown since.
 
 The same script ratchets comment blocks. A block is a run of full-line
@@ -1820,7 +1821,8 @@ comments can only change in the template.
 Nothing here forces a split. The baseline in the adopting change is the
 list of files that already owe a stated reason to stay whole, not an
 endorsement of their length, and splitting them is planned work of its
-own; the ratchet only stops the numbers getting worse while it waits.
+own; the ratchet only limits how much worse the numbers get while it
+waits.
 
 The job is in both `can_enqueue`'s and `can_merge`'s dependencies, and
 it is fork-guarded, because it executes a script from the checkout on
