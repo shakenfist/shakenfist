@@ -4510,6 +4510,18 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                         uuid=net_uuid, floating_gateway=addr)
                     for net_uuid, addr in sorted(gateways.items())
                 ])
+        except exceptions.DatabaseUnavailable as e:
+            # The reply is a bare repeated field, so a failed read has
+            # nowhere to say so but the status. UNAVAILABLE is retried by
+            # _grpc_call and only then raised as DatabaseUnavailable, which
+            # the reaper's sweep aborts on; INTERNAL below is not retried,
+            # so it spent the whole outage in the expensive per-network
+            # fallback instead of asking a surviving gateway (issue 5452).
+            LOG.warning(
+                f'GetNetworkFloatingGateways transient MariaDB error: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('floating gateway read failed')
+            return database_pb2.GetNetworkFloatingGatewaysReply()
         except Exception as e:
             util_exceptions.ignore_exception(
                 'database GetNetworkFloatingGateways failed', e)
@@ -6007,10 +6019,11 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
         """Get Instance static values from MariaDB."""
         try:
             self.monitor.counters['get_instance'].inc()
-            # strict, so that a MariaDB error raises into the INTERNAL
-            # reply below rather than answering found=False. A miss is
-            # what the cleaner deletes an unknown domain's disks on, so a
-            # failed read must never look like one.
+            # strict, so that a MariaDB error raises as
+            # DatabaseUnavailable and is reported on the status below
+            # rather than answering found=False. A miss is what the
+            # cleaner deletes an unknown domain's disks on, so a failed
+            # read must never look like one.
             data = mariadb._direct_get_instance(
                 UUID(request.uuid), strict=True)
             if data is None:
@@ -6019,6 +6032,17 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             return database_pb2.GetInstanceReply(
                 found=True,
                 data=self._instance_to_proto(data))
+        except exceptions.DatabaseUnavailable as e:
+            # UNAVAILABLE is as much "not a miss" as INTERNAL and is
+            # additionally retried by _grpc_call, which can reach a
+            # surviving gateway before raising DatabaseUnavailable. The
+            # INTERNAL arm below failed 423 instance reads outright during
+            # a two minute database outage (issue 5452).
+            LOG.with_fields({'instance_uuid': request.uuid}).warning(
+                f'GetInstance transient MariaDB error: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('instance read failed')
+            return database_pb2.GetInstanceReply(found=False)
         except Exception as e:
             util_exceptions.ignore_exception(
                 'database GetInstance failed', e)

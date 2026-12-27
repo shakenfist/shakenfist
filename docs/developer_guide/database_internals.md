@@ -906,6 +906,47 @@ the build until it is either converted or registered with its
 reasoning, and a converted one fails the build until its entry is
 deleted. The registry is therefore the remaining worklist for #5186.
 
+### A status which is honest is not thereby the right one
+
+Saying that the call failed and saying *what kind* of failure it was are
+two separate obligations, and the second one decides whether the caller
+ever gets a second chance. `_grpc_call` retries `UNAVAILABLE`,
+`DEADLINE_EXCEEDED` and `CANCELLED`; every other code fails the call on
+its first attempt. So a handler which answers `INTERNAL` for a
+transient MariaDB error has opted its callers out of the retry — and out
+of the `round_robin` balancing which would have asked a gateway whose
+own MariaDB connection still worked.
+
+`GetInstance` is the worked example. It reads with `strict=True`
+precisely so a MariaDB error cannot present as `found=False`, and that
+guarantee was intact; the status beside it was not. During a two minute
+loss of the database network on a six node cluster, 423 instance reads
+failed outright where five surviving gateways could have served them
+(#5452). `UNAVAILABLE` is as much "not a miss" as `INTERNAL` is, so the
+fix keeps the guarantee and adds the retry.
+
+`GetNetworkFloatingGateways` is the other half of that issue, and it is
+the accessor shape again:
+`_direct_get_network_floating_gateways()` let SQLAlchemy's
+`OperationalError` out unwrapped, so an `exceptions.DatabaseUnavailable`
+arm in the handler would have been dead code. It raises
+`DatabaseUnavailable` now, which also makes the direct and gRPC
+deployment shapes fail identically.
+
+`TRANSIENT_AS_INTERNAL` in
+`shakenfist/tests/test_database_servicer_transient_status.py` is the
+inventory, derived the same way: the set of `mariadb.py` functions which
+raise `DatabaseUnavailable` is read out of that file, every handler which
+calls one is found in the servicer, and a handler with no arm naming the
+exception is an offender which must be converted or registered. Some
+registered entries are `deliberate` — `GetClusterConfig` reports a failed
+read with `read_failed` in the reply body so that raising stays the
+reader's choice (#4735), and the two federation handlers use `ok=False`
+for the same reason. The rest are `unconverted`, and converting one is
+per-RPC work: the client wrapper starts raising `DatabaseUnavailable`
+where it raised `DatabaseCallFailed`, so any caller with a fallback arm
+naming the narrower exception stops seeing it.
+
 ### Reply size
 
 A reply that outgrows the client's receive limit fails the whole call with

@@ -21819,16 +21819,27 @@ def _direct_get_network_floating_gateways() -> dict[str, str]:
     floating IP reaper treats a reserved address absent from this
     mapping as a leak candidate, so an error presenting as an empty
     result would eventually release live gateways.
+
+    A MariaDB failure raises DatabaseUnavailable and not the
+    OperationalError SQLAlchemy threw, because the GetNetworkFloatingGateways
+    servicer can only classify an exception it can name: a raw
+    OperationalError reached its bare except arm and was answered INTERNAL,
+    which _grpc_call refuses to retry (issue 5452).
     """
     engine = _get_engine()
     table = _get_network_attributes_table()
 
-    with engine.connect() as conn:
-        stmt = sa.select(
-            table.c.uuid, table.c.floating_gateway).where(
-            table.c.floating_gateway.isnot(None))
-        return {str(row.uuid): row.floating_gateway
-                for row in conn.execute(stmt)}
+    try:
+        with engine.connect() as conn:
+            stmt = sa.select(
+                table.c.uuid, table.c.floating_gateway).where(
+                table.c.floating_gateway.isnot(None))
+            return {str(row.uuid): row.floating_gateway
+                    for row in conn.execute(stmt)}
+    except OperationalError as e:
+        LOG.warning(f'MariaDB read failed for floating gateways: {e}')
+        raise exceptions.DatabaseUnavailable(
+            f'floating gateways could not be read: {e}') from e
 
 
 def _network_attributes_column_values(
@@ -22084,7 +22095,11 @@ def _grpc_get_network_floating_gateways() -> dict[str, str]:
     """Every assigned floating gateway, via the database microservice.
 
     As with the direct form, errors are deliberately not swallowed --
-    see ``_direct_get_network_floating_gateways``.
+    see ``_direct_get_network_floating_gateways``. A transient MariaDB
+    failure arrives as UNAVAILABLE, so _grpc_call retries it on another
+    gateway before raising DatabaseUnavailable; only a genuine handler
+    fault arrives as the non-retryable DatabaseCallFailed the reaper
+    falls back on.
     """
     stub = _get_database_stub()
     request = database_pb2.GetNetworkFloatingGatewaysRequest()
@@ -22292,7 +22307,9 @@ def get_network_floating_gateways() -> dict[str, str]:
         A mapping of network uuid (dashed string form) to its assigned
         floating gateway address, for every network_attributes row with
         a gateway. Errors propagate rather than presenting as an empty
-        result -- see ``_direct_get_network_floating_gateways``.
+        result -- see ``_direct_get_network_floating_gateways``. A
+        transient MariaDB failure raises DatabaseUnavailable on both
+        paths, so the two deployment shapes fail identically.
     """
     if _use_database_service():
         return _grpc_get_network_floating_gateways()
