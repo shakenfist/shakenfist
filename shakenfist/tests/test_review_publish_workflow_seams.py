@@ -57,6 +57,14 @@ class ReviewPublishWorkflowSeamsTestCase(base.ShakenFistTestCase):
         self.assertFalse(self.job['concurrency']['cancel-in-progress'])
         self.assertIn('run_id', self.job['concurrency']['group'])
 
+        # A caller job holds its group for the whole call, so sharing the
+        # callee's string queues the callee behind the job waiting for it.
+        # The callee's own group is pr-review-publish-<run id>.
+        self.assertFalse(
+            self.job['concurrency']['group'].startswith('pr-review-publish-'),
+            'The caller shares the callee\'s concurrency group prefix, which '
+            'makes the called workflow wait for the job which called it')
+
     def test_dispatch_declares_the_run_id_it_passes_on(self):
         run_id = self.triggers['workflow_dispatch']['inputs']['run_id']
         self.assertTrue(run_id['required'])
@@ -67,7 +75,12 @@ class ReviewPublishWorkflowSeamsTestCase(base.ShakenFistTestCase):
             {'actions': 'read', 'contents': 'read',
              'pull-requests': 'write', 'issues': 'write'},
             self.job['permissions'])
-        self.assertNotIn('permissions', self.workflow)
+
+        # Empty at the top rather than absent: naming no scope would leave a
+        # job added later with the repository's default token scope, and the
+        # workflow-permissions criterion fails a workflow with no top-level
+        # block at all.
+        self.assertEqual({}, self.workflow['permissions'])
 
     def test_only_a_pull_request_run_or_a_dispatch_publishes(self):
         condition = ' '.join(str(self.job['if']).split())

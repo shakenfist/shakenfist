@@ -30,6 +30,9 @@ on:
         required: true
         type: string
 
+# Grants a job added later nothing; the publishing job names its own scopes.
+permissions: {}
+
 jobs:
   publish:
     name: 'Publish review'
@@ -48,15 +51,19 @@ jobs:
     # less here fails the call with an error that points at that file.
     # pull-requests: write posts the review; issues: write is for the
     # explanation comment and the issues a review files for its actionable
-    # items. They sit on the job, not the workflow, so a job added later
-    # starts with no scope.
+    # items. They sit on the job, with `permissions: {}` above, so a job
+    # added later starts with no scope.
     permissions:
       actions: read
       contents: read
       pull-requests: write
       issues: write
+    # The callee holds `pr-review-publish-<run id>` itself, and a caller job
+    # holds its group for the whole call, so reusing that string would queue
+    # the callee behind its own caller. Keep this prefix distinct. The callee's
+    # group is set in shakenfist/actions' pr-review-publish.yml.
     concurrency:
-      group: pr-review-publish-${{ github.event.workflow_run.id || inputs.run_id }}
+      group: publish-caller-${{ github.event.workflow_run.id || inputs.run_id }}
       cancel-in-progress: false
     uses: shakenfist/actions/.github/workflows/pr-review-publish.yml@main
     with:
