@@ -54,6 +54,20 @@ where there are findings, otherwise the commit which closes
 the phase. Reporting a clean run against an empty
 diff is the failure this range rule exists to prevent.
 
+`$RANGE` is a variable of the management session's shell and
+nowhere else. A sub-agent runs its commands in a shell of its
+own, where `RANGE` is unset, so a brief handed over with
+`$RANGE` still written in it asks for a bare `git diff` --
+empty on a clean checkout, which means the agent reads nothing
+and reports that nothing is wrong. Write the literal range
+into every brief below before handing it to its agent, and
+leave the brief's own empty-diff check in place: that check is
+what catches the substitution being forgotten, and it is
+repeated in each brief rather than stated once here because a
+brief is the whole of its agent's context. A rule written only
+in this section does not travel with the brief, and neither
+does a range.
+
 ## Wave 1: Mechanical checks
 
 Run the following, stopping on the first failure:
@@ -119,6 +133,11 @@ style questions need a sub-agent to read code:
 | Effort | low |
 
 **Brief for sub-agent (only if wave 1 passes):**
+
+Before reading anything, run `git diff --stat $RANGE`. If that
+prints nothing, the range reached this brief unsubstituted or
+is empty -- stop and report that, rather than reviewing an
+empty diff and reporting it clean.
 
 Check `git diff $RANGE` for adherence to project
 conventions in `AGENTS.md` and
@@ -217,6 +236,11 @@ to protect.
 | Effort | medium |
 
 **Brief for sub-agent:**
+
+Before reading anything, run `git diff --stat $RANGE`. If that
+prints nothing, the range reached this brief unsubstituted or
+is empty -- stop and report that, rather than reviewing an
+empty diff and reporting it clean.
 
 The mechanical sweep has already extracted TODO/FIXME
 comments, new `# noqa` / `# type: ignore`, and subprocess
@@ -440,6 +464,11 @@ push) or advisory (can address later).
 
 **Brief for sub-agent:**
 
+Before reading anything, run `git diff --stat $RANGE`. If that
+prints nothing, the range reached this brief unsubstituted or
+is empty -- stop and report that, rather than reviewing an
+empty diff and reporting it clean.
+
 Review the diff (`git diff $RANGE`) for test
 coverage:
 
@@ -514,6 +543,11 @@ Report findings as a bullet list grouped by file.
 | Effort | medium |
 
 **Brief for sub-agent:**
+
+Before reading anything, run `git diff --stat $RANGE`. If that
+prints nothing, the range reached this brief unsubstituted or
+is empty -- stop and report that, rather than reviewing an
+empty diff and reporting it clean.
 
 Check that documentation matches the current code state.
 Read the diff (`git diff $RANGE`) and verify:
@@ -692,6 +726,11 @@ found" is a valid answer.
 | Effort | high |
 
 **Brief for sub-agent:**
+
+Before reading anything, run `git diff --stat $RANGE`. If that
+prints nothing, the range reached this brief unsubstituted or
+is empty -- stop and report that, rather than reviewing an
+empty diff and reporting it clean.
 
 Security review of the diff (`git diff $RANGE`).
 This requires careful judgment — read the actual code, not

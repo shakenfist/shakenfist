@@ -534,6 +534,9 @@ findings have been triaged.
 Review the diff for correctness issues, following
 `PUSH-AUDIT.md`'s "2a. Code quality" brief.
 
+Where that brief says `$RANGE`, read `develop...HEAD`, and apply
+its empty-diff check to that range.
+
 Specifically look for:
 
 - **Silent semantic errors:** code that compiles and
@@ -585,6 +588,9 @@ cannot see: the conventions in
 comment-proportion rule (a comment states what the code
 cannot; history only as a lesson not to repeat).
 
+Where that brief says `$RANGE`, read `develop...HEAD`, and apply
+its empty-diff check to that range.
+
 Report a short list of violations. Be sparing — an external
 contributor who gets twenty style notes and two real
 findings will read neither.
@@ -603,6 +609,9 @@ Follow `PUSH-AUDIT.md`'s "2b. Test review". External
 contributors may not know our test conventions —
 explicitly note any new public function, endpoint, state
 transition or operation handler that ships without tests.
+
+Where that brief says `$RANGE`, read `develop...HEAD`, and apply
+its empty-diff check to that range.
 
 Two specific questions beyond that brief:
 
@@ -635,6 +644,9 @@ it's almost always on us. Apply the documentation policy in
 `AGENTS.md` changes only for a changed *convention*, and
 `ARCHITECTURE.md` only when the shape of the system
 changes.
+
+Where that brief says `$RANGE`, read `develop...HEAD`, and apply
+its empty-diff check to that range.
 
 Check in particular whether a changed state machine still
 matches `docs/developer_guide/state_machine.md`, since the

@@ -40,7 +40,8 @@ of build, lint and test checks followed by parallel code-quality, test,
 documentation and security review — and it runs as the last phase of every
 master plan, once per merge recorded in that plan's `Merged` column. Its
 `$RANGE` comes from that column, not from `develop...HEAD`, which is empty once
-the phases have merged.
+the phases have merged, and each sub-agent brief carries that range written out
+rather than as the variable, which no sub-agent's shell has set.
 [MERGE-TEMPLATE.md](MERGE-TEMPLATE.md) is the runbook for merging an external
 contribution.
 
