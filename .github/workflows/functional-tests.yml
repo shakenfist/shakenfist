@@ -426,16 +426,21 @@ jobs:
       # So that a Galaxy outage does not fail every pull request here:
       # docs/developer_guide/ci.md, "The Kerbside wiring test and Ansible
       # Galaxy". These runners are ephemeral pods, so /tmp does not survive
-      # a job and the cache service is what carries the set between runs --
-      # which trades a Galaxy dependency for a GitHub one the run already
-      # has.
-      - name: Restore the Galaxy collections cache
+      # a job and the cache service is what carries the set between runs.
+      #
+      # The cache is an optimisation and NOT the outage defence, which is the
+      # correction to the first version of this: a cache cannot cold-start
+      # from a service that is down, so when the fill step downloaded from
+      # Galaxy the outage still failed every pull request, one step earlier
+      # in the job. The fill now builds the collection from Kerbside's own
+      # tagged source, so a miss during an outage is survivable.
+      - name: Restore the collections cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/galaxy-collections
           key: galaxy-collections-${{ hashFiles('examples/_shared/requirements.yml') }}
 
-      - name: Download what requirements.yml pins, on a cache miss
+      - name: Build what requirements.yml pins, on a cache miss
         timeout-minutes: 5
         run: |
           . /tmp/venv-test/bin/activate
