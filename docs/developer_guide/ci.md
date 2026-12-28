@@ -484,6 +484,65 @@ another plan. If you find yourself about to do something similar, check
 this section first, and check the install path itself rather than a
 description of it.
 
+## The Kerbside wiring test and Ansible Galaxy
+
+`tools/ci-test-kerbside-wiring.sh` installs `shakenfist.kerbside` from Ansible
+Galaxy, from the release `examples/_shared/requirements.yml` pins, because
+that is the path an operator takes. That install is a single
+`ansible-galaxy collection install` with no retry and a hard `fail`, and it
+sits in the sanity job's setup, so it gates every step after it.
+
+Galaxy answered HTTP 503 continuously from 2026-12-26 16:32Z for more than two
+days. Four pull requests failed on nothing to do with their changes, two of
+them spent their daily failure budget and stopped being dispatched, and
+`ci-auto-retry.sh` could not see the failure class at all -- its
+`INFRA_PATTERNS` covers opendev.org outages and has no Galaxy entry. Tracked
+as 33fl#1661.
+
+### How the cache bounds it
+
+`tools/ci-galaxy-cache.sh <dir>` runs `ansible-galaxy collection download`,
+which fetches each pinned collection and its whole dependency closure and
+writes a `requirements.yml` beside the tarballs naming them by path.
+Installing from that file reaches no server.
+
+The sanity job restores `<dir>` from an `actions/cache` keyed on the hash of
+`examples/_shared/requirements.yml`, so **Galaxy has to be reachable only when
+the pins change** -- which is when the operator install path is worth
+re-exercising anyway. Set `SF_GALAXY_COLLECTIONS_CACHE` to that directory and
+the wiring test installs from it; leave it unset, which is how a developer
+runs the script, and it installs from Galaxy exactly as before.
+
+The cached set is bounded by what `requirements.yml` pins plus that closure --
+today one collection, which declares no dependencies -- so this cannot grow
+into a mirror of Galaxy. That distinction matters: `pulp_ansible`'s
+`CollectionRemote` was the other option considered, and an **empty**
+requirements list there means a full mirror, documented as a feature.
+
+The cache script is idempotent and says which path it took. A directory
+holding a generated `requirements.yml` *and* at least one tarball is a hit and
+Galaxy is not contacted; either alone is a miss, because a download
+interrupted part way leaves the first and not the second.
+
+### Why the operator path still runs
+
+A cache would quietly stop the wiring test's header being true, because
+`collection download` is not the code path `collection install` takes. So the
+sanity job also installs from Galaxy directly, in a step marked
+`continue-on-error: true`. A failure there means either Galaxy is down again
+or the pinned range no longer resolves for an operator, and only the second is
+ours -- which is why it reports rather than gates.
+
+The same reasoning is why the `test-kerbside-wiring` pre-commit hook fills a
+local cache under `.galaxy-cache/` first: a developer should not be unable to
+commit because Galaxy is down either.
+
+### What this does not cover
+
+`shakenfist/kerbside-patches` reaches Galaxy from inside upstream kolla's own
+tox and from its image builds, so we do not control the invocation and nothing
+here helps it. Retry with backoff is the proportionate answer there.
+
 ## Balancing the functional suites across their workers
 
 stestr splits a suite across its workers once, before any test runs, and

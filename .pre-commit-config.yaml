@@ -76,14 +76,17 @@ repos:
         files: ^(shakenfist/deploy/collection/roles/node/(tasks/kerbside_(preflight|credentials)\.yml|meta/argument_specs\.yml|defaults/main\.yml|templates/config)|examples/_shared/site\.yml|tools/ci-test-(kerbside-cluster-config|ansible-lib)\.sh)$
         pass_filenames: false
 
-      # Requires: ansible-core, openssl, gnutls-bin (certtool), and network
-      # access to Ansible Galaxy, from which it installs shakenfist.kerbside
+      # Requires: ansible-core, openssl, gnutls-bin (certtool), and Ansible
+      # Galaxy the FIRST time, to fill .galaxy-cache; after that it installs
+      # from there and a Galaxy outage does not stop anyone committing. See
+      # docs/developer_guide/ci.md, "The Kerbside wiring test and Ansible
+      # Galaxy".
       - id: test-kerbside-wiring
         name: Test the Kerbside wiring
         description: Check and drive site.yml's Kerbside plays and the node role's kerbside_source against the shakenfist.kerbside release requirements.yml pins, rootless
-        entry: tools/ci-test-kerbside-wiring.sh
+        entry: bash -c 'tools/ci-galaxy-cache.sh .galaxy-cache && SF_GALAXY_COLLECTIONS_CACHE=.galaxy-cache tools/ci-test-kerbside-wiring.sh'
         language: system
-        files: ^(examples/_shared/(site|requirements)\.yml|shakenfist/deploy/collection/roles/node/(tasks/kerbside_source\.yml|meta/argument_specs\.yml|defaults/main\.yml)|shakenfist/deploy/collection/roles/internal_ca/(defaults|tasks|vars)/.*|tools/ci-test-(kerbside-wiring|ansible-lib)\.sh)$
+        files: ^(examples/_shared/(site|requirements)\.yml|shakenfist/deploy/collection/roles/node/(tasks/kerbside_source\.yml|meta/argument_specs\.yml|defaults/main\.yml)|shakenfist/deploy/collection/roles/internal_ca/(defaults|tasks|vars)/.*|tools/ci-(test-(kerbside-wiring|ansible-lib)|galaxy-cache)\.sh)$
         pass_filenames: false
 
   # Flake8 style checking via tox
