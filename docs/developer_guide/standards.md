@@ -419,9 +419,11 @@ the generated specification itself in CI. Full reference in
 `docs/developer_guide/writing_an_endpoint.md`.
 
 **A published numeric bound is backed by a refusal, not a clamp.** The
-compiled-schema validation layer is warn-only, so the handler guard is
-the only thing that makes a declared `minimum` or `maximum` true of the
-server. Two precedents exist and only one of them is the pattern to
+compiled-schema validation layer enforces a declared `minimum` or
+`maximum` by default, but `API_VALIDATION_MODE=warn` and `off` are the
+operator's rollback and a schema check rolls back with them, so a
+handler guard is still the only thing that makes the bound true of the
+server in every mode. Two precedents exist and only one of them is the pattern to
 copy: the events `limit` parameter publishes a range and is clamped
 inside the accessor, where a value outside the range still has a
 defensible target, while `_timing_seconds()` in

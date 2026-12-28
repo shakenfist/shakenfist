@@ -366,8 +366,9 @@ The other two modes are the rollback, in order of severity:
 The caller-visible consequences of enforcement — including requests
 which used to answer 404 or 403 and now answer 400 — are described in
 the [v0.7 to v0.8 release notes](../release_notes/v07-v08.md), and the
-design in
-[PLAN-api-input-validation](../plans/PLAN-api-input-validation.md).
+contract itself in
+[writing an API endpoint](../developer_guide/writing_an_endpoint.md),
+which is where it is stated in full.
 
 Each line carries:
 
@@ -388,10 +389,18 @@ finding carrying the count of the rest. A caller sending a thousand
 malformed disk specifications therefore costs a bounded number of log
 lines.
 
-The reason codes and the measurement they feed are described in
-`docs/plans/PLAN-api-input-validation-phase-03-compile-and-warn.md`,
-and the reading which supported turning enforcement on in
-`docs/plans/PLAN-api-input-validation-phase-04-enforce.md`.
+`enforce` is the default because the blast radius was measured before
+it was turned on, rather than left as an opt-in nobody would take. The
+layer ran warn-only for thirty days against a production cluster and
+across full functional CI runs, and every finding it recorded in that
+window was accounted for. Only one signature appeared on a request
+that *succeeded* — 294 type-mismatch findings against the `value` of a
+namespace metadata write — and that was a wrong declaration rather
+than a wrong request, corrected before the flip. Every other finding
+already answered 400 and answers 400 now. So a finding you see today
+is much more likely to be a caller sending something the endpoint
+never accepted than this layer refusing something that used to
+work.
 
 A refused request never reaches its handler, so it does not produce
 the `token used to authenticate request` audit event a well formed

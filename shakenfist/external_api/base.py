@@ -459,12 +459,11 @@ def capacity_error(
     module's unit test asserts ``sf_api.error()``'s own body by
     equality for exactly that reason.
 
-    This does not contradict ``PLAN-api-input-validation``'s D4
-    (``PLAN-api-input-validation-phase-00-decisions.md``), which keeps
-    the ``{'error': ..., 'status': ...}`` shape and rejects "a
-    structured field-keyed body" for *validation* failures -- one keyed
-    by request *field name*. D4 says nothing about a status-specific
-    field on a ``507``, and ``stage``/``transient`` are not keyed by
+    This does not contradict the error contract, which keeps the
+    ``{'error': ..., 'status': ...}`` shape and rejects a structured
+    field-keyed body for *validation* failures -- one keyed by request
+    *field name*, so that a caller cannot learn the request's shape
+    from a refusal. ``stage`` and ``transient`` are not keyed by
     request field; like ``status``, they describe the refusal itself,
     not which request parameter caused it.
 
@@ -620,9 +619,8 @@ RAW_BODY_PARAMETER = 'body'
 # silently discards body-supplied values (issue 3629: the schema's
 # load_default overwrote the body value log_request had merged into
 # kwargs). This loader accepts a parameter from either place, named
-# after webargs' built-in 'json_or_form'. Per decision D6 of
-# docs/plans/PLAN-api-input-validation.md the JSON body is authoritative
-# when a key arrives in both. Keys the schema does not name are dropped
+# after webargs' built-in 'json_or_form'. The JSON body is
+# authoritative when a key arrives in both. Keys the schema does not name are dropped
 # to match the unknown=EXCLUDE default webargs applies to the query
 # location; without that, a stray query key would 422 the request. Not
 # registered under a ('query', 'json') tuple even though webargs permits
@@ -1201,10 +1199,9 @@ ECMA_262_ESCAPE_LETTERS = frozenset('bBdDsSwWfnrtvxuckpP')
 
 
 # The three structured specs the instance API publishes: a diskspec, a
-# networkspec and a videospec (see
-# PLAN-api-input-validation-phase-07-structured.md). Each is a complete
-# JSON Schema object fragment. swagger_helper() renders one inline into
-# the operation's generated body schema and validation._field()
+# networkspec and a videospec. Each is a complete JSON Schema object
+# fragment. swagger_helper() renders one inline into the operation's
+# generated body schema and validation._field()
 # compiles that *rendered* fragment back into a nested marshmallow
 # schema, so the published document and the enforced check are the same
 # structure by construction -- the rule ANY_VALUE_FORMAT and _FORMATS
@@ -1769,11 +1766,10 @@ ARGTYPES: dict[str, dict[str, Any]] = {
     # Five of the format strings below are no longer prose alone:
     # 'byte', 'a CIDR netblock', 'an IPv4 address as a string', 'url'
     # and 'uuid' are the keys of validation._FORMATS, which compiles
-    # each into a semantic validator (decision D33 of
-    # PLAN-api-input-validation-phase-06-required.md). Retyping one of
-    # those strings here silently turns its validation off, which is
-    # why test_format_validation.py checks the table's keys against
-    # this dictionary.
+    # each into a semantic validator. Retyping one of those strings
+    # here silently turns its validation off, which is why
+    # test_format_validation.py checks the table's keys against this
+    # dictionary.
     'integer': {'type': 'integer', 'format': 'int64'},
     'ipv4': {'type': 'string', 'format': 'an IPv4 address as a string'},
     'macaddr': {
@@ -3168,9 +3164,8 @@ def requires_namespace_exist_if_specified(func):
     # authorise the namespace themselves before calling inward; applied below
     # one, this decorator's `kwargs.get('namespace')` always sees `None` and
     # the check is silently dead code. That happened, on
-    # `InstanceEndpoint.delete` and `NetworkEndpoint.delete` (see
-    # PLAN-api-input-validation-phase-05-narrow.md), and both uses were
-    # removed rather than reordered, because the ref decorator already
+    # `InstanceEndpoint.delete` and `NetworkEndpoint.delete`, and both uses
+    # were removed rather than reordered, because the ref decorator already
     # resolves the namespace and answers its own 404 -- reordering instead
     # would have changed those routes' 404 message text for no benefit. If
     # you are adding a new use of this decorator next to a ref decorator,
@@ -3747,7 +3742,7 @@ def _enforce_scope(func, resource_class, override):
 def validate_request(func):
     """Check a request against its published parameter declarations.
 
-    PLAN-api-input-validation. While API_VALIDATION_MODE is 'enforce'
+    While API_VALIDATION_MODE is 'enforce'
     -- the default -- any finding answers 400 in the API error shape,
     naming the parameter. That includes a missing-required finding,
     which used to be recorded and never acted on, because several

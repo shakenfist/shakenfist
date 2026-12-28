@@ -2,10 +2,9 @@
 
 """Pin the error contract's fixed facts against the documentation.
 
-Issue #4254, from the push audit of PLAN-api-input-validation: the
-request-validation error contract is documented in four places written
-at different times, and the change which began enforcing required-ness
-corrected only some of them. `docs/operator_guide/logging.md` and one
+Issue #4254: the request-validation error contract is documented in
+four places written at different times, and the change which began
+enforcing required-ness corrected only some of them. `docs/operator_guide/logging.md` and one
 section of `docs/developer_guide/writing_an_endpoint.md` shipped
 saying a parameter declared required but not supplied is recorded and
 never enforced -- the opposite of what `validate_request` does -- and

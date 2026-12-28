@@ -326,9 +326,9 @@ class ExternalApiGeneralTestCase(ExternalApiTestCase):
     def test_put_instance_metadata(self):
         self.mock_mariadb.create_instance('banana')
         # The key rides in the URL. Sending it in the body as well is
-        # a body-path collision, which decision D18 of
-        # PLAN-api-input-validation refuses; shakenfist_client's
-        # _set_metadata sends {'value': ...} and nothing else.
+        # a body-path collision, which request validation refuses;
+        # shakenfist_client's _set_metadata sends {'value': ...} and
+        # nothing else.
         resp = self.client.put(
             '/instances/12345678-1234-4321-8234-000000000001/metadata/foo',
             headers={'Authorization': self.auth_token},

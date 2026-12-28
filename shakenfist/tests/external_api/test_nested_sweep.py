@@ -8,9 +8,10 @@ The four structured declarations -- ``disk``, ``network`` and
 networkspec and a videospec are described to the validation layer
 rather than handed to the handler unexamined. That moved the contract
 for twenty nested values: eleven which were a recorded 500, and nine
-which were accepted in silence. This file pins the result. The D codes
-in the row notes are the decisions of the plan which moved them,
-``docs/plans/PLAN-api-input-validation-phase-07-structured.md``.
+which were accepted in silence. This file pins the result. The ``D``
+codes in the row notes are the decision numbers of the plan which moved
+each row; that plan has been retired, and the plans index links its
+text.
 
 Three things make a row here worth having, and each is a habit learned
 the hard way:

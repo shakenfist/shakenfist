@@ -9,8 +9,7 @@ finishes with ``kwargs.update(parsed_args)``, so the schema's
 ``log_request`` had already merged into kwargs. The fix binds the schema
 to ``json_or_query``, a location loader registered in
 ``external_api/base.py`` which accepts the parameter from either place
-with the JSON body authoritative (decision D6 of
-docs/plans/PLAN-api-input-validation.md).
+with the JSON body authoritative.
 
 These tests drive the real Flask app through its test client so the
 whole decorator chain -- ``log_request``, webargs, the ref lookups --

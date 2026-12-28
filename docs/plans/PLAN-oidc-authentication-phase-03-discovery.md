@@ -812,8 +812,8 @@ as they happen.
 * **2026-11-12 (AEDT), a completed plan's table was left wrong
   on purpose.** `jwks_uri` stopped being a required parameter on
   both issuer routes, which makes three tables in
-  `PLAN-api-input-validation-phase-06-required.md` disagree with
-  the tree. That phase is `Complete` and merged as `81aa9a7d0`
+  [PLAN-api-input-validation-phase-06-required.md](https://github.com/shakenfist/shakenfist/blob/06d3d243c9dce8a4ad7e9a3fdecf4d55bebc3e26/docs/plans/PLAN-api-input-validation-phase-06-required.md)
+  disagree with the tree. That phase is `Complete` and merged as `81aa9a7d0`
   (#4199), and its tables were true at that commit. Editing them
   would falsify the record of what that phase measured rather
   than correct a stale fact, in the same way this plan's own

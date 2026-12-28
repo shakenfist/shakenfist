@@ -530,7 +530,7 @@ Sequencing constraints:
   prose -- including `docs/operator_guide/logging.md:59-61`, which out
   of context reads as a claim that Shaken Fist already has tracing. So
   the fallback applies and the histogram stands alone.
-- **`PLAN-api-input-validation` is a useful precedent, not a
+- **[PLAN-api-input-validation](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md) is a useful precedent, not a
   dependency.** Its `STRUCTURED_PARAMETERS` table -- where the
   *completeness* of the table is derived from the published spec, so a
   new structure fails CI until registered, while the content of each

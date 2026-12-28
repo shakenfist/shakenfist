@@ -10,8 +10,9 @@ from shakenfist_ci import base
 from shakenfist_client import apiclient
 
 
-# Text that must never appear in a validation refusal body. Before D14's
-# unknown=RAISE, an undeclared body key which reached its handler answered
+# Text that must never appear in a validation refusal body. Before
+# webargs' unknown=RAISE was turned on, an undeclared body key which
+# reached its handler answered
 # with something like "AuthEndpoint.post() got an unexpected keyword
 # argument 'zzz'" -- issue #3612 in its purest form. The enforced shape is
 # {"error": "<name>: not declared by this endpoint", "status": 400} instead.
@@ -32,8 +33,8 @@ _INTERPRETER_TEXT_MARKERS = (
 
 
 # This suite intentionally pins only the enforced 400 shape above, not the
-# opaque {"error": "server error", "status": 500} shape decision D31
-# settled on for a genuine handler-internal fault. The 400 is reachable on
+# opaque {"error": "server error", "status": 500} shape a genuine
+# handler-internal fault answers. The 400 is reachable on
 # purpose -- an ordinary caller sends an undeclared parameter every day --
 # but there is no known way to drive a real endpoint into an internal
 # TypeError from this namespaced CI client without either white-box
@@ -46,10 +47,10 @@ _INTERPRETER_TEXT_MARKERS = (
 # test_request_validation.py -- where a handler can be safely mocked into
 # raising. This absence is a decision, not an oversight.
 class TestUndeclaredParameterRefused(base.BaseNamespacedTestCase):
-    """PLAN-api-input-validation-phase-04-enforce.md step 6, test 1.
+    """A body key no declaration names is refused by a real cluster.
 
-    API_VALIDATION_MODE defaults to 'enforce' (decision D16). D14 settled
-    on webargs' unknown=RAISE for a body key no declaration names: the
+    API_VALIDATION_MODE defaults to 'enforce', and the compiled schemas
+    use webargs' unknown=RAISE for a body key no declaration names: the
     request is refused with a 400 rather than reaching a handler that
     would raise a TypeError of its own.
 
@@ -99,11 +100,11 @@ class TestUndeclaredParameterRefused(base.BaseNamespacedTestCase):
 
 
 class TestNamespaceBodyParameterStillWorks(base.BaseNamespacedTestCase):
-    """PLAN-api-input-validation-phase-04-enforce.md step 6, test 2.
+    """The shipped client's cross-namespace lookups still work.
 
-    Regression test for issue #3739. Before step 1 of this phase declared
-    a `namespace` body parameter on every handler behind
-    `arg_is_instance_ref` / `arg_is_network_ref`, turning on D14's
+    Regression test for issue #3739. Until a `namespace` body parameter
+    was declared on every handler behind
+    `arg_is_instance_ref` / `arg_is_network_ref`, turning on
     unknown=RAISE would have refused the shipped client's own
     cross-namespace lookups: `get_instance`, `delete_instance`,
     `get_network` and `delete_network` all send `{'namespace': ...}` in
@@ -161,7 +162,7 @@ class TestNamespaceBodyParameterStillWorks(base.BaseNamespacedTestCase):
 
 
 class TestOmittedRequiredParameterRefused(base.BaseNamespacedTestCase):
-    """PLAN-api-input-validation-phase-06-required.md, step 3.
+    """An omitted required parameter is refused by a real cluster.
 
     A parameter declared `required=True` used to be documentation: every
     one of them had a default in its handler's signature, so an omission
@@ -211,9 +212,10 @@ class TestOmittedRequiredParameterRefused(base.BaseNamespacedTestCase):
 
 
 class TestUserDataFormatEnforced(base.BaseNamespacedTestCase):
-    """PLAN-api-input-validation-phase-06-required.md, step 4, and #3269.
+    """`user_data` has to really be base64, and issue #3269.
 
-    `user_data` publishes a `byte` format and, until this phase, was
+    `user_data` publishes a `byte` format and, until the format
+    validators landed, was
     compiled to a string field which accepted anything. A caller who
     pasted raw cloud-config instead of the base64 of it got a 200, an
     instance which was scheduled and placed, and then a binascii error
@@ -294,7 +296,7 @@ class TestUserDataFormatEnforced(base.BaseNamespacedTestCase):
 
 
 class TestNestedSpecKeysRefused(base.BaseNamespacedTestCase):
-    """PLAN-api-input-validation-phase-07-structured.md, step 7.
+    """An unknown key inside a spec is refused by a real cluster.
 
     The validation vocabulary describes what is *inside* a diskspec, a
     networkspec and a videospec. Before it could, a `dict` compiled to a
@@ -328,13 +330,13 @@ class TestNestedSpecKeysRefused(base.BaseNamespacedTestCase):
 
         A caller who typed `siz` instead of `size` used to get a 200 and
         a default sized disk, with nothing anywhere saying that the key
-        they sent had been thrown away. D41 publishes
-        `additionalProperties: false` for the diskspec, so the typo is
+        they sent had been thrown away. The diskspec publishes
+        `additionalProperties: false`, so the typo is
         now named in a 400.
 
         The body is asserted whole rather than just the status. With the
-        typo the diskspec asks for neither a size nor a base, which is
-        D45's new handler guard -- so a 400 alone cannot tell "the
+        typo the diskspec asks for neither a size nor a base, which a
+        handler guard refuses separately -- so a 400 alone cannot tell "the
         schema refused the unknown key" from "the guard refused the
         empty spec". The message can, and the message is what the
         caller has to act on.
@@ -371,8 +373,8 @@ class TestNestedSpecKeysRefused(base.BaseNamespacedTestCase):
 
         A `network[].model` is rendered into a quoted attribute of the
         instance's libvirt domain XML, and the API publishes no enum
-        for it on purpose (D43: the vocabulary is the hypervisor's qemu
-        build). What it publishes instead is a character class, and a
+        for it on purpose, because the vocabulary is the hypervisor's
+        qemu build. What it publishes instead is a character class, and a
         value which could close the attribute and write device elements
         into the domain definition must be refused with a 400 naming
         the key. The render site also escapes, but that half is not
@@ -430,7 +432,7 @@ class TestNestedSpecKeysRefused(base.BaseNamespacedTestCase):
         was wrong.
 
         `string` and not a uuid format: a networkspec may name a network
-        rather than identify it (D44), which is why the assertion here
+        rather than identify it, which is why the assertion here
         is about the type and not about the shape of a uuid.
         """
         try:
@@ -680,7 +682,7 @@ class TestNullNetworkUuidRefusedOnHotplug(base.BaseNamespacedTestCase):
 
 
 class TestEveryDocumentedSpecKeyStillBoots(base.BaseNamespacedTestCase):
-    """PLAN-api-input-validation-phase-07-structured.md, step 7.
+    """Every documented spec key still boots an instance.
 
     The other half of the nested spec schemas, and the more important
     one. Every narrowing they added -- five new type tokens, three
