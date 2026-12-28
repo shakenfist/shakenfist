@@ -31,6 +31,14 @@ than a supported platform's python means the package will not install
 there.
 """
 
+# The matrix is shipped package data, and the pages below promise it to
+# an operator, so this is a product test which reads a CI workflow only
+# to ask whether the promise is tested -- the exception the
+# test-tooling-separation audit's spec names. Filing it under the
+# repository's own machinery would say the support claim is ours rather
+# than the product's.
+# audit-ok: test-tooling-separation -- holds shipped data and its docs
+
 import fnmatch
 import os
 import re

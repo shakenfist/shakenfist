@@ -20,7 +20,7 @@ from shakenfist.tests import base
 
 def _repo_root():
     here = os.path.dirname(os.path.abspath(__file__))
-    return os.path.dirname(os.path.dirname(here))
+    return os.path.dirname(os.path.dirname(os.path.dirname(here)))
 
 
 def _load(name):
