@@ -1528,6 +1528,49 @@ thing the suite does have is the `Schema ENUM widening` job in
 columns frozen at `CREATE TABLE` time) on a purpose-built database
 rather than a deployed cluster.
 
+### Shape holds cover the verbs, not a saturated cluster
+
+`cluster_ci_tests/test_shape_holds.py` is the only thing anywhere which
+reads a real message from the peer on the shape-hold and
+placement-query surface. Everything else on it is a fixture — the
+client pins the URLs and field names with `assert_called_with`, the
+server pins them with handler unit tests, and each side's mock was
+written from the same understanding that wrote its own code, so it
+agrees with the code rather than with the peer. A contract there can be
+wrong in both repositories and green in both, which is why that file
+drives every request through a client verb rather than through
+`_request_url()`, and why
+`shakenfist/tests/tools/test_ci_shape_holds.py` holds it to the verb
+names it was written against: a verb renamed next door is an
+`AttributeError` rather than an answer, and the cluster lanes are
+skipped on `pull_request`.
+
+Two parts of that surface are deliberately left to unit and
+live-MariaDB coverage, for reasons that are about the shared cluster
+rather than about the contract:
+
+- **The `capacity_held` 507.** Reaching it means every candidate node
+  refusing a create because of room some claim has booked, with no
+  candidate genuinely short on any dimension — which is saturating the
+  cluster with bookings. Filling a shared cluster is what
+  `test_saturation.py` exists for and what every other test is written
+  to tolerate; a second test doing it concurrently would make both
+  unreliable.
+- **Displacement.** A hold is displaced when the node it is booked on
+  loses its capacity row and no surviving node has room for it, which
+  the reconciler acts on in its five-minute pass. Taking a node out of
+  service and waiting out a reconcile period belongs in a soak. What
+  the suite does assert is that `displaced_holds` is published in the
+  shape a client parses.
+
+The `node_not_a_candidate` 409 is covered, and is the one case which
+needs a second hypervisor: it is produced by forcing a create onto a
+node the booking is not on, so the single-machine lane reports it as a
+named skip. A multi-node lane skipping it is a cluster which lost its
+members, which is the same reading
+[the affinity skip](#an-affinity-run-which-says-nothing-skips-and-names-why)
+gets.
+
 ## Merge Queue Pattern
 
 The CI uses a two-stage merge queue pattern (see [this blog post](https://boinkor.net/2023/11/neat-github-actions-patterns-for-github-merge-queues/)):
