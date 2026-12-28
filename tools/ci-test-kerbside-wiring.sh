@@ -43,11 +43,11 @@
 # Secrets are passed with -e @file, never -e key=value: ansible echoes command
 # line extra vars at -v and above.
 #
-# shakenfist.kerbside is installed from Ansible Galaxy, as an operator installs
-# it, from examples/_shared/requirements.yml into a temporary collections path,
-# so this needs network access to Galaxy. Shaken Fist's own collection comes
-# first in that path, through a symlink to the working tree, so this tests
-# Shaken Fist's roles as checked out.
+# shakenfist.kerbside is installed from examples/_shared/requirements.yml into a
+# temporary collections path, as an operator installs it: from the tarballs in
+# SF_GALAXY_COLLECTIONS_CACHE when set, from Galaxy when not
+# (docs/developer_guide/ci.md). Shaken Fist's own collection comes first in that
+# path, by a symlink to the tree, so its roles are tested as checked out.
 #
 # Run from anywhere, with ansible-playbook, ansible-galaxy, openssl, certtool
 # (gnutls-bin) and python3 on PATH:
@@ -88,9 +88,22 @@ mkdir -p "${WORK}/vars" "${WORK}/certs" "${WORK}/site/group_vars" \
     "${WORK}/site/host_vars"
 
 LAST_LOG="${WORK}/logs/galaxy-install.log"
-ansible-galaxy collection install -r "${REQUIREMENTS}" -p "${WORK}/kerbside" \
-    < /dev/null > "${LAST_LOG}" 2>&1 \
-    || fail 'ansible-galaxy could not install examples/_shared/requirements.yml; this test needs Ansible Galaxy'
+if [ -n "${SF_GALAXY_COLLECTIONS_CACHE:-}" ]; then
+    CACHED_REQUIREMENTS="${SF_GALAXY_COLLECTIONS_CACHE}/requirements.yml"
+    [ -f "${CACHED_REQUIREMENTS}" ] \
+        || fail "SF_GALAXY_COLLECTIONS_CACHE is ${SF_GALAXY_COLLECTIONS_CACHE} but there is no requirements.yml in it; run tools/ci-galaxy-cache.sh against that directory first"
+    # From inside the directory: the generated requirements.yml names each
+    # tarball beside it, and ansible-galaxy resolves those against the
+    # working directory rather than against the file.
+    ( cd "${SF_GALAXY_COLLECTIONS_CACHE}" \
+        && ansible-galaxy collection install -r requirements.yml -p "${WORK}/kerbside" ) \
+        < /dev/null > "${LAST_LOG}" 2>&1 \
+        || fail "ansible-galaxy could not install the downloaded collections in ${SF_GALAXY_COLLECTIONS_CACHE}"
+else
+    ansible-galaxy collection install -r "${REQUIREMENTS}" -p "${WORK}/kerbside" \
+        < /dev/null > "${LAST_LOG}" 2>&1 \
+        || fail 'ansible-galaxy could not install examples/_shared/requirements.yml; this test needs Ansible Galaxy, or a directory from tools/ci-galaxy-cache.sh in SF_GALAXY_COLLECTIONS_CACHE'
+fi
 KERBSIDE_ROLE="${WORK}/kerbside/ansible_collections/shakenfist/kerbside/roles/kerbside"
 [ -f "${KERBSIDE_ROLE}/meta/argument_specs.yml" ] || fail "the install left no kerbside role at ${KERBSIDE_ROLE}"
 LAST_LOG=''

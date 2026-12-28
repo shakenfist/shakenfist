@@ -156,3 +156,6 @@ shakenfist/_version.py
 # REVIEW-STATE.md while an external pull request is being reviewed. It
 # is a working notebook for our future selves, not a deliverable.
 REVIEW-STATE.md
+
+# Collection tarballs for the Kerbside wiring test (tools/ci-galaxy-cache.sh).
+.galaxy-cache/
