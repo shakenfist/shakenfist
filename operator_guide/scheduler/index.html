@@ -16991,8 +16991,8 @@ so a burst spreads across them.</p>
 one. A node's weight is its load headroom toward
 <code>SCHEDULER_TARGET_LOAD</code> (default 0.75 per schedulable thread),
 scaled by its uncommitted RAM fraction:</p>
-<div class="highlight"><pre><span></span><code>weight = max(0.1, SCHEDULER_TARGET_LOAD x cpu_schedulable - cpu_load_1)
-         x max(0.1, 1 - ram_committed_fraction)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>weight = max(0.1, SCHEDULER_TARGET_LOAD x cpu_schedulable - cpu_load_1)
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>         x max(0.1, 1 - ram_committed_fraction)
 </code></pre></div>
 <p><code>ram_committed_fraction</code> is the same charged fraction the band
 reads, so held room costs weight as well as band. A machine with
@@ -17325,7 +17325,7 @@ its whole claim a second time until the next reconcile pass -- five
 minutes, starting from the moment an operator does the thing claims exist
 for.</p>
 <p>The same migration is why a claim is granted or refused against</p>
-<div class="highlight"><pre><span></span><code>claimed + limit + GREATEST(0, unclaimed_used - migrated) &lt;= total
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>claimed + limit + GREATEST(0, unclaimed_used - migrated) &lt;= total
 </code></pre></div>
 <p>per dimension, where <code>migrated</code> is the drawdown being moved onto the
 claim. Reading it without that term -- "is there <code>total - claimed -

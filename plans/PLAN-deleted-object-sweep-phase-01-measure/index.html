@@ -16186,7 +16186,7 @@ The cost is that it only exists where we put a scope.</p>
 <h3 id="d2-attribute-rpc-time-through-a-scope-in-_grpc_call">D2 -- Attribute RPC time through a scope in <code>_grpc_call()</code><a class="headerlink" href="#d2-attribute-rpc-time-through-a-scope-in-_grpc_call" title="Permanent link">&para;</a></h3>
 <p>Add a context-variable scope to <code>shakenfist/mariadb.py</code>: a context
 manager <code>rpc_timing_scope(sweep, object_type)</code>, plus a histogram</p>
-<div class="highlight"><pre><span></span><code>database_client_rpc_seconds{sweep, object_type, operation}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>database_client_rpc_seconds{sweep, object_type, operation}
 </code></pre></div>
 <p>that <code>_grpc_call()</code> observes when, and only when, a scope is active.
 The observation covers the whole call including retries, because that
@@ -16204,7 +16204,7 @@ The mechanism is general on purpose (a <code>sweep</code> label, not a hard-code
 name), so phase 2 or later work can time other sweeps without new
 plumbing.</p>
 <h3 id="d3-per-object-timing-by-type-and-outcome">D3 -- Per-object timing by type and outcome<a class="headerlink" href="#d3-per-object-timing-by-type-and-outcome" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code>cluster_deleted_object_seconds{object_type, outcome}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>cluster_deleted_object_seconds{object_type, outcome}
 </code></pre></div>
 <p>is a histogram observed once per dequeued entry. <code>outcome</code> is one of
 <code>hard_deleted</code>, <code>gone</code>, <code>not_final</code>, <code>too_young</code> and <code>failed</code>,
@@ -16221,7 +16221,7 @@ the series count down (see Risks).</p>
 <code>DELETED_OBJECTS_QUEUE</code>. Increment it on put and decrement it on get,
 both in <code>scheduled_tasks.py</code>. At the end of every
 <code>per_deleted_object_checks()</code> pass, set</p>
-<div class="highlight"><pre><span></span><code>cluster_deleted_object_queue_depth{object_type}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>cluster_deleted_object_queue_depth{object_type}
 </code></pre></div>
 <p>from the counter, for every type in it. Because it is set from the
 counter each pass, not adjusted from the gauge, a re-elected node

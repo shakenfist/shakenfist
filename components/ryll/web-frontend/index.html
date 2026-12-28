@@ -16843,7 +16843,7 @@
 serving a browser shell that talks to the SPICE server via
 WebRTC. Single-viewer for MVP; multi-viewer is future work.</p>
 <h2 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code>ryll --web --file session.vv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ryll --web --file session.vv
 </code></pre></div>
 <p>Optional flags:</p>
 <ul>
@@ -16868,7 +16868,7 @@ WebRTC. Single-viewer for MVP; multi-viewer is future work.</p>
 <p>Every flag is tabulated in
 <a href="/components/ryll/configuration/#web-mode">configuration.md</a>.</p>
 <p>The binary prints a URL with a per-launch token:</p>
-<div class="highlight"><pre><span></span><code>ryll: serving web frontend at http://127.0.0.1:34567/?token=abc...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>ryll: serving web frontend at http://127.0.0.1:34567/?token=abc...
 </code></pre></div>
 <p>Open the URL in Firefox or Chrome. The browser fetches the
 embedded HTML/JS/CSS shell, opens an <code>RTCPeerConnection</code>,
@@ -17027,9 +17027,9 @@ holds:</p>
 </ul>
 <h2 id="native-tls">Native TLS<a class="headerlink" href="#native-tls" title="Permanent link">&para;</a></h2>
 <p>ryll supports HTTPS natively via two flags:</p>
-<div class="highlight"><pre><span></span><code>ryll --web --file session.vv \
-    --web-tls-cert /path/to/cert.pem \
-    --web-tls-key  /path/to/key.pem
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ryll --web --file session.vv \
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    --web-tls-cert /path/to/cert.pem \
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    --web-tls-key  /path/to/key.pem
 </code></pre></div>
 <p>Both flags must be supplied together; clap rejects one
 without the other at parse time. Omitting both keeps the
@@ -17039,7 +17039,7 @@ default plain-HTTP behaviour.</p>
 A chain file should contain the leaf certificate first,
 followed by any intermediate CA certificates.</p>
 <p>When TLS is active the startup URL line prints <code>https://</code>:</p>
-<div class="highlight"><pre><span></span><code>ryll: serving web frontend at https://0.0.0.0:8443/?token=...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>ryll: serving web frontend at https://0.0.0.0:8443/?token=...
 </code></pre></div>
 <p><strong>Cert rotation (MVP)</strong>: ryll does not support inline cert
 reload. To rotate a certificate, replace the files on disk
@@ -17058,29 +17058,29 @@ untrusted network.</p>
 <p><a href="https://github.com/FiloSottile/mkcert">mkcert</a> installs a
 local CA into your machine's trust store so browsers on
 that machine accept the generated cert without a warning:</p>
-<div class="highlight"><pre><span></span><code>mkcert -install
-mkcert ryll.lan 192.168.1.10
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>mkcert -install
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>mkcert ryll.lan 192.168.1.10
 </code></pre></div>
 <p>Pass the resulting <code>.pem</code> files directly to
 <code>--web-tls-cert</code> and <code>--web-tls-key</code>.</p>
 <h3 id="certbot-public-dns">certbot (public DNS)<a class="headerlink" href="#certbot-public-dns" title="Permanent link">&para;</a></h3>
 <p>For a host with a public DNS A record and ports 80/443
 reachable:</p>
-<div class="highlight"><pre><span></span><code>certbot certonly --standalone -d ryll.example.com
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>certbot certonly --standalone -d ryll.example.com
 </code></pre></div>
 <p>Certs land at
 <code>/etc/letsencrypt/live/ryll.example.com/fullchain.pem</code>
 and <code>.../privkey.pem</code>. Auto-renewal:</p>
-<div class="highlight"><pre><span></span><code># /etc/cron.d/certbot-renew (or use certbot's timer)
-0 3 * * * root certbot renew --quiet \
-    --deploy-hook "systemctl restart ryll-web"
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a># /etc/cron.d/certbot-renew (or use certbot's timer)
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>0 3 * * * root certbot renew --quiet \
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    --deploy-hook "systemctl restart ryll-web"
 </code></pre></div>
 <h3 id="openssl-one-off-self-signed">openssl one-off (self-signed)<a class="headerlink" href="#openssl-one-off-self-signed" title="Permanent link">&para;</a></h3>
 <p>For a one-afternoon diagnostic session where a browser
 warning is acceptable:</p>
-<div class="highlight"><pre><span></span><code>openssl req -x509 -newkey rsa:2048 \
-    -keyout key.pem -out cert.pem \
-    -days 30 -nodes -subj "/CN=ryll.lan"
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>openssl req -x509 -newkey rsa:2048 \
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    -keyout key.pem -out cert.pem \
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    -days 30 -nodes -subj "/CN=ryll.lan"
 </code></pre></div>
 <p>The browser will show an untrusted-cert warning. Proceed
 by adding a permanent exception, or use mkcert instead.</p>
@@ -17180,14 +17180,14 @@ The proxy carries only the HTTP signalling page and the
 <p>Most often the guest never resized, so the browser is scaling a
 smaller desktop up to fill the window. Check what the encoder is
 actually running at:</p>
-<div class="highlight"><pre><span></span><code>web: encoder restarted at 1024x768@30fps
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>web: encoder restarted at 1024x768@30fps
 </code></pre></div>
 <p>and compare it to the browser window. In the browser console,
 <code>[ryll] viewport sent: W x H</code> says the viewport message went out;
 <code>[ryll] viewport deferred</code> means the control channel was not open
 yet and it will be re-sent when it opens. Server-side, run ryll with
 <code>--verbose</code> and look for:</p>
-<div class="highlight"><pre><span></span><code>web inputs: viewport WxH
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>web inputs: viewport WxH
 </code></pre></div>
 <p>If that never appears, the guest is not being told to resize — the
 usual cause is no <code>spice-vdagent</code> in the guest, since the resize is
@@ -17209,7 +17209,7 @@ because H.264 cannot encode an odd dimension. A one-pixel border is
 not what "blurry" looks like.</p>
 <h3 id="the-guest-pointer-does-not-move-or-lands-in-the-wrong-place">The guest pointer does not move, or lands in the wrong place<a class="headerlink" href="#the-guest-pointer-does-not-move-or-lands-in-the-wrong-place" title="Permanent link">&para;</a></h3>
 <p>Check the negotiated mouse mode in ryll's log:</p>
-<div class="highlight"><pre><span></span><code>main: mouse mode=2 (client (absolute)), supported_modes=3
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>main: mouse mode=2 (client (absolute)), supported_modes=3
 </code></pre></div>
 <p><code>supported_modes=1</code> means the guest is not running
 <code>spice-vdagent</code>, so the SPICE server cannot offer client mode and
@@ -17218,7 +17218,7 @@ agent also has no absolute pointing device, so the pointer is
 driven by deltas and cannot be warped to a position.</p>
 <p>If the pointer stops responding entirely part-way through a
 session, look for:</p>
-<div class="highlight"><pre><span></span><code>inputs: N consecutive pointer moves dropped ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>inputs: N consecutive pointer moves dropped ...
 </code></pre></div>
 <p>That is the ack window wedged: the server has stopped
 acknowledging pointer messages, so ryll drops every move after the
@@ -17289,7 +17289,7 @@ throughout.</p>
 exponential backoff, then shows a manual button.
 If the button appears every time you reconnect, check
 ryll's logs for:</p>
-<div class="highlight"><pre><span></span><code>bridge reaper: bridge died, reaping
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>bridge reaper: bridge died, reaping
 </code></pre></div>
 <p>If this line is absent, the reaper task may not be running
 or the bridge is not reaching a terminal state. Restart
@@ -17328,8 +17328,8 @@ against <code>ip addr</code>.</p>
 <h3 id="cert-load-errors-at-startup">Cert load errors at startup<a class="headerlink" href="#cert-load-errors-at-startup" title="Permanent link">&para;</a></h3>
 <p>ryll prints a clear error chain on cert-load failure, for
 example:</p>
-<div class="highlight"><pre><span></span><code>Error: loading --web TLS cert/key from /etc/ryll/tls/cert.pem /
-/etc/ryll/tls/key.pem: ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>Error: loading --web TLS cert/key from /etc/ryll/tls/cert.pem /
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>/etc/ryll/tls/key.pem: ...
 </code></pre></div>
 <p>Common causes and fixes:</p>
 <ul>
@@ -17382,35 +17382,35 @@ of whether the signalling page is served over HTTPS.</p>
 automatically on failure and logs go to the journal.</p>
 <p>A reference unit file is at <a href="https://github.com/shakenfist/ryll/blob/develop/examples/ryll-web.service"><code>examples/ryll-web.service</code></a>.
 Copy it to <code>/etc/systemd/system/ryll-web.service</code>, then:</p>
-<div class="highlight"><pre><span></span><code>systemctl daemon-reload
-systemctl enable --now ryll-web
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>systemctl daemon-reload
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>systemctl enable --now ryll-web
 </code></pre></div>
 <h3 id="user-and-group">User and group<a class="headerlink" href="#user-and-group" title="Permanent link">&para;</a></h3>
 <p>Create a dedicated unprivileged account:</p>
-<div class="highlight"><pre><span></span><code>useradd -r -s /usr/sbin/nologin ryll
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>useradd -r -s /usr/sbin/nologin ryll
 </code></pre></div>
 <p>The unit runs as <code>User=ryll Group=ryll</code>.</p>
 <h3 id="environmentfile">EnvironmentFile<a class="headerlink" href="#environmentfile" title="Permanent link">&para;</a></h3>
 <p>The unit reads <code>/etc/ryll/web.env</code> so you can tune all parameters
 without touching the unit file. Create it with owner <code>root:ryll</code>,
 mode <code>0640</code>:</p>
-<div class="highlight"><pre><span></span><code>install -d -o root -g ryll -m 750 /etc/ryll
-install -o root -g ryll -m 640 /dev/null /etc/ryll/web.env
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>install -d -o root -g ryll -m 750 /etc/ryll
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>install -o root -g ryll -m 640 /dev/null /etc/ryll/web.env
 </code></pre></div>
 <p>Example <code>/etc/ryll/web.env</code>:</p>
-<div class="highlight"><pre><span></span><code>VV_FILE=/etc/ryll/session.vv
-WEB_HOST=0.0.0.0
-WEB_PORT=8443
-WEB_TLS_CERT=/etc/ryll/tls/cert.pem
-WEB_TLS_KEY=/etc/ryll/tls/key.pem
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>VV_FILE=/etc/ryll/session.vv
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>WEB_HOST=0.0.0.0
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>WEB_PORT=8443
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>WEB_TLS_CERT=/etc/ryll/tls/cert.pem
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>WEB_TLS_KEY=/etc/ryll/tls/key.pem
 </code></pre></div>
 <p>The <code>.vv</code> file should be readable only by the ryll user:</p>
-<div class="highlight"><pre><span></span><code>install -o ryll -g ryll -m 600 /dev/null /etc/ryll/session.vv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>install -o ryll -g ryll -m 600 /dev/null /etc/ryll/session.vv
 </code></pre></div>
 <h3 id="cert-file-permissions">Cert file permissions<a class="headerlink" href="#cert-file-permissions" title="Permanent link">&para;</a></h3>
 <p>The TLS key must be readable by the <code>ryll</code> user:</p>
-<div class="highlight"><pre><span></span><code>chown ryll:ryll /etc/ryll/tls/cert.pem /etc/ryll/tls/key.pem
-chmod 0600 /etc/ryll/tls/key.pem
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>chown ryll:ryll /etc/ryll/tls/cert.pem /etc/ryll/tls/key.pem
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>chmod 0600 /etc/ryll/tls/key.pem
 </code></pre></div>
 <h3 id="extracting-the-per-launch-url">Extracting the per-launch URL<a class="headerlink" href="#extracting-the-per-launch-url" title="Permanent link">&para;</a></h3>
 <p>ryll prints its URL with the per-launch token directly to stdout
@@ -17420,8 +17420,8 @@ journal only if the unit uses <code>StandardOutput=journal</code>. With the
 default <code>StandardOutput=inherit</code> the URL goes to the terminal where
 you launched the service. To read it from the journal when it is
 captured there:</p>
-<div class="highlight"><pre><span></span><code>journalctl -u ryll-web -n 50 --no-pager \
-    | grep -oE 'https?://[^ ]+token=[^ ]+' | tail -1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>journalctl -u ryll-web -n 50 --no-pager \
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>    | grep -oE 'https?://[^ ]+token=[^ ]+' | tail -1
 </code></pre></div>
 <p>The URL includes the token and is valid until the service restarts.</p>
 <h3 id="graceful-shutdown_1">Graceful shutdown<a class="headerlink" href="#graceful-shutdown_1" title="Permanent link">&para;</a></h3>
@@ -17432,8 +17432,8 @@ and tears down any active WebRTC bridge cleanly. <code>TimeoutStopSec=10s</code>
 is a generous ceiling; normal shutdown completes within ~5 seconds.</p>
 <h3 id="cert-rotation-mvp">Cert rotation (MVP)<a class="headerlink" href="#cert-rotation-mvp" title="Permanent link">&para;</a></h3>
 <p>ryll does not support inline cert reload. To rotate a certificate:</p>
-<div class="highlight"><pre><span></span><code># Install new cert/key into /etc/ryll/tls/, then:
-systemctl restart ryll-web
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a># Install new cert/key into /etc/ryll/tls/, then:
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>systemctl restart ryll-web
 </code></pre></div>
 <p>The URL token changes on each restart. Extract the new URL from the
 journal using the recipe above.</p>

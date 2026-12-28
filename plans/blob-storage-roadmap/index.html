@@ -16695,20 +16695,20 @@ as a hard prerequisite of its own table for the same reason this phase should, i
 <h4 id="ownership-model">Ownership Model<a class="headerlink" href="#ownership-model" title="Permanent link">&para;</a></h4>
 <p>!!! danger "This section describes an ownership model that does not exist, and inventing one is the
     largest single piece of work in this phase"</p>
-<div class="highlight"><pre><span></span><code>Blobs have no namespace and no owner today, by design. `BlobData`
-(`shakenfist/schema/blob_data.py`) carries uuid, modified, fetched_at and version, and nothing
-else; `docs/developer_guide/authentication.md:36-42` states the rule plainly — blobs are not
-within namespaces, and knowing a blob's UUID implies you can access it. Ownership and
-permissions live on the artifacts, instances and labels that *reference* blobs. The word
-"system" in this codebase is a request-namespace identity used to widen what an API response
-shows (`blob.py:302`, `artifact.py:318`), not a thing that owns bytes.
-
-So "system-owned content blob" and "user-owned composite" are not a use of existing
-machinery. They would give blobs their first ownership concept, and that change lands on the
-authentication model rather than on blob storage. Treat what follows as a sketch of a
-direction to be decided, not as a description of how it will work. Whether deduplication needs
-blob ownership at all is itself open: content is already shared across namespaces today, via
-artifacts that reference the same blob, without any blob-level owner.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>Blobs have no namespace and no owner today, by design. `BlobData`
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>(`shakenfist/schema/blob_data.py`) carries uuid, modified, fetched_at and version, and nothing
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>else; `docs/developer_guide/authentication.md:36-42` states the rule plainly — blobs are not
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>within namespaces, and knowing a blob's UUID implies you can access it. Ownership and
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>permissions live on the artifacts, instances and labels that *reference* blobs. The word
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>"system" in this codebase is a request-namespace identity used to widen what an API response
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>shows (`blob.py:302`, `artifact.py:318`), not a thing that owns bytes.
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>So "system-owned content blob" and "user-owned composite" are not a use of existing
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>machinery. They would give blobs their first ownership concept, and that change lands on the
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>authentication model rather than on blob storage. Treat what follows as a sketch of a
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>direction to be decided, not as a description of how it will work. Whether deduplication needs
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>blob ownership at all is itself open: content is already shared across namespaces today, via
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>artifacts that reference the same blob, without any blob-level owner.
 </code></pre></div>
 <p>The sketch, retained for the shape of the argument:</p>
 <ul>

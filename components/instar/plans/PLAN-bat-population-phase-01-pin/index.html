@@ -16485,9 +16485,9 @@ commit carries data and the plan section that explains it.</p>
 <p>Run on 2026-10-21 against instar-testdata <code>cf67642b</code>
 (<code>cf67642bbb93fdce0cd5adbae032951f74838563</code>), all 80 static builds
 from 6.0.0 to 10.2.0, the host <code>qemu-img</code> excluded:</p>
-<div class="highlight"><pre><span></span><code>python3 tools/sweep-qemu-create.py \
-    --write tests/golden/qemu-create-pins.json \
-    --scratch &lt;scratchpad&gt;/sweep --jobs 2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3 tools/sweep-qemu-create.py \
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    --write tests/golden/qemu-create-pins.json \
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    --scratch &lt;scratchpad&gt;/sweep --jobs 2
 </code></pre></div>
 <p>Wall time 377 s (load average falling from about 14 to 7 during the
 run). The pin lists exactly the 80 versions in

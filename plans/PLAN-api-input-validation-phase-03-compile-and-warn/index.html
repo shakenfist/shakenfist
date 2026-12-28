@@ -16707,8 +16707,8 @@ line arrived in the sfcbr Loki tenant carrying
 <code>validation-response-status=400</code> and <code>route=/instances</code>. A quiet log
 is therefore evidence, not a broken pipeline. The reading for the
 window is:</p>
-<div class="highlight"><pre><span></span><code>loki-query '{job="shakenfist"} |= "API request validation finding"' \
-    --tenant sfcbr --since 7d --limit 1000
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>loki-query '{job="shakenfist"} |= "API request validation finding"' \
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    --tenant sfcbr --since 7d --limit 1000
 </code></pre></div>
 <p>First reading: no findings from real traffic in the first hour, only
 the probe itself. The window exits when every finding across a full

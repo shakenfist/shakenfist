@@ -17458,7 +17458,7 @@ credentials the conductor's cloud-init writes onto each fresh runner. A
 self-hosted job that runs a pull request's own code therefore hands
 whoever opened that pull request the mesh key, unless the job refuses
 to run for a fork. <code>shakenfist/ryll</code> refuses by carrying</p>
-<div class="highlight"><pre><span></span><code>github.event.pull_request.head.repo.full_name == github.repository
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>github.event.pull_request.head.repo.full_name == github.repository
 </code></pre></div>
 <p>in the <code>if:</code> of every such job, and <code>tools/check-fork-guards.py</code> is
 what goes red when a new job arrives without one or a merge resolution

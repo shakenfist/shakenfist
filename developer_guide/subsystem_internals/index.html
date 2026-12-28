@@ -16315,7 +16315,7 @@ then <code>scheduler_node_capacity</code>, floored decrements, and a retry on
 in that order, so it composes with instance admission without a new
 deadlock class.</p>
 <p>Creation and growth are guarded per dimension by</p>
-<div class="highlight"><pre><span></span><code>claimed + limit + GREATEST(0, unclaimed_used - migrated) &lt;= total
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>claimed + limit + GREATEST(0, unclaimed_used - migrated) &lt;= total
 </code></pre></div>
 <p>where <code>migrated</code> is the namespace's existing drawdown being moved onto
 the claim, and rowcount zero is the refusal. The migration is the point

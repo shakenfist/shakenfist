@@ -16540,35 +16540,35 @@ browser, use <a href="/components/ryll/web-frontend/"><code>--web</code></a>.</p
 feature, which is off by default because it pulls in IronRDP and its
 CredSSP stack, and the release builds leave it out. A binary built without
 it refuses the flag:</p>
-<div class="highlight"><pre><span></span><code>Error: this ryll binary was built without the `rdp` feature
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Error: this ryll binary was built without the `rdp` feature
 </code></pre></div>
 <p>and exits with status 1. Today you build it yourself.</p>
 <p>With Docker, from a checkout of the repository:</p>
-<div class="highlight"><pre><span></span><code>make release-rdp
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>make release-rdp
 </code></pre></div>
 <p>This builds inside the project's devcontainer, as <code>make release</code> does, and
 copies the binary to <code>target/rdp-smoke/ryll</code>. Use that copy rather than
 <code>target/release/ryll</code>: both targets share <code>target/release</code>, so a later
 <code>make release</code> replaces it with a build that has no <code>--rdp</code>.</p>
 <p>With a host toolchain:</p>
-<div class="highlight"><pre><span></span><code>cargo build --release -p ryll --features rdp
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>cargo build --release -p ryll --features rdp
 </code></pre></div>
 <p>which leaves the binary at <code>target/release/ryll</code>. The
 <a href="/components/ryll/development/">development guide</a> lists the build dependencies, and
 <a href="/components/ryll/installation/">installation</a> points to it for building from source.</p>
 <h2 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code>ryll --rdp --file connection.vv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ryll --rdp --file connection.vv
 </code></pre></div>
 <p>or, with no <code>.vv</code> file,</p>
-<div class="highlight"><pre><span></span><code>ryll --rdp --direct 192.168.1.100:5900
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>ryll --rdp --direct 192.168.1.100:5900
 </code></pre></div>
 <p>ryll connects to the SPICE server, starts the RDP listener and prints what
 to type into the RDP client:</p>
-<div class="highlight"><pre><span></span><code>RDP: 127.0.0.1:3389
-user: ryll
-password: &lt;24 random letters and digits&gt;
-security: tls
-certificate SHA-256: 3A:7F:...:C2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>RDP: 127.0.0.1:3389
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>user: ryll
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>password: &lt;24 random letters and digits&gt;
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>security: tls
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>certificate SHA-256: 3A:7F:...:C2
 </code></pre></div>
 <p>The fingerprint is 32 colon-separated byte pairs, in the form FreeRDP and
 mstsc show when they ask whether to trust a certificate. It is printed only
@@ -16636,7 +16636,7 @@ details such as which mouse buttons, audio formats and resize requests they
 send, and the sections below say where they matter. A client that insists on
 Network Level Authentication needs <code>--rdp-security nla</code>.</p>
 <p>The FreeRDP command lines that matter:</p>
-<div class="highlight"><pre><span></span><code>xfreerdp3 /v:HOST:PORT /u:ryll /p:PASSWORD /cert:tofu /dynamic-resolution /sound
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>xfreerdp3 /v:HOST:PORT /u:ryll /p:PASSWORD /cert:tofu /dynamic-resolution /sound
 </code></pre></div>
 <ul>
 <li><code>/cert:tofu</code> remembers the certificate the first time and complains if it
@@ -16747,9 +16747,9 @@ address and <code>localhost</code>; with <code>0.0.0.0</code> or <code>::</code>
 a client connecting by another name sees a name mismatch.</p>
 <p>To present a certificate clients can trust, or one that survives a restart,
 give both flags together (clap rejects one without the other):</p>
-<div class="highlight"><pre><span></span><code>ryll --rdp --file connection.vv \
-    --rdp-tls-cert /etc/ryll/tls/cert.pem \
-    --rdp-tls-key  /etc/ryll/tls/key.pem
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>ryll --rdp --file connection.vv \
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    --rdp-tls-cert /etc/ryll/tls/cert.pem \
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    --rdp-tls-key  /etc/ryll/tls/key.pem
 </code></pre></div>
 <p>The certificate file is PEM and may hold a chain, leaf first. The key file may
 hold a <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/PKCS/issues/1" title="GitHub Issue: shakenfist/PKCS #1">PKCS#1</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/PKCS/issues/8" title="GitHub Issue: shakenfist/PKCS #8">PKCS#8</a> or SEC1 key if its name ends in <code>.pem</code>; with any other
@@ -16940,20 +16940,20 @@ and is a starting point, not something the project tests:</p>
 <h3 id="this-ryll-binary-was-built-without-the-rdp-feature"><code>this ryll binary was built without the rdp feature</code><a class="headerlink" href="#this-ryll-binary-was-built-without-the-rdp-feature" title="Permanent link">&para;</a></h3>
 <p>The binary has no <code>--rdp</code>. See <a href="#getting-a-binary">Getting a binary</a>.</p>
 <h3 id="the-launch-fails-naming-the-port">The launch fails naming the port<a class="headerlink" href="#the-launch-fails-naming-the-port" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code>starting the RDP server: binding 127.0.0.1:3389: ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>starting the RDP server: binding 127.0.0.1:3389: ...
 </code></pre></div>
 <p>You named a port with <code>--rdp-port</code> and something else is listening on it.
 Pick another, or give <code>0</code> for any free one. Without <code>--rdp-port</code> this cannot
 happen on 3389: ryll moves to an ephemeral port and prints it.</p>
 <h3 id="the-launch-fails-naming-the-certificate">The launch fails naming the certificate<a class="headerlink" href="#the-launch-fails-naming-the-certificate" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code>loading the RDP TLS identity from "cert.pem" and "key.pem": ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>loading the RDP TLS identity from "cert.pem" and "key.pem": ...
 </code></pre></div>
 <p>The files could not be read or parsed. Check the permissions of the user ryll
 runs as, and that they are PEM. <code>the RDP TLS certificate and key are unusable
 or do not match</code> means the key is not the certificate's.</p>
 <h3 id="the-client-connects-and-is-refused">The client connects and is refused<a class="headerlink" href="#the-client-connects-and-is-refused" title="Permanent link">&para;</a></h3>
 <p>ryll logs a warning, with the username but never the password:</p>
-<div class="highlight"><pre><span></span><code>RDP client presented wrong credentials
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>RDP client presented wrong credentials
 </code></pre></div>
 <p>Check the username, the password (case sensitive) and, if the client insists
 on NLA, whether the server was started with <code>--rdp-security nla</code>.</p>
@@ -16979,7 +16979,7 @@ whole class of problem.</p>
 <a href="https://github.com/shakenfist/ryll/issues/604">issue 604</a>.</p>
 <h3 id="the-client-shows-a-darkened-frame">The client shows a darkened frame<a class="headerlink" href="#the-client-shows-a-darkened-frame" title="Permanent link">&para;</a></h3>
 <p>The SPICE connection was lost, and ryll is retrying. The log says so:</p>
-<div class="highlight"><pre><span></span><code>rdp: reconnecting to SPICE in 4s (retry 2 of 3)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>rdp: reconnecting to SPICE in 4s (retry 2 of 3)
 </code></pre></div>
 <p>If the retries fail, ryll exits and logs why: <code>rdp: not reconnecting to SPICE:
 ...</code>.</p>

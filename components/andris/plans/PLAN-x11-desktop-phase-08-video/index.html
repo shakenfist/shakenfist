@@ -16309,10 +16309,10 @@ openh264-rs 0.9.8, xrdp devel, gnome-remote-desktop).</p>
     - without <code>nasm</code> the assembly is silently skipped;
     - andris's devcontainer image has no nasm
       (<code>.devcontainer/Dockerfile:9-13</code>).</p>
-<div class="highlight"><pre><span></span><code>Measured in that image for a 1080p screen-content frame, including
-the BGRA to I420 conversion: about 25 ms without nasm and 10.5 ms
-with it. Both images are built through `make`, so CI follows the
-image. The cold build takes about 8 s.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Measured in that image for a 1080p screen-content frame, including
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>the BGRA to I420 conversion: about 25 ms without nasm and 10.5 ms
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>with it. Both images are built through `make`, so CI follows the
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>image. The cold build takes about 8 s.
 </code></pre></div>
 <ol>
 <li>

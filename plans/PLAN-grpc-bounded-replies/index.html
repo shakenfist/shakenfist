@@ -16667,25 +16667,25 @@ been corrected to say so.</p>
 </ul>
 <p>Three details of how it landed matter to phases 0 and 3, because they
   answer by precedent what Q1 was going to decide:</p>
-<div class="highlight"><pre><span></span><code>- **Keyset, not `OFFSET`.** `_direct_get_objects_by_state_page()`
-  (`mariadb.py:5335`) filters `object_uuid &gt; after_uuid`, orders by
-  `object_uuid` and takes `LIMIT page_size + 1`, so more-available
-  is known without a second count (`:5364-5370`).
-- **The loop lives in the caller, not the client wrapper.**
-  `get_objects_by_state()` is untouched and still unbounded; a
-  separate `get_objects_by_state_page()` (`:5898`) sits beside it
-  and refuses `page_size &lt; 1` with a `ValueError` naming the
-  unbounded accessor. So the watchdog arithmetic was never
-  disturbed, and the cursor is a per-type dict in the cluster
-  daemon (`scheduled_tasks.py:1879-1890`).
-- **A mixed-version rule this plan never asked for.** An
-  sf-database too old to know the paging fields drops them and
-  answers with every match in no order, so a reply longer than
-  `page_size` is returned **whole with `more_available=False`**
-  rather than trimmed, because trimming an unordered list would
-  hand the caller a cursor that skips arbitrary rows
-  (`mariadb.py:5566-5574`, `:5589-5593`). Phase 3 needs the same
-  answer for whatever it bounds.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>- **Keyset, not `OFFSET`.** `_direct_get_objects_by_state_page()`
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  (`mariadb.py:5335`) filters `object_uuid &gt; after_uuid`, orders by
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  `object_uuid` and takes `LIMIT page_size + 1`, so more-available
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>  is known without a second count (`:5364-5370`).
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>- **The loop lives in the caller, not the client wrapper.**
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>  `get_objects_by_state()` is untouched and still unbounded; a
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>  separate `get_objects_by_state_page()` (`:5898`) sits beside it
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>  and refuses `page_size &lt; 1` with a `ValueError` naming the
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>  unbounded accessor. So the watchdog arithmetic was never
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>  disturbed, and the cursor is a per-type dict in the cluster
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>  daemon (`scheduled_tasks.py:1879-1890`).
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>- **A mixed-version rule this plan never asked for.** An
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>  sf-database too old to know the paging fields drops them and
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>  answers with every match in no order, so a reply longer than
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>  `page_size` is returned **whole with `more_available=False`**
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>  rather than trimmed, because trimming an unordered list would
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>  hand the caller a cursor that skips arbitrary rows
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>  (`mariadb.py:5566-5574`, `:5589-5593`). Phase 3 needs the same
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>  answer for whatever it bounds.
 </code></pre></div>
 <ul>
 <li><strong><a href="https://github.com/shakenfist/shakenfist/blob/19184fc897cd034c63111ede892afcd58bc19a19/docs/plans/PLAN-eventlog-direct-mariadb.md"><code>PLAN-eventlog-direct-mariadb</code></a> (retired) is complete

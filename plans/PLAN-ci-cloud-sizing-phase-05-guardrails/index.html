@@ -16314,7 +16314,7 @@ the worked precedent.</p>
 plan asks for, and D7 uses it as the phase boundary.</p>
 <h3 id="f5-the-actions-repo-defends-against-version-skew-by-grepping">F5 -- The actions repo defends against version skew by grepping<a class="headerlink" href="#f5-the-actions-repo-defends-against-version-skew-by-grepping" title="Permanent link">&para;</a></h3>
 <p><code>ci_headroom_collect.sh:299</code> reads</p>
-<div class="highlight"><pre><span></span><code>if [ -s "${waits}" ] &amp;&amp; grep -q -- '--waits' "${report}" 2&gt;/dev/null; then
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>if [ -s "${waits}" ] &amp;&amp; grep -q -- '--waits' "${report}" 2&gt;/dev/null; then
 </code></pre></div>
 <p>because "the report comes from the triggering component ref and may
 predate <code>--waits</code>". The report tool is checked out at the pull

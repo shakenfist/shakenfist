@@ -17248,7 +17248,7 @@ copy lives in shakenfist/development at
 it reads its <code>$RANGE</code> from the <code>Merged</code> column, so a plan
 without one cannot be audited once its phases have merged.</p>
 <p>The column goes in the master plan's Execution table, last:</p>
-<div class="highlight"><pre><span></span><code>| Phase | Plan | Status | Merged |
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>| Phase | Plan | Status | Merged |
 </code></pre></div>
 <p><code>tools/check-plan-status.py</code> reads the <code>Status</code> column by
 name rather than by position, so a <code>Merged</code> column added

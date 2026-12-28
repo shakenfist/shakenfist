@@ -17181,399 +17181,399 @@ generated <code>DESCRIPTOR = ...</code> lines.</p>
 range.</p>
 <h4 id="72187d2ff">72187d2ff<a class="headerlink" href="#72187d2ff" title="Permanent link">&para;</a></h4>
 <p><code>git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>2735:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
-3501:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16shakenfist_enums.proto\x12\x [...]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>2735:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>3501:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16shakenfist_enums.proto\x12\x [...]
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>no output
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>no output
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>5430:+        for data in mariadb.get_all_trusted_issuers():
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>5430:+        for data in mariadb.get_all_trusted_issuers():
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>no output
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>no output
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 53 files changed, 5223 insertions(+), 364 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a> 53 files changed, 5223 insertions(+), 364 deletions(-)
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>87
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>87
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>docs/developer_guide/authentication.md
-docs/glossary.md
-docs/operator_guide/authentication.md
-docs/plans/PLAN-auth-federation-phase-02-key-objects.md
-docs/plans/PLAN-auth-federation-phase-03-exchange.md
-docs/plans/PLAN-auth-federation.md
-docs/plans/index.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>docs/developer_guide/authentication.md
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>docs/glossary.md
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>docs/operator_guide/authentication.md
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>docs/plans/PLAN-auth-federation-phase-02-key-objects.md
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>docs/plans/PLAN-auth-federation-phase-03-exchange.md
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>docs/plans/PLAN-auth-federation.md
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>docs/plans/index.md
 </code></pre></div>
 <p><code>git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>no output
 </code></pre></div>
 <h4 id="c64269e63">c64269e63<a class="headerlink" href="#c64269e63" title="Permanent link">&para;</a></h4>
 <p><code>git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>5061:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>5061:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>no output
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>no output
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>no output
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>no output
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>9567:+            except Exception as e:      # noqa: BLE001 - reported below
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>9567:+            except Exception as e:      # noqa: BLE001 - reported below
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 57 files changed, 12380 insertions(+), 351 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a> 57 files changed, 12380 insertions(+), 351 deletions(-)
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>311
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>311
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>AGENTS.md
-ARCHITECTURE.md
-docs/developer_guide/api_reference/artifacts.md
-docs/developer_guide/api_reference/authentication.md
-docs/developer_guide/authentication.md
-docs/developer_guide/state_machine.md
-docs/glossary.md
-docs/operator_guide/authentication.md
-docs/operator_guide/database.md
-docs/plans/PLAN-auth-federation-phase-03-exchange.md
-docs/plans/PLAN-auth-federation.md
-docs/plans/index.md
-docs/release_notes/v07-v08.md
-docs/user_guide/objects.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>AGENTS.md
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>ARCHITECTURE.md
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>docs/developer_guide/api_reference/artifacts.md
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>docs/developer_guide/api_reference/authentication.md
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>docs/developer_guide/authentication.md
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>docs/developer_guide/state_machine.md
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>docs/glossary.md
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>docs/operator_guide/authentication.md
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a>docs/operator_guide/database.md
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a>docs/plans/PLAN-auth-federation-phase-03-exchange.md
+<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a>docs/plans/PLAN-auth-federation.md
+<a id="__codelineno-18-12" name="__codelineno-18-12" href="#__codelineno-18-12"></a>docs/plans/index.md
+<a id="__codelineno-18-13" name="__codelineno-18-13" href="#__codelineno-18-13"></a>docs/release_notes/v07-v08.md
+<a id="__codelineno-18-14" name="__codelineno-18-14" href="#__codelineno-18-14"></a>docs/user_guide/objects.md
 </code></pre></div>
 <p><code>git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>no output
 </code></pre></div>
 <h4 id="1e7a167ea">1e7a167ea<a class="headerlink" href="#1e7a167ea" title="Permanent link">&para;</a></h4>
 <p><code>git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>no output
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>no output
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>no output
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>no output
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>no output
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>no output
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 28 files changed, 2234 insertions(+), 150 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a> 28 files changed, 2234 insertions(+), 150 deletions(-)
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>60
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>60
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>AGENTS.md
-ARCHITECTURE.md
-docs/operator_guide/authentication.md
-docs/plans/PLAN-auth-federation-phase-03-exchange.md
-docs/release_notes/v07-v08.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>AGENTS.md
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>ARCHITECTURE.md
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>docs/operator_guide/authentication.md
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a>docs/plans/PLAN-auth-federation-phase-03-exchange.md
+<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a>docs/release_notes/v07-v08.md
 </code></pre></div>
 <p><code>git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>no output
 </code></pre></div>
 <h4 id="d884dd56c1">d884dd56c1<a class="headerlink" href="#d884dd56c1" title="Permanent link">&para;</a></h4>
 <p><code>git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>1669:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>1669:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>no output
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>no output
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>no output
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>no output
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>no output
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 33 files changed, 5705 insertions(+), 376 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a> 33 files changed, 5705 insertions(+), 376 deletions(-)
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>106
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>106
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>docs/developer_guide/api_reference/authentication.md
-docs/developer_guide/authentication.md
-docs/glossary.md
-docs/operator_guide/authentication.md
-docs/operator_guide/database.md
-docs/plans/PLAN-oidc-authentication-phase-03-discovery.md
-docs/plans/PLAN-oidc-authentication.md
-docs/plans/index.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>docs/developer_guide/api_reference/authentication.md
+<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a>docs/developer_guide/authentication.md
+<a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a>docs/glossary.md
+<a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a>docs/operator_guide/authentication.md
+<a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a>docs/operator_guide/database.md
+<a id="__codelineno-38-6" name="__codelineno-38-6" href="#__codelineno-38-6"></a>docs/plans/PLAN-oidc-authentication-phase-03-discovery.md
+<a id="__codelineno-38-7" name="__codelineno-38-7" href="#__codelineno-38-7"></a>docs/plans/PLAN-oidc-authentication.md
+<a id="__codelineno-38-8" name="__codelineno-38-8" href="#__codelineno-38-8"></a>docs/plans/index.md
 </code></pre></div>
 <p><code>git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>no output
 </code></pre></div>
 <h4 id="666cff3d9a">666cff3d9a<a class="headerlink" href="#666cff3d9a" title="Permanent link">&para;</a></h4>
 <p><code>git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>1357:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>1357:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>no output
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a>no output
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>no output
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>no output
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>2280:+                side_effect=self.mock_mariadb._mariadb_get_mapping_rule_attributes  # noqa: E5 [...]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a>2280:+                side_effect=self.mock_mariadb._mariadb_get_mapping_rule_attributes  # noqa: E5 [...]
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 30 files changed, 4391 insertions(+), 290 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a> 30 files changed, 4391 insertions(+), 290 deletions(-)
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>115
+<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>115
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>docs/developer_guide/api_reference/authentication.md
-docs/developer_guide/authentication.md
-docs/glossary.md
-docs/operator_guide/authentication.md
-docs/plans/PLAN-oidc-authentication-phase-03-discovery.md
-docs/plans/PLAN-oidc-authentication-phase-04-credential-set.md
-docs/plans/PLAN-oidc-authentication.md
-docs/plans/index.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>docs/developer_guide/api_reference/authentication.md
+<a id="__codelineno-48-2" name="__codelineno-48-2" href="#__codelineno-48-2"></a>docs/developer_guide/authentication.md
+<a id="__codelineno-48-3" name="__codelineno-48-3" href="#__codelineno-48-3"></a>docs/glossary.md
+<a id="__codelineno-48-4" name="__codelineno-48-4" href="#__codelineno-48-4"></a>docs/operator_guide/authentication.md
+<a id="__codelineno-48-5" name="__codelineno-48-5" href="#__codelineno-48-5"></a>docs/plans/PLAN-oidc-authentication-phase-03-discovery.md
+<a id="__codelineno-48-6" name="__codelineno-48-6" href="#__codelineno-48-6"></a>docs/plans/PLAN-oidc-authentication-phase-04-credential-set.md
+<a id="__codelineno-48-7" name="__codelineno-48-7" href="#__codelineno-48-7"></a>docs/plans/PLAN-oidc-authentication.md
+<a id="__codelineno-48-8" name="__codelineno-48-8" href="#__codelineno-48-8"></a>docs/plans/index.md
 </code></pre></div>
 <p><code>git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>no output
 </code></pre></div>
 <h4 id="e37a8f8931">e37a8f8931<a class="headerlink" href="#e37a8f8931" title="Permanent link">&para;</a></h4>
 <p><code>git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>no output
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>no output
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>no output
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>no output
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>no output
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>no output
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 13 files changed, 1375 insertions(+), 68 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a> 13 files changed, 1375 insertions(+), 68 deletions(-)
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>22
+<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>22
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>docs/developer_guide/api_reference/authentication.md
-docs/developer_guide/authentication.md
-docs/operator_guide/authentication.md
-docs/plans/PLAN-oidc-authentication-phase-06-key-metadata.md
-docs/plans/PLAN-oidc-authentication.md
-docs/plans/index.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>docs/developer_guide/api_reference/authentication.md
+<a id="__codelineno-58-2" name="__codelineno-58-2" href="#__codelineno-58-2"></a>docs/developer_guide/authentication.md
+<a id="__codelineno-58-3" name="__codelineno-58-3" href="#__codelineno-58-3"></a>docs/operator_guide/authentication.md
+<a id="__codelineno-58-4" name="__codelineno-58-4" href="#__codelineno-58-4"></a>docs/plans/PLAN-oidc-authentication-phase-06-key-metadata.md
+<a id="__codelineno-58-5" name="__codelineno-58-5" href="#__codelineno-58-5"></a>docs/plans/PLAN-oidc-authentication.md
+<a id="__codelineno-58-6" name="__codelineno-58-6" href="#__codelineno-58-6"></a>docs/plans/index.md
 </code></pre></div>
 <p><code>git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>no output
 </code></pre></div>
 <h4 id="683b591c6b">683b591c6b<a class="headerlink" href="#683b591c6b" title="Permanent link">&para;</a></h4>
 <p><code>git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>no output
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>no output
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>no output
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>no output
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>no output
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>no output
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 9 files changed, 365 insertions(+), 54 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a> 9 files changed, 365 insertions(+), 54 deletions(-)
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>4
+<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>4
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>docs/developer_guide/api_reference/authentication.md
-docs/developer_guide/ci_api_coverage.md
-docs/operator_guide/authentication.md
-docs/plans/PLAN-oidc-authentication-phase-06-key-metadata.md
-docs/release_notes/v07-v08.md
-docs/user_guide/authentication.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a>docs/developer_guide/api_reference/authentication.md
+<a id="__codelineno-68-2" name="__codelineno-68-2" href="#__codelineno-68-2"></a>docs/developer_guide/ci_api_coverage.md
+<a id="__codelineno-68-3" name="__codelineno-68-3" href="#__codelineno-68-3"></a>docs/operator_guide/authentication.md
+<a id="__codelineno-68-4" name="__codelineno-68-4" href="#__codelineno-68-4"></a>docs/plans/PLAN-oidc-authentication-phase-06-key-metadata.md
+<a id="__codelineno-68-5" name="__codelineno-68-5" href="#__codelineno-68-5"></a>docs/release_notes/v07-v08.md
+<a id="__codelineno-68-6" name="__codelineno-68-6" href="#__codelineno-68-6"></a>docs/user_guide/authentication.md
 </code></pre></div>
 <p><code>git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-69-1" name="__codelineno-69-1" href="#__codelineno-69-1"></a>no output
 </code></pre></div>
 <h4 id="25c09b60ae">25c09b60ae<a class="headerlink" href="#25c09b60ae" title="Permanent link">&para;</a></h4>
 <p><code>git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-70-1" name="__codelineno-70-1" href="#__codelineno-70-1"></a>no output
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>713:+        print('  stage %s' % component)
-781:+    print('wrote %s' % path)
-812:+    print('  issuer      %s' % document['issuer'])
-813:+    print('  endpoints   %s' % ', '.join(
-815:+    print('  claims      %s' % ', '.join(sorted(claims)))
-816:+    print('  groups      %s' % json.dumps(claims['groups']))
-833:+            print('IDP_LAB_CAPTURE_%s is not set. Run capture-fixtures.sh '
-839:+        print('Capturing %s.' % provider)
-843:+            print('%s: %s' % (provider, e), file=sys.stderr)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-71-1" name="__codelineno-71-1" href="#__codelineno-71-1"></a>713:+        print('  stage %s' % component)
+<a id="__codelineno-71-2" name="__codelineno-71-2" href="#__codelineno-71-2"></a>781:+    print('wrote %s' % path)
+<a id="__codelineno-71-3" name="__codelineno-71-3" href="#__codelineno-71-3"></a>812:+    print('  issuer      %s' % document['issuer'])
+<a id="__codelineno-71-4" name="__codelineno-71-4" href="#__codelineno-71-4"></a>813:+    print('  endpoints   %s' % ', '.join(
+<a id="__codelineno-71-5" name="__codelineno-71-5" href="#__codelineno-71-5"></a>815:+    print('  claims      %s' % ', '.join(sorted(claims)))
+<a id="__codelineno-71-6" name="__codelineno-71-6" href="#__codelineno-71-6"></a>816:+    print('  groups      %s' % json.dumps(claims['groups']))
+<a id="__codelineno-71-7" name="__codelineno-71-7" href="#__codelineno-71-7"></a>833:+            print('IDP_LAB_CAPTURE_%s is not set. Run capture-fixtures.sh '
+<a id="__codelineno-71-8" name="__codelineno-71-8" href="#__codelineno-71-8"></a>839:+        print('Capturing %s.' % provider)
+<a id="__codelineno-71-9" name="__codelineno-71-9" href="#__codelineno-71-9"></a>843:+            print('%s: %s' % (provider, e), file=sys.stderr)
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-72-1" name="__codelineno-72-1" href="#__codelineno-72-1"></a>no output
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-73-1" name="__codelineno-73-1" href="#__codelineno-73-1"></a>no output
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-74-1" name="__codelineno-74-1" href="#__codelineno-74-1"></a>no output
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-75-1" name="__codelineno-75-1" href="#__codelineno-75-1"></a>no output
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 25 files changed, 4854 insertions(+), 62 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-76-1" name="__codelineno-76-1" href="#__codelineno-76-1"></a> 25 files changed, 4854 insertions(+), 62 deletions(-)
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>13
+<div class="highlight"><pre><span></span><code><a id="__codelineno-77-1" name="__codelineno-77-1" href="#__codelineno-77-1"></a>13
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>docs/developer_guide/api_reference/authentication.md
-docs/developer_guide/authentication.md
-docs/operator_guide/authentication.md
-docs/plans/PLAN-oidc-authentication-phase-08-worked-examples.md
-docs/plans/PLAN-oidc-authentication.md
-docs/plans/index.md
-docs/user_guide/authentication.md
-tools/idp-lab/README.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-78-1" name="__codelineno-78-1" href="#__codelineno-78-1"></a>docs/developer_guide/api_reference/authentication.md
+<a id="__codelineno-78-2" name="__codelineno-78-2" href="#__codelineno-78-2"></a>docs/developer_guide/authentication.md
+<a id="__codelineno-78-3" name="__codelineno-78-3" href="#__codelineno-78-3"></a>docs/operator_guide/authentication.md
+<a id="__codelineno-78-4" name="__codelineno-78-4" href="#__codelineno-78-4"></a>docs/plans/PLAN-oidc-authentication-phase-08-worked-examples.md
+<a id="__codelineno-78-5" name="__codelineno-78-5" href="#__codelineno-78-5"></a>docs/plans/PLAN-oidc-authentication.md
+<a id="__codelineno-78-6" name="__codelineno-78-6" href="#__codelineno-78-6"></a>docs/plans/index.md
+<a id="__codelineno-78-7" name="__codelineno-78-7" href="#__codelineno-78-7"></a>docs/user_guide/authentication.md
+<a id="__codelineno-78-8" name="__codelineno-78-8" href="#__codelineno-78-8"></a>tools/idp-lab/README.md
 </code></pre></div>
 <p><code>git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-79-1" name="__codelineno-79-1" href="#__codelineno-79-1"></a>no output
 </code></pre></div>
 <h4 id="d8af94878a">d8af94878a<a class="headerlink" href="#d8af94878a" title="Permanent link">&para;</a></h4>
 <p><code>git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-80-1" name="__codelineno-80-1" href="#__codelineno-80-1"></a>no output
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>1984:+    print('home=/home/debian')
-1985:+    print('ca=%s' % os.environ.get('SF_SEAM_CA', 'yes'))
-1997:+    print(201)
-3416:+    print('wrote %s' % path)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-81-1" name="__codelineno-81-1" href="#__codelineno-81-1"></a>1984:+    print('home=/home/debian')
+<a id="__codelineno-81-2" name="__codelineno-81-2" href="#__codelineno-81-2"></a>1985:+    print('ca=%s' % os.environ.get('SF_SEAM_CA', 'yes'))
+<a id="__codelineno-81-3" name="__codelineno-81-3" href="#__codelineno-81-3"></a>1997:+    print(201)
+<a id="__codelineno-81-4" name="__codelineno-81-4" href="#__codelineno-81-4"></a>3416:+    print('wrote %s' % path)
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-82-1" name="__codelineno-82-1" href="#__codelineno-82-1"></a>no output
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-83-1" name="__codelineno-83-1" href="#__codelineno-83-1"></a>no output
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-84-1" name="__codelineno-84-1" href="#__codelineno-84-1"></a>no output
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-85-1" name="__codelineno-85-1" href="#__codelineno-85-1"></a>no output
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 16 files changed, 5471 insertions(+), 20 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-86-1" name="__codelineno-86-1" href="#__codelineno-86-1"></a> 16 files changed, 5471 insertions(+), 20 deletions(-)
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>62
+<div class="highlight"><pre><span></span><code><a id="__codelineno-87-1" name="__codelineno-87-1" href="#__codelineno-87-1"></a>62
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>docs/developer_guide/ci.md
-docs/plans/PLAN-oidc-authentication-phase-09-functional-idp.md
-docs/plans/PLAN-oidc-authentication.md
-docs/plans/index.md
-tools/idp-lab/README.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-88-1" name="__codelineno-88-1" href="#__codelineno-88-1"></a>docs/developer_guide/ci.md
+<a id="__codelineno-88-2" name="__codelineno-88-2" href="#__codelineno-88-2"></a>docs/plans/PLAN-oidc-authentication-phase-09-functional-idp.md
+<a id="__codelineno-88-3" name="__codelineno-88-3" href="#__codelineno-88-3"></a>docs/plans/PLAN-oidc-authentication.md
+<a id="__codelineno-88-4" name="__codelineno-88-4" href="#__codelineno-88-4"></a>docs/plans/index.md
+<a id="__codelineno-88-5" name="__codelineno-88-5" href="#__codelineno-88-5"></a>tools/idp-lab/README.md
 </code></pre></div>
 <p><code>git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>1036:+        completed = subprocess.run(
-1037:+            [self.sf_client] + args, stdin=subprocess.DEVNULL,
-1038:+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-1142:+            proc = subprocess.Popen(
-1145:+                stdin=subprocess.DEVNULL, stdout=out,
-1146:+                stderr=subprocess.PIPE, text=True, close_fds=True,
-2077:+        return subprocess.run(
+<div class="highlight"><pre><span></span><code><a id="__codelineno-89-1" name="__codelineno-89-1" href="#__codelineno-89-1"></a>1036:+        completed = subprocess.run(
+<a id="__codelineno-89-2" name="__codelineno-89-2" href="#__codelineno-89-2"></a>1037:+            [self.sf_client] + args, stdin=subprocess.DEVNULL,
+<a id="__codelineno-89-3" name="__codelineno-89-3" href="#__codelineno-89-3"></a>1038:+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+<a id="__codelineno-89-4" name="__codelineno-89-4" href="#__codelineno-89-4"></a>1142:+            proc = subprocess.Popen(
+<a id="__codelineno-89-5" name="__codelineno-89-5" href="#__codelineno-89-5"></a>1145:+                stdin=subprocess.DEVNULL, stdout=out,
+<a id="__codelineno-89-6" name="__codelineno-89-6" href="#__codelineno-89-6"></a>1146:+                stderr=subprocess.PIPE, text=True, close_fds=True,
+<a id="__codelineno-89-7" name="__codelineno-89-7" href="#__codelineno-89-7"></a>2077:+        return subprocess.run(
 </code></pre></div>
 <h4 id="d483e3bce8">d483e3bce8<a class="headerlink" href="#d483e3bce8" title="Permanent link">&para;</a></h4>
 <p><code>git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+[^+].{120,}'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-90-1" name="__codelineno-90-1" href="#__codelineno-90-1"></a>no output
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+[^+].*\bprint\('</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-91-1" name="__codelineno-91-1" href="#__codelineno-91-1"></a>no output
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+[^+].*\betcd\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-92-1" name="__codelineno-92-1" href="#__codelineno-92-1"></a>no output
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-93-1" name="__codelineno-93-1" href="#__codelineno-93-1"></a>no output
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-94-1" name="__codelineno-94-1" href="#__codelineno-94-1"></a>no output
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-95-1" name="__codelineno-95-1" href="#__codelineno-95-1"></a>no output
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 --stat | tail -1</code></p>
-<div class="highlight"><pre><span></span><code> 2 files changed, 72 insertions(+), 2 deletions(-)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-96-1" name="__codelineno-96-1" href="#__codelineno-96-1"></a> 2 files changed, 72 insertions(+), 2 deletions(-)
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -cE '^\+\s*def test_'</code></p>
-<div class="highlight"><pre><span></span><code>1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-97-1" name="__codelineno-97-1" href="#__codelineno-97-1"></a>1
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 --name-only -- 'docs/*' '*.md'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-98-1" name="__codelineno-98-1" href="#__codelineno-98-1"></a>no output
 </code></pre></div>
 <p><code>git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'</code></p>
-<div class="highlight"><pre><span></span><code>no output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>no output
 </code></pre></div>
 <h4 id="f4-check-for-2bbe472eff">F4 check for 2bbe472eff<a class="headerlink" href="#f4-check-for-2bbe472eff" title="Permanent link">&para;</a></h4>
 <p><code>git rev-list --parents -n1 2bbe472eff</code>:</p>
-<div class="highlight"><pre><span></span><code>2bbe472eff14307685f6409d35d3b618f1b38d90 ef04649484e34bb273da4dc0b89d53d53272d73d d05f19f90d39bae4c46d4b624b18d3d216ed652e
+<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>2bbe472eff14307685f6409d35d3b618f1b38d90 ef04649484e34bb273da4dc0b89d53d53272d73d d05f19f90d39bae4c46d4b624b18d3d216ed652e
 </code></pre></div>
 <p>Two parents beyond the commit itself, so it is a merge.</p>
 <p><code>git diff --name-only 2bbe472eff^1 2bbe472eff</code>:</p>
-<div class="highlight"><pre><span></span><code>docs/plans/PLAN-oidc-authentication-phase-00-decisions.md
-docs/plans/PLAN-oidc-authentication.md
-docs/plans/index.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-101-1" name="__codelineno-101-1" href="#__codelineno-101-1"></a>docs/plans/PLAN-oidc-authentication-phase-00-decisions.md
+<a id="__codelineno-101-2" name="__codelineno-101-2" href="#__codelineno-101-2"></a>docs/plans/PLAN-oidc-authentication.md
+<a id="__codelineno-101-3" name="__codelineno-101-3" href="#__codelineno-101-3"></a>docs/plans/index.md
 </code></pre></div>
 <p>Nothing outside <code>docs/plans/</code>. F4 holds.</p>
 <h4 id="1bd5d3c">1bd5d3c<a class="headerlink" href="#1bd5d3c" title="Permanent link">&para;</a></h4>
@@ -17630,7 +17630,7 @@ The other suppression is <code># noqa: BLE001 - reported below</code> in
 managing session before being recorded, and one was narrowed on review.</p>
 <p><strong>10c-1 -- the <code>nopushdown</code> reason at <code>trusted_issuer.py:504</code> is not
 enforced.</strong> Advisory, live, from <code>72187d2ff</code>. The line is</p>
-<div class="highlight"><pre><span></span><code>for data in mariadb.get_all_trusted_issuers():  # nopushdown: as above
+<div class="highlight"><pre><span></span><code><a id="__codelineno-102-1" name="__codelineno-102-1" href="#__codelineno-102-1"></a>for data in mariadb.get_all_trusted_issuers():  # nopushdown: as above
 </code></pre></div>
 <p>and the comment above it says issuers are cluster level, one per
 identity provider, so a full listing is both correct and cheap. The
@@ -18083,9 +18083,9 @@ but flagged that it could not verify the cooldown's semantics: the host
 carries PyJWT 2.10.1, which predates the cooldown entirely. The pinned
 2.15.1 is in the tox environment, and reading it settles the question
 against the trade. In <code>PyJWKClient.get_signing_key</code>:</p>
-<div class="highlight"><pre><span></span><code>if not cooling_down:
-    signing_keys = self.get_signing_keys(refresh=True)
-    self._last_successful_fetch = time.monotonic()
+<div class="highlight"><pre><span></span><code><a id="__codelineno-103-1" name="__codelineno-103-1" href="#__codelineno-103-1"></a>if not cooling_down:
+<a id="__codelineno-103-2" name="__codelineno-103-2" href="#__codelineno-103-2"></a>    signing_keys = self.get_signing_keys(refresh=True)
+<a id="__codelineno-103-3" name="__codelineno-103-3" href="#__codelineno-103-3"></a>    self._last_successful_fetch = time.monotonic()
 </code></pre></div>
 <p>The timestamp is assigned <strong>after</strong> the refresh, so a fetch that raises
 never records one, <code>cooling_down</code> stays false, and the next request with
@@ -18621,9 +18621,9 @@ never reached its own assertion.</strong> Advisory, live, from <code>d8af94878a<
 found by the managing session, not by a step. Run <code>46299313262</code> is the
 first dispatch of phase 9's lane to reach the provider step, and it
 exposed this immediately:</p>
-<div class="highlight"><pre><span></span><code>RequestMalformedException: ('API request failed', 'PUT',
-    '.../auth/issuers/ci-idp-ieayecix', 400,
-    '{"error": "name: not declared by this endpoint", "status": 400}')
+<div class="highlight"><pre><span></span><code><a id="__codelineno-104-1" name="__codelineno-104-1" href="#__codelineno-104-1"></a>RequestMalformedException: ('API request failed', 'PUT',
+<a id="__codelineno-104-2" name="__codelineno-104-2" href="#__codelineno-104-2"></a>    '.../auth/issuers/ci-idp-ieayecix', 400,
+<a id="__codelineno-104-3" name="__codelineno-104-3" href="#__codelineno-104-3"></a>    '{"error": "name: not declared by this endpoint", "status": 400}')
 </code></pre></div>
 <p><code>_issuer_body()</code> in
 <code>shakenfist/deploy/shakenfist_ci/cluster_ci_tests/test_oidc_login.py</code>

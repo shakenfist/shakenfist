@@ -16114,7 +16114,7 @@ minute.</p>
 <p>With paging, the sweep holds at most a page per type in memory, so
 phase 1's <code>cluster_deleted_object_queue_depth</code> no longer measures the
 backlog. Replace it with</p>
-<div class="highlight"><pre><span></span><code>cluster_deleted_object_backlog{object_type}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>cluster_deleted_object_backlog{object_type}
 </code></pre></div>
 <p>set by a new scheduled job, <code>publish_deleted_object_backlog</code>, every 60
 minutes. For each type it calls a new <code>CountObjectsByState</code> RPC (<code>SELECT
@@ -16215,11 +16215,11 @@ both edit <code>scheduled_tasks.py</code> and its test module. Two agents in one
 tree can also undo each other through pre-commit's stash.</p>
 <h3 id="brief-2a-page-getobjectsbystate-by-primary-key">Brief 2a: page <code>GetObjectsByState</code> by primary key<a class="headerlink" href="#brief-2a-page-getobjectsbystate-by-primary-key" title="Permanent link">&para;</a></h3>
 <p>In <code>protos/database.proto</code>, add to <code>GetObjectsByStateRequest</code>:</p>
-<div class="highlight"><pre><span></span><code>uint32 page_size = 4;   // 0 means unbounded (today's behaviour)
-string after_uuid = 5;  // keyset cursor; '' means from the start
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>uint32 page_size = 4;   // 0 means unbounded (today's behaviour)
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>string after_uuid = 5;  // keyset cursor; '' means from the start
 </code></pre></div>
 <p>and to <code>GetObjectsByStateReply</code>:</p>
-<div class="highlight"><pre><span></span><code>bool more_available = 2;  // set only on a paged reply that stopped early
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>bool more_available = 2;  // set only on a paged reply that stopped early
 </code></pre></div>
 <p>Regenerate with <code>tox -e genprotos</code> and commit the generated files.</p>
 <p>In <code>shakenfist/mariadb.py</code>, beside <code>get_objects_by_state()</code> (<code>:4725</code>):</p>

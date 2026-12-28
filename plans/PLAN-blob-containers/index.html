@@ -16581,22 +16581,22 @@ where a question's own framing turned out to be wrong, that is said.</p>
     existing reaper collect it, and on what timer? A container deleted
     during the copy must not gain an entry afterwards: the entry write has
     to check that the container still exists in the same transaction.</p>
-<div class="highlight"><pre><span></span><code>**Answered by `D15` and `D16`.** The reaper *would* collect an in-flight
-extraction, 300 seconds after `fetched_at`, so the extraction heartbeats
-its member's `last_used` while bytes flow, which is the fix
-`http_fetch()` already carries for the same reason. A failed extraction
-leaves the member in `error` with a reason and unlinks the partial file,
-and the per-blob sweep collects an error blob after `BLOB_ERROR_RETENTION`
-— so no new reaper is needed. The container check is a guarded insert:
-one transaction whose first statement is a guarded `UPDATE` of the
-member's state row, whose second takes a write lock on the container's
-state row with `FOR UPDATE` (a snapshot read would see a container
-another transaction has already deleted), and whose third inserts the
-entry. Two residual windows are named rather than waved at, and the
-queue-latency one was #5182's to close. It is closed, by PR #5188
-(`5cb00491b1`): a blob that is the target of a pending mutating
-operation is no longer reaped
-(`daemons/cluster/main.py:552`, `scheduled_tasks.py:706-733`).
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>**Answered by `D15` and `D16`.** The reaper *would* collect an in-flight
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>extraction, 300 seconds after `fetched_at`, so the extraction heartbeats
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>its member's `last_used` while bytes flow, which is the fix
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>`http_fetch()` already carries for the same reason. A failed extraction
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>leaves the member in `error` with a reason and unlinks the partial file,
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>and the per-blob sweep collects an error blob after `BLOB_ERROR_RETENTION`
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>— so no new reaper is needed. The container check is a guarded insert:
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>one transaction whose first statement is a guarded `UPDATE` of the
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>member's state row, whose second takes a write lock on the container's
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>state row with `FOR UPDATE` (a snapshot read would see a container
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>another transaction has already deleted), and whose third inserts the
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>entry. Two residual windows are named rather than waved at, and the
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>queue-latency one was #5182's to close. It is closed, by PR #5188
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>(`5cb00491b1`): a blob that is the target of a pending mutating
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>operation is no longer reaped
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>(`daemons/cluster/main.py:552`, `scheduled_tasks.py:706-733`).
 </code></pre></div>
 <ol>
 <li>

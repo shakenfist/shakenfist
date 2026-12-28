@@ -16166,11 +16166,11 @@ otherwise:</p>
     - <code>P/messages.rs</code> uses <code>io::Result</code> with a byteorder <code>Cursor</code>;
     - <code>P/reader.rs:125</code> has <code>BoundedReader</code>, which returns
       <code>LinkError</code>.</p>
-<div class="highlight"><pre><span></span><code>Ryll's `AGENTS.md` says parsers of untrusted input use
-`BoundedReader` and ship a fuzz target. None of the six existing
-fuzz targets under `shakenfist-spice-protocol/fuzz/` touches
-`messages.rs`. `tools/fuzz-targets.sh` picks up new targets
-automatically.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Ryll's `AGENTS.md` says parsers of untrusted input use
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>`BoundedReader` and ship a fuzz target. None of the six existing
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>fuzz targets under `shakenfist-spice-protocol/fuzz/` touches
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>`messages.rs`. `tools/fuzz-targets.sh` picks up new targets
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>automatically.
 </code></pre></div>
 <ol>
 <li><strong>Semver policy.</strong> All the shared crates move together at 0.1.7.
@@ -16286,11 +16286,11 @@ automatically.
       client-to-server messages;
     - <code>fuzz_client_bound</code>, for the readers ryll runs on
       server-to-client messages.</p>
-<div class="highlight"><pre><span></span><code>Each dispatches on a selector byte to one reader. If the reader
-accepts the input, the target writes the value back out, reads
-it again and asserts the two values are equal. No new dependency
-is added: ryll uses no proptest, and the fuzz targets cover the
-property.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>Each dispatches on a selector byte to one reader. If the reader
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>accepts the input, the target writes the value back out, reads
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>it again and asserts the two values are equal. No new dependency
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>is added: ryll uses no proptest, and the fuzz targets cover the
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>property.
 </code></pre></div>
 <ol>
 <li><strong><code>logging::message_names</code> does not change.</strong> Every message

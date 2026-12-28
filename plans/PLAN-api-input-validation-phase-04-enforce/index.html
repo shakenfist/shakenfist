@@ -17036,8 +17036,8 @@ stored and read back verbatim, and the namespace was deleted.</p>
 apparatus is hand-verified: an undeclared body key on <code>GET /instances</code>
 in the same second, which <strong>must</strong> still be reported. Reading, 35
 seconds later:</p>
-<div class="highlight"><pre><span></span><code>loki-query '{job="shakenfist"} |= "API request validation finding"' \
-    --tenant sfcbr --since 15m --limit 200
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>loki-query '{job="shakenfist"} |= "API request validation finding"' \
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    --tenant sfcbr --since 15m --limit 200
 </code></pre></div>
 <table>
 <thead>

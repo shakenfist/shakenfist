@@ -18804,7 +18804,7 @@ with the same guarded-<code>UPDATE</code>-first discipline as instance admission
 the new statements compose with placement rather than deadlocking against
 it or dying of ER_CHECKREAD. A create or a grow is guarded, per
 dimension, by</p>
-<div class="highlight"><pre><span></span><code>claimed + limit + GREATEST(0, unclaimed_used - migrated) &lt;= total
+<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>claimed + limit + GREATEST(0, unclaimed_used - migrated) &lt;= total
 </code></pre></div>
 <p>and a rowcount of zero is the refusal. <code>migrated</code> is the namespace's
 existing drawdown being moved onto the claim; it is zero for a grow,
