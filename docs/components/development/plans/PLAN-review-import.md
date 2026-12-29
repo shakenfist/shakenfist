@@ -1883,7 +1883,8 @@ intend to do aligns with that plan.
   alone unless phase 4 shows the queue matters; a per-repository
   cron would break byte-identity for that file. Raised by the
   automated review of #186.
-* **What the retest bot should dispatch.** kerbside's
+* **What the retest bot should dispatch.** *Moot, 2026-12-26: the
+  retest workflow is retired.* kerbside's
   `pr-retest.yml` notes that dispatching `functional-tests.yml` runs
   the merge tier, not the lanes that gate a pull request there.
   Phase 3 makes the target a repository variable; whether the bot

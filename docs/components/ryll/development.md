@@ -521,14 +521,16 @@ functions in the workspace and is linted in ten of those lanes.
 over 1,500 lines from growing silently, and stops a new file crossing
 that line. It never asks for a file to be split: a file listed in
 `tools/source-size-baseline` may stay exactly as long as its entry for
-ever. It counts every tracked file with a source extension (`.rs`,
-`.py`, `.sh`, `.js`, `.css` and the like, wherever it lives), skipping
+ever, and may grow by up to 5% of its entry (truncated) before the
+check fails; the comment-block baseline has no such allowance. It
+counts every tracked file with a source extension (`.rs`, `.py`, `.sh`,
+`.js`, `.css` and the like, wherever it lives), skipping
 the trees listed in `tools/source-size-exclude`, each of which carries
 a comment saying why it is not reviewed here. It runs as a pre-commit
 hook and as the `source size ratchet` CI job (see [CI](/components/ryll/ci/)).
 
-When it fails, the file in question either grew past its baseline
-entry or is new to the list. The choices, in order of preference:
+When it fails, the file in question either grew more than 5% past its
+baseline entry or is new to the list. The choices, in order of preference:
 
 - Put the growth somewhere else — a new module along a seam that
   already exists, not a split at a line number.
@@ -542,12 +544,13 @@ A failure can also arrive with no pull request having grown the file.
 The job runs on `pull_request` and not on `merge_group`, and the merge
 ref a `pull_request` run checks is the one that existed when the run
 started, so two branches that each grow the same file can land a
-combined length nobody approved. `ryll/src/rdp.rs` reached 1,596 lines
-that way: the branch of #919 added three `use` lines to a copy of the
+combined length nobody approved. The 5% band was added for the small
+cases of this. `ryll/src/rdp.rs` reached 1,596 lines that way before it
+existed, and would now pass: the branch of #919 added three `use` lines to a copy of the
 file that was under the threshold and so carried no entry at all,
-while `develop` had meanwhile grown it to its approved 1,593. Raise
-the entry to what the merge produced and say which two changes met
-there. Neither branch is at fault and neither is worth unpicking.
+while `develop` had meanwhile grown it to its approved 1,593. A larger overlap
+still fails: raise the entry to what the merge produced and say which
+two changes met there. Neither branch is at fault and neither is worth unpicking.
 
 Never get under the line by deleting comments or docstrings that
 explain why the code is the way it is. The tool counts lines and
@@ -555,7 +558,9 @@ cannot tell rationale from scaffolding, so a reviewer has to.
 
 When a file shrinks, `python3 -I tools/source-size-ratchet.py
 --update` lowers its entry, or drops it once the file is at or under
-the threshold. `--update` only ever moves the baseline downwards.
+the threshold. `--update` only ever moves the baseline downwards, and
+leaves alone an entry a file has grown past, so the headroom is not
+spent.
 `--init` rewrites the baseline from the current tree and is for
 adoption only.
 

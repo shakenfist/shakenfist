@@ -106,9 +106,9 @@ and a version bump pushed straight to `develop` has no such run.
    prints.
 
 `ci-gate` checks that `functional-tests.yml` succeeded on the tagged
-commit, in its merge queue run. A run started by hand, as
-`pr-retest.yml` does with `workflow_dispatch`, does not count. How the
-gate decides is documented with the action, as
+commit, in its merge queue run. A run started by hand with
+`workflow_dispatch` does not count. How the gate decides is documented with
+the action, as
 [`require-ci-success`](https://github.com/shakenfist/actions/blob/main/docs/actions.md#require-ci-success).
 It has no override. A commit merged around the queue, by an
 administrator bypassing it, cannot be released: tag a later commit

@@ -648,11 +648,13 @@ either, and the argument above applies again with the file as the unit.
 `tools/source-size-ratchet.py` lists every source file longer than
 1,500 lines in
 [`tools/source-size-baseline`](https://github.com/shakenfist/andris/blob/develop/tools/source-size-baseline)
-with its current length. A listed file may stay that long for ever. It
-may not grow, and no new file may cross the line, unless the pull
-request that does it also raises that file's entry by hand -- a
-one-line diff a reviewer cannot scroll past -- and says in its
-description why the file should grow rather than split. Two files are
+with a line count. An entry is a floor with 5% of itself (truncated) as
+headroom above it: a listed file may grow inside that with no edit, and
+the hook passes and prints a note. It may not grow past the headroom,
+and no new file may cross the line, unless the pull request that does
+it also raises or adds that file's entry by hand -- a one-line diff a
+reviewer cannot scroll past -- and says in its description why the file
+should grow rather than split. Two files are
 listed today, `server/agent.rs` and `server/updates/stream.rs`.
 
 Shrinking needs no edit at all: an entry higher than its file is noted
@@ -670,9 +672,9 @@ The same walk ratchets comment blocks against a baseline of their own,
 A comment block is a run of full-line comments with no code line
 between them, and one over 15 lines gets an entry holding two numbers:
 the total length of the file's oversize blocks and the length of its
-longest. Either rising fails, so one block cannot grow by another
-paying for it, and the two fixes are the same two the length pass
-offers -- rewrite the block to the `comment-proportion` rule in
+longest. Either rising fails, with no headroom, so one block cannot grow
+by another paying for it, and the two fixes are the same two the length
+pass offers -- rewrite the block to the `comment-proportion` rule in
 `PUSH-AUDIT.md`, or raise the entry by hand and say why. The pass reads
 configuration the length pass does not, so shell, YAML and TOML are
 measured too; `.css` has no line comment and is not. Its exclude file
@@ -799,8 +801,22 @@ gate for good; do not relax this setting. Approving a fork's workflow
 run is running its code on the fleet, so read the diff, including
 `.github/`, first.
 [`.github/fork-posture.json`](https://github.com/shakenfist/andris/blob/develop/.github/fork-posture.json)
-records the posture (`approval+guards`) for [the fork-guards
-audit](https://github.com/shakenfist/development/blob/main/docs/audits/fork-guards.md).
+records the posture as `both`, which is [the fork-guards
+audit](https://github.com/shakenfist/development/blob/main/docs/audits/fork-guards.md)'s
+word for approval and guards together. Beside it,
+[`.github/fork-exposure.json`](https://github.com/shakenfist/andris/blob/develop/.github/fork-exposure.json)
+says, for each job a fork's `pull_request` event starts, what that job does with the checkout and why. `exposure` is one of
+`NO_CHECKOUT` (no tree reaches the runner), `READS_PR_CODE` (the tree is
+checked out and read as data by tooling that comes from elsewhere) or
+`RUNS_PR_CODE` (something the branch supplies executes). The merge tier
+(`merge-build`, `e2e`, `e2e-kerbside`, `wheel`, and the `can_merge`
+gate over them, which has no checkout) is deliberately out of scope: it
+runs on `merge_group`, unguarded by construction, and the control there
+is reading the diff before enqueueing. Read that file before approving
+an external run: the approval screen names none of those jobs. An entry
+is a sentence somebody wrote, not a verdict anything checks, so a job
+added to a workflow a fork's `pull_request` event starts needs its entry
+written with it. The `issue_comment` lane below is out of scope too.
 
 `pr-retest.yml` and `pr-re-review.yml` are a third lane: they fire on
 `issue_comment`, which anyone can produce on their own pull request.

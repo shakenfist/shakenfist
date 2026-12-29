@@ -183,7 +183,10 @@ but whose extents together do not.
   closer to the base image), except external data file devices
 - An external data file device sits immediately after the image that
   owns it, so the owner's `data_device_idx` is its own index plus one.
-  It is not a backing file, and the next backing file follows it
+  It is not a backing file, and the next backing file follows it. Any
+  image in the chain may own one, not just the top (#806): the index
+  arithmetic is the same at every depth, and the guest's chain reader
+  steps over a slot marked `FLAG_DATA_DEVICE` wherever it sits
 - A VMDK descriptor's extents take no device slot. The descriptor is
   attached as one device whose bytes are its extent files laid end to
   end, so a descriptor with twenty-six extents costs one slot and its
@@ -389,11 +392,13 @@ aligned to the sector size boundary.
 
 ### VHD
 
-VHD stores its footer in the last 512 bytes of the file, but the chain
+VHD stores its footer in the last 512 bytes of the file, and the chain
 reader does not need `actual_size` to find it. `VhdState::init()` reads
 sector 0 first, because a dynamic or differencing VHD carries a footer
-*copy* there, and falls back to the last sector -- located as
-`input_capacity - 1`, from the virtio capacity -- only for a fixed VHD.
+*copy* there, and falls back to the last sector only for a fixed VHD.
+The virtio capacity is the file's length rounded up to a whole sector
+with the padding zeroed, so the footer sits at one of the 512-aligned offsets within that sector;
+the reader finds it with `VhdFooter::parse_last_sector_verified` (#1162).
 So unlike the VMDK arm above, `init_chain_states()` hands this reader no
 `actual_size`; the one the crate computes internally is a local
 `input_capacity * sector_size` bound for range checks, not this field.

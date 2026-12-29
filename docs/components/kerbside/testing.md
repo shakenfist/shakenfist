@@ -252,8 +252,8 @@ what notices a cron GitHub has disabled for repository inactivity.
 
 Both modes publish on moved host ports --
 `KERBSIDE_DEMO_HOST_API_PORT=23002`,
-`KERBSIDE_DEMO_HOST_SPICE_TLS_PORT=15900` and
-`KERBSIDE_DEMO_HOST_SPICE_PLAIN_PORT=15901`, set in the job's `env`.
+`KERBSIDE_DEMO_HOST_SPICE_TLS_PORT=15901` and
+`KERBSIDE_DEMO_HOST_SPICE_PLAIN_PORT=15900`, set in the job's `env`.
 The defaults are what a developer gets locally and are covered there;
 what nothing else covers is a moved port, where a host-side port used
 in place of a container-side one stops working. Inside the container

@@ -10,13 +10,40 @@ This project uses Claude Code-powered GitHub automation for PR management.
 
 ### Bot commands
 
-Comment on a PR with these commands (requires write access):
+Comment on a PR with this command (requires write access):
 
 | Command | Description |
 |---------|-------------|
 | `@shakenfist-bot please re-review` | Request a fresh automated code review |
-| `@shakenfist-bot please retest` | Re-run functional tests without pushing a new commit |
-| `@shakenfist-bot please attempt to fix` | Attempt to fix failing tests |
+
+Re-running a pull request's CI is not self-service from the pull request.
+Anyone with write access can use GitHub's *Re-run failed jobs* on the failed
+run, which reports against the pull request. Maintainers also have *Rerun CI*
+on the private-ci dashboard, which is reachable only from the maintainers'
+own fleet and is offered only where a run has failed. A maintainer with write
+access can also dispatch the functional tests
+on a branch of this repository without pushing a commit:
+
+```bash
+gh workflow run functional-tests.yml --ref <branch>
+```
+
+A dispatched run is not the merge-queue run the release `ci-gate` requires;
+see [releases.md](/components/instar/development/releases/). It reports against the branch, not the pull
+request, so the PR's required checks are unchanged and a red check still
+needs a re-run of the original run or a new commit. It also skips `ci-tooling`, which is gated
+to `pull_request`, so those guards are only re-run by pushing a commit.
+
+Anyone else, including fork contributors, should push an empty commit
+(`git commit --allow-empty`) or ask a maintainer.
+
+The `retest` and `fix` bot commands, and the `test-drift-fix` schedule, were
+retired here on purpose. The nightly matrix files an issue per failed leg,
+so tests that start failing against a fresh instar-testdata are still
+found. Onboarding a new testdata image is now manual (the
+`instar-add-test-image` skill), and nothing reports an image that no test
+covers. A later sync from the shared `ci-review-automation` template should
+not restore the retired lanes.
 
 ### GitHub issues
 
@@ -28,7 +55,6 @@ automatically closed when the PR merges.
 
 - **Automated Review**: same-repository PRs automatically receive code review
   after CI passes, and GitHub issues are created for actionable items
-- **Test Fixing**: On-demand test failure resolution via PR comment
 
 Pull requests from forks are not reviewed automatically. The reviewer runs
 Claude Code with `--dangerously-skip-permissions` on a runner holding a token
@@ -89,94 +115,27 @@ whatever you write. `tools/ci/test-check-workflow-shell.sh`, in
 `ci-tooling`, breaks each property in turn and requires the guard to
 notice.
 
-### Capturing a Claude Code run's output
+### Capturing Claude Code output in unattended runs
 
-An automation that runs `claude -p` captures
-`--output-format stream-json --verbose` and reads the resulting JSONL
-with `tools/ci/claude-result.sh`, rather than `--output-format text`
-or a plain `--output-format json`. Both of the alternatives were
-measured, at CLI 2.1.238, and both lose output:
+`pr-re-review.yml` still runs Claude Code unattended, via
+`shakenfist/actions/review-pr-with-claude`, which implements the output
+parsing; these are the measurements (CLI 2.1.238) it is built on:
 
-- **Plain `json` is written atomically at exit.** A run killed by a
-  job timeout leaves zero bytes on *both* streams, so a failure that
-  ran for hours reports nothing at all, and there is no live output in
-  the CI log while it runs. The line-delimited stream can be piped
-  through `tee`, so the log stays live and a killed run still leaves a
-  usable partial file.
-- **Turn exhaustion carries no text.** When `--max-turns` is hit --
-  the dominant outcome for an unattended run -- `.result` is absent
-  entirely, not null and not empty, `.errors` holds
-  `["Reached maximum number of turns (N)"]`, and stderr is empty, so a
-  fallback to stderr has nothing to fall back to. The assistant text
-  reconstructed from the stream is a superset of what
-  `--output-format text` prints, so a turn-exhausted attempt still
-  reports what Claude actually said.
+- Plain `--output-format json` is written atomically at exit, so a run killed
+  by a job timeout leaves nothing; `--output-format stream-json --verbose`
+  piped through `tee` stays live and leaves a partial file.
+- Turn exhaustion (`--max-turns`) leaves `.result` absent, not empty, with
+  the message in `.errors`; stderr is empty.
+- `.subtype` is not an error signal (an unknown model reports `success` with
+  `is_error: true`); gate on `.is_error` and the exit status. `.modelUsage`
+  is a map whose key can differ from the `.canonicalModel` inside its value.
 
-Two traps in reading the result line:
+### Workspace files outlive the job
 
-- **`.subtype` is not an error signal.** An unknown `--model` reports
-  `"subtype": "success"` alongside `"is_error": true` and
-  `"api_error_status": 404`. Gate on `.is_error` and the process exit
-  status, never on `.subtype`.
-- **`.modelUsage` is a map, and not always of one entry.** A subagent
-  on a different model adds a key; a same-model subagent collapses
-  into the existing one; it can also be `{}`. The helper takes the
-  entry with the greatest `.outputTokens`, and reads the model id from
-  `.canonicalModel` *inside* that value rather than from the map key,
-  because the two differ -- for haiku the key carries a date suffix
-  (`claude-haiku-4-5-20251001`) where `.canonicalModel` does not.
-
-The `Co-Authored-By` trailer these automations commit therefore names
-the model the CLI actually resolved to, derived per run. It emits the
-canonical id verbatim -- `Claude claude-opus-5 (1M context)` -- and
-deliberately does not prettify it to the `Claude Opus 5` form that
-human commits here use. Prettifying needs either a lookup table, which
-is the same staleness the derivation exists to remove, or a mechanical
-de-slugging that mangles a dated id. Three automations once carried
-three *different* hardcoded model names, two of them stale, which is
-what the derivation replaced; only the automations use this path, so
-human-authored commits are unaffected. A run whose stream cannot be
-parsed falls back to an unqualified
-`Co-Authored-By: Claude <noreply@anthropic.com>` rather than guessing.
-
-### An artifact from a workspace that outlives the job
-
-A self-hosted runner keeps its workspace between jobs. `test-drift-fix.yml`
-checks out with `path: instar` and writes its outputs beside that
-checkout, at the workspace root, so actions/checkout's own clean does
-not reach them: every file the run's `Upload artifacts` step collects
-is still there when the next job starts on that runner.
-
-That upload runs with `if: always()`, and most of the steps that write
-those files do not -- they gate on
-`steps.claude_fix.outputs.claude_available`, which is set only when the
-Claude step actually ran. A run that found nothing to fix therefore
-uploads the *previous* run's logs under its own artifact name. Nothing
-reads them as this run's output, so the only reader misled is a person
-opening the artifact, which is the worst kind of wrong log: a real one,
-of a different run.
-
-`claude-logs/` is worse again. The transcripts are copied *into* it,
-not written over it, so a run on a runner that has done this before
-uploads its predecessors' transcripts beside its own whether or not its
-own Claude step ran.
-
-The workflow's first step removes each path the artifact collects, and
-`tools/ci/check-artifact-cleanup.py` asserts that the two lists still
-agree, in pre-commit and in the `ci-tooling` job. Two lists that have
-to match is a rule nothing enforces on its own: the cleanup originally
-covered `claude-stream.jsonl` and `claude-stderr.txt`, and when the
-gzip step arrived the artifact began naming `claude-stream.jsonl.gz`,
-which the cleanup did not remove. So the contaminated path returned
-through a change that looked purely additive, which is what the guard
-is there to catch.
-
-Two runners carry the `claude-code` label, and each is its own VM with
-its own workspace. A runner also takes one job at a time. So two of
-these workflows cannot share a workspace concurrently, and a shared
-concurrency group would not help: the contamination arrives in
-sequence, from the last job this runner ran, not from a sibling
-running beside it.
+A self-hosted runner keeps its workspace between jobs, so a workspace-root
+file uploaded under `if: always()` or read under `if: failure()` can be the
+previous run's when the step that writes it never ran. Clear such outputs in
+a first `if: always()` step.
 
 ### Self-hosted runners and Docker
 
@@ -185,7 +144,7 @@ Almost every job in this repository runs on the self-hosted runner pool
 Docker. Since instar is built and tested inside the devcontainer image,
 any job that runs `docker`, `make instar`, `make test-rust`, `make lint`
 or any other container-backed Makefile target must install it first. Do
-not paste an apt block into the workflow -- call the shared installer,
+not paste an apt block into the workflow -- use the shared installer,
 after the checkout step that puts it on disk:
 
 ```yaml
@@ -197,12 +156,16 @@ after the checkout step that puts it on disk:
         uses: actions/checkout@v7
 
       - name: Install Docker
-        run: tools/ci/install-docker.sh
+        timeout-minutes: 15
+        uses: ./.github/actions/install-docker
 ```
 
-Anything else the job needs from the same apt run is passed as an
-argument, which saves a second `apt-get update`:
-`tools/ci/install-docker.sh qemu-utils`.
+Anything else the job needs from the same apt run goes in the action's
+`packages` input, which saves a second `apt-get update`. A job that
+checks out into `instar/` uses `./instar/.github/actions/install-docker`.
+The action runs `tools/ci/install-docker.sh`. Off a runner the script
+works by hand; inside a workflow it must be reached through the action,
+because it exits 1 without the `APT_GET_SH` the action sets.
 
 Omitting the step does not fail at job start -- it fails part way through
 with `docker: command not found`, whenever the first container command is
@@ -274,15 +237,14 @@ has been got wrong here before:
   `issue_comment` and `workflow_run` are outside it. This repository
   declares no `pull_request_target` workflow, and a job added under it
   would need a fork guard of its own, or to read the head as data and
-  never check it out. It does declare three `issue_comment` workflows,
-  `pr-re-review.yml`, `pr-retest.yml` and `pr-fix-tests.yml`, which run
-  on the base ref with write scopes; `shakenfist/actions/pr-bot-trigger`
-  refusing fork pull requests and unauthorised commenters is what
-  stands in for the gate there. `pr-re-review.yml` and `pr-retest.yml`
-  also gate their work job on `needs.<trigger>.outputs.same_repo` in the
-  file, deliberately repeating what `pr-bot-trigger` already folded into
+  never check it out. It does declare one `issue_comment` workflow,
+  `pr-re-review.yml`, which runs on the base ref with write scopes;
+  `shakenfist/actions/pr-bot-trigger` refusing fork pull requests and
+  unauthorised commenters is what stands in for the gate there. It also
+  gates its work job on `needs.<trigger>.outputs.same_repo` in the file,
+  deliberately repeating what `pr-bot-trigger` already folded into
   `authorized`, so that a regression in the shared action cannot widen
-  what runs. Do not delete those as redundant either.
+  what runs. Do not delete that as redundant either.
 
 The setting itself is not in any file here. It is read with
 
@@ -322,27 +284,37 @@ unattended upgrade) when a job's first step arrives, and by default
 `integration-convert-vhd` on a PR that never touched it, with `Could
 not get lock /var/lib/dpkg/lock-frontend`.
 
-So every host-side `apt-get` in CI goes through `tools/ci/apt-get.sh`,
-and so should any new one -- in a workflow step and in an installer
-script alike:
+So every `apt-get` in CI goes through the wrapper in
+[`shakenfist/actions/apt-install`](https://github.com/shakenfist/actions/blob/main/docs/actions.md),
+which waits for the locks and retries, and so should any new one. The
+wrapper, its tests and the reasons `-o DPkg::Lock::Timeout` is not enough
+all live there. A step that only installs packages uses the action:
 
 ```yaml
       - name: Install gitleaks
-        run: |
-          tools/ci/apt-get.sh update
-          tools/ci/apt-get.sh install -y gitleaks
+        timeout-minutes: 15
+        uses: shakenfist/actions/apt-install@main
+        with:
+          packages: gitleaks
 ```
 
-Passing `-o DPkg::Lock::Timeout=300` yourself is not the same thing.
-Measured against apt 3.0.3, the version on the `debian-13` runners, that
-option makes apt wait for the dpkg frontend lock and nothing else: the
-lists lock that `update` takes and the archives lock that `install`
-takes to download both still fail at once, and those are the two locks
-`apt-daily` itself holds. The wrapper passes the option and also retries
-any command that failed on a held lock, inside one five-minute deadline
--- far longer than the competing job takes, and short enough that a
-genuinely wedged apt still fails the step. `tools/ci/test-apt-get.sh`
-checks the retry logic against a fake `apt-get`.
+A script that needs apt sources the shim at `tools/ci/apt-wrapper.sh`,
+which reads the wrapper's path from `APT_GET_SH`. The step running it
+passes that on from the action's `apt-get` output, which
+`./.github/actions/install-docker` publishes too:
+
+```yaml
+      - name: Run install smoke test on ubuntu:22.04
+        env:
+          APT_GET_SH: ${{ steps.docker.outputs.apt-get }}
+```
+
+Without `APT_GET_SH` such a script uses plain `apt-get` when run by hand,
+and fails under Actions, where a silent loss of the retries would only
+show at the next held lock. `tools/ci/check-direct-installs.sh` fails on
+any direct `apt-get` or `dnf` in `tools/`, the workflows or
+`.github/actions/`, unless its line ends in `# direct apt-get: <reason>`
+or `# direct dnf: <reason>`.
 
 `apt-get` run inside a fresh container needs none of *this*: nothing
 else in the container is running apt, so no lock is contended. It needs
@@ -373,34 +345,28 @@ expensive to be told so: the matrix legs are the last to run, so a 404
 in one of them can cost most of a day of queue wait before the ejected
 pull request can go back.
 
-So every dnf that resolves against a distro repository goes through
-`tools/ci/dnf.sh`, which retries that failure with a `clean metadata` in
-between -- so the retry cannot be answered from the copy that just
-failed -- inside one five-minute deadline. The deadline is checked
-between attempts, so it bounds when the last retry starts rather than
-when the wrapper returns: an attempt against wedged mirrors is not cut
-short, and can run past it. Any other failure, an unknown package or an
-unsatisfied dependency, is returned at once: that is an answer about the
-package, and retrying it would only make a clear failure slow.
-`tools/ci/test-dnf.sh` checks all of that against a fake dnf, including
-that the wrapper adds nothing to the arguments it is given -- and fails
-on any dnf in `tools/` or the workflows that does not go through the
-wrapper, unless its line ends in `# direct dnf: <reason>`.
+So every dnf that resolves against a distro repository goes through the
+wrapper in
+[`shakenfist/actions/dnf-wrapper`](https://github.com/shakenfist/actions/blob/main/docs/actions.md),
+which discards the metadata and retries, inside one five-minute deadline.
+What it matches, what it returns at once and its tests are all there. It
+reaches a script as the apt wrapper does: the workflow passes the action's
+`dnf` output as `DNF_SH`, and the script sources
+`tools/ci/dnf-wrapper.sh`:
 
-A rotation deletes packages as well as repodata, and a deleted package
-is retried too -- but not on the mirror line. librepo reports running
-out of mirrors as "all mirrors were already tried", which is how a
-metadata failure ends, while a payload that has spent its allowance of
-mirror failures ends in the bare transfer error (`Status code: 404 for
-...`), naming no mirrors. So the wrapper also matches the wordings dnf
-wraps a failed payload in: `Error downloading packages:` from dnf4 and
-`Failed to download packages` from dnf5. That is deliberately broad --
-a repository with `skip_if_unavailable` turns an unreachable mirror into
-a warning and carries on, so an unrelated failure in the same run can
-carry a matching line and be retried for the whole deadline. One wasted
-deadline on a failure that would have failed anyway is the cheaper
-mistake; `tools/ci/test-dnf.sh` pins that trade rather than leaving it
-to a comment.
+```yaml
+      - name: Find the dnf wrapper
+        id: dnf
+        timeout-minutes: 5
+        uses: shakenfist/actions/dnf-wrapper@main
+
+      - name: Run install smoke test on rockylinux:9
+        env:
+          DNF_SH: ${{ steps.dnf.outputs.dnf }}
+```
+
+Without `DNF_SH` such a script uses plain `dnf` when run by hand, and
+fails under Actions.
 
 Two things follow for callers. The wrapper merges dnf's stderr into its
 stdout, because that is what it matches on, so a caller that captures
@@ -413,75 +379,42 @@ the waiting is paid once per install rather than once per arm.
 apt fails the same way and for the same reason -- a mirror part way
 through publishing answers `Hash Sum mismatch` while its indices
 disagree with what `InRelease` signs, or 404s a payload that index still
-names -- so `tools/ci/apt-get.sh` retries those wordings too, on the
-same five-minute deadline it uses for locks. Every `apt-get` in
-`tools/` and the workflows goes through the wrapper, including the deb
-arms of the container legs (`tools/test-package-functional.sh`,
-`tools/test-package-install.sh`, `tools/probe-qemu-versions.sh` and the
-deb branch of `tools/validate-published-release.sh`). `tools/ci/test-apt-get.sh`
-fails on any that does not, unless its line ends in
-`# direct apt-get: <reason>`, exactly as `tools/ci/test-dnf.sh` does for
-dnf (#955).
+names -- so the shared apt wrapper retries those wordings too, on the
+same five-minute deadline it uses for locks.
 
-What the wrapper does between attempts depends on the subcommand, which
-is why it has to come first. An `update` is retried as it stands, with
-the partial downloads discarded so a half-fetched index cannot be
-reused; anything else is retried after an `update`, because a payload
-the mirror has rotated away stays missing for as long as the local
-index names it. That recovery update is best-effort: a retry against a
-stale index is no worse than no retry at all. Inside a container, set
-`APT_GET=apt-get` -- the wrapper defaults to `sudo apt-get`, and no
-distro image carries sudo.
+The callers below use one or both wrappers; the apt wrapper additionally
+backs two self-hosted installers, `tools/ci/install-docker.sh` and
+`tools/ci/install-gh-cli.sh`:
 
-It has four callers:
-
-- `tools/test-package-install.sh` and `tools/probe-qemu-versions.sh` run
-  dnf inside a container, where the wrapper has to be mounted to be
-  callable; that is what `-v "$REPO_ROOT/tools/ci/dnf.sh:/dnf.sh:ro"`
-  is for.
-- `tools/test-package-functional.sh` already mounts the repository at
-  `/workspace` and calls it from there. dnf loads every enabled
-  repository's metadata on its first transaction, so later calls reuse
-  that, but they still download packages from the mirrors, which a
-  rotation deletes too. So every dnf in the leg goes through the
-  wrapper, the best-effort installs ending in `|| true` included: losing
-  the newer interpreters to a 404 fails the leg later at the Python
-  check, with a message that hides the mirror, and losing
+- `tools/test-package-functional.sh`, `tools/test-package-install.sh` and
+  `tools/probe-qemu-versions.sh` install inside a container, and mount the
+  one they need at `/apt-get.sh` or `/dnf.sh`. The mounted wrapper runs as
+  root there with no sudo, which a distro image does not carry, and needs
+  bash, `mktemp`, `tee` and `grep` in the image, which every image in the
+  matrix has. Check before adding a distro that does not. In the
+  functional leg the best-effort installs ending in `|| true` go through
+  it too: losing the newer interpreters to a 404 fails the leg later at
+  the Python check, with a message that hides the mirror, and losing
   `qemu-storage-daemon` skips the bitmap oracle tests without a word.
-- `tools/validate-published-release.sh`, the manual release check, finds
-  the wrapper relative to itself, so it only has it when run from a
-  clone. "From a clone" means the script's own resolved directory is
-  the enclosing tree's `tools/`, not merely that something exists at
-  `tools/ci/dnf.sh`: a lone copy run from `/tmp/foo/` would otherwise
-  resolve the probe to `/tmp/tools/ci/dnf.sh` and run whatever a local
-  user had left there with `sudo` already primed. The check compares
-  `realpath`-derived names rather than inodes, because `test -ef`
-  follows a symlink planted at `/tmp/tools/validate-published-release.sh`
-  back to the real file and passes. A lone copy falls back to plain dnf
-  and prints a note saying so, because there a mirror mid-rotation looks
-  like a broken artifact.
-
-The wrapper needs bash, `mktemp`, `tee` and `grep` wherever it runs,
-which every image in the matrix has.
-
-The deb arms of the same container legs carry the same third-party risk
--- a Debian or Ubuntu mirror caught mid-push fails with `Hash Sum
-mismatch`, or a 404 for a `Packages` file its `InRelease` still names --
-and still call `apt-get` directly. That is deliberate for now, to keep
-this wrapper about dnf, and is tracked in
-[#955](https://github.com/shakenfist/instar/issues/955).
+- `tools/validate-published-release.sh` is run by hand on a clean VM, so
+  it uses a wrapper (run with `bash`; the wrappers elevate themselves
+  when not root) only if `APT_GET_SH` or `DNF_SH` names a copy, and
+  otherwise says that a mirror mid-push will look like a broken artifact
+  (#955). It does not search for one: this runs with `sudo` already
+  primed, and a path it guessed could be one another local user planted.
 
 ### Self-hosted runners and the GitHub CLI
 
 The same applies to `gh`: the `[self-hosted, debian-13, ...]` runners do
 not ship it either, so any job that files an issue, opens a PR or
 otherwise calls the GitHub CLI must install it first. Do not paste an
-apt block into the workflow -- call the shared installer, which is a
+apt block into the workflow -- use the shared installer, which is a
 no-op when `gh` is already present:
 
 ```yaml
       - name: Install GitHub CLI on host
-        run: tools/ci/install-gh-cli.sh
+        timeout-minutes: 15
+        uses: ./.github/actions/install-gh-cli
 ```
 
 The `[self-hosted, claude-code]` and `[self-hosted, static]` runners do
@@ -686,6 +619,53 @@ The CI workflow runs nightly at 04:00 UTC. Crashes are minimized and
 filed as GitHub Issues with the `security-audit` label immediately.
 See `src/fuzz/` for target implementations.
 
+### Review-only pull requests
+
+A review session's pull request changes `REVIEWS.md` and the weAudit
+files under `.vscode/`, and nothing a build reads. Three classes of
+check, three answers, which is the fleet convention and is argued in
+[code review
+tracking](https://github.com/shakenfist/development/blob/main/docs/code-review-tracking.md):
+
+- The code-shaped and expensive jobs skip. `check_paths`'s `code`
+  filter in `functional-tests.yml` excludes the two weAudit paths
+  (`REVIEWS.md` falls under its existing `!**/*.md`), so `ci-tooling`,
+  `build-and-test`, the integration jobs and the package matrix all
+  skip; `Can enqueue` and `Can merge` count a skipped dependency as
+  success, so the pull request is still mergeable.
+  `codeql-analysis.yml` skips them with a trigger-level `paths-ignore`,
+  which it can because `Analyze` is not a required check here.
+- The content scanners do not skip. gitleaks in `supply-chain.yml`
+  reads the whole tree and gets no filter of any kind: review notes
+  are prose, and prose is where a secret or a smuggled Unicode
+  character would land. `mermaid-lint.yml` drops `REVIEWS.md` alone,
+  since it has no diagrams, and still renders every other markdown
+  file.
+- The whole-tree checks skip, but on a filter of their own. The source
+  size ratchet measures the tree against
+  `tools/source-size-baseline` and `tools/comment-block-baseline`
+  rather than reading the diff, so the `code` output is the wrong gate
+  for it: that output also drops `docs/**`, and a source file under
+  `docs/` does move the ratchet. It is gated on `check_paths`'s second
+  filter key, `non_review`, which excludes the review paths and
+  nothing else. Without that, a review-only pull request inherits
+  whatever overrun is already on `develop` -- a failure the review
+  session did not cause and cannot fix on its branch.
+
+`.vscode/review-scope.toml` is deliberately in none of the
+pull-request filters but CodeQL's. It decides which files are reviewed
+at all, so a pull request narrowing it gets the full gate and the
+automated reviewer like any other change; CodeQL skips it because
+CodeQL does not analyse it. Such a pull request happens a few times a
+year and paying for a full run is the point.
+
+Adding a workflow with a `pull_request` trigger means deciding which
+of the three classes it falls in. The `review-tracking-adoption` skill
+in shakenfist/development carries the verification procedure; it is a
+judgment call rather than a deterministic audit, because which
+mechanism a workflow needs depends on whether it backs a required
+status check.
+
 ## Dependency updates
 
 No workflow here runs Renovate. It runs centrally, from
@@ -721,6 +701,16 @@ its `needs:` list names this project's test jobs, which is what gates the
 review on CI passing. The runner, the timeout, the bot-commit check and the
 fork restriction all live in the shared workflow.
 
+Because that list is the gate, it has to name every job that can fail a
+pull request, `ci-tooling` included: a job left out of it lets the review
+run on a change its own CI has already rejected. Three jobs are outside
+the list deliberately, each for a reason the comment above the list
+states. `oslo-crossval-master` is `continue-on-error`, so it cannot fail
+a pull request to begin with. `agent-context.yml` and `mermaid-lint.yml`
+are separate workflow files, which `needs:` cannot reach; both are
+path-filtered and neither is a required check, so a red result on either
+is visible on the pull request and blocks nothing automatically.
+
 Reviews run on same-repository pull requests only. The reviewer runs Claude
 Code with `--dangerously-skip-permissions` while holding a token with
 `pull-requests: write` and `issues: write`, and the PR diff is untrusted
@@ -749,9 +739,6 @@ Each review item has an `action` field:
   (`shakenfist/actions/.github/workflows/pr-auto-review.yml`)
 - `.github/workflows/release.yml` - Release workflow, on a `v*` tag: the CI gate, the version check, the build, then Sigstore-signed tags and GitHub Releases with pre-compiled binaries (see [Releases](/components/instar/development/releases/))
 - `.github/workflows/pr-re-review.yml` - Manual re-review trigger
-- `.github/workflows/pr-retest.yml` - Manual retest trigger via bot command
-- `.github/workflows/pr-fix-tests.yml` - Test failure fixing
-- `.github/workflows/test-drift-fix.yml` - Scheduled/on-demand test maintenance
 - `.github/workflows/differential-fuzz.yml` - On-demand differential fuzzing (instar vs qemu-img + libyal)
 - `.github/workflows/coverage-fuzz.yml` - Coverage-guided fuzzing of parser crates (nightly + PR)
 - `.github/workflows/nightly-matrix.yml` - The nightly half of the distro matrix: the six heavy VHD conversion tests on all seven distros, plus a full-suite leg that measures `tests/stestr-timing.txt` and a separate job, holding the only write scopes in the workflow and running no tests, that publishes the refresh. Files an issue when a leg fails, when the refresh fails, and when there was no measurement to refresh from (see "The nightly matrix's timing refresh and failure reporting" in `docs/testing/running.md`)
@@ -761,6 +748,7 @@ Each review item has an `action` field:
 - `.github/workflows/agent-context.yml` - skillsaw lint of `AGENTS.md`, `CLAUDE.md` and `.claude/`, by running the pre-commit hook (PR and push to develop, both path-filtered)
 - `.github/workflows/lint.yml` - rustfmt and clippy in the containerised toolchain (PR, path-filtered to the Rust tree)
 - `.github/workflows/export-repo-config.yml` - nightly export of this repository's GitHub settings for the fleet configuration audit
+- `.github/workflows/prune-reviews.yml` - on `develop` only (push, daily cron and dispatch): prunes whole-file review marks the pushed change made stale, imports reviews of byte-identical files from shakenfist/development, and lands both as one shakenfist-bot commit (see [Review tracking](/components/instar/development/conventions/#review-tracking))
 - `.github/workflows/mermaid-lint.yml` - renders every mermaid diagram in the repository's markdown and fails on any that does not parse, by calling the shared `shakenfist/actions/mermaid-lint@main` composite action over this checkout (PR, push to develop, and workflow_dispatch; path-filtered to markdown)
 
 The self-hosted runners have no Docker preinstalled, so any job touching
@@ -769,6 +757,6 @@ step -- see
 [Self-hosted runners and Docker](#self-hosted-runners-and-docker).
 
 The `debian-13` runners have no `gh` preinstalled either, so any job on
-those that calls the GitHub CLI needs a `tools/ci/install-gh-cli.sh`
-step -- see
+those that calls the GitHub CLI needs a
+`./.github/actions/install-gh-cli` step -- see
 [Self-hosted runners and the GitHub CLI](#self-hosted-runners-and-the-github-cli).

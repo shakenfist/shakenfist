@@ -275,6 +275,19 @@ rule's exception is the operator's own argument, which is opened as typed so
 that a symlinked image path keeps working. A kernel or sandbox policy that
 provides no `openat2` fails the open with an error saying so.
 
+**Which code the two rules land in.** The file type a decision rests on
+is read from the descriptor just opened, never from a `stat` of the path
+before it: two resolutions of one name are two files if anything replaced
+it in between. A path `stat` is allowed only as a pre-open refusal that
+gives the operator a better sentence, which is what `fetch::scope`'s
+argument gate above does. `PathOrigin` is how the second rule is carried:
+it says which paths were read out of an image rather than typed, and
+`backing`'s `open_input`, `open_writable` and `BackingStore::open_proved`
+are the opens that honour it. A function that walks or opens such a path
+takes the origin as a parameter rather than deriving it from where it
+sits, so a new call site has to say which it is rather than inherit an
+assumption.
+
 ### Concurrent writers
 
 The sandbox protects the host from an image's contents. It does not

@@ -533,3 +533,31 @@ code is audited.
 Further reading: [The Rust Programming Language](https://doc.rust-lang.org/book/),
 the [Rust Embedded Book](https://docs.rust-embedded.org/book/), and
 [Firecracker](https://firecracker-microvm.github.io/).
+
+---
+
+## Decision 14: Buffered file I/O, not `O_DIRECT` or `mmap`
+
+**The choice:** The VMM serves the guest's virtio-block requests with
+ordinary buffered reads and writes through the host page cache
+(`backing.rs`).
+
+**Why not `O_DIRECT`?** It was slower. The virtio-block5 prototype offered
+it as an option, and sequential copies ran slower with it, because it
+bypasses the kernel's read-ahead and its coalescing of small writes.
+Converting an image is mostly sequential, so it benefits from both.
+`O_DIRECT` suits programs that keep a cache of their own, such as
+databases. The result was recorded without its figures, so measure again
+before relying on how large the difference is.
+
+**Why not `mmap`?** A mapping needs the file's size up front. Output files
+grow as the guest writes them, and growing a mapped file means remapping it,
+which is complex and easy to get wrong.
+
+**The cost:** Reads and writes go through the host's page cache, so a large
+conversion competes for it with everything else on the machine, and a
+timing includes whatever the cache already held. `instar bench` refuses
+`-t none`, which would bypass it.
+
+The experiments behind this are in
+[How the design was reached](/components/instar/commentary/prototypes/).

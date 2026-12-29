@@ -102,18 +102,20 @@ No tracked source file may grow past 1,500 lines unless the pull request
 that grows it says so. `tools/source-size-ratchet.py`, a pre-commit hook and
 so part of `ci.yml`'s pre-commit job, compares every source file with
 `tools/source-size-baseline`, which lists each file over the threshold and
-the length it may not exceed. Nothing here is over it yet, so the baseline
-holds only its header.
+the length it started at. An entry is a floor, not a hard limit: a file may
+grow up to 5% past it (truncated to whole lines) without an edit, and the
+hook prints a note when it does. Nothing here is over the threshold yet, so
+the baseline holds only its header.
 
-A pull request that has a good reason to take a file past the line, or to
-grow one already listed, adds or raises its entry by hand and says in its
-description why the file should grow rather than split. Shrinking needs no
-edit; `python3 -I tools/source-size-ratchet.py --update` tightens the
+A pull request that has a good reason to take a file past the line, or past
+the headroom of one already listed, adds or raises its entry by hand and
+says in its description why the file should grow rather than split.
+Shrinking needs no edit; `python3 -I tools/source-size-ratchet.py --update` tightens the
 baseline when you want it tidied.
 
 The same script runs a second ratchet over comment blocks: a run of
 line-comment lines with no code between them, longer than 15 lines. Its
-baseline is `tools/comment-block-baseline`, which lists every file holding
+baseline has no headroom and stays exact. It is `tools/comment-block-baseline`, which lists every file holding
 such a block with the total length of its oversize blocks and the length of
 its longest. Either number rising past its entry fails the hook, so
 lengthening one of those comments, or adding a new one, is a hand edit to

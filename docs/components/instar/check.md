@@ -117,6 +117,17 @@ Exit 1 is the ordinary failure code and is distinct from 2: a refused
 image is not a corrupt one. The differencing refusal below is the case
 where that distinction is easiest to trip over.
 
+A read that failed is exit 1 as well, and it outranks the verdict rather
+than being folded into it. The guest carries on past a failed read of
+anything but sector zero -- a dynamic VHD's end-of-file footer is read
+conditionally, so a failure there skips the comparison against the copy at
+the file's start -- and sends a result regardless. That result is not
+printed: a verdict missing the comparison the failed read was for is not
+one to act on, so the read is named and nothing else is reported. Under
+`--repair` the message says the repair may be incomplete, because a repair
+that stopped partway has already written. `info` answers a failed read the
+same way; see [remote input](/components/instar/remote-input/).
+
 ## The report
 
 A clean qcow2 check ends with qemu-img's allocation line and image end
@@ -374,6 +385,13 @@ backing file at all — a format it will not describe, which `check` answers
 with exit 63; an image whose probe cannot parse it, which is the very damage
 `--repair` exists for; a path that does not resolve, which is a missing image
 — so each is left to the guest, or to the open, to report in its own words.
+
+## DMG images
+
+A DMG (identified by its koly trailer, not its name) is refused with exit 63
+and a report naming the format `dmg`, as `qemu-img check` also refuses it. The
+probe runs host-side for a local path only; an `http(s)://` source is still
+answered as raw. See [quirks/detection.md#dmg-in-the-in-place-ops-refused-on-content-1001](/components/instar/quirks/detection/#dmg-in-the-in-place-ops-refused-on-content-1001).
 
 ## Chain validation
 

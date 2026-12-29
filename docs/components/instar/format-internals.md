@@ -281,6 +281,14 @@ hardware acceleration needed in bare-metal). Key derivation uses PBKDF2
 memory). The decrypted first block is passed through format detection to
 report the inner format and virtual size.
 
+A container's virtual size is its payload: the file's length less the
+header before it, rounded up to a whole 512-byte sector, which is what
+`qemu-img info` reports. It is taken from the file's own length and not
+from the device's capacity, which is that length rounded up to a whole
+input sector -- a 64 KiB rounding that added 28 KiB of payload to every
+LUKS image qemu-img writes, whose length is 36864 bytes past a sector
+(issue #1150).
+
 The convert operation supports decrypting native LUKS containers
 (`--luks-passphrase`) and LUKS-in-QCOW2 images (crypt_method=2). Both
 use AES-XTS-plain64 for payload decryption. Native LUKS containers

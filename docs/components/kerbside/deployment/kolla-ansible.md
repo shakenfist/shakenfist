@@ -66,7 +66,9 @@ in `globals.yml` turns it on.
 | Odds and ends | Three new entries in `passwords.yml` (the database and Keystone passwords and Kerbside's `auth_secret_seed`), and `KERBSIDE_API_URL` in `admin-openrc.sh`. |
 
 The role's SPICE ports, 5898 and 5899, are not Kerbside's own
-defaults of 5900 and 5901, which hypervisor consoles use too;
+defaults of 5900 (plaintext) and 5901 (TLS), which hypervisor consoles
+use too. The role orders its pair the other way round, TLS on the
+lower number, because it predates that convention;
 [network-ports.md](/components/kerbside/network-ports/#kerbsides-defaults-versus-a-hypervisors)
 says why that matters on a host that runs both, as an all-in-one
 deployment does.

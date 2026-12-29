@@ -58,10 +58,9 @@ those items stay below under *Tracked warnings*.
 
 The remaining items are on the `[advisories].ignore` lists
 with inline rationale so that the scanners pass against
-`develop`: all three in `deny.toml`, and RUSTSEC-2023-0071 and
-RUSTSEC-2026-0620 in `.cargo/audit.toml`, because cargo audit
-does not fail on RUSTSEC-2025-0134 but does fail on the other
-two. Each list holds only what its own scanner
+`develop`: all of them in `deny.toml`, and all but
+RUSTSEC-2025-0134 in `.cargo/audit.toml`, because cargo audit
+does not fail on that one. Each list holds only what its own scanner
 fails on. Because cargo audit warns about RUSTSEC-2025-0134
 without ignoring it, the weekly cron tracks it with an issue
 too, as it does the tracked warnings below; an ignore entry
@@ -199,6 +198,40 @@ and the sections are not in numeric order.
 - **Remove ignore when:** the tree carries a
   `curve25519-dalek` outside the 1.1.0-5.0.0 affected range,
   which in practice means after an ironrdp bump.
+
+### 10. `zbus` 5.19.0 stops reading after an unknown header field (RUSTSEC-2026-0724)
+
+- **Ignore rationale:** no upgrade reaches the fix, and the
+  exposure is limited to screen-reader support. The fix is in
+  `zbus` 6.9.0, with no fixed 5.x. `zbus` reaches us only
+  through eframe's Linux accessibility stack, the same path as
+  item 5, and as of 28 December 2026 the newest
+  `accesskit_unix` (0.24.2) and `atspi` (0.30.0) both still
+  require `zbus` 5.
+- **Attack surface:** this is in the shipped path: the `gui`
+  feature is default-on and eframe enables accesskit by
+  default. `accesskit_unix` opens its own connections to the
+  session bus and the AT-SPI bus and runs them on its own
+  thread; nothing else in the tree uses `zbus`. A peer that
+  may send to ryll on either bus can therefore stop ryll
+  talking to screen readers until it is restarted. SPICE
+  sessions do not use D-Bus, and a SPICE server or guest
+  cannot send on those buses. This is from reading the
+  `accesskit_unix` 0.24.2 source, not from a reproduction.
+- **Alternative rejected:** building eframe without its
+  `accesskit` feature removes `zbus` and clears both
+  scanners, but it costs screen-reader support on Linux,
+  macOS and Windows, which is worse than the flaw.
+- **Action plan:**
+  1. Track the `zbus` 6 migration in odilia-app/atspi#404,
+     then in AccessKit/accesskit#881 and
+     AccessKit/accesskit#927.
+  2. Re-check `cargo tree -i zbus` on each eframe or
+     accesskit bump. A lockfile on `zbus` 6 is not enough by
+     itself: it must be 6.9.0 or later, which may need
+     `cargo update -p zbus`.
+- **Remove ignore when:** every `zbus` in the tree is 6.9.0
+  or later. That retires item 5 too.
 
 ## Tracked warnings: unmaintained transitive dependencies
 

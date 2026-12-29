@@ -122,9 +122,9 @@ by the cross-version baseline matrix at
 and `commit-backing-info-json/`, exercised by
 `tests/test_commit.py:TestCommitBaselineMatrix`).
 
-For vmdk, the implicit-`-b` resolution path is gated by a
-pre-existing gap in the host info operation; see [vmdk implicit-`-b`
-is blocked by a host info gap](#vmdk-implicit--b-is-blocked-by-a-host-info-gap).
+For vmdk, an overlay with an allocated grain is refused by the
+guest; see [A vmdk overlay with a grain to merge is
+refused](#a-vmdk-overlay-with-a-grain-to-merge-is-refused).
 
 ## Output format
 
@@ -280,16 +280,22 @@ a backing chain, so there's nothing to commit. qemu-img
 refuses for the same reason; the error message is
 slightly different.
 
-### vmdk implicit-`-b` is blocked by a host info gap
+### A vmdk overlay with a grain to merge is refused
 
-The host info operation doesn't currently surface vmdk
-monolithicSparse's `parentFileNameHint` via the
-`backing_file` field, so the host's `-b`-against-
-recorded-parent check refuses every vmdk commit without
-an explicit `-b`. The smoke, matrix and round-trip vmdk
-cases all pass an explicit `-b base.vmdk`. Tracked as
-[#1007](https://github.com/shakenfist/instar/issues/1007); once
-the info-side gap lifts, the implicit form will work too.
+A vmdk commit resolves its parent in either `-b` form: the
+info operation reports the descriptor's
+`parentFileNameHint` through the `backing_file` field, so
+the host's `-b`-against-recorded-parent check has
+something to compare against and an omitted `-b` finds the
+parent the image names, as qemu-img does.
+
+What it cannot do is merge a grain. An overlay with an
+allocated grain is refused inside the guest with
+`ERROR_HEADER_MISMATCH`, where `qemu-img commit` succeeds;
+an overlay with nothing to merge commits. Tracked as
+[#1198](https://github.com/shakenfist/instar/issues/1198). The
+matrix and round-trip suites skip their seeded vmdk cases
+on that issue; the empty ones run.
 
 ### Cluster-size mismatch is refused up-front
 
@@ -535,11 +541,9 @@ Still to do:
  extensions plus the cluster-size mismatch resolution.
 - Cluster-size-mismatch commit. Needs cluster-size
  adapters in the planner's per-cluster loop.
-- Implicit-`-b` for vmdk. Needs the host info operation
- to surface vmdk monolithicSparse's
- `parentFileNameHint` via the `backing_file` field
- (tracked as
- [#1007](https://github.com/shakenfist/instar/issues/1007)).
+- Merging a grain from a vmdk overlay, which the guest
+ refuses with `ERROR_HEADER_MISMATCH` (tracked as
+ [#1198](https://github.com/shakenfist/instar/issues/1198)).
 - Tighter `OVERLAY_RT_LIMIT` / `BACKING_RT_LIMIT` so
  large-cluster-size overlays don't surface
  `ERROR_SCRATCH_TOO_SMALL`.

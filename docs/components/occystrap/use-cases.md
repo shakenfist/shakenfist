@@ -395,6 +395,16 @@ The `dockerpush://` input processes one image per invocation. For a
 build producing many images (Kolla builds ~100), each invocation
 starts a fresh embedded registry and cannot share state across images.
 
+The case that produced this command was a Kolla build in CI on
+2026-02-24: the images were all built by 22:15, the push then ran for
+two and a half hours with `dockerpush://`, and the workflow was killed
+at 00:50 for taking too long. The push was ~100 invocations that began
+only once the last image was built, and no invocation could tell that
+the one before it had already sent a shared base layer. Whether sharing
+a layer cache would recover the bulk of those two and a half hours was a
+hypothesis at that point rather than a measurement; the proxy is what
+tested it.
+
 The proxy:
 
 - Runs once, receives all images as they are built

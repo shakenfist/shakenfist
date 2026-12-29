@@ -3,11 +3,11 @@
 ## What we check
 
 Every master plan ends with a phase that runs the repository's
-`PUSH-AUDIT.md` over the accumulated diff of the whole plan. The rule
-is the `plan-push-audit-phase` shared block, and this criterion is what
-holds it in place: the phase reached the fleet's plans as a hand-driven
-sweep, and until this check existed nothing stopped the next plan from
-omitting it.
+`PUSH-AUDIT.md` over what every phase of the plan landed, taken
+together. The rule is the `plan-push-audit-phase` shared block, and this
+criterion is what holds it in place: the phase reached the fleet's plans
+as a hand-driven sweep, and until this check existed nothing stopped the
+next plan from omitting it.
 
 The phase was made mandatory provisionally and confirmed on evidence,
 because a phase written into three dozen plans that finds nothing is a
@@ -239,8 +239,9 @@ criterion that owns each.
 
 To fix a finding where the plan has no audit phase at all, add one as
 the last row of the plan's Execution table (or as its last phase
-section), and say in it that it runs `PUSH-AUDIT.md` over the
-accumulated diff of every phase in the plan against the default branch.
+section), and say in it that it runs `PUSH-AUDIT.md` over what every
+phase of the plan landed, taken together and read from the recorded
+landings.
 
 Where the plan has an audit phase that later phases have overtaken,
 which fix applies depends on whether that audit has run, and the

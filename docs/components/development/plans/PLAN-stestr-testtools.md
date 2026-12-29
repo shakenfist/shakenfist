@@ -68,7 +68,7 @@ pull it in as a transitive dependency).
 ## Push audit
 
 This plan has no phases -- it is a pin and a watch on upstream --
-so there is no accumulated multi-phase diff to audit. The
+so there are no landings to read together. The
 obligation still applies to the change that eventually lands: when
 the conditions above are met and the pins come out, the unpinning
 commit in each affected repository runs that repository's

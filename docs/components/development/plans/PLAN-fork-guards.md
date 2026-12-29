@@ -646,7 +646,7 @@ no longer waits on the template.
 | 2. Export and assert the approval policy | Blocked | |
 | 3. The posture criterion | Complete | 8fd5e1b |
 | 4. The inventory entry contract | Complete | 2bfe49a |
-| 5. The guard sweep | In progress | |
+| 5. The guard sweep | Complete | 2af316e (#605), #651 |
 | 6. Scanner lanes | Not started | |
 | 7. The inventory template | Not started | |
 | 8. Push audit | Not started | |
@@ -1091,9 +1091,10 @@ claimed, including pull request #194 and the `sanity_checks` run on
    **no criterion reads it**, and once phase 4's per-repository
    `EXPOSURE` tables exist they are authoritative and this file is the
    seed they were grown from. That is what stops it becoming a second
-   source of truth. It is in review scope, deliberately: unlike the
-   survey run it carries hand-written reasons, so a mark attests to
-   those reason strings.
+   source of truth. It was in review scope until 2026-12-29, because
+   unlike the survey run it carries written reasons; it is excluded
+   now, for the reason given beside its entry in
+   `.vscode/review-scope.toml`.
 
 4. **The CodeQL drift leaves this plan.** Phase 1 files the issue with
    the twelve-repository evidence; the fix is a `template-resync` of a
@@ -2800,14 +2801,12 @@ command printed.
 * [x] `python3 -m unittest discover -s scripts/tests -t scripts --buffer`
   reports OK, with a count at least that of the branch point.
 * [x] `pre-commit run --all-files` exits 0.
-* [ ] Six issue bodies exist as files, each naming every job its
+* [x] Six issue bodies exist as filed issues, each naming every job its
   repository owns from the re-read list, and none of them contains a
   bot-trigger phrase or a closing keyword next to an issue number.
-  Narrowed: two were filed and four are held; see the Execution notes.
 * [x] Every one of the 29 jobs is either named in a filed issue,
-  remedied in this pull request, recorded in the Execution notes as
-  dropped with the reason, or recorded in the disposition table as
-  held.
+  remedied in #605, or recorded in the Execution notes as
+  dropped with the reason.
 * [x] No file under `scripts/audit/` is changed by this phase:
   `git diff --stat main..HEAD -- scripts/audit/` prints nothing.
 
@@ -2839,21 +2838,23 @@ is filed.
 #### Execution notes
 
 Implemented 2026-12-19 (AEDT, +11) on branch
-`fork-guards-phase-05-sweep`, as shakenfist/development#605.
+`fork-guards-phase-05-sweep`, as shakenfist/development#605, and closed
+out on 2026-12-27 by shakenfist/development#651, which recorded the
+remaining four filings. The close-out has its own pull request because
+phase 6 is unstarted with no date and the filings needed recording
+now.
 
 **Back brief answers.** The posture is `approval`. Both gate jobs move
 to the ephemeral pool. The prose home is `docs/ci.md`, chosen by the
 management session rather than asked, since `docs/` is this
 repository's default home for anything a person would also read.
-**The sweep was narrowed from six repositories to two**: `shakenfist`
-and `instar` were filed as a trial of the wording, and the other four
-bodies were written and held. That overrides decision 7's assumption
-that all six would be filed at once. The held bodies live only in a
-session scratch directory, which is cleared without notice, so the
-disposition table below is their durable record. It records the jobs
-and not the wording: whoever files the remaining four re-drafts the
-bodies and repeats 5c's screening for bot-trigger substrings and
-closing keywords next to an issue number.
+**The sweep was trialled on two repositories before the rest.**
+`shakenfist` and `instar` were filed first as a trial of the wording,
+overriding decision 7's assumption that all six would be filed at once.
+The other four bodies were written and held in a session scratch
+directory, which is cleared without notice, and were lost; the
+disposition table is the durable record because it records the jobs and
+not the wording. The four were re-drafted and filed on 2026-12-27.
 
 **Step order.** 5a and 5b ran in parallel: 5a wrote to the worktree
 and 5b only read other repositories, so they could not collide. 5c ran
@@ -2910,13 +2911,79 @@ reader missed.
 
 | Repository | Jobs | Disposition |
 |---|---|---|
-| `development` | `ci.yml:lint-and-test`, `ci.yml:audit-smoke` | Remedied in this pull request: both moved to the ephemeral pool |
+| `development` | `ci.yml:lint-and-test`, `ci.yml:audit-smoke` | Remedied in #605: both moved to the ephemeral pool |
 | `instar` | `coverage-fuzz`, `differential-fuzz`, `build-and-test`, `check_paths`, `ci-tooling`, `integration-convert-qcow2`, `integration-convert-vhd`, `integration-core`, `oslo-crossval-master`, `package-smoke`, `snapshot-harnesses`, `lint` | Filed as `instar#1132` |
 | `shakenfist` | `code-formatting.yml:code-formatters` | Filed as `shakenfist/shakenfist#5356`; its `functional-tests.yml:credential_scan` is named there against `development#586` |
-| `kerbside` | `codeql-analysis.yml:analyze` (`development#585`), `functional-tests.yml:credential_scan` (`development#586`), `functional-tests.yml:docs_checks`, `sf-e2e-functional.yml:sf-e2e` | Body written, held |
-| `kerbside-patches` | `functional-tests.yml:check_paths`, `functional-tests.yml:test_installs`, `rebase-tests.yml:automated_lint_fixer`, `secret-scanning.yml:credential_scan` (`development#586`) | Body written, held |
-| `divergulent` | `sample-output.yml:sample`, `unit-tests.yml:checks`, `secret-scan.yml:gitleaks` (`development#586`) | Body written, held |
-| `visual-digest-rust` | `codeql-analysis.yml:analyze` (`development#585`), `content-scan.yml:gitleaks` (`development#586`) | Body written, held. Both of its jobs belong to filed classes, so the body has no per-job ask left and is a record rather than a request -- which is why it was not one of the two filed |
+| `kerbside` | `codeql-analysis.yml:analyze` (`development#585`), `functional-tests.yml:credential_scan` (`development#586`), `functional-tests.yml:docs_checks`, `sf-e2e-functional.yml:sf-e2e` | Filed as `kerbside#903` |
+| `kerbside-patches` | `functional-tests.yml:check_paths`, `functional-tests.yml:test_installs`, `rebase-tests.yml:automated_lint_fixer`, `secret-scanning.yml:credential_scan` (`development#586`) | Filed as `kerbside-patches#2237` |
+| `divergulent` | `sample-output.yml:sample`, `unit-tests.yml:checks`, `secret-scan.yml:gitleaks` (`development#586`) | Filed as `divergulent#191` |
+| `visual-digest-rust` | `codeql-analysis.yml:analyze` (`development#585`), `content-scan.yml:gitleaks` (`development#586`) | Filed as `visual-digest-rust#106`; see below |
+
+**The remaining four were filed on 2026-12-27 (AEDT, +11), and the
+fleet had moved under them.** The held bodies were gone with their
+scratch directory, so they were re-drafted from the disposition table
+and 5b's re-read was repeated against current heads: `kerbside`
+8e49a37b6e, `kerbside-patches` 82cb3c03e0, `divergulent` 771a88f80f,
+`visual-digest-rust` 832d967b4d, all four moved since 2026-12-19. All
+13 jobs are still present, on the same runners, doing what their
+verdicts say: 0 moved, 0 gone. One citation drifted -- `kerbside`'s
+`docs_checks` now runs `tools/lint/check-backend-tls-claims.py` rather
+than `tools/check-backend-tls-claims.py` -- and one verdict deepened
+without changing: `sf-e2e` has gained a `check-unit-sandbox.py` step on
+the cluster primary. `kerbside`'s CodeQL verdict was confirmed as
+written, its four pinned languages and `autobuild` step included. The drifted citation is
+corrected at source in `tools/fork-lane-verdicts.json`, with the
+re-read head named in the reason because `sources` still records the
+earlier read and only the four swept jobs were re-read; a deepened
+verdict is deliberately not corrected at source (as with `instar`'s
+`integration-core`), a falsified citation is. The convention is
+recorded in `ARCHITECTURE.md`. The reconciliation hook compares job
+sets, so no snapshot changed. The four re-drafted bodies were screened
+as 5c requires, for bot-trigger phrases and for a closing keyword next
+to an issue number; the screening was repeated against the live bodies during
+review and found neither, using `gh issue view N --repo OWNER/REPO
+--json body --jq .body` piped through the patterns 5c specifies.
+
+**What the eight days changed, and it is the finding of this half.**
+`kerbside` (2026-12-19) and `divergulent` (2026-12-25) each declared an
+`approval` posture and wrote a complete `.github/fork-exposure.json`,
+each to close the weekly audit's own `Consistency: Fork guards` issue
+-- `kerbside#836` and `divergulent#170`, both closed. So the audit's
+recurring ask produced the inventories without the sweep, which is
+decision 4 working as designed from the other end, and the two bodies
+were re-drafted to acknowledge the inventories and ask only the runner
+half. That half is real but narrow, and it asks past the published
+contract: `docs/audits/fork-inventory.md` asks `reason` for what a job
+does, not for a judgement about its runner. The ask is therefore
+phrased as extending an entry rather than writing one, and the gap
+between the two is worth a decision of its own before any criterion is
+asked to measure it.
+
+Neither inventory meets the `documented-exposure` rubric's third
+condition, a compensating control or a closing condition, which the
+contract does not ask for, so the swept remedies stand and `docs_checks`
+is still not documented-exposure. The `allowlist` lanes of those two
+repositories now do have inventory entries, so their `remedy_in_place`
+flags and the tally under Phase 1 are stale until the next full survey;
+they are left as read rather than flipped by hand. `kerbside-patches` and `visual-digest-rust` have
+declared nothing and carry the audit's open issues, `kerbside-patches#2220`
+and `visual-digest-rust#103`; their bodies say so and ask nothing about
+the declaration.
+
+**`visual-digest-rust#106` was filed against a recommendation.** Both
+of its jobs belong to the classes `development#585` and `#586` already
+own, so its body asks nothing per job and is a record. The
+recommendation was not to file it; Mikal chose all four, so it is
+filed, and what it buys is that the two jobs are visible against their
+own repository rather than only in this one's tracker.
+
+**What the two-repository trial taught, which the trial's own issues do
+not say.** Filing `shakenfist/shakenfist#5356` tripped that
+repository's `Propose issue fix with Claude Code` workflow, which ran,
+failed, and left the `automated-fix-attempted` label behind. Neither
+trial issue had a human reply eight days later, so the trial measured
+that the wording files cleanly and provoked no objection; it did not
+measure that the wording persuades.
 
 **Found while writing the issues, and not previously claimed.**
 `shakenfist`'s `code-formatting.yml:code-formatters` is read
@@ -2936,9 +3003,12 @@ its verdict rather than changing it.
 hooks. `python3 -m unittest discover -s scripts/tests -t scripts
 --buffer` reports 3620 tests, OK. The audit on this repository reports
 `fork-guards` and `fork-inventory` as `pass`; `review-coverage`
-continues to fail, at 47 of 313 files, 5 of which this branch adds.
+continues to fail, at 47 of 313 files, 5 of which #605 adds.
 Nothing here shows the two moved lanes passing on a real ephemeral
-runner, which only this pull request's CI can.
+runner, which only #605's CI can. #651's recording commit changes
+documentation and one verdict `reason` only, and `pre-commit run
+--all-files` exits 0 over it; its merge commit is owed to the `Merged`
+cell by whoever next touches this plan.
 
 ### Phase 7: the inventory template
 
@@ -3119,7 +3189,7 @@ anyone has made.
 
 ### Phase 8: push audit
 
-<!-- shared-block: plan-push-audit-phase v5 -->
+<!-- shared-block: plan-push-audit-phase v6 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -3132,12 +3202,15 @@ copy lives in shakenfist/development at
   `Superseded` and does not carry the phase is not reopened to
   acquire one, and a plan that has the phase runs it even if it
   reaches `Complete` before the phase does.
-- That phase audits the accumulated diff of every phase in the plan
-  against the default branch, not the diff of the last phase alone.
-  Auditing one phase at a time would miss what the phases did to
-  each other -- the duplicated helper that only exists once phases
-  three and six have both landed, the doc page that phase two made
-  wrong and phase five never revisited.
+- That phase audits what every phase of the plan landed, taken
+  together, not the last phase alone. Read it from the recorded
+  landings, either in one pass per landing with the findings pooled,
+  or as the union of the landings' diffs. Never read it as one span
+  from the first landing to the last, which also holds unrelated
+  work. Auditing one phase at a time without pooling would miss what
+  the phases did to each other -- the duplicated helper that only
+  exists once phases three and six have both landed, the doc page
+  that phase two made wrong and phase five never revisited.
 - Once the plan's phases have merged, a diff against the default
   branch is empty and would read as a clean audit. The range is not
   reliably derivable after the fact either: unrelated work lands on
@@ -3610,6 +3683,39 @@ canonical copy lives in shakenfist/development at
 `templates/shared-blocks/plan-closeout-sections.md`):
 
 ### Future work
+
+**The sweep asks for a runner judgement the inventory contract does not
+define.** `docs/audits/fork-inventory.md` asks `reason` for what a job
+does with the pull request's code, not for why it runs where it runs,
+and four filed issues now ask repositories for the latter. Before any
+criterion measures it, the specification either gains a field or says
+in terms that a runner rationale is out of scope. The contract already
+ignores keys beyond `exposure` and `reason`, so a repository can carry
+one today without failing: the gap is a named field and a criterion,
+not permission. Phases 6 and 7 could otherwise be built against the
+narrower contract without meeting it.
+
+**Verdict reasons are not checked against the fleet.** Nothing detects a
+verdict whose cited path no longer exists, since `--check` reconciles job
+sets and not reason citations, and nothing holds `remedy_in_place`
+against which repositories now carry a `.github/fork-exposure.json`.
+Both were found by hand in the phase 5 re-read. If partial re-reads
+become routine, a per-verdict `read_at` key is the structured home for
+the head a reason was read at, in place of prose inside `reason`; it
+needs `VERDICT_KEYS`, the survey's tests and every reader to change.
+
+**Issue bodies held for a later filing belong on the branch.** Four
+screened bodies kept in a step's scratch directory were lost with it
+and cost a second read of four repositories; scratch is cleared
+without notice.
+
+**Sweep and audit issues trip the issue-fix workflow.** Filing
+`shakenfist/shakenfist#5356` ran that repository's `Propose issue fix
+with Claude Code` workflow, which failed and left an
+`automated-fix-attempted` label. A hand-filed multi-job survey issue is
+not something it can fix. Either `templates/issue-fix/` skips issues
+carrying the `consistency` or sweep labels, or the behaviour is
+accepted in writing.
 
 **What the ephemeral `vm` pool can reach is uncharacterised.** The
 move of this repository's gate jobs rests on the machine being

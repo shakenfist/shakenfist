@@ -956,9 +956,19 @@ trusted.
 |---|---|---|
 | `--self-test` | does the verdict classifier classify correctly? | milliseconds |
 | `--check-patterns` | does every mutation still have exactly one place to land, and do the case, reader and survivor counts here and in the script still agree? | a few seconds |
-| `tools/ci/test-replace-once.sh` | does the literal replace helper still refuse zero and multiple matches? | milliseconds |
+| `tools/ci/test-replace-once.sh` | does the literal replace helper still refuse zero and multiple matches, and count them correctly? | milliseconds |
 
 None of them needs docker, a venv, testdata or a build.
+
+`--check-patterns` does not check test ids.
+`tools/ci/check-mutation-test-ids.py` does, for this harness and every
+harness in `tools/mutate/`. A case naming a test that does not exist
+proves nothing, because the load failure can look like a caught
+mutation. The check takes each harness's `--list`, which names every
+case and its targets and changes and builds nothing, and looks up the
+integration targets in `stestr list`. A harness in `tools/mutate/`
+without `--list` fails it; `backups.sh` is a library and is exempt.
+`tools/ci/check-test-partition.sh` runs it, in the `ci-tooling` job.
 
 `tools/mutate/output-integrity.sh` is a second, smaller harness, for
 the output-integrity guards (#883, #946, #951, #985): which files a
