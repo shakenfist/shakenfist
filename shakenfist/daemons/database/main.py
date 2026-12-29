@@ -3998,6 +3998,19 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 'serve')
             return database_pb2.FindNetworkInterfacesReply(
                 network_interfaces=[])
+        except exceptions.DatabaseUnavailable as e:
+            # The accessor raises this for an OperationalError, and an
+            # empty listing has nowhere to say the read did not happen
+            # (issue 5471). UNAVAILABLE is retried by _grpc_call and
+            # then raised as DatabaseUnavailable; INTERNAL below is
+            # not retried, because no retry improves a handler bug.
+            LOG.warning(
+                f'database FindNetworkInterfaces transient MariaDB '
+                f'error: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('FindNetworkInterfaces read failed')
+            return database_pb2.FindNetworkInterfacesReply(
+                network_interfaces=[])
         except Exception as e:
             util_exceptions.ignore_exception(
                 'database FindNetworkInterfaces failed', e)
@@ -4331,6 +4344,17 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             context.set_details(
                 'FindNetworks was asked to filter on a field its table cannot '
                 'serve')
+            return database_pb2.FindNetworksReply(networks=[])
+        except exceptions.DatabaseUnavailable as e:
+            # The accessor raises this for an OperationalError, and an
+            # empty listing has nowhere to say the read did not happen
+            # (issue 5471). UNAVAILABLE is retried by _grpc_call and
+            # then raised as DatabaseUnavailable; INTERNAL below is
+            # not retried, because no retry improves a handler bug.
+            LOG.warning(
+                f'database FindNetworks transient MariaDB error: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('FindNetworks read failed')
             return database_pb2.FindNetworksReply(networks=[])
         except Exception as e:
             util_exceptions.ignore_exception(
@@ -5554,6 +5578,17 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 'FindArtifacts was asked to filter on a field its table cannot '
                 'serve')
             return database_pb2.FindArtifactsReply(artifacts=[])
+        except exceptions.DatabaseUnavailable as e:
+            # The accessor raises this for an OperationalError, and an
+            # empty listing has nowhere to say the read did not happen
+            # (issue 5471). UNAVAILABLE is retried by _grpc_call and
+            # then raised as DatabaseUnavailable; INTERNAL below is
+            # not retried, because no retry improves a handler bug.
+            LOG.warning(
+                f'database FindArtifacts transient MariaDB error: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('FindArtifacts read failed')
+            return database_pb2.FindArtifactsReply(artifacts=[])
         except Exception as e:
             util_exceptions.ignore_exception(
                 'database FindArtifacts failed', e)
@@ -6100,6 +6135,17 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             context.set_details(
                 'FindInstances was asked to filter on a field its table cannot '
                 'serve')
+            return database_pb2.FindInstancesReply(instances=[])
+        except exceptions.DatabaseUnavailable as e:
+            # The accessor raises this for an OperationalError, and an
+            # empty listing has nowhere to say the read did not happen
+            # (issue 5471). UNAVAILABLE is retried by _grpc_call and
+            # then raised as DatabaseUnavailable; INTERNAL below is
+            # not retried, because no retry improves a handler bug.
+            LOG.warning(
+                f'database FindInstances transient MariaDB error: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('FindInstances read failed')
             return database_pb2.FindInstancesReply(instances=[])
         except Exception as e:
             util_exceptions.ignore_exception(

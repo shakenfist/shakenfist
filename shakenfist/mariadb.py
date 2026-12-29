@@ -18754,9 +18754,8 @@ def _direct_find_artifacts(
     """Find artifacts matching the given filter criteria.
 
     Joins ``artifacts`` to ``object_states`` and applies the optional
-    state/namespace/name filters from ``criteria``. On
-    ``OperationalError`` logs the full criteria at WARNING level and
-    returns an empty list.
+    state/namespace/name filters from ``criteria``. Raises
+    ``DatabaseUnavailable`` if the database cannot be read.
     """
     engine = _get_engine()
     table = _get_artifacts_table()
@@ -18783,7 +18782,14 @@ def _direct_find_artifacts(
             'namespace': criteria.namespace,
             'name': criteria.name
         }).warning(f'MariaDB find failed for artifacts: {e}')
-        return []
+        # Artifact._resolve_url() reads an empty listing as "this URL
+        # has no artifact" and mints a second one for it, and the name
+        # lookup renders the same emptiness as a 404, so a failed read
+        # becomes a duplicate artifact or a tenant told their image is
+        # gone. Raising lets the FindArtifacts servicer say so on the
+        # status instead of answering OK with nothing (issue 5471).
+        raise exceptions.DatabaseUnavailable(
+            f'artifacts could not be listed: {e}') from e
 
 
 def _direct_update_artifact(data: ArtifactData) -> bool:
@@ -20319,8 +20325,8 @@ def _direct_find_network_interfaces(
     columns on the same table. The ``namespace`` and ``name`` filters
     are *refused*, because this table has neither column: they used to
     be stripped here, which answered a namespace-scoped query with
-    every namespace's interfaces (issue 4947). On ``OperationalError``
-    logs the full criteria at WARNING level and returns an empty list.
+    every namespace's interfaces (issue 4947). Raises
+    ``DatabaseUnavailable`` if the database cannot be read.
     """
     engine = _get_engine()
     table = _get_network_interfaces_table()
@@ -20359,7 +20365,13 @@ def _direct_find_network_interfaces(
             'network_uuid': criteria.network_uuid,
             'instance_uuid': criteria.instance_uuid
         }).warning(f'MariaDB find failed for network_interfaces: {e}')
-        return []
+        # A short interface list is not visibly short: the config
+        # drive's default route, the delete sweep and the floating IP
+        # reaper's keep-set all read an absent interface as one which is
+        # not there. Raising moves that onto the
+        # FindNetworkInterfaces status (issue 5471).
+        raise exceptions.DatabaseUnavailable(
+            f'network interfaces could not be listed: {e}') from e
 
 
 def _direct_delete_network_interface(ni_uuid: UUID) -> bool:
@@ -21695,9 +21707,8 @@ def _direct_find_networks(
     """Find networks matching the given filter criteria.
 
     Joins ``networks`` to ``object_states`` and applies the optional
-    state/namespace/name filters from ``criteria``. On
-    ``OperationalError`` logs the full criteria at WARNING level and
-    returns an empty list.
+    state/namespace/name filters from ``criteria``. Raises
+    ``DatabaseUnavailable`` if the database cannot be read.
     """
     engine = _get_engine()
     table = _get_networks_table()
@@ -21729,7 +21740,14 @@ def _direct_find_networks(
             'namespace': criteria.namespace,
             'name': criteria.name
         }).warning(f'MariaDB find failed for networks: {e}')
-        return []
+        # Two of this listing's callers complement it: the floating IP
+        # reaper's keep-set, and the network node's host_networks, where
+        # an empty answer proposes every network device on the host as
+        # stray. The namespace delete guard reads emptiness as
+        # permission. Raising puts the failure on the FindNetworks
+        # status rather than in an OK reply (issue 5471).
+        raise exceptions.DatabaseUnavailable(
+            f'networks could not be listed: {e}') from e
 
 
 def _direct_delete_network(net_uuid: UUID) -> bool:
@@ -23570,9 +23588,8 @@ def _direct_find_instances(
     """Find instances matching the given filter criteria.
 
     Joins ``instances`` to ``object_states`` and applies the optional
-    state/namespace/name filters from ``criteria``. On
-    ``OperationalError`` logs the full criteria at WARNING level and
-    returns an empty list.
+    state/namespace/name filters from ``criteria``. Raises
+    ``DatabaseUnavailable`` if the database cannot be read.
     """
     engine = _get_engine()
     table = _get_instances_table()
@@ -23629,12 +23646,19 @@ def _direct_find_instances(
                 ))
             return results
     except OperationalError as e:
+        # An instance listing is the keep-set several passes decide
+        # against, so an empty one is read as permission: the namespace
+        # delete guard, the blob in-use map, and the node cascades all
+        # act on absence. Raising also makes the FindInstances servicer
+        # answer a status rather than an OK empty reply, which is the
+        # only way a gRPC client can tell this apart (issue 5471).
         LOG.with_fields({
             'states': criteria.states,
             'namespace': criteria.namespace,
             'name': criteria.name
         }).warning(f'MariaDB find failed for instances: {e}')
-        return []
+        raise exceptions.DatabaseUnavailable(
+            f'instances could not be listed: {e}') from e
 
 
 def _direct_get_all_instance_uuids() -> list[str]:

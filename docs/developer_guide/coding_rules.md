@@ -673,9 +673,18 @@ arm exists to catch was never raised and the handler answered an OK
 `found=False`. The client maps that back to `None`, callers read an absent
 daemon row as "that daemon is not running", and the blob fetch path drops a
 location on it -- so one unreadable read condemned every copy of a blob
-(issue 5419). The registry is derived from the handlers' `except` arms, so it
-cannot see this shape: ask what the accessor below the handler returns, not
-what the handler would do with an exception.
+(issue 5419). The list-shaped version of the same thing was wider still:
+`FindInstances`, `FindArtifacts`, `FindNetworks` and `FindNetworkInterfaces`
+were made consistent about setting `INTERNAL` by issue 4944, and all four
+accessors beneath them still ended `except OperationalError: return []`, so
+an unreadable instance listing arrived at the namespace delete guard, the
+blob in-use map and the node cascades as a successful RPC which found
+nothing (issue 5471). The registry is derived from the handlers' `except`
+arms, so it cannot see this shape: ask what the accessor below the handler
+returns, not what the handler would do with an exception. For the
+`_direct_find_*` family that question is now asked by a second registry,
+`FIND_ACCESSOR_SILENT_ARMS` in the same test file, derived from `mariadb.py`
+rather than from the servicer.
 
 A deliberately *fail-safe* value is a legitimate answer and stays:
 `IsVsockCidInUse(in_use=True)` never hands out a CID which may be taken. The

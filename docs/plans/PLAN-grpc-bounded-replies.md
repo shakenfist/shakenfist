@@ -329,6 +329,17 @@ should be recorded per caller, which is what the taxonomy in Q2 is for.
 set, but a node whose instance list reads empty during an outage is a
 node the scheduler believes is idle.
 
+The four `_direct_find_*` accessors behind the `Find*` RPCs --
+instances, artifacts, networks and network interfaces -- were in that
+same state and are no longer: issue 5471 made them raise
+`DatabaseUnavailable`, so the `Find*` handlers' status arms are reachable
+for the failure they exist to report and phase 2's caller taxonomy sees
+a raising accessor rather than a truncating one. That issue also found
+the audit's own conclusion about them wrong, which phase 1's plan now
+records: sf-database is the server, so the direct path is not confined
+to sf-database and sf-ctl -- it is the path every client's read is
+served on.
+
 The shape-hold replies the placeable-capacity plan's phase 4 added
 belong in the same scope, named here rather than left to phase 1 to
 find: `GetDisplacedNamespaceClaimHoldsReply.holds` returns every
