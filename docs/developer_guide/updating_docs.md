@@ -28,7 +28,9 @@ This will push to the `gh-pages` branch of the current git remote.
 
 ## Navigation Bar
 
-The navigation bar is configured via the `mkdocs.yml` file in the repository root.
+The navigation bar is configured via the `mkdocs.yml` file in the repository root. `mkdocs.yml` is regenerated from
+`mkdocs.yml.tmpl` by the docs sync, so a page added to the navigation must be added to both files or the next
+sync drops it.
 
 ## Link Checking
 

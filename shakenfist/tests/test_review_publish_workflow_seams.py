@@ -96,3 +96,12 @@ class ReviewPublishWorkflowSeamsTestCase(base.ShakenFistTestCase):
         self.assertIn('inputs.run_id', self.job['with']['run_id'])
         self.assertIn('github.event.workflow_run.head_sha',
                       self.job['with']['event_head_sha'])
+
+
+class ExportRepoConfigCallerTestCase(base.ShakenFistTestCase):
+    def test_the_caller_does_not_inherit_secrets(self):
+        workflow = _load('export-repo-config.yml')
+        self.assertNotIn(
+            'secrets', workflow['jobs']['export-config'],
+            'The export-repo-config consistency audit fails a caller which passes secrets to the shared '
+            'workflow, which authenticates with its own token.')

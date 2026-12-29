@@ -270,5 +270,4 @@ paragraph here to cover for it.
 
 Keeping this guide honest is a review question, not an automated one:
 a guide describing files a branch has moved is worse than no guide.
-[PUSH-AUDIT.md](https://github.com/shakenfist/shakenfist/blob/develop/PUSH-AUDIT.md) puts it to the documentation
-reviewer on every push.
+Whoever moves the files a section names is expected to fix the section in the same change.
