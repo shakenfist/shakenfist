@@ -1058,19 +1058,16 @@ class Blob(dbowo):
         present_nodes_len = len(present_nodes)
 
         with self.get_lock_attr('locations', 'Request replication'):
-            # We take current transfers into account when replicating, to avoid
-            # over replicating very large blobs. A transfer whose client is no
-            # longer in service will never produce a replica, so it is not
-            # counted -- incomplete_healthy_locations is the one place which
-            # decides that.
-            current_transfers = len(self.incomplete_healthy_locations)
+            # Read once: counted here and excluded from the candidates
+            # below, where the two must agree.
+            all_locations = self.locations
 
             # Only a copy on a node which is in service is a copy we can
             # replicate from, and Node.in_service is the single definition of
             # that, so the states this skips cannot drift from the states the
             # fetch path skips when it picks a source.
             locations: list[str] = []
-            for node_name in self.locations:
+            for node_name in all_locations:
                 # Audit suppressed for the reason _attempt_transfer()
                 # gives: a node which is gone holds no copy.
                 n = Node.from_db(node_name, suppress_failure_audit=True)
@@ -1089,8 +1086,18 @@ class Blob(dbowo):
                 self.log.warning('No available replicas, giving up')
                 return
 
-            targets = (config.BLOB_REPLICATION_FACTOR + current_transfers +
-                       allow_excess - replica_count)
+            # A copy on its way is a copy, so it is subtracted from the
+            # target rather than added to it (issue 5416, and
+            # coding_rules.md). Counted by destination and against the
+            # completed copies, because neither two transfers to one node nor
+            # a transfer to a node which already holds a copy is a second
+            # copy of the blob.
+            pending_nodes = {
+                loc['node'] for loc in self.incomplete_healthy_locations
+            } - set(locations)
+            current_transfers = len(pending_nodes)
+            targets = (config.BLOB_REPLICATION_FACTOR + allow_excess -
+                       replica_count - current_transfers)
 
             if (replica_count + current_transfers) == present_nodes_len:
                 self.log.debug('Run out of nodes to replicate to, giving up')
@@ -1108,8 +1115,10 @@ class Blob(dbowo):
                     minimum=blob_size_gb,
                     intention='blobs')
 
-                # Don't copy to locations which already have the blob
-                for n in self.locations:
+                # Not to a node which has the blob, and not to one already
+                # receiving it: that transfer is subtracted from the target,
+                # so asking its node again leaves the blob short.
+                for n in set(all_locations) | pending_nodes:
                     if n in nodes:
                         nodes.remove(n)
 
