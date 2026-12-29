@@ -131,7 +131,11 @@ cluster-wide walk, and a name-filtered lookup through
 unsafe for several of its consumers -- `instance_blob_usage()`
 (`instance.py:4339`) is effectively a complement set -- so it needs a
 complete walk or a narrower query, not "next N". D2 classifies it
-accordingly.
+accordingly, but the class only sends the caller to a walk: phase 3 must
+show for `instance_blob_usage()` which of D2's two conditions it meets
+(a re-walk bracket or a generation guard), or choose the narrower query for
+the cluster-wide route. If neither, `FindInstances` stays `unbounded` after
+phase 3 and the definition of done below is not a guarantee otherwise.
 
 `GetAllInstances`, `GetAllArtifacts` and `GetAllNetworks` share the
 same row shape (`protos/database.proto:2589-2590` for the first) and the
@@ -248,8 +252,8 @@ what *is*; these describe what each becomes.
 | Class | Mechanism | Which replies |
 |---|---|---|
 | Work list | Bounded by construction: `LIMIT N`, explicit ordering, plus a more-available signal. A complete and correct answer to "the next N to work on", not a truncation. | Sweep and queue reads whose caller drains a backlog. `ListUnclaimedWorkQueueRows` is the shipped example. |
-| Complete walk | Keyset pagination in the `GetObjectsByState` shape, loop in the caller. | Any reply whose caller complements, gates or diffs against the whole set -- `FindInstances`, the `Get*Uuids` family, and `GetObjectEvents` for its gate caller `node_health.py:197`. |
-| Capped, needs a signal | Add `more_available` to the existing `limit`. No new query shape. | `GetObjectEvents` (for its rendering caller, `external_api/base.py:3679`), `Dequeue`, `GetRecentTerminalOpStatesForTarget`. |
+| Complete walk | Keyset pagination in the `GetObjectsByState` shape, loop in the caller. | Any reply whose caller complements, gates or diffs against the whole set -- `FindInstances`, the `Get*Uuids` family. |
+| Capped, needs a signal | Add `more_available` to the existing `limit`. No new query shape. | `GetObjectEvents`, `Dequeue`, `GetRecentTerminalOpStatesForTarget`. |
 | Inherent | No change. The registry reason must name the structural cap. | The 16 `inherent` entries. |
 
 The assignment rule is the one phase 1's table was built to support: a
@@ -263,11 +267,18 @@ untouched. Where one wrapper serves both kinds of caller, the wrapper
 gets the complete walk and the work-list caller passes a page size,
 because the reverse makes the unsafe case the default.
 
-`GetObjectEvents` takes **both** classes, in order: phase 2 adds
-`more_available` to its existing `limit` for the rendering caller
-(`external_api/base.py:3679`), and phase 3 converts `node_health.py:197`,
-which reads an empty list as "no fault" and so is a gate, to a complete
-walk. No other RPC is in two classes.
+`GetObjectEvents` is in the capped class alone: phase 2 adds
+`more_available` to its existing `limit`. Neither of its callers needs a
+complete walk, because absence fails safe at both. The rendering caller
+(`external_api/base.py:3679`) only displays. The one reasoning caller,
+`node_health.errored_node_affected_types()` (`node_health.py:197`),
+returns `None` when its loop finds nothing, and the cascade's only
+consumer then does nothing and retries next pass without recording the
+node as cascaded (`daemons/cluster/main.py:960-964`); the wrapper's own
+docstring says the same (`mariadb.py:8129-8135`). Events are newest-first
+and the read is filtered to the health channel, so a short page yields the
+current diagnosis or `None`, never a stale one. A future caller that gates
+on the result would have to revisit this.
 
 **A looped walk is not a snapshot, and D2 does not claim it is.** The
 shipped precedent says so twice: `get_objects_by_state_page()`'s
@@ -288,9 +299,13 @@ under one of two conditions, which phase 3 shows per site:
 2. **The walk is bracketed.** The caller re-walks until a pass sees no
    new rows, or checks a generation or version guard before acting.
 
-A complement caller meeting neither stays on the unbounded read and is
-registered `inherent` with the reason naming the missing guarantee;
-phase 3 does not page it. Because converting any complement caller
+A complement caller meeting neither stays on the unbounded read and stays
+registered `unbounded`, with the issue named and a reason recording why the
+caller cannot be paged; phase 3 does not page it. It is not `inherent`:
+that disposition means the code owns the size, and a row count is not that
+however hard it is to page. If a disposition distinguishing "unbounded and
+known to be unconvertible" from "unbounded and not yet addressed" is wanted,
+phase 4 adds it to `DISPOSITIONS` explicitly. Because converting any complement caller
 contradicts the two comments quoted above, phase 3 rewrites
 `mariadb.py:6119-6123` and `protos/database.proto:926-928` to state the
 conditions rather than a blanket prohibition.
@@ -317,6 +332,16 @@ one, following `GetBlobEntries`, which is already bounded by
 a `FindInstances` row carries an unbounded LongText `user_data`
 column, so no row cap bounds the reply's size, and conversely a byte
 budget alone gives a caller no stable page size to iterate.
+
+The pair bounds the page, not the row. `GetBlobEntries` always holds at
+least one row so a walk can advance (`mariadb.py:11557-11559`, `:11583-11584`),
+which is sound there because `name` is its one short variable-length field.
+A single `FindInstances` row can exceed any budget through `user_data`
+alone, so a page of one can still fail the receive cap. Phase 2 picks from:
+a per-row size limit at write time; a narrower projection for the walking
+callers that omits `user_data` and `ssh_key` (most need uuid and placement);
+or stating that the residual is the row, with D7's server send cap as the
+backstop.
 
 The numbers are deliberately not chosen here, which is the operator's
 decision of 2026-12-28 and the one a reviewer is most likely to argue
@@ -363,7 +388,16 @@ reason the four passed: `FindObjectsFailedReadTestCase`
 these handlers but injects `ValueError`, which does reach the `INTERNAL`
 arm. A parameterised case injecting `OperationalError` fails today for
 all four and passes for the two that raise, so the change that fixes
-#5471 has that cheap direct guard as well as the registry.
+#5471 has that cheap direct guard as well as the registry -- but only if
+the error is raised *below* the accessor, by patching
+`mariadb._get_engine` (or the connection's `execute`) so the accessor's own
+`except OperationalError` arm runs. The existing case patches the accessor
+itself (`mock.patch(f'shakenfist.mariadb.{helper}', ...)`, `:463-464`),
+which also replaces that arm, so an injected `OperationalError` would reach
+the handler's `except Exception` arm and the test would pass against the
+defect. `HANDLERS` (`:448-454`) lists only the four defective handlers, so
+"passes for the two that raise" also requires adding `FindNamespaceKeys`
+and `FindMappingRules`.
 
 So the taxonomy is enforced at the **accessor**, which is where the
 decision about what a failed read means is actually taken: every
@@ -436,7 +470,7 @@ not run in parallel.
 |------|--------|-------|-----------|---------------------|
 | 0a | high | opus | none | **Replace the master plan's Open questions section with a Decisions section answering Q1 to Q4.** In `docs/plans/PLAN-grpc-bounded-replies.md`, the section currently at `## Open questions` (around `:192`) holds Q1 to Q4 at `:196`, `:254`, `:282` and `:289`. Rewrite it as `## Decisions`, carrying D1 to D7 from `docs/plans/PLAN-grpc-bounded-replies-phase-00-decisions.md` -- read that file in full first, including its "What the survey found". Each decision states the answer, the reasoning, and what a later phase would have to show to overturn it. Keep the three mechanism descriptions from Q1 as the *reasoning* behind D1 rather than deleting them, because the argument against streaming is the part a future reader will want; but they stop being open options. Do **not** preserve the "Current recommendation, to be confirmed or overturned in phase 0" paragraph -- it is now answered, and leaving it reads as though the decision is still open. State explicitly that Q3 sets no number and why, citing the operator's decision and the exposure-realised-versus-exposure argument in D4; a reviewer who skims will otherwise read the absence of a figure as an omission. Change no other section. |
 | 0b | high | opus | none | **Write the reply-size contract into the developer guide.** In `docs/developer_guide/database_internals.md`, phase 1 added a "Reply size" section at `:909` covering the four registry dispositions, the registry's location and ratchet, and the `database_reply_bytes` histogram. Extend it -- do not start a second section -- with what a *caller* and a *reply author* are promised, from D1, D2, D4 and D5 of the phase plan: the four mechanism classes and which reply gets which, the rule that a caller which complements, gates or diffs needs a complete walk while one that iterates may take a work list (and the two conditions under which a looped walk is safe for a complement caller, since it is not a snapshot), the row-cap-and-byte-budget pairing and why a row cap alone does not bound bytes (name `user_data`'s LongText column, `shakenfist/schema/instance_data.py:92`), and the accessor-level registration D5 requires with the reason `SILENT_FAILURE_ARMS` cannot see issue #5471. Cross-reference the three worked precedents by `file:line`: `GetObjectsByState`'s keyset shape, `ListUnclaimedWorkQueueRows`' bounded-by-construction shape, and `GetBlobEntries`' row-plus-byte pairing (`mariadb.py:11527-11528`). Keep `ARCHITECTURE.md` and `AGENTS.md` untouched and say so in the commit message: this is subsystem detail and neither file says anything about reply bounds today. |
-| 0c | medium | sonnet | none | **Re-scope phases 2 to 5 and correct the master plan's stale facts.** Two jobs in `docs/plans/PLAN-grpc-bounded-replies.md`. First, rewrite the Execution rows for phases 2 to 5 against the decisions: phase 2 gains the three `capped` RPCs (D3) and the row-count instrument (D6); phase 3 keeps the complete-walk conversions and inherits #5426's constraint that `GetAllTrustedIssuers` must not be paginated without deciding its duplicate-issuer call site; phase 4 is accessor-side enforcement (D5) as well as caller-side; phase 5 gains the server send cap as a precondition (D7). Do not renumber or add rows. Second, correct these facts at source, each verified by the phase 0 survey: 245 RPCs is now **252**; 104 `repeated` declarations is **106**; 116 reply message types is **119**; the registry is **76** entries, not 74; `SILENT_FAILURE_ARMS` holds **45** entries, not 46 at `:56` -- it is at `:55`; the Dependencies section's pagination line numbers at `:474-502` are all stale (`page_size`/`after_uuid`/`more_available` are `protos/database.proto:929`/`:931`/`:937`; `ObjectsByStatePage` is `mariadb.py:5538`; `_direct_get_objects_by_state_page()` is `:5548`; `get_objects_by_state_page()` is `:6111`; the cursor is `scheduled_tasks.py:129` and `:1866-1887`); the watchdog-petting citation is `mariadb.py:928-944`, not `:920-934`; `replaced_holds`/`displaced_holds`/`overbooked_nodes` are `protos/database.proto:3089`/`:3090`/`:3094`; and the Watch-deadlock account is in `shakenfist/util/grpc_channel.py:82` onwards, not in `daemons/database/main.py` as `:213-214` says. Also rewrite the passage at `:113-117` which says whether anything has crossed the cap "is not recorded anywhere" and calls the framing latent exposure until the histogram answers: the histogram has answered, so say that nothing exceeded 1MiB across 19.8 million replies in a three and a half day window on one small cluster, and that the exposure is still latent but is now measured rather than unrecorded. Two more stale ranges in that Dependencies section need replacing: the keyset `LIMIT` arithmetic cited at `:5364-5370` is now `mariadb.py:5578-5585`, and the mixed-version rule cited at `mariadb.py:5566-5574` and `:5589-5593` is now about `:5783-5807`. In the phase 2 and phase 3 Execution rows, state that `GetObjectEvents` is in both: `more_available` in phase 2, `node_health.py:197` as a complete walk in phase 3, and that phase 3 rewrites `mariadb.py:6119-6123` and `protos/database.proto:926-928` per D2. Add one sentence where the counts appear saying they move with the proto and are correct as of this phase, so the next reader does not read drift as regression. Finally add to Future work: `FindInstances`' `node=` filter is applied client-side rather than pushed to SQL (`instance.py:4339` onwards), so each per-node cleaner call fetches the whole cluster. |
+| 0c | medium | sonnet | none | **Re-scope phases 2 to 5 and correct the master plan's stale facts.** Two jobs in `docs/plans/PLAN-grpc-bounded-replies.md`. First, rewrite the Execution rows for phases 2 to 5 against the decisions: phase 2 gains the three `capped` RPCs (D3) and the row-count instrument (D6); phase 3 keeps the complete-walk conversions and inherits #5426's constraint that `GetAllTrustedIssuers` must not be paginated without deciding its duplicate-issuer call site; phase 4 is accessor-side enforcement (D5) as well as caller-side; phase 5 gains the server send cap as a precondition (D7). Do not renumber or add rows. Second, correct these facts at source, each verified by the phase 0 survey: 245 RPCs is now **252**; 104 `repeated` declarations is **106**; 116 reply message types is **119**; the registry is **76** entries, not 74; `SILENT_FAILURE_ARMS` holds **45** entries, not 46 at `:56` -- it is at `:55`; the Dependencies section's pagination line numbers at `:474-502` are all stale (`page_size`/`after_uuid`/`more_available` are `protos/database.proto:929`/`:931`/`:937`; `ObjectsByStatePage` is `mariadb.py:5538`; `_direct_get_objects_by_state_page()` is `:5548`; `get_objects_by_state_page()` is `:6111`; the cursor is `scheduled_tasks.py:129` and `:1866-1887`); the watchdog-petting citation is `mariadb.py:928-944`, not `:920-934`; `replaced_holds`/`displaced_holds`/`overbooked_nodes` are `protos/database.proto:3089`/`:3090`/`:3094`; and the Watch-deadlock account is in `shakenfist/util/grpc_channel.py:82` onwards, not in `daemons/database/main.py` as `:213-214` says. Also rewrite the passage at `:113-117` which says whether anything has crossed the cap "is not recorded anywhere" and calls the framing latent exposure until the histogram answers: the histogram has answered, so say that nothing exceeded 1MiB across 19.8 million replies in a three and a half day window on one small cluster, and that the exposure is still latent but is now measured rather than unrecorded. Two more stale ranges in that Dependencies section need replacing: the keyset `LIMIT` arithmetic cited at `:5364-5370` is now `mariadb.py:5578-5585`, the keyset filter `object_uuid > after_uuid` cited at `mariadb.py:5335` is now `:5576-5577`, and the mixed-version rule cited at `mariadb.py:5566-5574` and `:5589-5593` is now about `:5783-5807`. In the phase 2 and phase 3 Execution rows, state that `GetObjectEvents` gets `more_available` in phase 2 only (D2: absence fails safe at both its callers, so it is not converted to a complete walk), and that phase 3 rewrites `mariadb.py:6119-6123` and `protos/database.proto:926-928` per D2. Add one sentence where the counts appear saying they move with the proto and are correct as of this phase, so the next reader does not read drift as regression. Also reword the three remaining references to the removed questions: `:327` and `:368` ("the taxonomy in Q2", "the Q2") should point at D2, and `:440` ("the options are already drafted in Q1 to Q4 above") should be put in the past tense against the Decisions section -- it is a deliberate historical record of why phase 1 ran first, so reword it rather than deleting it. Finally add to Future work: `FindInstances`' `node=` filter is applied client-side rather than pushed to SQL (`instance.py:4339` onwards), so each per-node cleaner call fetches the whole cluster. |
 
 ## Risks and mitigations
 
@@ -515,8 +549,15 @@ not run in parallel.
       and the registry and silent-failure entry counts by reading the
       two test modules' dicts.
 - [ ] No stale line reference the survey listed survives. *Check:*
-      `grep -n "5324\|5335\|5364\|5566\|5589\|5898\|920-934\|3052\|3053\|3057" docs/plans/PLAN-grpc-bounded-replies.md`
-      returns nothing.
+      the `grep -nE` for the stale numbers 5335, 5364, 5566, 5589, 5898, 3052,
+      3053 and 3057, each preceded by a character that is neither `#` nor a
+      digit, over `docs/plans/PLAN-grpc-bounded-replies.md`, plus the
+      `920-934` range as a fixed string, returns nothing; the leading class excludes issue numbers such as `#3052`,
+      and any remaining hit is read by hand.
+- [ ] No reference to the removed questions survives. *Check:*
+      `grep -n 'Q[1-4]' docs/plans/PLAN-grpc-bounded-replies.md`, read by
+      hand; a hit is acceptable only inside the Decisions section naming
+      what a decision answers.
 - [ ] The Execution rows for phases 2 to 5 reflect the scope moves,
       and the row count is unchanged at seven. *Check:* the table has
       seven phase rows; phase 2's names the `capped` RPCs and the row
