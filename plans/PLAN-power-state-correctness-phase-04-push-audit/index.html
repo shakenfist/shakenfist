@@ -16236,7 +16236,7 @@ them; the checks are recorded under each lens.</p>
 <td><strong>Blocking.</strong> The <code>GetInstance</code> servicer called <code>_direct_get_instance()</code> without <code>strict</code>. A MariaDB <code>OperationalError</code> therefore came back as <code>found=False</code> with OK status. The cleaner is never a direct MariaDB caller, so its strict lookup returned <code>None</code> on a database error. <code>_instance_confirmed_absent()</code> then let it destroy and undefine the domain and remove its directory. The servicer now reads strictly, and a failed read answers INTERNAL.</td>
 <td>4c</td>
 <td><code>1e4368ed4</code></td>
-<td><code>GetInstanceServicerTestCase.test_operational_error_is_internal_not_a_miss</code></td>
+<td><code>GetInstanceServicerTestCase.test_operational_error_is_unavailable_not_a_miss</code> (named <code>..._is_internal_not_a_miss</code> here; #5452 changed the status to <code>UNAVAILABLE</code>, which is equally not-a-miss and is retried)</td>
 </tr>
 <tr>
 <td>B2</td>

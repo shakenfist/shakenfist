@@ -15614,6 +15614,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-status-which-is-honest-is-not-thereby-the-right-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A status which is honest is not thereby the right one
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#reply-size" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16903,6 +16914,42 @@ derives the set of silent handlers from the source: a new one fails
 the build until it is either converted or registered with its
 reasoning, and a converted one fails the build until its entry is
 deleted. The registry is therefore the remaining worklist for #5186.</p>
+<h3 id="a-status-which-is-honest-is-not-thereby-the-right-one">A status which is honest is not thereby the right one<a class="headerlink" href="#a-status-which-is-honest-is-not-thereby-the-right-one" title="Permanent link">&para;</a></h3>
+<p>Saying that the call failed and saying <em>what kind</em> of failure it was are
+two separate obligations, and the second one decides whether the caller
+ever gets a second chance. <code>_grpc_call</code> retries <code>UNAVAILABLE</code>,
+<code>DEADLINE_EXCEEDED</code> and <code>CANCELLED</code>; every other code fails the call on
+its first attempt. So a handler which answers <code>INTERNAL</code> for a
+transient MariaDB error has opted its callers out of the retry — and out
+of the <code>round_robin</code> balancing which would have asked a gateway whose
+own MariaDB connection still worked.</p>
+<p><code>GetInstance</code> is the worked example. It reads with <code>strict=True</code>
+precisely so a MariaDB error cannot present as <code>found=False</code>, and that
+guarantee was intact; the status beside it was not. During a two minute
+loss of the database network on a six node cluster, 423 instance reads
+failed outright where five surviving gateways could have served them
+(#5452). <code>UNAVAILABLE</code> is as much "not a miss" as <code>INTERNAL</code> is, so the
+fix keeps the guarantee and adds the retry.</p>
+<p><code>GetNetworkFloatingGateways</code> is the other half of that issue, and it is
+the accessor shape again:
+<code>_direct_get_network_floating_gateways()</code> let SQLAlchemy's
+<code>OperationalError</code> out unwrapped, so an <code>exceptions.DatabaseUnavailable</code>
+arm in the handler would have been dead code. It raises
+<code>DatabaseUnavailable</code> now, which also makes the direct and gRPC
+deployment shapes fail identically.</p>
+<p><code>TRANSIENT_AS_INTERNAL</code> in
+<code>shakenfist/tests/test_database_servicer_transient_status.py</code> is the
+inventory, derived the same way: the set of <code>mariadb.py</code> functions which
+raise <code>DatabaseUnavailable</code> is read out of that file, every handler which
+calls one is found in the servicer, and a handler with no arm naming the
+exception is an offender which must be converted or registered. Some
+registered entries are <code>deliberate</code> — <code>GetClusterConfig</code> reports a failed
+read with <code>read_failed</code> in the reply body so that raising stays the
+reader's choice (#4735), and the two federation handlers use <code>ok=False</code>
+for the same reason. The rest are <code>unconverted</code>, and converting one is
+per-RPC work: the client wrapper starts raising <code>DatabaseUnavailable</code>
+where it raised <code>DatabaseCallFailed</code>, so any caller with a fallback arm
+naming the narrower exception stops seeing it.</p>
 <h3 id="reply-size">Reply size<a class="headerlink" href="#reply-size" title="Permanent link">&para;</a></h3>
 <p>A reply that outgrows the client's receive limit fails the whole call with
 <code>RESOURCE_EXHAUSTED</code>, and a sweep that cannot read its work list does nothing
