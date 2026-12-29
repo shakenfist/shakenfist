@@ -877,9 +877,11 @@ an unread fork branch is as privileged as approving CI on it.
 
 ### What a fork-safe lane may and may not do
 
-No such lane exists here yet; this records the rule
-`tools/fork-exposure.py` already enforces, so that one can be
-built without arguing the criterion from scratch.
+No such lane exists here yet; this records the criterion a lane
+would have to meet, so that one can be built without arguing it
+from scratch. `tools/fork-exposure.py` enforces the narrower rule
+that every fork-reachable self-hosted job is described, not that
+a lane is safe.
 
 <!-- shared-block: fork-safe-check v1 -->
 Fork-safe check (shared block; do not edit -- the canonical copy

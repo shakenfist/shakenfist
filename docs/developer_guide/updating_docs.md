@@ -47,6 +47,14 @@ It runs as a pre-commit hook and, because no workflow runs pre-commit, as
 point-in-time records which are not maintained after they land, and components
 are synchronised in from the sibling repositories. Both remain valid targets.
 
+## Shared Blocks in Root Documents
+
+`MERGE-TEMPLATE.md` and `PUSH-AUDIT.md` also embed shared blocks, between
+`shared-block` begin and end markers. Do not hand-edit inside a block: fix it
+by copying the whole marked region from `templates/shared-blocks/` in
+shakenfist/development. Body comparison happens in that repository's
+consistency audit, not in local CI.
+
 ## Plan Status Checking
 
 `tools/check-plan-status.py` covers `docs/plans/` and the plan template, which
