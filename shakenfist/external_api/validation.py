@@ -75,7 +75,7 @@ LOG, _ = logs.setup(__name__)
 # 'header' carries the JWT, which the authentication decorators own.
 _IGNORED_LOCATIONS = frozenset(['header', 'formData'])
 
-# How the 'any' type token (D15) renders: a `format` annotation and no
+# How the 'any' type token renders: a `format` annotation and no
 # `type` at all, so the published schema constrains nothing while still
 # telling a reader what the parameter is.
 #
@@ -165,7 +165,7 @@ def declared_boolean(value: Any) -> bool:
     """Read a caller's boolean the way the published schema reads it.
 
     The mirror image of _ExactInteger, and it exists for the same
-    reason. This layer is check-only (decision D14): validate() is run
+    reason. This layer is check-only: validate() is run
     for its findings and the deserialised result is thrown away, so a
     handler is handed the raw body and has to do its own reading. A
     bare truthiness test is not that reading. marshmallow's Boolean
@@ -263,7 +263,7 @@ def _string_format(value: Any, parser: Callable[[str], Any],
     marshmallow.ValidationError the rules above permit to escape --
     which is what makes the second rule hold for every format at once
     rather than once per copy. The value is returned rather than the
-    parse result, because this layer is check-only (decision D14) and
+    parse result, because this layer is check-only and
     the handler must see the body the caller sent.
 
     The validators below each document their parser and its width,
@@ -341,7 +341,8 @@ def _format_netblock(value: Any) -> Any:
     set, both of which are the handler's behaviour today. The handler's
     additional "below the minimum size of /29" check stays where it is;
     that is a policy about how small a network may be, not a statement
-    about what parses, and D34 keeps handler guards in place regardless.
+    about what parses, and handler guards stay in place regardless of
+    what this layer checks.
     """
     return _string_format(value, ipaddress.ip_network,
                           'a valid CIDR netblock')
@@ -424,7 +425,7 @@ def _format_uuid(value: Any) -> Any:
     spellings, which is what it did when this format first accepted an
     uppercase reference for a booking the server had answered with in
     lowercase (review round two, item 1). A format that normalised
-    would have hidden that; this layer deliberately does not (D14).
+    would have hidden that; this layer deliberately does not.
 
     Three of the six go straight into a from_db() whose miss is a 404,
     so for those this converts a 404 into a 400 for a string which
@@ -530,8 +531,8 @@ def _field(spec: dict[str, Any], required: bool = False) -> fields.Field[Any]:
     """
     # A required property is the one thing which is not nullable:
     # `required` inside a fragment means present *and not an explicit
-    # null*, the same meaning `required` has at the top level. check() applies that rule to compiled.required_names
-    # a few hundred lines below, with a comment arguing that a caller who
+    # null*, the same meaning `required` has at the top level. check() applies
+    # that rule to compiled.required_names a few hundred lines below, with a comment arguing that a caller who
     # sent `{"key": null}` and one who sent no key at all are stating one
     # fact from the handler's side and must get one answer; this is that
     # rule one level down, not a new one. Without it a required,
@@ -620,7 +621,7 @@ def _field(spec: dict[str, Any], required: bool = False) -> fields.Field[Any]:
     if not isinstance(declared, str):
         declared = ''
 
-    # The semantic formats (D33). Gated on the rendered type being
+    # The semantic formats. Gated on the rendered type being
     # `string` because every one of them is a check on a string, and a
     # token which one day renders the same format on a different type
     # would otherwise get a validator written for text. The `any`
@@ -970,10 +971,10 @@ MAX_TYPE_MISMATCH_FINDINGS = 20
 class Finding:
     """One thing validation would have refused.
 
-    Carries the offending value's *type* and never its value: decision
-    D5, and several of these routes carry credentials, which is why
-    log_request drops the whole body on a credential-handling route
-    rather than naming fields. The parameter *name* is also client
+    Carries the offending value's *type* and never its value, and
+    several of these routes carry credentials, which is why log_request
+    drops the whole body on a credential-handling route rather than
+    naming fields. The parameter *name* is also client
     supplied on the unknown-parameter path, so it is truncated rather
     than trusted.
     """
@@ -1090,7 +1091,7 @@ def _element_value(container: Any, path: tuple[Any, ...]) -> Any:
     """The value at `path` inside `container`, or the container itself.
 
     A finding carries the offending value's type and never its value
-    (decision D5), so this exists purely to make that type describe
+    so this exists purely to make that type describe
     what actually failed: `disk[0]` reported as a `list` -- the type of
     the whole array -- is the telemetry being confidently wrong about
     the one case element naming was added for.

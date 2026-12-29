@@ -488,9 +488,10 @@ Check for, in addition to that section's list:
   `authentication.md` are the reference.
 - **Input validation:** could a request body value reach a
   handler untyped, or an unbounded `limit`/`offset` reach a
-  query? This is the defect class
-  `docs/plans/PLAN-api-input-validation.md` exists for, so a
-  new instance of it is worth naming as such.
+  query? This is the defect class the request validation
+  layer exists to close, so a new instance of it is worth
+  naming as such. `docs/developer_guide/writing_an_endpoint.md`
+  is the reference.
 - **State machine correctness:** does a new or changed
   `state_targets` entry, or a new transition, permit
   something the state diagram does not? Does it make a

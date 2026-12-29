@@ -2,11 +2,9 @@
 
 """The API reference's three spec sections must agree with ARGTYPES.
 
-Definition-of-done item 11 of
-docs/plans/PLAN-api-input-validation-phase-07-structured.md: "No page
-states a spec's shape differently ... A script in the test suite
-compares the reference's key lists against ARGTYPES rather than a
-reviewer comparing them by eye."
+No page may state a spec's shape differently: this compares the
+reference's key lists against ARGTYPES rather than leaving a reviewer
+to compare them by eye.
 
 The reason it is a test rather than a review item is that the two
 documents drift in a way a reader cannot see. Before this phase a

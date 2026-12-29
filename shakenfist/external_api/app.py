@@ -424,8 +424,8 @@ def _log_request_summary(response):
 # consequences for anyone adding a token which gates request
 # *validity* rather than a feature the client can decline to use:
 # the refusal is the backstop, so do not weaken it by silently
-# dropping undeclared keys (PLAN-api-input-validation chose refusal
-# deliberately); and a token must only ever gate *new* parameters --
+# dropping undeclared keys -- a dropped key answers the wrong
+# request; and a token must only ever gate *new* parameters --
 # one which changed the meaning of an already-accepted parameter
 # would misfire across that window instead of being refused.
 #

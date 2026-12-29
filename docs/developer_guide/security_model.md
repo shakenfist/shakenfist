@@ -279,6 +279,27 @@ the next artifact type minted against an instance URL does not have to
 rediscover the rule. When looking for write paths, grep for the sink
 (`add_index`) rather than for callers of the resolver.
 
+## Namespace names are validated on create only
+
+`NAMESPACE_NAME_PATTERN` (`shakenfist/external_api/auth.py`, issue
+#4250) is published in the OpenAPI specification and re-checked by a
+handler guard, so it holds at every `API_VALIDATION_MODE`. It exists
+because the name is rendered verbatim into dnsmasq's configuration
+(`dhcp.tmpl` under `shakenfist/deploy/collection/roles/network/files/`),
+where a newline injects directives. The guard is create-time only:
+the template does not escape the name at render time, and a namespace
+created before the guard landed was neither migrated nor re-checked on
+use. A deployment which already has a namespace whose name contains a
+newline or other dnsmasq-significant character keeps the injection
+until that namespace is deleted. Closing this properly means escaping
+or re-validating at render time, not widening the create guard. Issue
+#4250 is closed; the residual gap is tracked in #5481.
+
+Related: `shakenfist/deploy/apivalidationrollbacktests.py` exercises the
+`warn` rollback against a real cluster from the node-lifecycle job,
+but not `off`, so `off` mode has no functional coverage (#4253 is closed; the gap is
+tracked in #5481).
+
 ## Trusts do not outlive the namespace they name
 
 A trust names a namespace by *name*, not by uuid, and namespace names

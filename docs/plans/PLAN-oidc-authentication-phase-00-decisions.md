@@ -323,7 +323,8 @@ Execution section's own file references (finding 1), and the
 **D1 — This phase ships no production code.** The deliverable is
 the master plan's committed answers plus this plan's appendices.
 This follows the repository's established shape for a decisions
-phase; `PLAN-api-input-validation-phase-00-decisions.md` is the
+phase;
+[PLAN-api-input-validation-phase-00-decisions.md](https://github.com/shakenfist/shakenfist/blob/9a4e401c2095789057319ef3437b11778ce9bcab/docs/plans/PLAN-api-input-validation-phase-00-decisions.md) is the
 worked precedent, including the convention that measurements
 live in the phase plan and decisions live on the master plan.
 

@@ -2,8 +2,8 @@
 """Rewrite each declared API parameter location to the derived one.
 
 Written as a one-shot migration correcting the declared locations of
-existing parameters (see
-docs/plans/PLAN-api-input-validation-phase-01-declaration-audit.md), and
+existing parameters -- 116 of the 119 that appear in a URL path were
+declared as something else, because nothing had ever read them -- and
 kept as the corrector for a property CI enforces:
 
     python3 tools/fix-api-parameter-locations.py            # report only

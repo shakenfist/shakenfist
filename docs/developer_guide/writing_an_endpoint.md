@@ -8,10 +8,39 @@ the module is imported, so a malformed one raises
 `shakenfist.exceptions.InvalidAPIDeclaration` and `sf-api` does not
 start.
 
-This page is the reference for what a declaration has to look like.
-The reasoning behind the rules, and the audit that found ~120 wrong
-declarations already in the tree, is in
-[PLAN-api-input-validation](../plans/PLAN-api-input-validation.md).
+This page is the reference for what a declaration has to look like,
+and it is the only full statement of the request validation contract.
+The operator guide and the release notes point at it rather than
+restate it, and that is a rule rather than an accident: a restated
+contract goes stale the first time one copy is edited without the
+others. `shakenfist/tests/test_error_contract_docs.py`
+pins the handful of facts that have no legitimate second phrasing;
+everything else is held by this convention alone.
+
+**Why the declarations are the schema.** Validation compiles the
+*rendered* specification -- the same fragments `swagger_helper()`
+publishes -- rather than a schema authored beside it, so the published
+document and the enforced check cannot disagree. Authoring schemas
+separately was the obvious alternative and was rejected on a
+measurement: 97% of declared parameter names already matched a kwarg
+their handler accepts, so compiling the declarations cost one
+correction pass where a second set of schemas would have cost a second
+description of every endpoint, permanently. Pydantic, already used
+throughout this codebase, was rejected for the same job because here
+it models *persisted* state; handing it wire input as well would blur
+a boundary that is currently clean.
+
+The declarations had to be made true before they could be compiled,
+and that is the half worth remembering. Nothing had ever read them, so
+nothing had ever corrected them: 116 of the 119 parameters appearing
+in a URL path were declared as something other than `path`, and the
+published OpenAPI told callers to send `sshkey` and `userdata` to
+create an instance where the handler reads `ssh_key` and `user_data`.
+Anyone generating a client from it got a broken client. A declaration
+nothing enforces is a declaration nothing corrects -- which is why the
+derivation in `shakenfist/external_api/declarations.py` and the fixer
+under *Checking your work* are permanent fixtures rather than the
+one-off migration they began as.
 
 ## The shape of a handler
 
@@ -127,8 +156,10 @@ behaviour belongs in the specification only where the server already
 coerces or rejects outside it. The events `limit` publishes a minimum
 of 1 because the server replaces anything lower with the default;
 `cpus` and `memory` publish 0 rather than 1 because nothing rejects a
-zero today, and tightening them is a decision to be made once there is
-warn-only data to make it with.
+zero today. Tightening either is a real narrowing, so it costs a
+handler guard that refuses the value and evidence that no caller sends
+it -- not a bound added to the declaration on the grounds that nobody
+could have meant zero.
 
 Nothing derives a type from the handler the way locations are derived,
 so getting this wrong is invisible until a client generator or the
@@ -185,18 +216,21 @@ its two consumers read anything looser differently: JSON Schema
 requires the whole value to match (`re.fullmatch`, chosen because
 Python's `$` also matches before a trailing newline and ECMA-262's
 does not). Fully anchored and group-wrapped is the one form both read
-identically, so it is required rather than documented. Note that
-declared constraints are *published documentation* until [PLAN-api-input-validation](../plans/PLAN-api-input-validation.md)
-compiles them — a constraint does not reject anything yet.
+identically, so it is required rather than documented: a declared
+constraint is compiled and enforced like every other part of the
+schema, so a pattern the two consumers read differently is a published
+promise the server does not keep.
 
 Three keys, deliberately. `maxLength`, `minLength`, `minItems` and
 `enum` are equally valid Swagger 2.0 keywords with real consumers
 waiting for them — a rule `name` is refused above 255 characters,
 `scopes` must be non-empty, `configdrive` accepts only two values —
 but each needs its own import-time validation and its own mutation in
-the guard harness, and the current scope is the numeric and pattern
-bounds. They are scoped out rather than overlooked; see [PLAN-api-input-validation](../plans/PLAN-api-input-validation.md)
-for where the case for adding them gets made.
+the guard harness, and each publishes a promise the handler then has
+to keep in every validation mode. They are scoped out rather than
+overlooked, and a fourth key is small, self-contained work: make the
+case for one by naming the handler guard it would replace, not by the
+keyword being available.
 
 **There is no per-handler authentication decorator.** Authentication is
 the default, applied to every handler by `_authenticate_unless_public`
@@ -478,6 +512,48 @@ why this is generated rather than sampled. **If you add a way for a parameter to
 arrive, add an axis value here** — a shape the generator does not
 enumerate is a shape nothing checks.
 
+### Derive the subjects, and compare two requests rather than one
+
+Several sweeps on this page — locations, required-ness, booleans,
+null-versus-absent, the nested specification keys — share a shape, and
+it is worth copying deliberately rather than rediscovering. Each
+enumerates its subjects *from the source* and fails when one has no
+entry, so a new declaration cannot join the set in silence; and the
+later ones compare two requests to each other instead of to a
+hand-written expected value.
+
+The second half was learned expensively. The nested specification
+sweep runs its whole table at all three validation modes and has a
+mutation script behind it, and it was still structurally blind to the
+defect class that mattered most: its observable is `(status,
+exception, message)`, and most of its accepted rows resolve to the
+scheduler's 507, so a request *accepted with the wrong meaning* looks
+exactly like a request accepted correctly. `{"float": "false"}` passed
+it for years while floating the interface it published as not floated.
+The answer is a differential —
+`shakenfist/tests/external_api/test_boolean_sweep.py` sends the JSON
+boolean and a string spelling and requires the same observable from
+both — and it named ten wrong call sites on its first run.
+
+Two rules fall out of that, and both are cheap:
+
+* **Derive the subject list; never write one.** A hand-maintained list
+  is a second source of truth, and the member it omits is the member
+  nobody thought about. The enumeration must also reach *inside* the
+  structured specifications: filtering on the top-level type token
+  alone is what made `network[].float` — the one member of its class
+  already known to have failed — invisible to the sweep written to
+  find the rest of it.
+* **Make each row prove it can see the property before it asserts
+  anything.** A differential row whose two requests produce the *same*
+  observable is not passing, it is blind, so it has to fail:
+  `test_boolean_sweep.py` requires the two JSON booleans to differ
+  before any spelling is compared, and `test_required_sweep.py`'s
+  control status is the same idea one level up. Without that, a row
+  whose fixture has rotted decorates the suite instead of failing it —
+  and an earlier audit of these same declarations reached the wrong
+  answer for exactly that reason.
+
 ## What validation does with them
 
 The declarations are compiled into marshmallow schemas at startup
@@ -495,6 +571,15 @@ the operator's rollback for a caller that breaks — it records what
 would have been refused and leaves the response to the handler — and
 `off` disables the layer entirely, as a further safety valve against
 unexpected log volume.
+
+`enforce` earned its place as the default by `warn` being the default
+for about a month, with the findings collected against a production
+cluster and across full functional CI,
+with every recorded finding accounted for. Only one signature appeared
+on a request which *succeeded* -- 294 type-mismatch findings against
+the `value` of a namespace metadata write -- and it was a wrong
+declaration rather than a wrong request, corrected before the flip. All
+other findings already answered 400.
 
 Neither rollback restores the handler-facing behaviour from before
 enforcement existed, and there are four places that shows.
@@ -586,9 +671,12 @@ omitting them had always worked, so before enforcement was turned on
 every `body`/`query` declaration carrying `required=True` was audited
 against what its handler actually does with an omission, and the one
 that was genuinely optional (`shared` on `POST /artifacts`) was
-corrected —
-[PLAN-api-input-validation-phase-06-required](../plans/PLAN-api-input-validation-phase-06-required.md)
-records the evidence. Declare `required=True` only where the handler
+corrected. The evidence is the `SWEEP` table in
+`shakenfist/tests/external_api/test_required_sweep.py`, and it was
+gathered by asking the server rather than by watching traffic: a warn
+window records which omissions callers happen to make, where the
+question was which omissions each *handler* already tolerates, and
+only a request can answer that. Declare `required=True` only where the handler
 refuses the request without the parameter today; if the handler
 supplies a sensible default on omission, declare `required=False` and
 let the schema say what is already true — a declaration claiming more

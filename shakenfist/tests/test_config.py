@@ -48,10 +48,10 @@ class ConfigTestCase(base.ShakenFistTestCase):
 
     @mock.patch.dict('os.environ')
     def test_validation_mode_defaults_to_enforce(self):
-        # Decision D16 of PLAN-api-input-validation: enforcement is the
-        # default rather than an operator opt-in, because leaving it at
-        # 'warn' would mean the defect class stays open in every
-        # deployment while the machinery to close it sits unused.
+        # Enforcement is the default rather than an operator opt-in,
+        # because leaving it at 'warn' would mean the defect class
+        # stays open in every deployment while the machinery to close
+        # it sits unused.
         # Asserted here rather than only in the plan, so a well meant
         # revert to the safer looking value has to argue with a test.
         #
