@@ -327,47 +327,44 @@ respective, deliberately different outputs. No flag makes instar
 adopt qemu's extension probe for DMG, consistent with the
 decision (OQ2) that `--unsafe-quirks` does not touch DMG detection.
 
-### `check` Names the Format "(raw)", Not "(dmg)"
+### `check` Names the Format "(dmg)"
 
-**Classification: Safe Quirk**
+**Classification: Fixed** (#1001)
 
-#### Observed Behavior
+#### What it used to do
 
-Unlike VDI, Parallels, and QCOW1 — whose `check` refusal message
-names the real format (`"(vdi)"`, `"(parallels)"`, `"(qcow)"`) because
-those formats are header-detected at offset 0, which *is* wired into
-`detect_format_from_header` — `check`'s own format dispatch has no
-DMG arm and never runs the koly-trailer probe (that probe lives only
-in the `info` op's guest chain, as established). So
-`instar check` on a DMG image sees the UDIF container as `Raw` and
-refuses with `This image format (raw) does not support checks`,
-exit 63 — a message naming the *wrong* format, unlike every other
-graduated format.
+Unlike VDI, Parallels and QCOW1 — whose `check` refusal names the
+real format (`"(vdi)"`, `"(parallels)"`, `"(qcow)"`) because those
+formats are header-detected at offset 0, which *is* wired into
+`detect_format_from_header` — `check`'s own dispatch has no DMG arm
+and cannot run the koly-trailer probe. So `instar check` on a DMG saw
+the UDIF container as `Raw` and refused with `This image format (raw)
+does not support checks`: the right exit code and the right refusal
+class, about a file it had misidentified.
 
-#### Why This Matters
+#### Why it was worth fixing
 
-This looks like a defect at first glance (the exit code and general
-"not supported" shape are right, but the parenthetical names raw
-instead of dmg), except that qemu-img's own `check` on the exact
-same DMG **also** exits 63 with "does not support checks" — so the
-exit-code and refusal-class parity is genuine; only the specific
-wording differs, and qemu's message happens to omit a format name
-entirely. Chasing exact wording here would require wiring the koly
-probe into `check`'s dispatch for a cosmetic message-text gain with
-no functional difference, which was out of scope (see
-the [retained pass-through](/components/instar/quirks/detection/#dmg-pass-through-as-raw-in-the-in-place-ops-accepted-behaviour) entry).
+The exit code was never the problem. Naming the format was: instar's
+charter is to tell the caller what a file actually is, and a refusal
+that names the container instead is the one sentence a user has to go
+on. It also hid that instar had identified the file perfectly well
+one subcommand over.
 
 #### instar Behavior
 
-**Unchanged, pinned by `TestCheckDmgRefusal`**: `check` on a DMG
-image (with or without `--output json`) exits 63 with `This image
-format (raw) does not support checks` — genuine rc parity with
-qemu-img's own dmg-check refusal, with only the named format
-differing, a documented consequence of `check` not being a
-chain-discovery consumer (see the
-[retained pass-through](/components/instar/quirks/detection/#dmg-pass-through-as-raw-in-the-in-place-ops-accepted-behaviour)
-entry, which covers `check` alongside `map`/`measure`/
-`resize`). Real DMG check support is future work.
+**Pinned by `TestCheckDmgRefusal`**: `check` on a DMG exits 63 with
+`This image format (dmg) does not support checks`, and with
+`--output json` emits the ordinary envelope carrying `"format":
+"dmg"` and zero errors.
+
+The refusal is raised on the host, by `chain::peek_is_dmg`, before any
+guest launches — that is where the file's real length is, and the real
+length is what makes the trailer findable (see the [in-place
+operations](/components/instar/quirks/detection/#dmg-in-the-in-place-ops-refused-on-content-1001)
+entry, which covers `map`, `measure` and `resize` alongside it). It is
+rendered through the same printer the guest's own answers go through,
+so the human line and the JSON envelope keep their shape and only the
+format name changes. Real DMG check support is still future work.
 
 ### `dmg-sectorcount-negative`: A Pre-Existing Unknown-Format Pass-Through, Now Pinned
 

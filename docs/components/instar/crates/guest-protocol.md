@@ -146,6 +146,6 @@ fixed-size stack allocations.
 
 The VMM (`src/vmm`, with the `std` feature) and the guest core
 (`src/core`) both depend on this crate. It began in the
-[prototypes](https://github.com/shakenfist/instar/tree/develop/prototypes)
+[prototypes](/components/instar/commentary/prototypes/)
 (`virtio-block2`, `virtio-block3` and `info`), which carried status, progress,
 errors and configuration between the guest and the VMM.

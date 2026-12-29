@@ -80,7 +80,7 @@ provide the detail behind.
 The underlying evidence for every divergence recorded here lives in the
 [quirks](/components/instar/quirks/) pages for format coverage:
 [Parallels, Bochs, cloop and DMG detection](/components/instar/quirks/detection/#parallels-bochs-cloop-and-dmg-detection)
-(detection, the #444 detect-only refusal, DMG raw pass-through in the in-place
+(detection, the #444 detect-only refusal, the DMG refusal in the in-place
 ops),
 [VDI](/components/instar/quirks/vdi/#vdi-convert-from-read-path) (VDI),
 [Parallels](/components/instar/quirks/parallels/#parallels-convert-from-read-path)
@@ -137,7 +137,7 @@ These ops read an image without mutating it.
 | vdi | ✓ | R‡ 1 | ✓ | ✓ | ✓ | ✓ | R‡ 2 | R‡ 2 |
 | parallels | ✓ | R‡ 3 | ✓ | ✓ | ✓ | ✓ | R‡ 2 | R‡ 2 |
 | qcow (v1) | ✓ | R= 4 | ✓ | ✓ | ✓ | ✓ | R‡ 2 | R‡ 2 |
-| dmg | ✓ | R= 5 | ✓ | ✓ | ✓ | ✓ | ~‡ 6 | ~‡ 6 |
+| dmg | ✓ | R= 5 | ✓ | ✓ | ✓ | ✓ | R‡ 6 | R‡ 6 |
 | qed | ✓ | R‡ 7 | R‡ 7 | R‡ 7 | R‡ 7 | R‡ 7 | R‡ 7 | R‡ 7 |
 | bochs | ✓ | R= 12 | R‡ 11 | R‡ 11 | R‡ 11 | R‡ 11 | R= 12 | R‡ 12 |
 | cloop | ✓ | R= 12 | R‡ 11 | R‡ 11 | R‡ 11 | R‡ 11 | R= 12 | R‡ 12 |
@@ -158,7 +158,7 @@ These ops mutate an existing image.
 | vdi | R= | R= | R= | R= | R= | R= |
 | parallels | R= | R= | R= | R= | R= | R= |
 | qcow (v1) | R= | R= | R= | R= | R= | R= |
-| dmg | ~‡ 6 | R= | R= | R= | R= | R= |
+| dmg | R= 6 | R= | R= | R= | R= | R= |
 | qed | R‡ 7 | R‡ 7 | R‡ 7 | R= 7 | R= 7 | R= 7 |
 | bochs | R= | R= | R= | R= | R= | R= |
 | cloop | R= | R= | R= | R= | R= | R= |
@@ -216,17 +216,34 @@ This matches qemu-img.
 4. **QCOW1 `check`** — genuine parity: **both** refuse (qemu's qcow driver has
  no check implementation; instar exits 63 with a "(qcow)"-named message,
  qemu with a shorter one). Recorded in [quirks/qcow1.md](/components/instar/quirks/qcow1/).
-5. **DMG `check`** — both refuse (exit 63). instar's message names the format
- **"raw"**, not "dmg", because `check`'s own dispatch never runs the koly
- trailer probe. Recorded in [quirks/dmg.md](/components/instar/quirks/dmg/) ("`check` Names the Format
- '(raw)', Not '(dmg)'").
-6. **DMG `map` / `measure` / `resize`** — instar treats the UDIF container as a
- **raw** disk image (the koly probe is wired only into the `info`/convert
- chain, not these paths), so it returns success against the wrong bytes;
- qemu-img handles the real DMG for `map`/`measure`, and under filename-probe
- auto-detection also reads a `.dmg` as raw for `resize`. Recorded in
- [quirks/detection.md](/components/instar/quirks/detection/) ("DMG Pass-Through as Raw in the In-Place Ops") and
-. Measured 2026-07-20.
+5. **DMG `check`** — genuine parity: both refuse (exit 63). instar's message
+ names the format, qemu's does not. Recorded in
+ [quirks/dmg.md](/components/instar/quirks/dmg/).
+6. **DMG `map` / `measure` / `resize`** — instar refuses all three, by asking
+ the host before the guest launches (`peek_is_dmg` of the path for `map` and `measure`,
+ `holds_dmg_trailer` of the open descriptor for `resize`). `map` and `measure` name
+ `qemu-img` as the way forward, because neither instar's allocation walk nor
+ its source scanner has a DMG arm (tracked as #1002) while qemu-img reads
+ the image and answers about it: that pair is a divergent refusal. `resize`
+ is parity — `qemu-img resize` on a `.dmg` refuses with "Image is
+ read-only", since its extension probe finds dmg and dmg has no write
+ support. Measured on qemu-img 10.0.13, 2026-12-26.
+
+ Before #1001 all three returned success against the container's own bytes:
+ `measure` answered 11,776 bytes where qemu-img answers the 4 MiB virtual
+ size, `map` described the container as one allocated raw extent, and
+ `resize` rewrote the container, which moves the koly out of the file's
+ final 512 bytes and left an 11,747-byte image at 16,777,216 bytes that
+ `instar info` then reported as `unknown`.
+
+ instar is now stricter than qemu-img on a **misnamed** DMG, which the
+ "Always" note above already describes for detection: instar refuses it on
+ content, where qemu-img's extension probe guesses raw and grows the file
+ (with a warning). Recorded in
+ [quirks/detection.md](/components/instar/quirks/detection/#dmg-in-the-in-place-ops-refused-on-content-1001).
+ The refusal is made on a local path only: an `http(s)://` input to
+ `check`, `map` or `measure` has no path to probe and is still read as raw
+ (tracked with #1002).
 7. **QED (all cells)** — instar refuses every op except `info` **by policy**
  (nil demand + oslo.utils' explicit QED ban), not by inability. qemu-img
  performs convert / compare / dd / bench / check / map / measure / resize /
@@ -260,8 +277,10 @@ This matches qemu-img.
     `check` is R= (both exit 63, instar naming "raw"). The one divergence is
     `bench`, which instar refuses ("bench: unsupported input format") where
     qemu-img benches the raw container (rc 0). Measured 2026-07-20.
-14. **VMDK `commit`** — parity via explicit `-b base.vmdk`; the implicit-`-b`
-    form is blocked by the info-side `parentFileNameHint` gap. See the Commit
+14. **VMDK `commit`** — both the explicit and the implicit `-b` forms work on
+    an overlay with nothing to merge; an overlay with an allocated grain is
+    refused by the guest
+    ([#1198](https://github.com/shakenfist/instar/issues/1198)). See the Commit
     Format Support table below.
 15. **Output side** — instar's write roster (raw / qcow2 / vmdk / vpc / vhdx)
     is deliberately unchanged: write, create and output support for the
@@ -368,7 +387,7 @@ The `instar convert` operation supports writing output in the following formats:
 |--------------|--------|-------|
 | raw | Supported | With MBR/GPT partition validation (unless `--unsafe-quirks`) |
 | qcow2 (v2/v3) | Supported | Including compressed clusters (zlib and ZSTD), extended L2 entries, backing chain flattening |
-| vmdk (monolithicSparse) | Supported | Grain directory/table two-level lookup, sector-cached reads |
+| vmdk (monolithicSparse) | Supported | Grain directory/table two-level lookup, sector-cached reads. An overlay's `parentFileNameHint` is followed as a backing chain, so an unallocated grain resolves through the parent rather than reading as zeros, as `qemu-img` reads one; pinned against `qemu-img convert`, `dd` and `compare` by `tests/test_vmdk_parent_read.py`. |
 | vmdk (streamOptimized) | Supported | DEFLATE decompression, footer-based GD offset resolution |
 | vmdk (monolithicFlat) | Supported | Two-file descriptor + raw flat extent; descriptor is parsed host-side for extent discovery and allowlist validation, and the descriptor and its flat extent are attached as one virtio-block device whose extent table tells the guest where the extent begins. Descriptors with `parentFileNameHint` are followed as a backing chain. |
 | vmdk (twoGbMaxExtentFlat) | Supported | Multi-extent flat descriptors with multiple flat extent files. The descriptor and all its extents are attached as one virtio-block device, with the extent boundaries carried in the chain config's extent table; reads are dispatched to the extent covering the offset. A descriptor may name at most 64 extents (`MAX_CHAIN_EXTENTS`); that bound is instar's own, qemu-img has none, and a larger descriptor is refused with a message naming it. A descriptor file may be at most 64 KiB (`MAX_DESCRIPTOR_BYTES`); that bound is instar's own too, and qemu-img converts one up to 1 MiB. `check` validates the descriptor and finds no grain metadata to walk, so it reports a sound descriptor clean at exit 0 as `qemu-img check` does, and refuses an absent extent file at exit 1. `measure` predicts this subformat as an output target (`-O vmdk -o subformat=twoGbMaxExtentFlat`) but refuses a descriptor as a source (#1110), and `map` refuses it as a source too. See [chain-config.md](/components/instar/chain-config/). |
@@ -379,7 +398,7 @@ The `instar convert` operation supports writing output in the following formats:
 | vdi (dynamic and static) | Supported | Header validated against qemu's 12 open-time rules; allocation-order block-map lookup, sector-cached reads; qemu parity for discarded blocks, past-EOF reads (zero-fill), and odd `disk_size` (rounded up to 512) |
 | parallels (v1 and v2/ext) | Supported | Open validated against qemu's RO rules (tracks/bat_entries limits, both magics); per-magic BAT decoding (sector-valued under v1, cluster-valued under v2), sector-cached reads; past-EOF and out-of-BAT reads zero-fill, `inuse`-dirty images read normally, `ext_off != 0` refused |
 | qcow (v1) | Supported | Header validated against qemu's exact RO rules (cluster_bits/l2_bits ranges, size bounds incl. the "Image too large" boundary, crypt_method, backing-name length); per-cluster walk (clusters down to 512 B), backing-chain fall-through to the next chain device on unallocated clusters (the first non-QCOW2 backing format), raw-DEFLATE compressed clusters (no zlib wrapper, unlike QCOW2's zlib-first two-try); past-EOF/truncated data clusters zero-fill; odd header sizes truncate down (opposite of VDI's round-up); encrypted (AES, crypt_method=1) images: `info` works and reports `encrypted: yes`, data ops refuse cleanly |
-| dmg (UDIF) | Supported | koly-trailer detection (content-based, not the `.dmg` extension qemu-img probes for); XML-plist AND old resource-fork chunk-table paths, lenient (glib-parity) base64; zero/raw/ignore/zlib chunk codecs, typed refusals naming the codec for ADC/bzip2/lzfse/zstd/unknown; **reads ERROR on gaps and truncation — never zero-fill**, the inverse of every other format's posture; bounded-memory caps on plist size/chunk count/per-chunk staging (documented divergence from qemu's larger legal range); supported at any backing-chain position; `check`/`map`/`measure`/`resize` unaffected (retained raw pass-through / generic refusal) |
+| dmg (UDIF) | Supported | koly-trailer detection (content-based, not the `.dmg` extension qemu-img probes for); XML-plist AND old resource-fork chunk-table paths, lenient (glib-parity) base64; zero/raw/ignore/zlib chunk codecs, typed refusals naming the codec for ADC/bzip2/lzfse/zstd/unknown; **reads ERROR on gaps and truncation — never zero-fill**, the inverse of every other format's posture; bounded-memory caps on plist size/chunk count/per-chunk staging (documented divergence from qemu's larger legal range); supported at any backing-chain position; `check`/`map`/`measure`/`resize` refuse a DMG on the host, naming the format, rather than passing the container through as raw (#1001) |
 | luks (v1/v2, native) | Supported | Decrypts with `--luks-passphrase`; v1 PBKDF2, v2 Argon2id (`--max-guest-memory`); detects inner format (raw, QCOW2) |
 | luks wrapping qcow2 | Supported | Transparent inner QCOW2 detection and decryption via CallTable function pointer wrapping |
 
@@ -485,7 +504,7 @@ overlay's metadata. Per-format support:
 | Format | Implicit `-b` | Explicit `-b` | qemu-img parity |
 |--------|---------------|---------------|------------------|
 | qcow2 v2 / v3 | Yes | Yes | Byte-equivalent across qemu-img 6.0.0–10.2.0 (modulo `KNOWN_COMMIT_DIVERGENCES`) |
-| vmdk monolithicSparse | Reject (info-side gap) | Yes | Cross-version baselines recorded; implicit-`-b` blocked by info-vmdk-backing-file follow-up |
+| vmdk monolithicSparse | Yes | Yes | Cross-version baselines recorded; the implicit form resolves the parent from `parentFileNameHint`, as qemu-img does |
 | Other formats | Reject | Reject | n/a (both refuse; exception: qemu-img commits QED — instar refuses by policy, see the qemu-img parity axis Note 7) |
 
 For qcow2, post-commit `qemu-img info --output=json` for
@@ -495,13 +514,19 @@ byte-for-byte across every shipped version. Coverage is via
 version, both buckets) and `TestCommitRoundTrip` (live
 cross-tool diff).
 
-For vmdk monolithicSparse, the implicit-`-b` resolution
-path is blocked because the host info operation doesn't
-currently expose vmdk monolithicSparse's
-`parentFileNameHint` via the `backing_file` field. The matrix and round-trip tests use explicit `-b base.vmdk` to
-sidestep this; once the info-side gap lifts (tracked as
-[#1007](https://github.com/shakenfist/instar/issues/1007)), the
-implicit form will work too. See [docs/commit.md](/components/instar/commit/) and [Known divergences from `qemu-img commit`](/components/instar/commit/#known-divergences-from-qemu-img-commit).
+For vmdk monolithicSparse the implicit-`-b` form resolves
+the parent from the descriptor, as qemu-img does: the info
+operation reports `parentFileNameHint` through the
+`backing_file` field, so the host pre-check has a recorded
+parent to compare against.
+
+What a vmdk commit still cannot do is merge a grain. An
+overlay with an allocated grain is refused inside the guest
+with `ERROR_HEADER_MISMATCH`, where qemu-img commits it
+([#1198](https://github.com/shakenfist/instar/issues/1198)); an
+overlay with nothing to merge commits in either `-b` form. The
+matrix and round-trip suites skip their seeded vmdk cases on
+that issue and run the empty ones. See [docs/commit.md](/components/instar/commit/) and [Known divergences from `qemu-img commit`](/components/instar/commit/#known-divergences-from-qemu-img-commit).
 
 ---
 
@@ -588,7 +613,7 @@ itself exits 1). See [docs/dd.md](/components/instar/dd/) for the full reference
 | VDI | None | Pass-through | Detects format, UUID; convert/compare/dd read via a full reader — header validated against qemu's 12 open-time rules, block-map entries bounds-checked, past-EOF block reads zero-filled (`check` still refuses, exit 63) |
 | Parallels | None | Pass-through | Detects format, magic, version; convert/compare/dd/bench read via a full reader — open validated per qemu's RO rules, BAT decoded per-magic (sector-valued v1, cluster-valued v2/ext), past-EOF and out-of-BAT reads zero-filled, `ext_off != 0` refused (`check` still refuses, exit 63) |
 | QCOW1 ("qcow") | None | Pass-through | Detects format (version-aware split from QCOW2, since fixed), cluster/L2 bits, backing file, encryption; convert/compare/dd/bench read via a full reader — per-cluster walk, backing-chain fall-through, raw-DEFLATE compressed clusters, past-EOF zero-fill (`check` still refuses, exit 63; `map`/`measure` still refuse, a recorded divergence since qemu supports both) |
-| DMG (UDIF) | None | Pass-through | Detects format via koly-trailer content scan; convert/compare/dd/bench read via a full reader — koly + mish/BLKX chunk table (XML-plist and resource-fork paths), zero/raw/ignore/zlib codecs, typed refusals for unsupported codecs and over-cap chunks, gaps and truncation are read ERRORS (never zero-fill) (`check` still refuses, exit 63, naming the format "raw" since check never runs the koly probe; `map`/`measure`/`resize` still pass DMG through as raw, an unchanged divergence since qemu supports all three) |
+| DMG (UDIF) | None | Pass-through | Detects format via koly-trailer content scan; convert/compare/dd/bench read via a full reader — koly + mish/BLKX chunk table (XML-plist and resource-fork paths), zero/raw/ignore/zlib codecs, typed refusals for unsupported codecs and over-cap chunks, gaps and truncation are read ERRORS (never zero-fill) (`check` refuses, exit 63, naming the format "dmg"; `map` and `measure` refuse rather than describing the container, a divergence since qemu-img reads both, tracked as #1002; `resize` refuses, which is parity) |
 | ISO | None | Pass-through | Detects format* |
 | VHD | None | Pass-through | Detects creator app; full check validation (footer/header checksums, version/feature validation, BAT bounds, overlap detection, fragmentation, fixed VHD size check, footer copy consistency) |
 | VHDX | None | Pass-through | Detects block size; full check validation (file identifier, dual header CRC-32C, region table 1+2 cross-check, metadata, BAT bounds/alignment/overlap, fragmentation) |
@@ -646,6 +671,7 @@ above.
 | Safety | QED images | pass | reject | oslo bans QED; instar uses KVM sandbox |
 | Safety | LUKS v2 | pass | reject | oslo rejects LUKS v2+; instar detects both |
 | Safety | qcow2-external-data-file | reports data-file | flags data_file | Match: both detect external data file path |
+| Safety | vmdk-flat-with-parent | reports backing-filename | no backing_file flag | oslo's VMDKInspector does not look at `parentFileNameHint` |
 | Vsize | VPC/VHD images | - | - | CHS geometry rounding (up to 8 MB delta allowed) |
 | Format | parallels-v1, parallels-v2 | parallels | raw | oslo has no Parallels inspector; falls back to RawFileInspector |
 | Format | bochs-growing | bochs | raw | oslo has no Bochs inspector; falls back to RawFileInspector |

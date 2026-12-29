@@ -9,7 +9,7 @@ for conventions and the Claude Code skills, and
 
 | Page | What it covers |
 |------|----------------|
-| [Building, containers and toolchains](/components/instar/development/building/) | Building instar, the Makefile targets, the repository layout, RPM dependency generation, toolchain pinning and the prototypes |
+| [Building, containers and toolchains](/components/instar/development/building/) | Building instar, the Makefile targets, the repository layout, RPM dependency generation and toolchain pinning |
 | [Code conventions and checks](/components/instar/development/conventions/) | The pre-commit hooks, the source file size and function length ratchets, diagrams, the CI tooling guards and the scripts in `tools/` |
 | [CI and GitHub automation](/components/instar/development/ci/) | Self-hosted runners, the merge queue, dependency updates, automated review and every workflow file |
 | [Releases](/components/instar/development/releases/) | How a release is proposed, tagged, built and published |

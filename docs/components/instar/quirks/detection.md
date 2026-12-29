@@ -287,6 +287,37 @@ These images should be placed in `custom/format-coverage/` when created.
 | Default (secure) | All formats | QCOW2, VMDK, VHDX, VHD |
 | `--unsafe-quirks` | QCOW2 only | QCOW2 only |
 
+## Fixed VHD Footer Probing vs qemu's Cookie-at-Offset-Zero Probe
+
+**Classification: Safe Quirk**
+
+### Observed Behavior
+
+A fixed VHD carries no header: its only `conectix` block is the footer in
+the file's last 512 bytes. qemu-img's `vpc` probe looks only at offset 0,
+so it reports every fixed VHD as `raw` — including the ones it writes
+itself. instar probes the footer by content, as it does the DMG trailer,
+and reports `vpc`.
+
+### instar Behavior
+
+The footer is the file's last 512 bytes. instar finds it there at any
+`--sector-size` for any file length that is a whole number of 512-byte
+sectors, in `info` and in the chain reader every data operation uses. The
+device's capacity is the file's length rounded up to a whole input sector,
+64 KiB by default, so the footer can sit anywhere in the last sector.
+`qemu-img create -f vpc -o subformat=fixed` rounds the size to whole CHS
+geometry, so its images end mid-sector (#1162).
+
+The remaining gap: a length that is not a multiple of 512 puts the footer
+across two device sectors when the sector size exceeds 512, and such a
+file is reported as `raw` rather than as a truncated VHD.
+
+`check` validates such an image as a VHD, which includes comparing its
+declared size against the file's own length: a fixed VHD truncated by less
+than one input sector fits inside the device's padding, so the padded
+capacity cannot see it.
+
 ## Parallels, Bochs, cloop and DMG detection
 
 Instar added content-based detection and info parity for Parallels,
@@ -483,51 +514,74 @@ tests asserting the exact ISO pass-through byte size, 376832 for
 Before issue #821 was fixed, `convert` wrote 393216 here, padding the
 ISO out to a 64 KiB boundary that neither `dd` nor qemu-img adds.
 
-### DMG pass-through as raw in the in-place ops (accepted behaviour)
+### DMG in the in-place ops: refused on content (#1001)
 
-**Classification: Safe Quirk** (accepted, tracked for future work)
-
-#### Observed Behavior
-
-The koly-trailer probe is wired only into the guest
-`info` op, deliberately. The in-place single-image ops
-— `resize`, `map`, `measure`, and the other guest ops that detect via
-`detect_format_from_header` directly rather than through the `info`
-chain — never see the trailer probe, so they detect a DMG (valid or
-adversarial) as `Raw` and pass it through as a raw disk image, exactly
-as they would for any other undetected file. Parallels, Bochs, and
-cloop are unaffected for these in-place ops — they are header-detected
-at offset 0, which *is* wired into `detect_format_from_header`, so
-`resize`/`map`/`measure` refuse all three correctly. Bochs and cloop
-still refuse in every op; `parallels`'s convert/compare/dd/bench
-refusal was lifted, which gave it a full reader instead —
-see [format coverage](/components/instar/format-coverage/) for the current per-op picture.
-
-#### Why This Matters
-
-This mirrors qemu-img's own treatment of a misnamed DMG (qemu's
-extension-based probe also fails to recognise it, so qemu-img reads it
-as raw too), and the data-copying consumers that actually matter for
-safety — convert, compare, dd — already refuse DMG via the #444 gate
-above (they route through `info`, which does run the trailer probe).
-Only the single-image in-place ops are affected, and only for DMG.
+**Classification: Fixed** (a DMG is refused by `resize`, `map`, `measure`
+and `check`; reading one in `map` and `measure` is tracked as #1002)
 
 #### instar Behavior
 
-**Accepted and unchanged, pinned by tests**
-(`test_dmg_{resized,measured,reads}_as_raw`): resize, map, and measure
-treat a DMG the same as any other raw-detected file. The DMG read work
-graduated DMG to a full chunk-table reader for convert/compare/dd/bench
-— see the [DMG convert-from section](/components/instar/quirks/dmg/#dmg-convert-from-read-path) — but deliberately did **not** wire
-the koly probe into these in-place ops or their host prefix probes;
-their raw pass-through is explicitly retained, not merely left over.
-Wiring the koly trailer probe into the host in-place-op prefix probes
-and the guest map/measure detection paths is tracked as
-[#1001](https://github.com/shakenfist/instar/issues/1001). `check`
-has the same retained-raw-pass-through shape for a different reason —
-it refuses DMG outright (exit 63) rather than reading it, but still
-names the format "raw" because its own dispatch never runs the koly
-probe either; see the [DMG convert-from section](/components/instar/quirks/dmg/#dmg-convert-from-read-path).
+**The in-place operations refuse a DMG, naming it.** `check`, `map` and
+`measure` ask
+[`chain::peek_is_dmg`](https://github.com/shakenfist/instar/blob/develop/src/vmm/src/chain.rs)
+of the path before any guest launches. `resize` instead asks
+`chain::holds_dmg_trailer` of the descriptor its header probe already
+holds, so the refusal rests on the bytes the rest of the probe read (two
+resolutions of one name are two files). `resize` routes `Dmg` to its
+unsupported-format arm, `map` and `measure` raise a refusal naming
+`qemu-img` as the way forward, and `check` refuses with exit 63 as it
+always did but now names `dmg` rather than the raw container.
+
+The question is asked on the host because that is where the file's real
+length is. A DMG's identity is a trailer in the file's final 512 bytes,
+located by scanning `[len - 1023, len - 512]`; the guest is handed a
+virtio capacity of `round_up(file_size, sector_size)` and so cannot
+derive that window without first recovering the length (which is what
+`probe_dmg_trailer` in the info operation does, and why its reasoning is
+worth reading). `metadata().len()` answers it outright. The guest's
+`detect_format_from_header` is unchanged and still answers `Raw` for a
+DMG; these four operations no longer reach it with one.
+
+**Only a source with a local path is asked.** `check`, `map` and
+`measure` accept an `http(s)://` source, and one of those still reaches
+the guest and is still answered as raw. The adjacent VMDK-descriptor
+refusal has a fallback for this -- it asks the same question of the
+fetched bytes once the fetcher serving them is running -- and DMG has no
+counterpart, because nothing in these three reads a byte of a remote
+source before the guest does, and probing the request target instead
+would be a guess about somebody else's naming. Growing the refusal to a
+fetched source is tracked with
+[#1002](https://github.com/shakenfist/instar/issues/1002).
+
+#### What it used to do
+
+**Pass-through as raw** (#1001). `measure` answered the container's own
+length — 11,776 bytes for a `dmg-simple.dmg` whose virtual size is
+4 MiB, which `qemu-img measure` reports instead — and that number is
+what a caller sizes a conversion from. `map` described the container's
+bytes as one allocated extent of a raw disk, where `qemu-img map`
+declines the image. `check` refused correctly but named a file it had
+misidentified. And `resize` was destruction rather than divergence: the
+koly must be the file's final 512 bytes, so a grow appends zeros behind
+it and a shrink cuts it off. Measured before the probe existed, an
+11,747-byte DMG became 16,777,216 bytes and `instar info` then reported
+the result as `unknown`. `qemu-img resize` refuses the same image.
+
+Before the fix the guest-side in-place ops never saw the trailer probe,
+so they detected a DMG as `Raw` and passed it through, which mirrors
+how qemu-img's extension probe treats a *misnamed* DMG.
+
+**Remaining divergence.** `qemu-img map` and `qemu-img measure` read a
+DMG and answer about the image; instar refuses, because neither its
+allocation walk nor its source scanner has a DMG arm. Growing those is
+tracked as
+[#1002](https://github.com/shakenfist/instar/issues/1002). Pinned by
+`test_dmg_refused_rather_than_read_as_raw` (map),
+`test_dmg_refused_rather_than_sized_as_raw` (measure),
+`test_dmg_refused_and_left_byte_unchanged` and
+`test_dmg_shrink_refused_and_left_byte_unchanged` (resize), and
+`test_check_refuses_dmg` with
+`test_check_dmg_json_reports_dmg_format` (check).
 
 ## QED read-refusal as policy
 

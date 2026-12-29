@@ -9,8 +9,8 @@ exists.
 
 | Port (default) | Setting | Bound by | Who connects | Purpose |
 |----------------|---------|----------|--------------|---------|
-| 5900/tcp | `VDI_SECURE_PORT` | Rust proxy | SPICE clients | TLS SPICE. All proxied SPICE traffic flows over this port. |
-| 5901/tcp | `VDI_INSECURE_PORT` | Rust proxy | SPICE clients | Plaintext SPICE, used only to redirect. It reads the client's link message, answers `NEED_SECURED` and closes the connection. No authentication happens here and no SPICE traffic is relayed. |
+| 5900/tcp | `VDI_INSECURE_PORT` | Rust proxy | SPICE clients | Plaintext SPICE, used only to redirect. It reads the client's link message, answers `NEED_SECURED` and closes the connection. No authentication happens here and no SPICE traffic is relayed. |
+| 5901/tcp | `VDI_SECURE_PORT` | Rust proxy | SPICE clients | TLS SPICE. All proxied SPICE traffic flows over this port. |
 | 13002/tcp | gunicorn `--bind` | gunicorn (REST API) | Brokers, users, admins | REST API, web UI, and the `.vv` exchange endpoints (`/sf-console.vv`, `/nova-console.vv`). |
 | 13003/tcp, loopback | `PROMETHEUS_METRICS_PORT`, `PROMETHEUS_METRICS_ADDRESS` | Rust proxy | Prometheus | Unauthenticated `/metrics`. Bound to `127.0.0.1` by default. Never expose it on the VDI interface. |
 | `/run/kerbside/api.sock` (unix) | `API_SOCKET_PATH` | daemon | Rust proxy only | Control-plane gRPC between the daemon and its proxy. It is not a TCP port, but it is listed because it is why the daemon and its proxy must share a host. The API never dials it and may run elsewhere, since it reaches the daemon only through the database, though it reads the same `sources.yaml` and CA certificate from disk. |
@@ -20,9 +20,19 @@ give gunicorn. 13002 is the value used by the demo, the CI lanes and
 the examples in these docs. Put TLS in front of it in production (see
 [installation.md](/components/kerbside/installation/#what-a-running-kerbside-needs)).
 
+These two defaults were the other way around in releases before the
+one carrying this change, which put TLS on 5900 and the redirect on
+5901 (see [Upgrading past the SPICE port swap](/components/kerbside/installation/#upgrading-past-the-spice-port-swap)). A
+deployment that wants the old numbering back sets `VDI_SECURE_PORT`
+and `PUBLIC_SECURE_PORT` to 5900 and both insecure settings to 5901;
+nothing else has to change, because every `.vv` names whichever pair
+is configured. Firewall rules and port reservations do have to
+follow, and a client holding a `.vv` issued before the change dials
+the old ports.
+
 ### Why the insecure port cannot be skipped
 
-It is reasonable to ask whether a TLS-only deployment can drop 5901.
+It is reasonable to ask whether a TLS-only deployment can drop 5900.
 Today it cannot, because every proxied `.vv` file Kerbside generates
 names both ports:
 
@@ -35,9 +45,9 @@ tls-port=<PUBLIC_SECURE_PORT>
 `port` when the file names one. They move to `tls-port` only after the
 server answers `NEED_SECURED`, which is spice-gtk's TLS upgrade path
 (see [spice-link-protocol.md](/components/kerbside/spice/spice-link-protocol/)). A
-firewalled 5901 therefore breaks those clients before TLS is ever
+firewalled 5900 therefore breaks those clients before TLS is ever
 attempted. [ryll](https://github.com/shakenfist/ryll) goes straight to
-`tls-port` when one is present, so it does not need 5901. You cannot
+`tls-port` when one is present, so it does not need 5900. You cannot
 count on every user running ryll, though.
 
 The redirect adds nothing to the attack surface beyond one listening
@@ -45,7 +55,7 @@ socket. The listener never authenticates, never talks to the control
 plane, never dials a hypervisor and never relays traffic. Its whole
 behaviour is the one-message exchange in
 `rust/kerbside-proxy/src/listen.rs`. Once the client has upgraded,
-none of a session's established connections are on 5901 (the demo
+none of a session's established connections are on 5900 (the demo
 walkthrough in [installation.md](/components/kerbside/installation/) checks this with
 `ss`).
 
@@ -63,11 +73,12 @@ must forward **both** public ports, for the reason above.
 
 ### Kerbside's defaults versus a hypervisor's
 
-Kerbside's defaults put TLS on 5900 and the plaintext redirect on
-5901. Hypervisor SPICE ports use the same 5900-upwards range, but
-their numbering follows the cloud's choices, and the plaintext port is
-often the lower one. A `5900` in a use-case diagram about the backend
-leg is therefore a hypervisor port, not Kerbside's.
+Kerbside's defaults put the plaintext redirect on 5900 and TLS on
+5901, which is what qemu and spice-server do
+(`-spice port=5900,tls-port=5901`). Hypervisor SPICE ports use the
+same 5900-upwards range, so the numbers still collide even though the
+roles agree: a `5900` in a use-case diagram about the backend leg may
+be a hypervisor's port rather than Kerbside's.
 
 Whether the overlap matters on a host that also runs hypervisor SPICE
 consoles depends on the cloud, so it is not a reason to move

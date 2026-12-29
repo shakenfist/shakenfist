@@ -82,7 +82,7 @@ for qcow2) rather than pointer text is required.
 
 CI does this through **`tools/ci/prepare-testdata.sh`** — the single,
 LFS-aware testdata-prep helper shared by `functional-tests.yml`,
-`coverage-fuzz.yml`, and `test-drift-fix.yml`. It clones or updates the
+`nightly-matrix.yml`, and `coverage-fuzz.yml`. It clones or updates the
 cached checkout, runs `git lfs pull`, and then **guards** against the pointer
 failure mode: it inspects known canary fixtures and hard-fails the job with
 an explicit "infrastructure problem, not a test regression" message if any is
@@ -151,15 +151,8 @@ job stays queued and never runs this script at all.
 
 ### The `instar` runner label
 
-Nine jobs prepare testdata. Two different eights are drawn from them below,
-and they are not the same eight: the set that asks for the disk here, and the
-set that resparsifies afterwards in the next section. Each lists its members,
-and `coverage-fuzz` and `test-and-fix` are what separate them —
-`coverage-fuzz` asks for the disk but does not resparsify, and `test-and-fix`
-resparsifies but cannot ask for the disk.
-
-All of them except `test-and-fix` ask the fleet for that disk with an extra
-`runs-on` label:
+Eight jobs prepare testdata, and each asks the fleet for that disk with an
+extra `runs-on` label:
 
 ```yaml
 runs-on: [self-hosted, debian-13, xl, instar]
@@ -174,14 +167,13 @@ rather than running the job. The label must also be listed under
 `self-hosted-runner.labels` in `.github/actionlint.yaml`, or actionlint (which
 runs in pre-commit) rejects the `runs-on` before it can be committed.
 
-Those same eight jobs — call them the **label set** — also set
-`TESTDATA_REQUIRE_CACHE: '1'` on their prepare step. A job that asked for the
-disk and did not get it must say so, rather than quietly falling back to the
-clone the label exists to avoid. They are `package-matrix`,
-`integration-core`, `integration-convert-qcow2`, `integration-convert-vhd`
-and `oslo-crossval-master` in `functional-tests.yml`; `nightly-legs` and
-`measure` in `nightly-matrix.yml`; and `coverage-fuzz` in
-`coverage-fuzz.yml`.
+Those same eight jobs also set `TESTDATA_REQUIRE_CACHE: '1'` on their
+prepare step. A job that asked for the disk and did not get it must say so,
+rather than quietly falling back to the clone the label exists to avoid. They
+are `package-matrix`, `integration-core`, `integration-convert-qcow2`,
+`integration-convert-vhd` and `oslo-crossval-master` in
+`functional-tests.yml`; `nightly-legs` and `measure` in `nightly-matrix.yml`;
+and `coverage-fuzz` in `coverage-fuzz.yml`.
 
 `tools/ci/check-runner-labels.py` enforces that correspondence, as a
 `ci-tooling` step on every pull request. It parses the workflows rather than
@@ -200,44 +192,27 @@ It exits 2 rather than 0 if it
 finds no consumer or no labelled job at all, because every rule it applies
 is vacuous over a tree where the script or the label has been renamed.
 
-The ninth testdata consumer, `test-and-fix` in `test-drift-fix.yml`, carries
-neither, deliberately and permanently. It runs on `[self-hosted, claude-code]`
-— the *static* runner fleet, which the conductor only watches and never
-attaches a disk to, so no runner there will ever advertise `instar` and a
-labelled job would queue until GitHub cancelled it 24 hours later. It keeps
-cloning fresh. The reason is recorded next to that job as well as here,
-because a reader about to tidy the inconsistency away is looking at the
-workflow.
+The `claude-code` exception exists because that is the *static* runner fleet,
+which the conductor only watches and never attaches a disk to. No runner there
+will ever advertise `instar`, so a labelled job would queue until GitHub
+cancelled it 24 hours later. No job on that fleet prepares testdata today; one
+which did would have to clone it fresh.
 
 ### Resparsifying
 
-A different eight of those nine jobs — the **resparsify set**, which is the
-label set with `coverage-fuzz` taken out and `test-and-fix` put in — then
-resparsify the tree. They are every job that runs the Python integration
-suite over it: five in `functional-tests.yml`, two in `nightly-matrix.yml`,
-and `test-and-fix` in `test-drift-fix.yml`.
+Seven of those eight jobs then resparsify the tree. They are every job that
+runs the Python integration suite over it: five in `functional-tests.yml` and
+two in `nightly-matrix.yml`.
 
-Seven of them call **`tools/ci/resparsify-prepared-testdata.sh`**, which
-takes no arguments: it reads the `TESTDATA_SOURCE` and
-`TESTDATA_CHANGED_FILES` above and calls `tools/ci/resparsify-testdata.sh` in
-whichever of its two forms the tree needs — the whole tree for a fresh clone
-or an `unverified-cache`, and only the paths the update changed for the
+They call **`tools/ci/resparsify-prepared-testdata.sh`**, which takes no
+arguments: it reads the `TESTDATA_SOURCE` and `TESTDATA_CHANGED_FILES` above
+and calls `tools/ci/resparsify-testdata.sh` in whichever of its two forms
+the tree needs — the whole tree for a fresh clone or an
+`unverified-cache`, and only the paths the update changed for the
 fleet's disk updated in place. An unset or unrecognised `TESTDATA_SOURCE` is
 an error there rather than a fall back to the whole tree, because the
 fallback is the expensive branch and taking it silently would cost the most
 on exactly the runner that was supposed to save.
-
-`test-and-fix` is the eighth and calls `resparsify-testdata.sh` with its one
-positional argument instead, deliberately. That workflow runs from the
-default branch while the scripts it invokes come from the pull request's own
-checkout, so the two can be of different ages: a branch cut before the
-wrapper existed would fail on a missing file, and one cut before
-`prepare-testdata.sh` exported `TESTDATA_SOURCE` would have the wrapper
-refuse for want of it — breaking other people's pull requests, not this
-repository's own gates. The one-argument form is a cross-repository contract
-and exists on every branch. The job also loses nothing by it: on the static
-`claude-code` fleet it never meets the disk, so it always wants the whole
-tree resparsified anyway.
 
 `coverage-fuzz` is the one job that prepares testdata and does not
 resparsify: it uses the tree only to seed fuzz corpora and never asks
@@ -388,7 +363,9 @@ structure or contents the tests need to be exactly known:
   so a regenerated parent invalidates both images above it. The
   generator re-checks both of those links on every run, including the
   runs that rebuild nothing, so a half-finished regeneration fails
-  there rather than in the test suite.
+  there rather than in the test suite. The script runs `qemu-img` and
+  calls the Python generators in `scripts/vhd_testdata/`, where
+  `content.py` holds the sector plan and the structure facts.
 - `create-vmdk-testdata.sh` — Binary VMDK4 with multi-extent descriptor
 - `create-luks-testdata.sh` — LUKS v1 containers with inner formats
 - `create-native-luks-testdata.py` — LUKS v1/v2 with known encrypted

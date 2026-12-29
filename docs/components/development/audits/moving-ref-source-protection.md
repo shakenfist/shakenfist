@@ -6,25 +6,45 @@ A repository the rest of the fleet consumes at a moving ref has no
 private default branch. `shakenfist/actions` serves the shared reusable
 workflows and composite actions at `@main`, so what a caller runs is
 whatever that branch holds at the moment its job starts, and the caller
-reviewed none of it. Local clones of the fleet's default branches held
-93 such references across 14 repositories when they were counted on
-2026-10-02.
+reviewed none of it. Counted on 2026-12-27, 23 repositories other than
+`actions` itself hold 194 such references, every one at `@main`. The
+method is as much the point as the number: the count is of `uses:`
+lines naming `shakenfist/actions` under `.github/workflows/`, taken
+from fresh shallow clones of every repository in the consistency
+audit's own matrix -- the list the scheduled run works from, rather
+than a hand-written one that can quietly omit a consumer. Clone afresh
+when re-counting. A working clone that has fallen behind its default
+branch can still total up to the right answer, which is the worst way
+to be right, because nothing in the result says the inputs were stale.
 
 The moving ref is kept rather than pinned, deliberately. Pinning every
 caller to a sha moves the trust problem instead of solving it: each of
 those references would need updating on every change to the shared
-workflows, by a bot with write access to 14 repositories, and a fleet
-that updates pins automatically is trusting the updater rather than
-the branch. Protecting the one branch every caller reads is the
+workflows, by a bot with write access to every one of those
+repositories, and a fleet that updates pins automatically is trusting
+the updater rather than the branch. The cost it avoids is bounded by
+Renovate's cadence rather than by the number of references: one pull
+request per consuming repository per day, whatever each of them
+carries -- so 23 a day at the count above, and recomputable from any
+later count. Protecting the one branch every caller reads is the
 smaller surface, and it is the surface this criterion measures.
 
 A composite action is the stronger case. A reusable workflow runs as
-its own job with the secrets its caller named, while a composite action
-runs inside the caller's job, with that job's environment, token and
-checkout. Either way the review that protects the caller is the one
-that happened on the default branch of the repository it called, which
-is why that branch has to be a gate rather than a place anyone with
-write access can push.
+its own job with the secrets its caller named, while a composite
+action runs inside the caller's job, with that job's environment,
+token and checkout. What that reaches is worth saying plainly: every
+environment variable and every secret in that job's scope, the
+`GITHUB_TOKEN` it was issued and whatever permissions that token
+carries, and the runner's filesystem -- the caller's checked-out
+working tree included, and on a self-hosted runner whatever else the
+machine holds. A step the caller never reviewed can read all of it,
+and nothing the calling repository configures narrows that, because
+what a caller chooses is a repository and a branch rather than a
+revision. Either way the review that protects the caller is the one
+that happened on the default branch of the repository it called. So
+the boundary is branch protection *there*, not anything the caller
+can set, and that branch has to be a gate rather than a place anyone
+with write access can push.
 
 Two rules make it one, and both have to be in the default branch's
 effective rules:
@@ -109,6 +129,31 @@ asserting that it does. The symptom of getting it wrong in the other
 direction is loud: a required context that never reports stops every
 pull request offering a merge at once.
 
+Those contexts are a gate on a pull request from inside the
+repository and very little of one on a fork's. `Lint`, `Unit tests`
+and `gitleaks` in `shakenfist/actions`' `ci.yml` each carry
+`github.event.pull_request.head.repo.full_name == github.repository`,
+so all three skip on a fork pull request, and a skipped job satisfies
+its required check -- see *Template* below. `Check paths` is the only
+one of the four that runs and reports there, and it reads the pull
+request's file list through the API rather than checking the branch
+out. That is deliberate rather than an oversight: the three guarded
+jobs execute the branch's own code on self-hosted runners which hold
+the key the CI mesh is reached with, so running a fork's branch on
+them would hand an unreviewed commit a machine inside the fleet. What
+covers a fork pull request instead is GitHub secret scanning with
+push protection, both enabled on `shakenfist/actions` when checked on
+2026-12-26 and again on 2026-12-27. Both are repository settings that
+no criterion in this fleet measures (tracked in
+`PLAN-workflow-ref-trust.md`'s Future work), so a reader relying on
+them should read them again rather than believe this sentence.
+
+`Automated reviewer` is the fifth job in that workflow and is
+deliberately not a required context. It `needs` the other three, it
+writes to the pull request it reviews, and it depends on a service
+outside the fleet, so requiring it would let an outage somewhere else
+hold up every merge in the one repository the whole fleet executes.
+
 Everywhere else the criterion reports `not_applicable`, naming the
 repository, and asks GitHub nothing. The table of moving-ref sources
 is `MOVING_REF_REPOS` on the check, keyed `org/name` -- an `actions`
@@ -127,8 +172,8 @@ https://github.com/shakenfist/development` and no ref pin, exporting
 the result as `SHAKENFIST_DEVELOPMENT` so that
 `templates/review-tracking/review-tracking.sh` can `exec`
 `scripts/review-tracking.py` out of that clone. That runs in the
-`prune-reviews` job of every adopted repository -- eight of them,
-listed in `templates/review-tracking/README.md` -- so whatever
+`prune-reviews` job of every adopted repository (listed in
+`templates/review-tracking/README.md`), so whatever
 `development`'s default branch holds when one of those jobs starts
 executes inside it.
 
@@ -174,6 +219,17 @@ so the App's per-run token is the only identity that can push to the
 branch. The bypass is what lets the `prune-reviews` workflow land
 review marks on a branch that otherwise requires a pull request.
 
+So the ruleset binds people and not the App. A push made with the
+review-marks App's token is not what the pull-request rule holds: it
+reaches the branch with no pull request, no CI and nothing for this
+criterion to see, because what the criterion measures is the rule and
+not who is exempt from it. That is observed rather than inferred --
+`shakenfist-review-marks[bot]` appears in this ruleset's bypass rule
+suites (`rulesets/rule-suites?rule_suite_result=bypass`), read on
+2026-12-27. What bounds the exemption is therefore the App and not
+the ruleset: its permissions, where its private key is held, and who
+can reach a workflow that mints a token from it.
+
 This is confirmed by a reviewer rather than measured, and for a
 measured reason: GitHub omits `bypass_actors` for a caller that cannot
 edit the ruleset, and the audit's read-only token cannot, which was
@@ -192,6 +248,20 @@ approval count of one cannot be met by the author of the change. What
 the rule buys is that every change is visible as a pull request, with
 CI reported on it, before it lands. The fleet's other pull-request
 rulesets are configured the same way.
+
+The second limit is the sharper one. A required check runs the
+workflow file the pull request's own head carries, so a pull request
+which edits `ci.yml` is checked by its own version of `ci.yml`: a
+required check whose workflow the pull request can edit is a required
+check the pull request can make pass. Dropping a step, widening a
+guard or making a job exit zero all satisfy the rule. What the rule
+buys against that is that the edit is in the diff, under a pull
+request, where a reviewer would see it -- not that it cannot happen,
+and with zero required approvals nothing in the ruleset obliges
+anyone to look. On the repository every other repository in the fleet
+executes at `@main`, what stands between a self-approving change to
+the gate and the fleet is a maintainer reading the diff, and no
+setting on the branch substitutes for that.
 
 **The residual that bypassed this ruleset is closed.** Until
 2026-11-29 the runner-controller App `shakenfist-k3s-ci-arc` held
@@ -250,9 +320,11 @@ The contexts above are `shakenfist/actions`'; on
 test`, `Audit smoke run` and `gitleaks`. `integration_id` 15368 is
 GitHub Actions; a context without it matches a check run of that name
 from any app. The contexts are job names from the repository's own
-workflows -- `development`'s `gitleaks` is in `secret-scan.yml` rather
-than `ci.yml` -- so a repository joining `MOVING_REF_REPOS` brings its
-own.
+workflows, and the name says nothing about which workflow holds the
+job -- `development`'s `gitleaks` is in `secret-scan.yml` rather than
+`ci.yml`, while `actions`' is in `ci.yml` and that repository has no
+`secret-scan.yml` at all -- so a repository joining
+`MOVING_REF_REPOS` brings its own.
 
 Before trusting the rule, open a throwaway pull request and confirm
 every required context resolves to success or skipped and that the

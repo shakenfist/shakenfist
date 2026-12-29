@@ -306,8 +306,8 @@ An upstream outage must not take the proxy's cached content with
 it. A failed upstream HEAD is logged and treated as fresh. The log
 call must be `LOG.warning`, not `LOG.info`: `proxy.py`'s INFO
 budget is nearly exhausted, and under
-`PLAN-structured-logging.md`'s rule INFO means milestones, which a
-degraded-path warning is not.
+[`PLAN-structured-logging.md`](https://github.com/shakenfist/occystrap/blob/e9df6703005d75cd33c814c140504bf8eb1b5fd6/docs/plans/PLAN-structured-logging.md)'s
+rule INFO means milestones, which a degraded-path warning is not.
 
 ## Step plan
 

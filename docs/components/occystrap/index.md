@@ -39,6 +39,10 @@ occystrap process registry://docker.io/library/python:3.11 tar://python.tar \
 
 ### Reference
 
+- [Reading Guide](/components/occystrap/reading-guide/) - An order to read the code in, and what
+  to look at in each file
+- [Extending Occy Strap](/components/occystrap/extending/) - Adding a filter, input, output,
+  command or proxy route
 - [Command Reference](/components/occystrap/command-reference/) - Complete CLI commands, options,
   URI schemes, and filters
 - [Pipeline Architecture](/components/occystrap/pipeline/) - Understanding inputs, filters, and
@@ -57,7 +61,8 @@ occystrap process registry://docker.io/library/python:3.11 tar://python.tar \
 - [Performance Tuning](/components/occystrap/performance/) - Parallelism flags, connection
   efficiency, and recommended settings
 - [Development](/components/occystrap/development/) - Setup, tests, the source size
-  ratchet, releasing, dependency updates, and the PR bot commands
+  ratchet, releasing, dependency updates, human review tracking, and
+  the PR bot commands
 
 Design and phase plans, current and historical, live in
 [plans/](plans/), and every one of them is registered in

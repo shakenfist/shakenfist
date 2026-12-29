@@ -1,7 +1,7 @@
 # Registry Proxy: Future Work and Known Issues
 
 Status: Complete. Written 2026-06-20 as the follow-up list for
-[PLAN-registry-proxy.md](/components/occystrap/plans/PLAN-registry-proxy/), and left in the
+[PLAN-registry-proxy.md](https://github.com/shakenfist/occystrap/blob/f1157cfab66d9fb22b4ba8847304788c9b7b1b2f/docs/plans/PLAN-registry-proxy.md), and left in the
 repository root until 2026-12-01, when it was moved here and
 registered. The pull-through proxy and `--layer-cache` have since
 shipped, the `mix_stderr` known issue has been handled in the
@@ -355,7 +355,7 @@ reference.
 Run 2026-12-04 as phase 3, over the accumulated work of phases 1 and 2.
 The phase plan is
 [PLAN-registry-proxy-future-phase-03-push-audit.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/);
-the runbook is [PUSH-AUDIT.md](/components/occystrap/PUSH-AUDIT/).
+the runbook is [PUSH-AUDIT.md](https://github.com/shakenfist/occystrap/blob/develop/PUSH-AUDIT.md).
 
 ### Scope
 

@@ -198,21 +198,21 @@ are few and an unattended Claude Code run has no natural upper bound
 
 Values used in the templates:
 
-* Trigger / dispatch jobs making a few `gh` API calls (`pr-retest.yml`,
-  the `trigger-*` job in `pr-fix-tests.yml`): 10 minutes.
+* Trigger / dispatch jobs making a few `gh` API calls (the
+  `trigger-re-review` job in `pr-re-review.yml`): 10 minutes.
 * Claude Code triage (`issue-fix.yml`'s `triage`): 30 minutes.
 * Claude Code review (`pr-re-review.yml`): 60 minutes. Real re-reviews
   finish in three to six minutes, so this is ten times headroom.
-* Claude Code fix runs that build and test (`issue-fix.yml`'s `fix`,
-  `test-drift-fix.yml`): 120 minutes.
+* Claude Code fix runs that build and test (`issue-fix.yml`'s `fix`):
+  120 minutes.
 
 ### Functional test workflow naming
 
 **Reviewed, not measured.** Functional testing lives in
 `functional-tests.yml`, and must include `workflow_dispatch` as a
-trigger -- `pr-retest.yml` dispatches it. A repository whose test
-workflow has another name sets the `RETEST_WORKFLOW` repository
-variable instead; see `templates/ci-review-automation/README.md`.
+trigger, so that `gh workflow run functional-tests.yml --ref <branch>`
+can start it on a branch whose own checks have not failed. The same
+holds for a repository whose test workflow has another name.
 
 ### PIPESTATUS for piped commands
 

@@ -413,7 +413,8 @@ Falsifiable items:
       this is no longer checked by hand. The original item was a
       `diff` of two `grep -o "pt-[a-z]*"` runs, which nothing
       executed; round 2 raised that. `TagListTestCase` in
-      `deploy/occystrap_ci/tests/test_pull_through.py` now reads the
+      `deploy/occystrap_ci/tests/test_pull_through.py` (since moved to
+      `deploy/occystrap_ci/tests/tools/test_pull_through_tags.py`) now reads the
       script's `for tag in ...` loop and asserts it equals
       `PULL_THROUGH_TAGS`, so the revised requirement is that the
       test exists and that adding a tag to either side alone fails
@@ -433,7 +434,9 @@ Falsifiable items:
 * [ ] The five tests pass against two real registries on this host:
       `cd deploy && stestr run test_pull_through` reports 5 passing
       (6 from review round 2, which added `TagListTestCase`, the one
-      test in the module that needs no registry), with registries on
+      test that needs no registry, since moved to
+      `tests/tools/test_pull_through_tags.py`, which the same run still
+      matches), with registries on
       5000 (populated, including the `pt-*` tags) and 5001 (started
       empty). Run it with
       `PYTHONPATH=$(git rev-parse --show-toplevel)`: `stestr` runs

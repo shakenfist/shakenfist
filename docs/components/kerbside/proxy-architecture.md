@@ -66,9 +66,9 @@ flowchart TD
 
 `listen.rs` binds two ports (defaults):
 
-- **Secure (5900):** TLS. The proxy terminates client TLS with its host
+- **Secure (5901):** TLS. The proxy terminates client TLS with its host
   certificate, then drives the SPICE link handshake.
-- **Insecure (5901):** a minimal responder that issues the SPICE
+- **Insecure (5900):** a minimal responder that issues the SPICE
   `need_secured` redirect, steering clients to the TLS port. No plaintext
   SPICE traffic is proxied, but clients that dial `port=` first still need
   to reach it; see [network-ports.md](/components/kerbside/network-ports/).

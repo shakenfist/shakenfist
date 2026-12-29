@@ -76,7 +76,11 @@ version of each of:
   (`PUSH-AUDIT.md`), but a repository with no runbook had only the
   floor, and the commit a dropped caret loses is the first of the
   phase -- which is where a version bump or a column addition tends
-  to live; and
+  to live. Since v6 the block no longer asks for the plan's diff
+  against the default branch, which is empty once the phases have
+  merged: the phase reads the recorded landings, either one at a time
+  with the findings pooled or as the union of their diffs, and never
+  as one span from the first to the last; and
 * **`plan-phase-landing`** -- that a phase is closed out in the first
   commit of the next phase rather than in a pull request of its own,
   so that the merge commit the `Merged` cell records is known by the

@@ -157,9 +157,6 @@ A Makefile is provided for common development tasks:
 ```bash
 # Show all available targets
 make help
-
-# List available prototypes
-make list-prototypes
 ```
 
 **Main Instar Project:**
@@ -174,19 +171,10 @@ make clean-instar
 make run-instar
 ```
 
-**Prototypes:**
+**Shared:**
 ```bash
-# Build a specific prototype
-make build-prototype PROTOTYPE=virtio-block5
-
-# Build all prototypes
-make build-all
-
 # Build the shared guest-protocol crate
 make guest-protocol
-
-# Build devcontainer for a prototype
-make build-prototype-devcontainer PROTOTYPE=virtio-block5
 
 # Build the rust-lint Docker container
 make build-lint-container
@@ -194,12 +182,6 @@ make build-lint-container
 
 **Cleaning:**
 ```bash
-# Clean a specific prototype's target directory
-make clean-prototype PROTOTYPE=virtio-block5
-
-# Clean all build directories (main + prototypes)
-make clean-all
-
 # Remove all devcontainer Docker images
 make clean-devcontainers
 
@@ -271,12 +253,6 @@ make snapshot-harnesses
 See [Testing: coverage-guided fuzzing](/components/instar/testing/coverage-fuzzing/) for the target list and the
 nightly CI rotation.
 
-**Running:**
-```bash
-# Show run instructions for a prototype
-make run PROTOTYPE=virtio-block5
-```
-
 ## Directory structure
 
 ```
@@ -306,18 +282,6 @@ instar/
 │   └── build.sh    # Build script
 ├── crates/         # Shared Rust crates
 │   └── guest-protocol/ # Protocol Buffers messaging for guests
-├── prototypes/     # Experimental implementations (reference)
-│   ├── helloworld/     # Minimal KVM VMM with bare-metal guest
-│   ├── helloworld2/    # Same, using rust-vmm vm-memory crate
-│   ├── virtio-block/   # Virtio-block device emulation
-│   ├── virtio-block2/  # With guest-protocol integration
-│   ├── virtio-block3/  # With configurable sector sizes
-│   ├── virtio-block4/  # With performance statistics
-│   ├── virtio-block5/  # With ioeventfd optimization
-│   ├── virtio-block6/  # With sparse/dynamic output support
-│   ├── pluggable/      # Modular operations architecture
-│   ├── pluggable2/     # Separate binary loading for operations
-│   └── info/           # Image format detection (qemu-img info)
 ├── scripts/        # Build and check scripts
 ├── tools/          # CI guards, audits and development helpers
 │   ├── ci/         # Guard scripts and their tests, run in ci-tooling
@@ -341,16 +305,6 @@ instar/
 ├── SECURITY.md     # Vulnerability reporting and security policy
 └── README.md
 ```
-
-## Adding a prototype
-
-`prototypes/` holds the experiments instar was built from. They are
-kept as reference material and are not shipped: only the `info`
-prototype was promoted into `src/`. To add one:
-
-1. Create a subdirectory under `prototypes/` with a descriptive name.
-2. Include a README explaining the approach being tested.
-3. Document any dependencies or build requirements.
 
 ## RPM dependency generation
 
@@ -482,27 +436,3 @@ Note the interaction with the Renovate rule that freezes
 `docker` datasource, so it still pins `debian:bullseye` (whose glibc
 2.31 sets the floor of the shipped binary) while leaving the crate
 pins in the same file managed.
-
-## Testing Prototypes
-
-Each prototype has its own devcontainer with the required toolchain. Use the
-Makefile for building and testing:
-
-```bash
-# Build a specific prototype
-make build-prototype PROTOTYPE=virtio-block5
-
-# Build the devcontainer for a prototype
-make build-prototype-devcontainer PROTOTYPE=virtio-block5
-
-# View run instructions
-make run-prototype PROTOTYPE=virtio-block5
-```
-
-For manual testing without the Makefile:
-
-```bash
-cd prototypes/<prototype-name>
-./build.sh                           # Build the prototype
-sudo ./target/release/vmm guest.bin  # Run (requires KVM)
-```

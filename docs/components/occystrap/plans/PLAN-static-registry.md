@@ -503,6 +503,40 @@ Handle manifest lists/indices:
 - Each gets its own `.meta` file with correct content-type
 - The njs handler serves both transparently
 
+### Phase 6: Push audit
+
+Run [PUSH-AUDIT.md](https://github.com/shakenfist/occystrap/blob/develop/PUSH-AUDIT.md)
+over the accumulated diff of phases 1 to 5 against `develop`, not over
+the last phase alone: what the phases did to each other is the point,
+and an njs handler written in phase 2 against a directory layout phase
+5 then changed for multi-arch is exactly the shape a per-phase audit
+misses.
+
+Each phase records what put it on `develop` as a `Merged:` line in its
+own section above, as it lands, because once they have all merged a
+diff against `develop` is empty and would read as a clean audit. A
+merge commit is read against its first parent; a phase that landed
+directly records every commit, or its `first..last` range, which is
+read as `<first>^..<last>`.
+
+This repository's own blast radius adds two questions to the runbook's
+checklist, both from the fact that this output is served to container
+runtimes by a web server the plan configures:
+
+- The generated `nginx.conf` and njs script are written from image
+  names and digests. A path or a header the writer interpolates
+  without validation is served by nginx to anyone who can reach it,
+  so the audit reads them the way the proxy's request path validation
+  is read (see *Request path validation* in
+  [docs/internals.md](https://github.com/shakenfist/occystrap/blob/develop/docs/internals.md)).
+- A registry directory is published content. A broken write must
+  leave the previous tree serving, or leave nothing serving, rather
+  than a tree that answers `/v2/` and then 404s every manifest in it.
+
+Findings land as their own pull request and this plan is not complete
+until they are resolved, or declined in writing here. If the audit
+finds nothing, that is recorded here in a sentence.
+
 ## Usage Examples
 
 ### Basic Usage
@@ -666,6 +700,8 @@ occystrap static-registry-mirror \
 **Phase 3-4**: Low - URI integration and CLI commands.
 
 **Phase 5**: Medium - Multi-arch handling.
+
+**Phase 6**: Low - Audit of the push path, using the shared push-audit block.
 
 **Total**: Moderately complex, building on existing occystrap patterns. The
 njs script is simple (~80 lines of JS); most complexity is in correct manifest

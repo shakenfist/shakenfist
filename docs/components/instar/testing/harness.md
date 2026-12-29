@@ -687,9 +687,11 @@ so without that assertion the test would be measuring a successful run.
 
 ## Test modules
 
-Every `tests/test_*.py` module, one line each. The list is complete, and
+Every `tests/test_*.py` module, and every `tests/test_*/test_*.py` module
+inside a package, one line each. The list is complete, and
 `tools/ci/check-test-modules.py` fails when it and `tests/` disagree, so a
-new module is added here in the same change.
+new module is added here in the same change. It also fails on a package laid
+out so that its tests would be skipped or run twice.
 
 - `tests/test_adversarial.py` - Adversarial image tests: compression bombs, circular
   backing chains, deep chains, integer overflow triggers, refcount order edges,
@@ -751,6 +753,10 @@ new module is added here in the same change.
 - `tests/test_compare.py` - Tests for compare operation
   (raw-vs-raw, QCOW2-vs-raw, QCOW2-vs-QCOW2, compressed
   QCOW2, backing chains, LUKS-in-QCOW2 decryption)
+- `tests/test_compare_mismatch_offset.py` - A difference is reported at the
+  start of the 512-byte sector it falls in, in the common region and past a
+  shorter image alike, measured against qemu-img rather than asserted from
+  the rule
 - `tests/test_convert.py` - Tests for convert operation
   (QCOW2-to-raw, raw-to-QCOW2, QCOW2 re-encoding,
   compressed output with `-c` flag, backing chains,
@@ -840,6 +846,14 @@ new module is added here in the same change.
   images and reports the virtual size they declare
 - `tests/test_info_v2_extensions.py` - `instar info` reads a qcow2 v2
   header's extensions, as qemu-img does (#987)
+- `tests/test_info_vmdk_parent.py` - `instar info` reports a VMDK
+  descriptor's `parentFileNameHint` as the image's backing file, in both
+  subformats, which is what lets `commit` find a parent without `-b`
+  (#1007)
+- `tests/test_luks_payload_size.py` - A LUKS container's payload size comes
+  from the file's length, not the device's padded capacity, at any
+  `--sector-size`; truncates a stored fixture rather than creating a
+  container, which costs four seconds of PBKDF
 - `tests/test_luks_probe_read_failure.py` - A failed read of the
   first payload sector must fail the conversion rather than read as
   "no inner format" (`strace -e inject=read:error=EIO`); see "Failed
@@ -904,6 +918,9 @@ new module is added here in the same change.
   behaviour. JSON goldens in `tests/golden/snapshot-list/`.
 - `tests/test_version_detection.py` - Detection of the installed qemu-img
   version and the output profile it selects
+- `tests/test_vhd_footer_rounding.py` - A fixed VHD is found by its footer at
+  any file length and any `--sector-size`, built from qemu-img's own
+  CHS-rounded images rather than a fixture, which pins one length
 - `tests/test_vhdx_fixed_fixtures.py` - What qemu's fixed VHDX fixtures
   contain, and what instar reads from them
 - `tests/test_vhdx_structure.py` - Checks the structural VHDX parser in
@@ -912,6 +929,14 @@ new module is added here in the same change.
   descriptor-driven VMDK source host-side and point at `qemu-img`, against the
   stored qemu-img-written split fixtures; pins what
   `TestMapBaselineSource` discards under its non-zero-exit skip
+- `tests/test_vmdk_exact_capacity.py` - A VMDK records the size asked for,
+  not the next grain, in both its header and its descriptor's extent line,
+  and data in the final partial grain round-trips through both tools
+- `tests/test_vmdk_parent_read.py` - A monolithicSparse VMDK overlay read
+  through the parent its descriptor records: `convert`, `dd` and `compare`
+  against qemu-img on a chain whose three seeded windows each catch a
+  different way of getting composition wrong, plus what `info --chain` and
+  single-image `info` do when the recorded parent is gone
 - `tests/test_vmdk_split.py` - Unit tests for the split-flat VMDK generator
   in `tests/helpers/vmdk_split.py`, which needs a pinned qemu-img build
 - `tests/test_vmdk_structure.py` - Checks the structural VMDK parser in

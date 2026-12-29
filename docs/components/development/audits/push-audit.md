@@ -35,6 +35,10 @@ Repositories that carry a pre-push audit runbook must:
   -- a warning or error about a request, connection or object says
   which one it was and who asked, as structured fields bound once
   where the request arrives;
+* embed the current **`embedded-languages`** shared block in the same
+  section -- a program in one language does not live inside a file of
+  another, where no linter reads it, unless a marker at the site says
+  why a separate file cannot work;
 * embed the current **`path-traversal-review`**,
   **`python-version-discipline`** and **`functional-test-coverage`**
   shared blocks, which carry the three criteria delegated to the
@@ -56,6 +60,10 @@ Repositories that carry a pre-push audit runbook must:
   from a file is reconciled against it by a recorded command. It
   also points at [`swarm.md`](/components/development/swarm/) for sessions
   coordinating with other agents;
+* embed the current **`audit-range-rule`** shared block where the
+  runbook says how it is used -- which commits an audit reads, how a
+  command and a sub-agent are given that range, and that an empty diff
+  means nothing was audited rather than that the audit passed;
 * keep every embedded block verbatim and at the current version; and
 * be **referenced from `AGENTS.md`**, so a session can discover it.
 
@@ -135,6 +143,35 @@ documentation reviewer that "`README.md` reflects any new features",
 which is the exact feedback loop that bloats READMEs.
 
 ### Recently enforced
+
+**`audit-range-rule` became a required block on 2026-12-29.** Two
+mistakes in an audit's range look like a clean result: a stale local
+default branch adds other people's work to the diff, and a range over
+work that has already merged is empty, so every check passes having
+read nothing. Three push audits here met one or the other before this
+repository's runbook stated the rule, and nothing carried the rule to
+the other runbooks. Of the fourteen audited on 2026-12-29, eight took
+their default range from an unqualified branch or a placeholder for
+one, and three named no range at all. The block names no branch,
+because the fleet has both `main` and `develop`. Every repository
+with a `PUSH-AUDIT.md` is non-compliant from the next run. The fix
+is a verbatim copy of
+`templates/shared-blocks/audit-range-rule.md`, and then moving the
+runbook's own commands and briefs onto the form it gives, which this
+criterion does not check.
+
+**`embedded-languages` became a required block on 2026-12-28.** It was
+prompted by instar's `scripts/create-vhd-testdata.sh`, a 2,006-line
+shell script of which 1,716 lines were Python in a heredoc and two
+`python3 -c` strings. No Python linter could see any of it, and one
+comment inside it existed to warn that an apostrophe would end the shell
+string. More than twenty other scripts there did it on a smaller
+scale. It is a judgment check because a heredoc of Python is a finding
+when the script runs it and a fixture when a linter under test reads
+it. Every repository with a `PUSH-AUDIT.md` is non-compliant from the
+next run, and the fix is a verbatim copy of
+`templates/shared-blocks/embedded-languages.md`. The block applies to
+the change under review; it does not ask for a sweep of existing code.
 
 **`evidence-controls` became a required block on 2026-12-25.** It
 was prompted by sessions reporting a negative result (nothing found,

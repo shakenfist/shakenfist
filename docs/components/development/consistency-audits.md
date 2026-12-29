@@ -605,11 +605,14 @@ the package. Turning them into methods to tidy a diagram would make
 their tests worse.
 
 **Modules by specification family, not one file per check.** The
-checks in a family share their parsing: the plan checks share their
-`PLAN_*` patterns, the runner checks share label parsing, and the
-LLM-document checks share heading iteration. One file per check would
-scatter that across dozens of modules. Parsing used by more than one
-family lives in `audit/text/`.
+checks in a family share their parsing: the runner checks share label
+parsing, and the LLM-document checks share heading iteration. One file
+per check would scatter that across dozens of modules. Parsing used by
+more than one module lives in `audit/text/`. That is also how a family
+too long to review in one file is divided: the plan criteria are several
+modules, and share the index reader in `audit/text/plan_index.py` and
+the containment rules in `audit/plan_files.py` rather than importing
+from each other.
 
 **`scripts/audit-check.py` is a shim at its old path.** The workflows,
 `README.md` and these documents name it by path, so it keeps the path,
@@ -686,12 +689,30 @@ so a step added to it reaches both.
    results are reported in, and there is no second table to add the id
    to.
 
-3. **`scripts/tests/test_<family>.py`** -- tests beside the check,
-   following the `CheckTestCase` convention in
+3. **`scripts/tests/test_<family>.py`** -- tests beside the check. Start
+   with one suite per family; once a family's suite has grown past what
+   a whole-file review can usefully re-read, split it by check or by the
+   aspect of a check a suite reads, each named for what it covers. The
+   plans family is the worked example: `test_plan_audit_phase.py`,
+   `_headings.py` and `_index.py` for one check, `test_plan_retirement.py`
+   and `_clock.py` for another, `test_plan_source_references.py` shared
+   by two checks that read the same files, and `test_plans.py` left
+   holding plan-index. Those last two are named for the family and a
+   sibling check rather than for what they cover: `test_plans.py` because
+   plan documents and `PLAN-TEMPLATE.md` point at it, the shared suite
+   because both checks read the same files through the same walk.
+   Scaffolding several suites share goes in a
+   `*_fixtures.py` module, which discovery does not collect; a `test_*`
+   method written into one fails
+   `test_no_module_discovery_skips_defines_a_test` in
+   `scripts/tests/test_hooks.py`. Follow the `CheckTestCase` convention in
    [Testing a change](#testing-a-change). A criterion no test module
    instantiates fails
    `test_every_check_is_reachable_from_a_test_module` in
-   `scripts/tests/test_metadata.py`.
+   `scripts/tests/test_metadata.py`. A family whose suite is too long
+   to review in one sitting has a module per check or closely related
+   group of them instead, as `ci_workflows` does; what several of those
+   share goes in a `<subject>_fixtures.py` beside them.
 
 4. **`docs/audits/<check-id>.md`** -- the specification, following the
    structure in `docs/audits/README.md`. Under `## Projects`, link
@@ -873,6 +894,12 @@ a criterion regressed. It is the one suite named after neither a
 check module nor a script, because the alternative is each tripwire
 landing in whichever criterion's suite happened to want it first.
 
+It also validates the shared blocks embedded in this repository's own
+`PUSH-AUDIT.md` and `PLAN-TEMPLATE.md`, with the function and required
+lists their criteria use, because the audit smoke run in CI does not
+assert verdicts. A block bumped without re-embedding it here fails
+the pull request.
+
 A test whose subject is a check stays with its check, which is what
 a `CheckTestCase` or a `Repo` nearly always means. The subject
 decides it and not the instrument: a tripwire may build a fixture
@@ -907,7 +934,7 @@ standalone:
 ```
 python3 -m unittest discover -s scripts/tests -t scripts
 python3 scripts/tests/test_review_tracking.py
-python3 scripts/tests/test_plans.py
+python3 scripts/tests/test_plan_retirement.py
 ```
 
 A test for a check subclasses `CheckTestCase` from
@@ -932,7 +959,7 @@ a spec-page comparison -- correctly does not use it; it stays a plain
 `CheckTestCase` would add. A class that is on `CheckTestCase` may
 still build a directory of its own for the methods in it that test a
 pure helper, as `OrphanSkillMarkdownTest` and
-`FuzzNightlyReportingTest` both do: that is this rule applied per
+`FuzzNightlyReporterTest` both do: that is this rule applied per
 method, not scaffolding that escaped it.
 
 `testscenarios` was weighed as the deduplication mechanism and

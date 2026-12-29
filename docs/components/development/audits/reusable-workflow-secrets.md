@@ -71,34 +71,42 @@ reusable workflow in the fleet read a secret. A survey on 2026-10-02
 found one exception. The shared callees in shakenfist/actions and the
 `test-drift-fix.yml` template read none, but instar's local copy of
 `test-drift-fix.yml` reads `GITLAB_TESTDATA_TOKEN` in its "Prepare
-instar-testdata" step. The fix proposed for that copy, in
+instar-testdata" step. The fix for that copy,
 [shakenfist/instar#617](https://github.com/shakenfist/instar/pull/617),
-uses the named form described under "Required, but confirmed by a
-reviewer" above: the callee declares the secret under
-`on.workflow_call.secrets` with `required: false`, and
-`pr-fix-tests.yml` passes it by name. The same pull request deletes
-instar's `export-repo-config.yml` inherit. Every other inherit the
-criterion found -- `export-repo-config.yml` callers in eight more
-repositories, `smoke-cluster.yml` callers in shakenfist and
-client-python, and the `test-drift-fix.yml` callers that
-`templates/test-drift-fix/` had put in shakenfist and occystrap --
-was fixed by deleting the line. Those fixes also moved the shakenfist
-and occystrap copies of `test-drift-fix.yml` from
-`secrets.GITHUB_TOKEN` to `github.token`, as the template already
-has, so that they do not depend on the secrets context of a called
-workflow at all; instar#617 does the same for instar's copy.
+merged on 2026-10-04 and used the named form described under
+"Required, but confirmed by a reviewer" above: the callee declares the
+secret under `on.workflow_call.secrets` with `required: false`, and
+the caller passes it by name. The `secrets:` block of instar's
+`.github/workflows/pr-fix-tests.yml`, passing `GITLAB_TESTDATA_TOKEN`
+by name, was the first live use of that form in the fleet when this
+was written. The same pull request deleted instar's
+`export-repo-config.yml` inherit. Every other inherit the criterion
+found -- `export-repo-config.yml` callers in eight more repositories,
+`smoke-cluster.yml` callers in shakenfist and client-python, and the
+`test-drift-fix.yml` callers that `templates/test-drift-fix/` had put
+in shakenfist and occystrap -- was fixed by deleting the line. Those
+fixes also moved the shakenfist and occystrap copies of
+`test-drift-fix.yml` from `secrets.GITHUB_TOKEN` to `github.token`, as
+the template already has, so that they do not depend on the secrets
+context of a called workflow at all; instar#617 did the same for
+instar's copy. The `test-drift-fix/` template has since been retired,
+and its copies are being deleted.
 
 Local callees are measured even though the moving-ref half of the
 argument does not apply to them: the declared list is still what makes
 a secret being read visible in review, and one rule with no exceptions
 is easier to hold across the fleet than one with a carve-out.
 
-## What this does not cover
+## What this does not cover: which ref is used
 
-Pinning reusable workflows or third-party actions to a commit sha
-rather than `@main` or a tag. That is the other half of #153, and a
-separate decision: it trades the moving ref for a bump in every calling
-repository on every change to `actions`.
+The decision is made; this criterion does not measure which ref a
+`uses:` line names. That is the other half of #153. First-party references are taken at `@main`, and
+[moving-ref-source-protection](/components/development/audits/moving-ref-source-protection/) is what
+makes that acceptable. Third-party references are required to be pinned
+to a commit sha under
+[third-party-action-pinning](/components/development/audits/third-party-action-pinning/), whose own
+compliance page says which repositories currently satisfy it. The
+policy for both is stated in [docs/templates.md](/components/development/templates/).
 
 ## Projects
 

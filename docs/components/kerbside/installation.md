@@ -304,11 +304,11 @@ and relayed through Kerbside over TLS. The viewer's title bar names
 the proxy session it is attached to. If you want to confirm the
 traffic took the TLS port rather than the plaintext one, count
 established sockets while the viewer is open — they should all be on
-5900, and none on 5901:
+5901, and none on 5900:
 
 ```bash
-ss -H -tn state established '( dport = :5900 or sport = :5900 )' | wc -l
 ss -H -tn state established '( dport = :5901 or sport = :5901 )' | wc -l
+ss -H -tn state established '( dport = :5900 or sport = :5900 )' | wc -l
 ```
 
 On a live session that prints `12` and `0`. The `-H` matters: without
@@ -388,6 +388,29 @@ the same, and two references apply throughout:
 `kerbside db upgrade` is the whole of a normal upgrade — see
 [What a running Kerbside needs](#what-a-running-kerbside-needs). This
 section records the upgrades which need something from you as well.
+
+### Upgrading past the SPICE port swap
+
+In Kerbside v0.10.0 and earlier, `VDI_SECURE_PORT` and
+`PUBLIC_SECURE_PORT` defaulted to 5900 and the insecure pair to 5901.
+They are now 5901 (TLS) and 5900 (plaintext redirect), matching
+qemu's `-spice port=5900,tls-port=5901`. A deployment that set all
+four explicitly is unaffected. One that relied on the defaults
+changes meaning on upgrade:
+
+* A viewer holding a `.vv` issued before the upgrade dials
+  `port=5901`, now the TLS listener, and `tls-port=5900`, now the
+  redirect-only listener. It fails as an opaque connection or TLS
+  error, not as anything that mentions ports. Reissue the `.vv`.
+* A firewall or load balancer that admits only 5900 on the belief
+  that it is the TLS port now admits only the redirect. Open both.
+* Proxy nodes of both versions behind one load balancer on the same
+  public ports cannot both be right: whichever half does not match
+  the published ports fails. Upgrade the fleet together, or pin the
+  old numbering on the new nodes.
+
+To keep the old numbering, set the four settings explicitly, as
+described in [network-ports.md](/components/kerbside/network-ports/#kerbsides-defaults-versus-a-hypervisors).
 
 ### Upgrading past the unconfigured signing seed guard
 

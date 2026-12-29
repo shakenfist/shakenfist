@@ -966,9 +966,12 @@ repository, so they cannot move without a change on the other side.
 ## Source file size
 
 Every tracked source file over 1,500 lines is listed in
-`tools/source-size-baseline` with its current length. A listed file may
-stay that long for ever. It may not grow, and no new file may cross
-the line, unless the same pull request also edits its baseline entry.
+`tools/source-size-baseline` with its length. A listed file may
+stay that long for ever. It may not grow more than 5% past its entry
+(the headroom, so two pull requests growing one file do not conflict
+over its line), and no new file may cross the line, unless the same
+pull request also edits its baseline entry. The comment-block baseline
+takes no headroom.
 
 The point is that a file which is already too long rarely got there in
 one pull request. It grows a few dozen lines at a time, each change
@@ -985,7 +988,10 @@ in it rather than a flag, so that one review of the template is a
 review of every copy in the fleet. **Change it there and re-sync, never
 here** -- a copy differing by a byte is a blob somebody has to review
 again everywhere it is carried, and the `source-size-ratchet`
-consistency audit fails the repository for it.
+consistency audit fails the repository for it. The reasoning and
+measurements behind the 5% headroom live in that template directory's
+README, under "Headroom", which the script's own pointer to
+"README.md, Headroom" means.
 
 It runs in two places:
 
@@ -1000,12 +1006,16 @@ It runs in two places:
   no ratchet verdict, and the merge-queue gates treat the skipped job
   as satisfied. Do not drop the guard to regain coverage.
 
-### Growing a file past its entry
+### Growing a file past its ceiling
 
 Raise the number on that file's line in `tools/source-size-baseline`
-in the pull request that grows the file, and say in the description
-why the file should grow rather than split. Adding a file that has
-just crossed 1,500 lines is the same edit. Shrinking needs no hand
+in the pull request that takes the file more than 5% past its entry,
+and say in the description why the file should grow rather than
+split. Growth inside the band needs no edit, but every run prints it.
+A raised entry carries its own 5% band, so the entry a pull request
+writes is the floor of the next ceiling rather than a cap: a reviewer
+weighing a raise is weighing the entry plus about 5%. Adding a file
+that has just crossed 1,500 lines is the same edit. Shrinking needs no hand
 edit: `python3 -I tools/source-size-ratchet.py --update` lowers
 entries that fell and drops files that went under the threshold, and
 never raises or adds one.
@@ -1083,7 +1093,7 @@ exclude file is in it.
 
 ### Keeping the threshold and the prose in step
 
-`AGENTS.md`, this page, `.pre-commit-config.yaml` and
+`AGENTS.md`, this page, `PUSH-AUDIT.md`, `.pre-commit-config.yaml` and
 `.vscode/review-scope.toml` all spell 1,500 out in prose or
 configuration, while the authority is `THRESHOLD` in a file nobody
 here may edit. A template bump therefore arrives as a re-sync and
@@ -1093,8 +1103,13 @@ them disagrees with the script, or stops naming the threshold at all.
 `BLOCK_THRESHOLD`, the comment-block length spelled "15 lines" in
 `AGENTS.md` and this page, is held by the same test. The baseline's own
 header needs no such check: the tool rewrites it.
-`PUSH-AUDIT.md` states the 1,500-line threshold inside a shared block,
-which arrives from the same re-sync; the comment-block length in its
+`PUSH-AUDIT.md` states the threshold and the headroom inside a shared
+block, which arrives from the same re-sync. The same test holds the 5%
+headroom figure in step there, on this page, in `AGENTS.md` and in the
+`.pre-commit-config.yaml` comment. A re-sync can change what the block
+says the script does without changing the number -- the headroom
+arrived that way -- and no test sees it, so each one is read for
+behaviour, not only for the threshold. The comment-block length in its
 "In this project" note is local prose, which a `BLOCK_THRESHOLD` bump
 must be read against by hand.
 
@@ -1107,10 +1122,10 @@ holes.
 same way `tools/lint/mutate-backend-tls-claims.py` proves the documentation
 guard's. It breaks each property in turn -- in the working tree, with
 a restore that survives `SIGTERM` -- and asserts the suite notices
-each one. Thirteen mutations now; add one whenever a file starts
-spelling either threshold out, or a pattern is added to either exclude
-file. It is a manual proof and no CI lane runs it. What
-CI enforces is the unit test.
+each one. Twenty mutations now; add one whenever a file starts
+spelling any of the three constants out, or a pattern is added to either
+exclude file. It is a manual proof and no CI lane runs it. What CI
+enforces is the unit test.
 
 ## Paths from one machine
 

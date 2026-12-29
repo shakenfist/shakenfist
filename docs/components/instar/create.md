@@ -170,6 +170,15 @@ Honoured:
 
 Accepted and ignored: `adapter_type`, `hwversion`, `toolsversion`.
 
+The capacity a sparse subformat records -- in the VMDK4 header and in the
+descriptor's extent line -- is `SIZE` rounded up to a whole 512-byte
+sector and no further, which is the figure qemu-img records: `qemu-img
+create -f vmdk q.vmdk 16777728` writes capacity 32769. Until issue #904
+the sparse path rounded on to the next grain and recorded 32896, claiming
+up to a grain less a sector of address space that was never asked for.
+The flat subformats always sized their extent to the sector, as the
+monolithicFlat section below says.
+
 Note: `grain_size` is instar's own extension, accepted for the sparse
 subformats and refused for both flat ones, and qemu-img has no grain size
 option at any subformat, so a non-default grain has no oracle. See
