@@ -15662,6 +15662,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-pinned-create-in-the-ci-suite-names-a-node-chosen-for-every-instance-it-will-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A pinned create in the CI suite names a node chosen for every instance it will hold
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-ci-suite-request-body-names-declared-parameters-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15910,6 +15921,16 @@ the agent operation endpoints gate on -- see
 reference passed to <code>assertRaises</code> as well as a call; use
 <code>self.create_instance()</code> instead unless the test must see a 507 directly. See
 <a href="../ci/#creating-instances-in-the-functional-suite">ci.md</a>.</p>
+<h2 id="a-pinned-create-in-the-ci-suite-names-a-node-chosen-for-every-instance-it-will-hold">A pinned create in the CI suite names a node chosen for every instance it will hold<a class="headerlink" href="#a-pinned-create-in-the-ci-suite-names-a-node-chosen-for-every-instance-it-will-hold" title="Permanent link">&para;</a></h2>
+<p><code>force_placement</code> takes the choice away from the scheduler, so a pinned create
+cannot fall through to a node with room and cluster-wide slack buys it nothing.
+Pinning a second instance onto <code>inst['node']</code> therefore asks a node the
+scheduler chose for one instance to take another, and no wait clears that
+because the test's own first instance is part of what fills it. Choose the node
+with <code>BaseTestCase._hypervisor_with_room()</code> before the first create, for the
+number of instances the test will put there; an <code>ast</code>-based unit test fails the
+build on a pin read back off a placement. See
+<a href="../ci/#a-pin-names-a-node-chosen-for-the-instances-it-will-hold">ci.md</a>.</p>
 <h2 id="a-ci-suite-request-body-names-declared-parameters-only">A CI suite request body names declared parameters only<a class="headerlink" href="#a-ci-suite-request-body-names-declared-parameters-only" title="Permanent link">&para;</a></h2>
 <p>An undeclared body key is refused with a 400 before the handler runs, so a
 functional test which sends one never reaches its assertions -- which is how
