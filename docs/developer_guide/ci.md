@@ -520,6 +520,12 @@ by path, which is the shape `collection download` used to leave and what an
 offline install reads. We publish that collection, so the wiring test never
 needed a third party to obtain it.
 
+The fill needs `git` and the Kerbside repository on GitHub, the same host the
+job already checks this repository out from. `SF_KERBSIDE_REPO` overrides the
+source for a fork or a local mirror. The script refuses to run if
+`requirements.yml` pins anything besides `shakenfist.kerbside`, or if the built
+tarball declares dependencies, since a single tarball could not satisfy either.
+
 It resolves the tag from the pin in `examples/_shared/requirements.yml`, which
 is where `site.yml` reads its range from too, so there is one source of truth.
 Two traps are worth knowing, because both are silent:

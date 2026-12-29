@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# Fill a directory with what examples/_shared/requirements.yml pins, BUILT
-# from each collection's own tagged source, so no third party has to be
-# reachable for a pull request to pass. Why a cache alone did not achieve
+# Fill a directory with the shakenfist.kerbside release that
+# examples/_shared/requirements.yml pins, BUILT from Kerbside's own tagged
+# source, so Galaxy does not have to be reachable for a pull request to pass. Why a cache alone did not achieve
 # that, the two silent traps in resolving and building a pin, and what this
 # deliberately does not cover: docs/developer_guide/ci.md, "The Kerbside
 # wiring test and Ansible Galaxy".
@@ -13,8 +13,8 @@
 # is left alone and nothing is fetched, which is what a restored cache looks
 # like. Pass it to ci-test-kerbside-wiring.sh in SF_GALAXY_COLLECTIONS_CACHE.
 #
-# Needs ansible-galaxy and git on PATH; the sanity job gets the first with
-# ansible-lint.
+# Needs ansible-galaxy, git, python3 with PyYAML, and github.com/shakenfist/
+# kerbside reachable (SF_KERBSIDE_REPO overrides it).
 
 set -euo pipefail
 
@@ -28,10 +28,13 @@ REQUIREMENTS="${REPO_ROOT}/examples/_shared/requirements.yml"
 KERBSIDE_REPO="${SF_KERBSIDE_REPO:-https://github.com/shakenfist/kerbside}"
 
 [ $# -eq 1 ] || fail "usage: ${0##*/} <directory>"
-CACHE="$1"
+# Absolute, because the build script is external and may change directory.
+CACHE="$(realpath -m "$1")"
 
 need ansible-galaxy 'install ansible-core (the sanity job gets it with ansible-lint)'
 need git 'install git'
+need python3 'install python3'
+python3 -I -c 'import yaml' 2> /dev/null || fail 'python3 cannot import yaml; install PyYAML'
 [ -f "${REQUIREMENTS}" ] || fail "no requirements file at ${REQUIREMENTS}"
 
 CACHED_REQUIREMENTS="${CACHE}/requirements.yml"
@@ -59,26 +62,27 @@ LAST_LOG="${CACHE}/.logs/build.log"
 # so a plain sort picks a version the pin forbids and site.yml then refuses the
 # install on every host. The range comes from requirements.yml because site.yml
 # reads its range from there too, so there is one source of truth.
-PIN="$(python3 - "${REQUIREMENTS}" <<'PY'
-import sys, yaml
+# Only shakenfist.kerbside is built, so any other pin must fail rather than be
+# silently left out of the cache.
+PIN="$(python3 -I - "${REQUIREMENTS}" <<'PY'
+import sys
+import yaml
 doc = yaml.safe_load(open(sys.argv[1])) or {}
-for entry in doc.get('collections') or []:
-    if isinstance(entry, dict) and entry.get('name') == 'shakenfist.kerbside':
-        print(entry.get('version') or '*')
-        break
-else:
-    sys.exit('requirements.yml does not pin shakenfist.kerbside')
+names = [e.get('name') if isinstance(e, dict) else e for e in doc.get('collections') or []]
+if names != ['shakenfist.kerbside']:
+    sys.exit('this script builds only shakenfist.kerbside, but requirements.yml pins %r' % (names,))
+print(doc['collections'][0].get('version') or '*')
 PY
 )" || fail 'could not read the shakenfist.kerbside pin from requirements.yml'
 
-TAGS="$(git ls-remote --tags "${KERBSIDE_REPO}" 2>> "${LAST_LOG}" \
-        | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV)" \
+REFS="$(git ls-remote --tags "${KERBSIDE_REPO}" 2>> "${LAST_LOG}")" \
     || fail "could not list tags of ${KERBSIDE_REPO}"
+TAGS="$(printf '%s\n' "${REFS}" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV || true)"
 [ -n "${TAGS}" ] || fail "${KERBSIDE_REPO} published no vX.Y.Z tags"
 
 # The tag list goes in argv and not on stdin: `python3 -` reads the SCRIPT
 # from stdin, so a heredoc and piped data cannot both be used.
-VERSION="$(python3 - "${PIN}" "${TAGS}" <<'PY'
+VERSION="$(python3 -I - "${PIN}" "${TAGS}" <<'PY'
 import sys
 # Galaxy's range syntax: comma-separated clauses over a semantic version.
 spec = sys.argv[1].strip()
@@ -141,8 +145,14 @@ done
 "${BUILD}" "${VERSION#v}" "${CACHE}" >> "${LAST_LOG}" 2>&1 \
     || fail "kerbside's build-collection.sh failed for ${VERSION}"
 
-TARBALL="$(find "${CACHE}" -maxdepth 1 -name 'shakenfist-kerbside-*.tar.gz' -printf '%f\n' | head -1)"
-[ -n "${TARBALL}" ] || fail "the build left no collection tarball in ${CACHE}"
+TARBALL="shakenfist-kerbside-${VERSION#v}.tar.gz"
+[ -f "${CACHE}/${TARBALL}" ] || fail "the build left no ${TARBALL} in ${CACHE}"
+
+# The offline install cannot fetch a dependency, so a source tree that starts
+# declaring one no longer fits a single-tarball cache.
+tar -xzOf "${CACHE}/${TARBALL}" MANIFEST.json \
+    | python3 -I -c 'import json, sys; sys.exit(1 if json.load(sys.stdin)["collection_info"].get("dependencies") else 0)' \
+    || fail "${TARBALL} declares dependencies; the cache can no longer be built from a single source tree"
 
 # What `collection download` used to write, and what an offline install reads:
 # the tarball named by a path relative to the directory itself.
