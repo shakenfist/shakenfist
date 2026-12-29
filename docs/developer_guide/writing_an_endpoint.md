@@ -572,8 +572,9 @@ would have been refused and leaves the response to the handler — and
 `off` disables the layer entirely, as a further safety valve against
 unexpected log volume.
 
-`enforce` earned its place as the default by running warn-only for
-thirty days against a production cluster and across full functional CI,
+`enforce` earned its place as the default by `warn` being the default
+for about a month, with the findings collected against a production
+cluster and across full functional CI,
 with every recorded finding accounted for. Only one signature appeared
 on a request which *succeeded* -- 294 type-mismatch findings against
 the `value` of a namespace metadata write -- and it was a wrong

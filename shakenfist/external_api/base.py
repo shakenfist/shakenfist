@@ -460,12 +460,12 @@ def capacity_error(
     equality for exactly that reason.
 
     This does not contradict the error contract, which keeps the
-    ``{'error': ..., 'status': ...}`` shape and rejects a structured
-    field-keyed body for *validation* failures -- one keyed by request
-    *field name*, so that a caller cannot learn the request's shape
-    from a refusal. ``stage`` and ``transient`` are not keyed by
-    request field; like ``status``, they describe the refusal itself,
-    not which request parameter caused it.
+    ``{'error': ..., 'status': ...}`` shape and declines a structured
+    field-keyed body for *validation* failures: the official client
+    never parses the message and no consumer asked for one. ``stage``
+    and ``transient`` are not keyed by request field; like ``status``,
+    they describe the refusal itself, not which request parameter
+    caused it.
 
     ``extra`` carries fields only the refusing endpoint can know about,
     for the one case where a refusal is about more than where the walk

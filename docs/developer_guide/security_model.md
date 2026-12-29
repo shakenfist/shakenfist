@@ -274,11 +274,13 @@ created before the guard landed was neither migrated nor re-checked on
 use. A deployment which already has a namespace whose name contains a
 newline or other dnsmasq-significant character keeps the injection
 until that namespace is deleted. Closing this properly means escaping
-or re-validating at render time, not widening the create guard.
+or re-validating at render time, not widening the create guard. Issue
+#4250 is closed; the residual gap is tracked in #5481.
 
 Related: `shakenfist/deploy/apivalidationrollbacktests.py` exercises the
 `warn` rollback against a real cluster from the node-lifecycle job,
-but not `off`, so `off` mode has no functional coverage (issue #4253).
+but not `off`, so `off` mode has no functional coverage (#4253 is closed; the gap is
+tracked in #5481).
 
 ## Trusts do not outlive the namespace they name
 
