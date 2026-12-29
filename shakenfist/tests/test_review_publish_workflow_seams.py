@@ -1,8 +1,9 @@
 # Copyright 2026 Michael Still and contributors
 
-"""Tests for the seams of pr-review-publish.yml.
+"""Tests for the seams of pr-review-publish.yml and export-repo-config.yml.
 
-This is the stub which posts a fork's review.
+pr-review-publish.yml is the stub which posts a fork's review; export-repo-config.yml is the caller of a shared
+workflow which authenticates with its own token.
 
 `workflow_run` matches the CI workflow by *name* and takes no expression, so
 renaming that workflow stops the publisher firing with nothing going red. The
@@ -57,6 +58,14 @@ class ReviewPublishWorkflowSeamsTestCase(base.ShakenFistTestCase):
         self.assertFalse(self.job['concurrency']['cancel-in-progress'])
         self.assertIn('run_id', self.job['concurrency']['group'])
 
+        # A caller job holds its group for the whole call, so sharing the
+        # callee's string queues the callee behind the job waiting for it.
+        # The callee's own group is pr-review-publish-<run id>.
+        self.assertFalse(
+            self.job['concurrency']['group'].startswith('pr-review-publish-'),
+            'The caller shares the callee\'s concurrency group prefix, which '
+            'makes the called workflow wait for the job which called it')
+
     def test_dispatch_declares_the_run_id_it_passes_on(self):
         run_id = self.triggers['workflow_dispatch']['inputs']['run_id']
         self.assertTrue(run_id['required'])
@@ -67,7 +76,12 @@ class ReviewPublishWorkflowSeamsTestCase(base.ShakenFistTestCase):
             {'actions': 'read', 'contents': 'read',
              'pull-requests': 'write', 'issues': 'write'},
             self.job['permissions'])
-        self.assertNotIn('permissions', self.workflow)
+
+        # Empty at the top rather than absent: naming no scope would leave a
+        # job added later with the repository's default token scope, and the
+        # workflow-permissions criterion fails a workflow with no top-level
+        # block at all.
+        self.assertEqual({}, self.workflow['permissions'])
 
     def test_only_a_pull_request_run_or_a_dispatch_publishes(self):
         condition = ' '.join(str(self.job['if']).split())
@@ -83,3 +97,12 @@ class ReviewPublishWorkflowSeamsTestCase(base.ShakenFistTestCase):
         self.assertIn('inputs.run_id', self.job['with']['run_id'])
         self.assertIn('github.event.workflow_run.head_sha',
                       self.job['with']['event_head_sha'])
+
+
+class ExportRepoConfigCallerTestCase(base.ShakenFistTestCase):
+    def test_the_caller_does_not_inherit_secrets(self):
+        workflow = _load('export-repo-config.yml')
+        self.assertNotIn(
+            'secrets', workflow['jobs']['export-config'],
+            'The export-repo-config consistency audit fails a caller which passes secrets to the shared '
+            'workflow, which authenticates with its own token.')

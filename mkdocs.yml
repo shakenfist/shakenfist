@@ -545,6 +545,7 @@ nav:
         - "Mypy": developer_guide/mypy.md
         - "gRPC stub regeneration": developer_guide/grpc-stub-regeneration.md
         - "Network dispatcher": developer_guide/network_dispatcher.md
+        - "Reading the code": reading-guide.md
         - "Release process": developer_guide/release_process.md
         - "Standards": developer_guide/standards.md
         - "State machine": developer_guide/state_machine.md

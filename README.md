@@ -38,6 +38,11 @@ failed storage (a dead disk or a hung NFS mount) out of scheduling
 automatically. See
 [`docs/operator_guide/node_health.md`](https://github.com/shakenfist/shakenfist/blob/develop/docs/operator_guide/node_health.md).
 
+## Reading the code
+
+New to the codebase? [`docs/reading-guide.md`](https://github.com/shakenfist/shakenfist/blob/develop/docs/reading-guide.md)
+is an order to read it in, and what to look at in each file.
+
 ## Claude Code Skills
 
 This repository includes Claude Code skills in `.claude/skills/` to assist with

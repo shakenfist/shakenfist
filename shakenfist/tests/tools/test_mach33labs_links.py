@@ -125,6 +125,33 @@ class Mach33labsLinksTestCase(base.ShakenFistTestCase):
             'template, and mirror it here.')
 
 
+def _nav_targets(filename):
+    """Return the page targets named in the nav of one mkdocs file, outside components/."""
+    with open(os.path.join(_root(), filename), encoding='utf-8') as f:
+        text = f.read()
+    candidates = re.findall(r'^\s*-\s.*\.md["\']?\s*$', text, re.MULTILINE)
+    targets = re.findall(r'^\s*-\s+(?:"[^"]*"|[^:\n]+):\s+["\']?(\S+?\.md)["\']?\s*$', text, re.MULTILINE)
+    if len(candidates) != len(targets):
+        raise AssertionError(
+            '%s has nav lines the pattern cannot parse, which would hide a page from the comparison: %s'
+            % (filename, [c for c in candidates if not any(t in c for t in targets)]))
+    return {target for target in targets if not target.startswith('components/')}
+
+
+class NavMatchesTemplateTestCase(base.ShakenFistTestCase):
+    def test_hand_written_nav_agrees_with_the_template(self):
+        generated = _nav_targets('mkdocs.yml')
+        template = _nav_targets('mkdocs.yml.tmpl')
+        self.assertTrue(template, 'No nav targets were read from mkdocs.yml.tmpl; the pattern has stopped matching.')
+        self.assertEqual(
+            set(), generated - template,
+            'These pages are in mkdocs.yml but not mkdocs.yml.tmpl. The docs sync regenerates mkdocs.yml '
+            'from the template, so add them to mkdocs.yml.tmpl or they drop out of the site at the next sync.')
+        self.assertEqual(
+            set(), template - generated,
+            'These pages are in mkdocs.yml.tmpl but not mkdocs.yml. Mirror them there.')
+
+
 class FooterCiGateTestCase(base.ShakenFistTestCase):
     """The footer tests only guard the footer if CI runs them on its edits."""
 
