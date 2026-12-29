@@ -520,7 +520,7 @@ by path, which is the shape `collection download` used to leave and what an
 offline install reads. We publish that collection, so the wiring test never
 needed a third party to obtain it.
 
-The fill needs `git` and the Kerbside repository on GitHub, the same host the
+The fill needs `git`, `python3` with PyYAML, and the Kerbside repository on GitHub, the same host the
 job already checks this repository out from. `SF_KERBSIDE_REPO` overrides the
 source for a fork or a local mirror. The script refuses to run if
 `requirements.yml` pins anything besides `shakenfist.kerbside`, or if the built
@@ -545,8 +545,8 @@ Two traps are worth knowing, because both are silent:
   interface is the same, so both paths are tried.
 
 The sanity job still restores `<dir>` from an `actions/cache` keyed on the
-hash of `examples/_shared/requirements.yml`, so the build runs only when the
-pins change. Set `SF_GALAXY_COLLECTIONS_CACHE` to that directory and the
+hash of `examples/_shared/requirements.yml` and `tools/ci-galaxy-cache.sh`, so
+the build reruns when either the pins or the script change. Set `SF_GALAXY_COLLECTIONS_CACHE` to that directory and the
 wiring test installs from it; leave it unset, which is how a developer runs
 the script, and it installs from Galaxy exactly as before.
 

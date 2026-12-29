@@ -2,10 +2,10 @@
 
 # Fill a directory with the shakenfist.kerbside release that
 # examples/_shared/requirements.yml pins, BUILT from Kerbside's own tagged
-# source, so Galaxy does not have to be reachable for a pull request to pass. Why a cache alone did not achieve
-# that, the two silent traps in resolving and building a pin, and what this
-# deliberately does not cover: docs/developer_guide/ci.md, "The Kerbside
-# wiring test and Ansible Galaxy".
+# source, so Galaxy does not have to be reachable for a pull request to pass.
+# Why a cache alone did not achieve that, the two silent traps in resolving
+# and building a pin, and what this deliberately does not cover:
+# docs/developer_guide/ci.md, "The Kerbside wiring test and Ansible Galaxy".
 #
 #     tools/ci-galaxy-cache.sh <directory>
 #
