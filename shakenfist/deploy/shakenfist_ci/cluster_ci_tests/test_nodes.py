@@ -552,6 +552,22 @@ class TestNodes(base.BaseNamespacedTestCase):
             self.assertGreaterEqual(
                 per_node['disk_limit_gb'], per_node['disk_committed_gb'])
 
+            # Memory publishes the same pair, for a reason the CPU
+            # dimension does not have: ram_available is a min() of two
+            # bounds, so without the ceiling nothing in the response said
+            # what the ledger the guard refuses against had left (issue
+            # 5473). Our placement charges its 128 MB against it. Neither
+            # inequality a reader might expect is asserted. Not the
+            # ceiling against the committed total: a ground-truth write is
+            # admitted without the guards, so a row above its own limit is
+            # a state this response publishes (overbooked_nodes). Not the
+            # ceiling against ram_max less the reservation, which is the
+            # reconciler's own derivation: that row refreshes once a
+            # reconcile period, where the metrics beside it are live.
+            self.assertIsNotNone(per_node['ram_limit_mb'])
+            self.assertGreater(per_node['ram_limit_mb'], 0)
+            self.assertGreaterEqual(per_node['ram_committed'], 128)
+
             # The published headroom is what admission will actually
             # honour: the hard maximum less whichever of the measurement
             # and the placement ledger is binding.

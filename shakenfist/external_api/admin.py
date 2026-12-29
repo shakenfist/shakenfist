@@ -130,6 +130,7 @@ admin_resources_get_example = """{
             "ram_max_per_instance": 81920,
             "ram_max": 393216.0,
             "ram_measured": 24576,
+            "ram_limit_mb": 385024,
             "ram_committed": 40960,
             "ram_held_mb": 0,
             "ram_available": 344064,

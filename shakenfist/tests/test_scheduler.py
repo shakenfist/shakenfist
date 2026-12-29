@@ -1548,6 +1548,43 @@ class CapacityCounterTestCase(SchedulerTestCase):
         self.assertEqual(16, node2['cpu_limit'])
         self.assertEqual(16.0 - 5, node2['cpu_available'])
 
+    def test_summarize_resources_publishes_the_memory_limit(self):
+        # Memory was the one dimension publishing its ledger counters
+        # without the ceiling they are charged against (issue 5473), so
+        # ledger headroom -- limit less committed less held, which is what
+        # the guard refuses on -- could not be computed from the response
+        # at all. It is the capacity row's own limit_memory_mb, which is
+        # deliberately not ram_max: ram_max is the KSM ceiling and carries
+        # no reservation term, so the two differ by the node's
+        # reservation.
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node2'), limit_cpus=16, limit_memory_mb=30000,
+            used_memory_mb=10000, held_memory_mb=4000)
+
+        resources = scheduler.Scheduler().summarize_resources()
+        node2 = resources['per_node'][self._node_uuid('node2')]
+        self.assertEqual(30000, node2['ram_limit_mb'])
+        self.assertEqual(
+            30000 - 10000 - 4000,
+            node2['ram_limit_mb'] - node2['ram_committed']
+            - node2['ram_held_mb'])
+        # It is the row's figure and never the live ceiling beside it,
+        # because a reader seeing the two disagree is the point.
+        self.assertNotEqual(node2['ram_max'], node2['ram_limit_mb'])
+
+    def test_summarize_resources_reports_no_memory_limit_without_a_row(self):
+        # The same no-fallback convention cpu_limit and disk_limit_gb
+        # follow: None is what distinguishes "this node admits memory
+        # unguarded" from a ledger of zero.
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+
+        resources = scheduler.Scheduler().summarize_resources()
+        node3 = resources['per_node'][self._node_uuid('node3')]
+        self.assertFalse(node3['cpu_committed_row_present'])
+        self.assertIsNone(node3['ram_limit_mb'])
+        self.assertEqual(0, node3['ram_committed'])
+
     def test_summarize_resources_publishes_the_disk_counters(self):
         # Disk used to publish only disk_available, which is headroom:
         # it moves whenever a sibling creates or deletes an instance.

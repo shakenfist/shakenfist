@@ -1141,6 +1141,21 @@ def _summarize_resources(metrics, metrics_unavailable):
         # libvirt is actually running; cluster CI does exactly that.
         resources['per_node'][n]['ram_measured'] = metrics[n].get(
             'memory_total_instance_actual', 0)
+        # The ledger's own ceiling, published under the same conventions
+        # as cpu_limit and disk_limit_gb and for the same reason (issue
+        # 5473): it is what _has_sufficient_ram()'s ledger branch and the
+        # admission guard refuse against, where ram_max is the KSM
+        # ceiling and carries no reservation term. Without it the memory
+        # dimension was the only one whose ledger headroom could not be
+        # computed from the response, so a reader could establish that a
+        # node had no room -- ram_available at or below zero -- but never
+        # that it had some, and anything deriving commitment from the
+        # headroom instead recovered the node's reservation and its
+        # bookings as though they were instance memory. No fallback to
+        # ram_max when the row is absent, for the reason cpu_limit has
+        # none: None is what says there is no ledger to disagree with.
+        resources['per_node'][n]['ram_limit_mb'] = \
+            row['limit_memory_mb'] if row else None
         committed_mb = row['used_memory_mb'] if row else 0
         resources['per_node'][n]['ram_committed'] = committed_mb
         held_mb = row['held_memory_mb'] if row else 0

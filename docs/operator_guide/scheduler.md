@@ -1535,11 +1535,28 @@ beside the headroom-only `disk_available` -- see [Admission is a
 guarded capacity claim](#admission-is-a-guarded-capacity-claim) for what
 `cpu_committed` and its `cpu_committed_row_present` companion actually
 mean. The memory decision is broken out the same way, into `ram_max`,
-`ram_measured` and `ram_committed`. `ram_measured` is the measurement,
-the memory `sf-resources` last summed across the node's active libvirt
-domains, and is what the KSM overcommit check tests against `ram_max`;
-`ram_committed` is the ledger. A node refusing work while measuring
-idle, or the reverse, is the two disagreeing.
+`ram_max`, `ram_measured`, `ram_limit_mb` and `ram_committed`.
+`ram_measured` is the measurement, the memory `sf-resources` last summed
+across the node's active libvirt domains, and is what the KSM overcommit
+check tests against `ram_max`; `ram_committed` is the ledger, and
+`ram_limit_mb` the capacity row's own ceiling that ledger is charged
+against, with no fallback to `ram_max` when the row is absent exactly as
+`cpu_limit` has none. The two ceilings are different quantities:
+`ram_max` is the KSM ceiling and carries no reservation term, where
+`ram_limit_mb` is that figure less the node's published memory
+reservation. A node refusing work while measuring idle, or the reverse,
+is the measurement and the ledger disagreeing.
+
+`ram_available` is the smaller of the two headrooms -- the KSM ceiling
+less the measurement, and the ledger ceiling less what is committed and
+booked -- so it answers "will a create fit" but not which bound said so.
+Publishing both ceilings is what makes the memory dimension answerable
+in the other direction too: that *this* node has ledger room, and how
+much. Deriving commitment as `ram_max - ram_available` instead, which
+is all that was possible before `ram_limit_mb` was published (issue
+5473), silently recovers the node's reservation plus its bookings as
+though they were instance memory the moment a capacity row is the
+binding term.
 
 Each node also reports `domains_enumerated_at`: when, on that node's
 own clock, `sf-resources` listed the libvirt domains behind
