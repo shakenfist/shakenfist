@@ -14711,6 +14711,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#shared-blocks-in-root-documents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared Blocks in Root Documents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plan-status-checking" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15638,6 +15649,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#shared-blocks-in-root-documents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared Blocks in Root Documents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plan-status-checking" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15712,6 +15734,12 @@ at all, so nothing else looks at their links.</p>
 <p><code>docs/plans/</code> and <code>docs/components/</code> are excluded as link <em>sources</em>: plans are
 point-in-time records which are not maintained after they land, and components
 are synchronised in from the sibling repositories. Both remain valid targets.</p>
+<h2 id="shared-blocks-in-root-documents">Shared Blocks in Root Documents<a class="headerlink" href="#shared-blocks-in-root-documents" title="Permanent link">&para;</a></h2>
+<p><code>MERGE-TEMPLATE.md</code> and <code>PUSH-AUDIT.md</code> also embed shared blocks, between
+<code>shared-block</code> begin and end markers. Do not hand-edit inside a block: fix it
+by copying the whole marked region from <code>templates/shared-blocks/</code> in
+shakenfist/development. Body comparison happens in that repository's
+consistency audit, not in local CI.</p>
 <h2 id="plan-status-checking">Plan Status Checking<a class="headerlink" href="#plan-status-checking" title="Permanent link">&para;</a></h2>
 <p><code>tools/check-plan-status.py</code> covers <code>docs/plans/</code> and the plan template, which
 the link checker deliberately does not read. It recomputes what
