@@ -15579,6 +15579,24 @@ up in <a href="../coding_rules/">coding_rules.md</a>.</p>
   <a href="../authentication/"><code>authentication.md</code></a>, which also explains why
   assertions about secrets must compare <code>.get_secret_value()</code>: both
   obvious alternatives make a leak guard pass while checking nothing</li>
+<li>Every secret the cluster mints for itself comes from
+  <code>shakenfist.util.credentials</code>, and so from the operating system's
+  CSPRNG: <code>generate()</code> for a key secret, <code>generate_internal_secret()</code>
+  for the machinery's own credentials — the blob transfer token and the
+  namespace key nonce. Nothing a holder can present as proof is drawn
+  from <code>random_id()</code>, whose stream is predictable to a reader of enough
+  of its other draws, and that is a tree-wide guard rather than a
+  convention (see <a href="../coding_rules/#a-credential-is-minted-from-the-csprng"><code>coding_rules.md</code></a>)</li>
+<li>The blob transfer socket is a mesh service, and the mesh is trusted.
+  A transfer server binds <code>NODE_MESH_IP</code> on an ephemeral port, refuses a
+  connection from any address but the requesting node's and then checks
+  the bearer token, so reaching it at all means being on the mesh with
+  the ability to spoof or occupy a node's mesh address. That is the same
+  posture the <code>sf-database</code> tier is deployed under (see the <a href="../../operator_guide/database/">database
+  operator guide</a>), and the token is a
+  second factor on a private network rather than the only thing between
+  a stranger and a blob. It is still a credential, which is why it is
+  minted and handled as one</li>
 <li>Some cached static values are secret-bearing and are not <code>SecretStr</code>: an
   <code>instance</code>'s <code>ssh_key</code> and <code>user_data</code>, which the API publishes to the
   owning namespace and cloud-init user data routinely fills with

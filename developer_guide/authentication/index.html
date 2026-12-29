@@ -16589,6 +16589,11 @@ database the request is rejected.</p>
 <p>The nonce is therefore the revocation mechanism for derived tokens: rotating,
 deleting or expiring a key changes or removes its nonce, and every token already
 minted from that key stops validating on its next request.</p>
+<p>A nonce is minted by <code>credentials.generate_internal_secret()</code>, so it
+comes from the operating system's CSPRNG rather than from <code>random_id()</code>.
+Predicting one forges nothing on its own — a token carrying it still has
+to be signed — but it is secret material which decides whether a
+captured token is live, and it is generated accordingly.</p>
 <p>There is no exception to this check. A token naming the legacy key name
 <code>_service_key</code> exactly used to skip it, which meant such a token could not be
 revoked at all; that carve out was removed, and a token of that pre-v0.7 shape
