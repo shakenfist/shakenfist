@@ -11,14 +11,9 @@ start.
 This page is the reference for what a declaration has to look like,
 and it is the only full statement of the request validation contract.
 The operator guide and the release notes point at it rather than
-restate it, and that is a rule rather than an accident: while this
-layer was being built, every in-place restatement of the contract went
-stale -- two reference sections, the `API_VALIDATION_MODE` field
-description that renders into the configuration reference, and a code
-comment -- because each change edited the paragraph it was thinking
-about and left the others standing. The dated release note was the one
-account that stayed right throughout, because a claim about a past
-state does not rot. `shakenfist/tests/test_error_contract_docs.py`
+restate it, and that is a rule rather than an accident: a restated
+contract goes stale the first time one copy is edited without the
+others. `shakenfist/tests/test_error_contract_docs.py`
 pins the handful of facts that have no legitimate second phrasing;
 everything else is held by this convention alone.
 

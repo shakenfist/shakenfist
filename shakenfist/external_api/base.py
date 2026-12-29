@@ -652,7 +652,7 @@ def _webargs_error(error, req, schema, *, error_status_code, error_headers):
     the fix: the abort below only reaches a client because that
     carve-out returns the response it carries.
 
-    Decision D4 fixes the status and the shape without changing what
+    The contract fixes the status and the shape without changing what
     is rejected -- every request webargs refused before is still
     refused, and one it accepted is still accepted.
     """
@@ -1254,7 +1254,7 @@ ECMA_262_ESCAPE_LETTERS = frozenset('bBdDsSwWfnrtvxuckpP')
 # nullability is therefore nothing, which is the point of saying so.
 DISKSPEC_SCHEMA: dict[str, Any] = {
     'type': 'object',
-    # D41. The census read the client, the collection, the CI suites,
+    # Undocumented keys are refused. The census read the client, the collection, the CI suites,
     # the documentation and the handler and found no caller sending an
     # undocumented disk key: the two undocumented keys the handler
     # reads, blob_uuid and disk_base, are written by the handler itself
@@ -1275,7 +1275,7 @@ DISKSPEC_SCHEMA: dict[str, Any] = {
             # working (test_ci_capacity_wait.py's sizeless cdrom). A
             # *negative* size is the one which corrupts the capacity
             # ledger, at scheduler.py:473, and is what this bound is
-            # for (D45).
+            # for.
             'minimum': 0,
             'description': (
                 'The size of the disk in GB. Omit it, or send null, for a '
@@ -1303,7 +1303,7 @@ DISKSPEC_SCHEMA: dict[str, Any] = {
             # InstanceBadDiskSpecification for anything else and which
             # external_api/instance.py:686 turns into a 400. So this
             # enum publishes a refusal the server already makes, which
-            # is D43's test for publishing one at all. `ide` is absent
+            # is the test for publishing an enum at all. `ide` is absent
             # deliberately: support was removed in v0.7 and
             # external_api/instance.py:825 answers 400 to it, even
             # though usage.md and DISK_BUS's own description still list
@@ -1317,7 +1317,7 @@ DISKSPEC_SCHEMA: dict[str, Any] = {
         'type': {
             'type': 'string',
             # A narrowing, taken deliberately and recorded as one
-            # (D50). Only 'cdrom' is special cased -- instance.py:1790
+            # (no censused caller sends another). Only 'cdrom' is special cased -- instance.py:1790
             # for the raw, un-COWed image and instance.py:1869 for the
             # virtio to usb bus swap -- and any other value is handed
             # to libvirt as a device name through libvirt.tmpl's
@@ -1335,10 +1335,9 @@ DISKSPEC_SCHEMA: dict[str, Any] = {
 }
 
 # The character class both `model` properties publish (issue #4242).
-# Not an enum -- D43's reasoning stands: the working vocabulary is the
-# hypervisor's qemu build, which this API cannot know -- but not "no
-# constraint at all" either, which is what D43 had been implemented
-# as. Both values are interpolated into quoted attributes in the
+# Not an enum: the working vocabulary is the hypervisor's qemu build,
+# which this API cannot know -- but not "no constraint at all" either.
+# Both values are interpolated into quoted attributes in the
 # libvirt domain XML, so an unconstrained one could close the
 # attribute and write further device elements into the domain
 # definition. This class covers every real qemu NIC and video model
@@ -1346,7 +1345,7 @@ DISKSPEC_SCHEMA: dict[str, Any] = {
 # narrower than any value that could ever work, while refusing every
 # XML metacharacter. The {1,32} bound also refuses an explicit empty
 # string, which the netdesc handler would have defaulted to virtio --
-# a deliberate D50-style narrowing: no censused caller sends one (they
+# a deliberate narrowing: no censused caller sends one (they
 # omit the key or send null, and a null runs no validator), and an
 # empty string that means "the default" is a silent surprise rather
 # than a working request. Like any schema pattern this is rolled back
@@ -1356,7 +1355,7 @@ DEVICE_MODEL_PATTERN = '^[A-Za-z0-9._-]{1,32}$'
 
 NETWORKSPEC_SCHEMA: dict[str, Any] = {
     'type': 'object',
-    # D41, and the census found here what it found for a diskspec: the
+    # Undocumented keys are refused here as for a diskspec: the
     # one undocumented key the handler reads, iface_uuid, is written by
     # _netdesc_allocate_address after every caller check has run and
     # never appears in a response body a caller could echo back --
@@ -1414,7 +1413,7 @@ NETWORKSPEC_SCHEMA: dict[str, Any] = {
         },
         'model': {
             'type': 'string',
-            # No enum, and this is the key D43 exists for. The value is
+            # No enum, because the vocabulary cannot be known. The value is
             # stored on the NetworkInterface and rendered into the
             # domain XML at libvirt.tmpl:139, so the set which works is
             # the hypervisor's qemu build, which varies by node and by
@@ -1447,7 +1446,7 @@ NETWORKSPEC_SCHEMA: dict[str, Any] = {
 
 VIDEOSPEC_SCHEMA: dict[str, Any] = {
     'type': 'object',
-    # D41. The handler reads only model, memory and vdi
+    # Undocumented keys are refused. The handler reads only model, memory and vdi
     # (external_api/instance.py:833), and the whole dict is stored
     # verbatim on the instance and echoed back by external_view, so an
     # unknown key today is stored, returned, and acted on nowhere.
@@ -1458,7 +1457,7 @@ VIDEOSPEC_SCHEMA: dict[str, Any] = {
             # No enum, for the reason the netdesc's model carries none:
             # instance.py:2153 passes the value through to
             # libvirt.tmpl:206, where it is rendered as the video model
-            # type. The vocabulary is the hypervisor's (D43); the
+            # type. The vocabulary is the hypervisor's; the
             # pattern is the netdesc model's, and exists for the same
             # reason (issue #4242).
             'pattern': DEVICE_MODEL_PATTERN,
@@ -1484,7 +1483,7 @@ VIDEOSPEC_SCHEMA: dict[str, Any] = {
             # coercion (commandline/instance.py:499), so that
             # documented command puts the *string* "65536" on the wire.
             # _ExactInteger refuses a *fractional number* rather than a
-            # non-int -- D46 was rewritten away from marshmallow's
+            # non-int -- it deliberately is not marshmallow's
             # strict=True for exactly this class of caller -- so a
             # numeric string is accepted at every depth and that
             # command keeps working. client-python#398 coerces it in
@@ -1499,7 +1498,7 @@ VIDEOSPEC_SCHEMA: dict[str, Any] = {
             # Shaken Fist's own enum, and the one key in this
             # vocabulary where publishing the enum genuinely *is* the
             # enforcement -- nothing else refuses a value outside it
-            # (D43). Read off its three consumers: instance.py:1715
+            # (see the model enums above). Read off its three consumers: instance.py:1715
             # asks whether it startswith('spice') to decide whether to
             # allocate a TLS port, instance.py:2161 compares it against
             # 'spiceconcurrent' and 'spicedebug', and libvirt.tmpl:156
@@ -1732,7 +1731,7 @@ ARGTYPES: dict[str, dict[str, Any]] = {
     'arrayofdict': {'type': 'array', 'items': {'type': 'object'}},
     # The array forms of two of the three structured specs, nesting the
     # very same object their single form names so that the two cannot
-    # drift (D40). A diskspec has no single form because no endpoint
+    # drift. A diskspec has no single form because no endpoint
     # takes one: POST /instances takes a list of them and nothing else
     # takes one at all.
     'arrayofdiskspec': {'type': 'array', 'items': DISKSPEC_SCHEMA},
@@ -1755,7 +1754,7 @@ ARGTYPES: dict[str, dict[str, Any]] = {
     # and instance metadata as strings while their neighbours
     # in the same request body were structures.
     'dict': {'type': 'object'},
-    # The structured specs (D39). Each renders its properties inline
+    # The structured specs. Each renders its properties inline
     # into the operation which declares it; see the constants above for
     # what each key says and which code it was read off.
     'diskspec': DISKSPEC_SCHEMA,
@@ -2105,8 +2104,8 @@ def use_declared_args(parameters: list[Any], defaults: dict[str, Any],
     check-only, and ``log_request`` merges the JSON body into kwargs
     but never ``flask.request.args``. So six endpoints carried a
     webargs schema *and* a ``swagger_helper()`` declaration describing
-    the same parameters -- two statements of one fact, and decision D2
-    of the API input validation work noted at the time that the
+    the same parameters -- two statements of one fact, and the API input
+    validation work found that the
     endpoints which hand-authored a schema were exactly the ones whose
     documentation had drifted (issue 4098).
 
@@ -2130,7 +2129,7 @@ def use_declared_args(parameters: list[Any], defaults: dict[str, Any],
 
     ``location`` is where the value may arrive on the wire, which is a
     different question from where the parameter is declared:
-    ``'json_or_query'`` is the custom loader (issue 3629, decision D6)
+    ``'json_or_query'`` is the custom loader (issue 3629)
     for a query parameter the shipped client sends in the JSON body
     instead. Its parameters are still declared ``'query'``, because
     that is what the audit in declarations.py derives and what the
@@ -3256,7 +3255,7 @@ def log_request(func):
                 # _authorization_failure_log(e) -- the attributed line
                 # issue 4069 added so a rejection can be joined to the
                 # 'API request parsed' and audit records by request-id.
-                # Answering directly (decision D23) dropped that unless
+                # Answering directly dropped that unless
                 # it is emitted here instead; suppress_traceback=True
                 # because there is no exception in flight to log a
                 # traceback for.
@@ -3270,15 +3269,15 @@ def log_request(func):
             # because this decorator is applied outside it and so runs
             # first: by the time the validator sees kwargs the overwrite
             # has happened and is indistinguishable from a path
-            # parameter which simply had that value (decision D12).
+            # parameter which simply had that value.
             #
             # The 'uuid' -> 'passed_uuid' remap which used to live here
-            # was not the dodge decision D8 cites it as. 'passed_uuid'
+            # was not the dodge it was once cited as. 'passed_uuid'
             # occurred nowhere else in the tree, so no handler accepted
             # it and a body 'uuid' was a guaranteed 400 carrying
             # interpreter text on every endpoint in the API. Dropped, so
             # a body 'uuid' is now an undeclared parameter like any
-            # other and is reported as one (decision D11).
+            # other and is reported as one.
             collisions = set(j) & set(kwargs)
             if collisions:
                 try:
@@ -3638,7 +3637,7 @@ def suppress_exceptions_to_client(func):
             # The body is deliberately opaque. A repr(e) here -- exception
             # class, message, both -- is the same defect as the interpreter
             # text this phase deleted from handle_authorization_exceptions
-            # (issue 3612, decision D31): it answers a caller in the
+            # (issue 3612): it answers a caller in the
             # implementation's words instead of the API's. The caller is
             # not who the detail is for, and loses nothing that mattered --
             # the log line above and the on-disk record under
