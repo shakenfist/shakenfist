@@ -976,9 +976,11 @@ longer needed on most endpoints. It has been removed from three sites:
 | `NetworksEndpoint.delete` (`network.py`) | Same as single-network delete. |
 
 The decorator **remains** on `NetworkPingEndpoint.get` (`network.py`). The ping
-handler executes `ip netns exec <network_uuid> ping -c 10 <addr>` directly and
-returns its stdout/stderr synchronously. The network namespace exists only on
-the network node, so this handler genuinely needs to run there.
+handler runs `ping -c 10 <addr>` inside the network's namespace -- passed to
+`util_concurrency.execute()` as its `netns` parameter, so sf-privexec applies
+the `ip netns exec` wrapper -- and returns its stdout/stderr synchronously. The
+network namespace exists only on the network node, so this handler genuinely
+needs to run there.
 
 Migrating the ping endpoint to be queue-based requires new op-output
 infrastructure: today the queue carries only error reports, not arbitrary command
@@ -990,6 +992,34 @@ this one remaining use. Future work can either:
   and migrate ping to enqueue a `NetOp` task that captures the ping result, or
 - Retain the redirect indefinitely if ping latency requirements make async
   delivery unacceptable.
+
+#### The ping endpoint's missing namespace
+
+Neither decorator above the handler promises there is a namespace to exec
+into. `redirect_to_network_node` names whichever node holds the role *now*,
+and `requires_network_active` asks the database whether the network is
+created; the namespace itself is plumbed asynchronously by that node's
+`net-worker`. A node which has just taken the role over, or whose namespace
+was torn down under it, therefore answers for a network which is active
+everywhere the API can see and has nothing on the host.
+
+`ip netns exec` reports that with exit code 255
+(`util_network.NETNS_MISSING_EXIT_CODE`), which `check_exit_code=[0, 1]` --
+sized for ping's own "replies" and "no replies" -- does not tolerate. Before
+issue 5472 that escaped the handler as a `ProcessExecutionError` and reached
+the `api_base` catch-all, so an operator diagnostic answered 500 and wrote a
+`Server error` line with a traceback for a condition which was neither a fault
+nor permanent.
+
+The handler now catches that one exit code and answers
+`api_base.retryable_error(503, ...)`, with an audit event on the network
+recording that the ping was abandoned. Any other non-tolerated exit still
+raises, because a ping which failed inside a namespace which *is* there is a
+fault and must stay loud. The guard sits on the exception rather than on an
+`os.path.exists('/var/run/netns/<uuid>')` pre-check for the reason
+`DnsMasq.remove_lease` records (issue 4921): the namespace can go away between
+such a check and the exec, so the pre-check narrows the window without closing
+it.
 
 ### client-python transparent polling (feature branch network-facade-phase-07)
 

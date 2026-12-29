@@ -39,6 +39,7 @@ from shakenfist.schema.operations.net_ip_op \
 from shakenfist.util.access_tokens import request_namespace
 from shakenfist.util import concurrency as util_concurrency
 from shakenfist.util import general as util_general
+from shakenfist.util import network as util_network
 
 
 LOG, HANDLER = logs.setup(__name__)
@@ -677,12 +678,16 @@ class NetworkPingEndpoint(api_base.Resource):
         [(200, 'The stdout and stderr of the ping request.', None),
          (400, 'The IPv4 address is not in the network\'s netblock or is invalid.',
           None),
-         (404, 'Network not found.', None)]))
+         (404, 'Network not found.', None),
+         (503, 'The network node handling this request has no namespace for '
+               'the network, so the ping could not be sent. The network node '
+               'plumbs it asynchronously, so this clears without any action '
+               'by the caller.', None)]))
     @api_base.arg_is_network_ref
     @api_base.requires_network_ownership
     # NOTE: this is the sole remaining `redirect_to_network_node`
-    # site. The ping handler shells out to `ip netns exec <network_uuid>
-    # ping -c 10 <address>`, so it genuinely needs to execute on the
+    # site. The ping handler executes `ping` inside the network's
+    # namespace, so it genuinely needs to execute on the
     # network node where the network namespace exists. Migrating
     # to a queue-based ping requires op-output infrastructure that does
     # not yet exist -- today the operation queue carries error reports
@@ -706,9 +711,41 @@ class NetworkPingEndpoint(api_base.Resource):
 
         network_from_db.add_event(
             EVENT_TYPE_AUDIT, 'ping request from REST API')
-        out, err = util_concurrency.execute(
-            f'ip netns exec {network_from_db.uuid} ping -c 10 {address}',
-            check_exit_code=[0, 1])
+
+        # The namespace is plumbed by the network node's own worker, and
+        # `requires_network_active` above only asks the database whether the
+        # network is created. A node which has just taken the network node
+        # role over, or whose namespace was torn down under it, therefore
+        # answers for a network which is active in the database with nothing
+        # to exec into, and exits 0 and 1 -- ping's own "replies" and "no
+        # replies" -- are the only exits that tolerance covers (#5472).
+        #
+        # The guard sits where the exception is raised rather than on an
+        # os.path.exists() pre-check, because the namespace can also go away
+        # between such a check and the exec; this is DnsMasq.remove_lease's
+        # reasoning (#4921). A ping which failed for any other reason still
+        # raises, and still becomes a 500, because that is a fault rather
+        # than a node which cannot answer yet.
+        try:
+            out, err = util_concurrency.execute(
+                'ping -c 10 %s' % address, netns=network_from_db.uuid,
+                check_exit_code=[0, 1])
+        except exceptions.ProcessExecutionError as e:
+            if e.exit_code != util_network.NETNS_MISSING_EXIT_CODE:
+                raise
+
+            network_from_db.add_event(
+                EVENT_TYPE_AUDIT,
+                'ping request abandoned, the network node has no namespace '
+                'for this network')
+            LOG.with_fields({
+                'network': network_from_db.uuid,
+                'node': config.NODE_NAME
+            }).info('Ping refused, the network namespace is absent here')
+            return api_base.retryable_error(
+                503, 'the network is not plumbed on the network node which '
+                'handled this request, please retry')
+
         return {
             'stdout': out.split('\n'),
             'stderr': err.split('\n')

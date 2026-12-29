@@ -1586,8 +1586,13 @@ network node's gunicorn) has been removed from three of its four historical
 call sites: `InterfaceEndpoint.get` (synchronous DB read — no proxy needed),
 and the two network delete endpoints (now 202+poll, dispatched via the
 queue). The decorator remains on `NetworkPingEndpoint.get` because the ping
-handler executes `ip netns exec <network_uuid> ping` directly and the
-network namespace exists only on the network node. Migrating the
+handler runs `ping` inside the network's namespace and that namespace exists
+only on the network node. The redirect names the node which holds the role
+now, which is not necessarily a node which has finished plumbing the
+namespace, so the handler answers a retryable 503 rather than a 500 when it
+is absent -- see
+[the network dispatcher](network_dispatcher.md#the-ping-endpoints-missing-namespace).
+Migrating the
 ping endpoint to be queue-based requires new op-output infrastructure
 (today the queue carries only error reports, not command output) and is
 deferred to future work. The decorator definition in
