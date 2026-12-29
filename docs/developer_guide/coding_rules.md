@@ -685,6 +685,43 @@ the set of silent handlers from the servicer source. A new one fails the
 build until it is converted or registered with its reasoning; a converted one
 fails the build until its entry is deleted.
 
+## A failure reported with the wrong code is a failure nobody retries
+
+The rule above is satisfied by *any* status. This one is about choosing it.
+`_grpc_call` retries `UNAVAILABLE`, `DEADLINE_EXCEEDED` and `CANCELLED`, and
+fails the call on its first attempt for everything else. A handler which
+answers `INTERNAL` for a transient MariaDB error has therefore told the truth
+and still broken the caller: it has opted out of the retry budget, and out of
+the `round_robin` balancing that would have asked a gateway whose own MariaDB
+connection still worked.
+
+`GetInstance` read with `strict=True` so a MariaDB error could not present as
+`found=False` -- the cleaner deletes an unknown domain's disks on a miss -- and
+then answered `INTERNAL`, which is equally not-a-miss and additionally not
+retried. A two minute loss of the database network on a six node cluster failed
+423 instance reads outright, each of which had five surviving gateways to ask
+(#5452). The guarantee was never the problem; `UNAVAILABLE` keeps it and
+restores the retry.
+
+Two things follow from the same issue. The first is that the fix does not
+belong in `_grpc_call`: its non-retryable handling is deliberate, because a
+non-retryable code must not reach a wrapper which would translate it into
+`None`, `False` or `[]` (#3373). The second is "move the accessor in the same
+change" once more, in its sharpest form.
+`_direct_get_network_floating_gateways()` deliberately did not swallow errors,
+but it let SQLAlchemy's `OperationalError` out unwrapped, so the handler's
+bare `except Exception` was the only arm it could land in -- an arm naming
+`exceptions.DatabaseUnavailable` would have been dead code. A handler can only
+classify an exception it can name.
+
+`TRANSIENT_AS_INTERNAL` in
+`shakenfist/tests/test_database_servicer_transient_status.py` is the inventory,
+derived from the source: a handler which calls a `mariadb.py` function that
+raises `DatabaseUnavailable`, without an arm naming it, fails the build until
+it is converted or registered. A registered entry is `deliberate` -- the
+failure is reported in the reply body on purpose, as `GetClusterConfig` does
+with `read_failed` -- or `unconverted`, which is the remaining worklist.
+
 ## Cluster CI tests only run in the merge queue
 
 The functional cluster lanes in `Functional tests` -- everything under

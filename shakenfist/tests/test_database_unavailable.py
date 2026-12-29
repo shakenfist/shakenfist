@@ -1403,7 +1403,12 @@ class GetInstanceServicerTestCase(base.ShakenFistTestCase):
     an error status, not found=False. The client cannot tell an OK
     found=False from a genuine miss, so a strict lookup (the cleaner's,
     before it deletes an unknown domain and its disks) would otherwise
-    read a database outage as "this instance does not exist"."""
+    read a database outage as "this instance does not exist".
+
+    The status is UNAVAILABLE and not INTERNAL: this pinned INTERNAL
+    until #5452, which is how 423 reads failed outright in a two minute
+    outage instead of retrying a surviving gateway. Both are equally
+    not-a-miss, which is all this case needs."""
 
     INST_UUID = uuid.uuid4()
 
@@ -1414,7 +1419,7 @@ class GetInstanceServicerTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.mariadb._get_instances_table')
     @mock.patch('shakenfist.mariadb._get_engine')
-    def test_operational_error_is_internal_not_a_miss(
+    def test_operational_error_is_unavailable_not_a_miss(
             self, mock_engine, mock_table):
         mock_engine.return_value.connect.side_effect = OperationalError(
             'SELECT', {}, Exception('server has gone away'))
@@ -1424,7 +1429,8 @@ class GetInstanceServicerTestCase(base.ShakenFistTestCase):
             database_pb2.GetInstanceRequest(uuid=str(self.INST_UUID)),
             context)
 
-        context.set_code.assert_called_once_with(grpc.StatusCode.INTERNAL)
+        context.set_code.assert_called_once_with(
+            grpc.StatusCode.UNAVAILABLE)
         self.assertFalse(reply.found)
 
     @mock.patch('shakenfist.mariadb._direct_get_instance', return_value=None)
@@ -1446,10 +1452,14 @@ class GetInstanceServicerTestCase(base.ShakenFistTestCase):
     @mock.patch('shakenfist.mariadb._get_database_stub')
     @mock.patch('shakenfist.mariadb._use_database_service',
                 return_value=True)
-    def test_internal_reply_reaches_every_caller(
+    def test_a_failed_reply_reaches_every_caller(
             self, mock_use, mock_stub, mock_call):
-        # What the client makes of that INTERNAL reply: every caller
-        # sees it, whether or not it asked to.
+        # What the client makes of a failed reply: every caller sees it,
+        # whether or not it asked to. DatabaseCallFailed is still the
+        # right exception to drive this with -- it is what an INTERNAL
+        # arrives as, it subclasses the DatabaseUnavailable an exhausted
+        # UNAVAILABLE retry raises, and it is the narrower of the two, so
+        # a wrapper which passed this would pass the looser case too.
         #
         # This asserted a None for the non-strict caller until issue
         # 5019. The None came from an `except grpc.RpcError` arm which
