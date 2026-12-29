@@ -15698,6 +15698,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#corrections-to-this-plans-own-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Corrections to this plan's own record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#deferred-work-and-where-it-went" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deferred work, and where it went
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -16683,7 +16711,89 @@ object-type-to-class maps -- before recording that; the auth path uses
 <code>network/network.py:1341</code> and <code>network/interface.py:407</code>, one line
 below the numbers F9 recorded.</p>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
-<p>(Added at close-out.)</p>
+<p>Phase 1 landed in two pull requests, both on 2026-12-24: #5424
+(<code>7390dbed80</code>), and #5432 (<code>5a314d6e60</code>) correcting two claims the
+first got wrong. Everything the phase set out to build exists on
+<code>develop</code>: the <code>database_reply_bytes</code> histogram and its
+<code>_ReplySizeInterceptor</code>, the 74-entry <code>REPLY_FIELD_BOUNDS</code> registry
+with the completeness ratchet D4 brought forward from phase 4, the
+60-row "Reply fields and their callers" table, and the reply-size
+contract in <code>database_internals.md</code>.</p>
+<p><strong>The histogram answered the question the phase was built to ask.</strong>
+Measured on 2026-12-28, four days after the metric first reached
+sfcbr: 19,824,426 observations from the two database gateways, 164 of
+the service's operations actually served, every one of D2's eleven
+boundaries present. The cumulative distribution is 83.2% at or below
+256 bytes, 97.9% below 16KiB, 99.99% below 256KiB, and <strong>100.00% below
+1MiB</strong> -- the 4Mi, 8Mi, 16Mi, 32Mi and <code>+Inf</code> buckets are all empty.
+So in the measured window nothing came within a factor of four of the
+pre-stopgap 4MiB default, let alone the 32MiB cap. That is a
+three-and-a-half-day window on one cluster, not a statement about
+August onwards, and it should be cited that way.</p>
+<p>Two things in it are worth more than the headline. The entire tail
+above 256KiB is <strong>one RPC, <code>FindInstances</code></strong> -- 1,840 of its 50,217
+replies, mean 66.8KiB -- which no part of this plan names. And
+<code>GetObjectsByState</code>, the RPC that failed at 7,166,876 bytes in August,
+now serves 267,067 calls at a 488-byte mean, which is the
+deleted-object sweep's keyset pagination working, measured rather than
+argued. The master plan's success criterion that "the operator
+cluster's tail is flat rather than growing" is met.</p>
+<p>The reading that matters for phase 0 is that this measures exposure
+<em>realised</em>, not exposure. Both August offenders have since been
+paginated or capped, so the quiet tail is partly the stopgaps' own
+doing, while 53 of the 74 registry entries are still <code>unbounded</code> by
+construction -- quiet because sfcbr is small, not because anything
+bounds them.</p>
+<h3 id="corrections-to-this-plans-own-record">Corrections to this plan's own record<a class="headerlink" href="#corrections-to-this-plans-own-record" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>The registry split recorded in the execution notes is wrong.</strong> The
+  notes say 52 unbounded, 17 inherent, 3 capped, 2 bounded. At both
+  merge commits it was <strong>53 / 16 / 3 / 2</strong>, and "every one of the 52
+  names #3638" should read 53. Later work has since taken the registry
+  to 76 entries (53 / 16 / 3 / 4), the four <code>bounded</code> being the two
+  blob-container RPCs added after this phase.</li>
+<li><strong>The <code>issuer_claiming_url()</code> finding was retracted after the notes
+  were written.</strong> The notes describe <code>TrustedIssuers([])</code> reaching the
+  truncating base <code>_find()</code>. It does not: <code>TrustedIssuers</code> overrides
+  <code>get_iterator()</code> (<code>trusted_issuer.py:494</code>), so every read behind the
+  duplicate-issuer check fails closed. #5426 was re-verified and
+  rewritten as a constraint on phase 3 -- do not paginate
+  <code>GetAllTrustedIssuers</code> without deciding that call site -- rather than
+  a live defect.</li>
+<li><strong>The caller table's verdict on <code>Instances()</code> was wrong, and it was
+  the row with the widest blast radius.</strong> It closed by arguing the
+  hazard was averted because "<code>find_instances()</code> raises on the gRPC
+  path, and only <code>sf-database</code> and <code>sf-ctl</code> take the direct path".
+  sf-database <em>is</em> the server, so it takes the direct path on behalf of
+  every client, and <code>_direct_find_instances()</code> answers an
+  <code>OperationalError</code> with <code>[]</code> beneath the servicer's unreachable
+  <code>INTERNAL</code> arm. Four accessors share the shape. Filed as <strong>#5471</strong>
+  and corrected in the table.</li>
+<li><strong>The verdict on <code>get_consumed_ports_for_node</code> was inverted.</strong> The
+  table said its direct accessor "carries no <code>except OperationalError</code>
+  clause at all, so the error propagates on both transports". It has
+  one, and it returns the partial set. The defect was already
+  registered in <code>SILENT_FAILURE_ARMS</code>, so only the table was wrong.</li>
+<li><strong>Two passages about <code>get_uploads()</code> went stale when #5425 was
+  fixed</strong> (<code>988673fc62</code>, merged after this phase's own pull requests)
+  and still described the unhardened accessor. Corrected; the
+  handler's registry entry has correctly moved to
+  <code>CONVERTED_HANDLERS</code>.</li>
+<li><strong>The site arithmetic does not quite close.</strong> The definition of done
+  claims 170 reads; the per-step figures are 20, 82 and 70, which sum
+  to 172, or 171 once the one wrapper that reads no reply is removed.
+  No site went unread -- the discrepancy is in the tally, not the
+  coverage.</li>
+</ul>
+<h3 id="deferred-work-and-where-it-went">Deferred work, and where it went<a class="headerlink" href="#deferred-work-and-where-it-went" title="Permanent link">&para;</a></h3>
+<p><code>#5425</code> (a failed uploads read deleting a node's whole upload spool)
+was filed and fixed. <code>#5426</code> is open as a constraint on phase 3.
+<code>#5471</code> is open and is the one this phase should have caught. Three
+smaller findings are recorded in the caller table only, with no issue
+and no Future-work entry: the <code>get_cluster_operation_targets_for_object()</code>
+hardening asymmetry between its two call sites, <code>clusteroperation.py:109</code>
+reading <code>[]</code> as <code>HIDDEN_UNRECORDED</code>, and the console-port exclusion set
+above. The functional coverage D7 declined is still phase 3's.</p>
 
 
 

@@ -16073,15 +16073,15 @@ justification.</p>
 <tbody>
 <tr>
 <td>0. Decisions: mechanism per RPC class, caller taxonomy, bound policy</td>
-<td>PLAN-grpc-bounded-replies-phase-00-decisions.md</td>
-<td>Not started</td>
+<td><a href="../PLAN-grpc-bounded-replies-phase-00-decisions/">PLAN-grpc-bounded-replies-phase-00-decisions.md</a></td>
+<td>In progress</td>
 <td>—</td>
 </tr>
 <tr>
 <td>1. Audit and measure: classify every <code>repeated</code> reply field and every caller; add a server-side reply-size histogram</td>
 <td><a href="../PLAN-grpc-bounded-replies-phase-01-audit/">PLAN-grpc-bounded-replies-phase-01-audit.md</a></td>
-<td>In progress</td>
-<td>—</td>
+<td>Complete</td>
+<td>7390dbed80, 5a314d6e60</td>
 </tr>
 <tr>
 <td>2. Bounded by construction: convert sweep-style callers to explicit "next N, oldest first" queries with an explicit more-available signal</td>
