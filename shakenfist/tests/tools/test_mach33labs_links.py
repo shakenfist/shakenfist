@@ -129,10 +129,13 @@ def _nav_targets(filename):
     """Return the page targets named in the nav of one mkdocs file, outside components/."""
     with open(os.path.join(_root(), filename), encoding='utf-8') as f:
         text = f.read()
-    return {
-        target for target in re.findall(
-            r'^\s*-\s+(?:"[^"]*"|[^:\n]+):\s+(\S+\.md)\s*$', text, re.MULTILINE)
-        if not target.startswith('components/')}
+    candidates = re.findall(r'^\s*-\s.*\.md["\']?\s*$', text, re.MULTILINE)
+    targets = re.findall(r'^\s*-\s+(?:"[^"]*"|[^:\n]+):\s+["\']?(\S+?\.md)["\']?\s*$', text, re.MULTILINE)
+    if len(candidates) != len(targets):
+        raise AssertionError(
+            '%s has nav lines the pattern cannot parse, which would hide a page from the comparison: %s'
+            % (filename, [c for c in candidates if not any(t in c for t in targets)]))
+    return {target for target in targets if not target.startswith('components/')}
 
 
 class NavMatchesTemplateTestCase(base.ShakenFistTestCase):

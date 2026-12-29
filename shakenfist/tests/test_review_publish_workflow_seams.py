@@ -1,8 +1,9 @@
 # Copyright 2026 Michael Still and contributors
 
-"""Tests for the seams of pr-review-publish.yml.
+"""Tests for the seams of pr-review-publish.yml and export-repo-config.yml.
 
-This is the stub which posts a fork's review.
+pr-review-publish.yml is the stub which posts a fork's review; export-repo-config.yml is the caller of a shared
+workflow which authenticates with its own token.
 
 `workflow_run` matches the CI workflow by *name* and takes no expression, so
 renaming that workflow stops the publisher firing with nothing going red. The

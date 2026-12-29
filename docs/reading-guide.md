@@ -28,12 +28,13 @@ live in rows rather than in Python, and it has a state machine whose
 legal transitions are declared as `state_targets` on the class. There
 is no ORM in front of this and there is not meant to be.
 
-**Nothing but one daemon talks to MariaDB.** Every other process
+**Only `sf-database` and `sf-ctl` talk to MariaDB.** Every other process
 reaches the database over gRPC through the `sf-database` microservice.
 `shakenfist/mariadb.py` is the whole seam: its ordinary functions are
-the client side, and its `_direct_*` functions are the server side that
-only `sf-database` calls. Reading a `_direct_` prefix as "this runs in
-the database daemon" makes the module navigable.
+the client side, and its `_direct_*` functions are the arm that runs
+wherever direct access is permitted -- `DIRECT_MARIADB_CALLERS`, or
+everything when `MARIADB_GATEWAY_HOSTS` is unset, as in unit tests.
+`_use_database_service()` is the switch.
 
 **Work is queued, and queued work is idempotent.** A node is told to do
 something by a work item rather than by a call, so every handler must
@@ -120,8 +121,10 @@ guarded counters, and the cluster-operation machinery.
   endpoint wears: `verify_token`, `caller_is_admin`, `log_token_use`,
   the `arg_is_*_ref` resolvers, and `swagger_helper`, which is where
   the published API reference comes from. Endpoints authenticate by
-  default and a pre-commit check enforces it, so read
-  `handles_credentials()` and the `public` marker together.
+  default through `api_base.Resource.method_decorators`; the `public`
+  marker opts out, and `tools/check-endpoint-authentication.sh`
+  enforces both. `handles_credentials()` is a separate seam: it keeps
+  credential-carrying routes out of the request log.
 * `shakenfist/external_api/validation.py` and `declarations.py` --
   parameter declaration and validation. The declaration is the single
   source for the schema, the documentation and the runtime check.
@@ -196,6 +199,10 @@ tell a graceful shutdown from a crash, and the reasoning is in the
 comment at the top of
 `shakenfist/deploy/collection/roles/node/templates/sf.service`.
 
+`shakenfist/node.py` belongs beside them: node state, `VALID_DAEMONS`
+and the roster accessors the scheduler, the cleaner and blob replication
+all read.
+
 `shakenfist/locks.py` belongs here too. Locks are leased rows in
 `cluster_locks` with a background refresher, so a node that dies hard
 strands nothing.
@@ -243,6 +250,9 @@ API, and are not faithful ports of the client library -- treat them as
 their own code.
 
 ### 13. Tests, then tooling
+
+`shakenfist/client/` (`sf-ctl` and `sf-client`) is the operator's
+surface, and `sf-ctl` is the second direct-MariaDB caller.
 
 End here, not at the beginning.
 
