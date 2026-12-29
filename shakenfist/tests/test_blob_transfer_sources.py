@@ -8,6 +8,7 @@
 # apart from the rest of Blob.
 
 import os
+import random
 import tempfile
 from unittest import mock
 
@@ -15,6 +16,7 @@ from shakenfist.schema.blob_data import BlobData
 from shakenfist.tests import base
 from shakenfist import blob
 from shakenfist import exceptions
+from shakenfist.util import credentials
 
 
 class _TransferAttempted(Exception):
@@ -178,6 +180,44 @@ class AttemptTransferSourceTestCase(base.ShakenFistTestCase):
             ['sf-5'], {'sf-5': self._node('sf-5', 'missing', 'daemon-running')})
         self.assertIsInstance(raised, exceptions.BlobMissing)
         self.assertEqual([], written)
+
+    def test_the_transfer_token_is_not_drawn_from_the_seeded_stream(self):
+        """The token outlives a reader of the same stream's other draws.
+
+        transfer_name is drawn from random_id() -- the `random`
+        module's global Mersenne Twister -- and is published in the
+        'created transfer request' event, which any authenticated
+        namespace can read. The token was the next draw from that same
+        stream, so observing one gave a reader with mesh access to the
+        source's transfer port a path to the other (issue 5413).
+        Seeding is how that is demonstrated: with the stream pinned the
+        name repeats and the token does not.
+        """
+        nodes = {'sf-8': self._node('sf-8', 'created', 'daemon-running')}
+
+        random.seed(5413)
+        _, _, first, _ = self._run(['sf-8'], nodes)
+        random.seed(5413)
+        _, _, second, _ = self._run(['sf-8'], nodes)
+
+        self.assertEqual(
+            first[0].transfer_name, second[0].transfer_name,
+            'The seed did not reproduce the transfer name, so this test '
+            'is not comparing against the stream it claims to.')
+        self.assertNotEqual(first[0].token.get_secret_value(),
+                            second[0].token.get_secret_value())
+
+    def test_the_transfer_token_is_the_minted_credential(self):
+        # The row carries what the handshake will present, and it is
+        # the shape credentials.generate_internal_secret() mints: a
+        # token the transfers daemon could not compare, or one longer
+        # than its single recv(64), refuses every transfer.
+        raised, events, written, partial = self._run(
+            ['sf-8'], {'sf-8': self._node('sf-8', 'created',
+                                          'daemon-running')})
+        token = written[0].token.get_secret_value()
+        self.assertEqual(credentials.INTERNAL_SECRET_LENGTH, len(token))
+        self.assertTrue(all(c in credentials.ALPHABET for c in token))
 
     def test_an_unreadable_daemon_state_raises_rather_than_dropping_a_source(
             self):

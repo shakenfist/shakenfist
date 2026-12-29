@@ -1988,3 +1988,42 @@ and not two. See
 which is the same function's previous defect, and
 `docs/user_guide/artifacts.md`, which has promised a user the correct
 arithmetic throughout.
+
+## A credential is minted from the CSPRNG
+
+`sf_random.random_id()` is `''.join(random.choices(...))` over the
+`random` module's global Mersenne Twister. That generator is the right
+one for an identifier — a queue entry's name, a lock id, an event uuid
+— and the wrong one for anything a holder can present as proof. Its
+state is recoverable from enough of its output, and from then on every
+draw is predictable.
+
+The blob transfer token was minted from it. The token is a bearer
+credential: the transfers daemon compares it against the first 64 bytes
+an inbound connection sends and then streams the blob, so holding it is
+reading the blob. Worse, the draw immediately before it was
+`transfer_name`, which the `created transfer request` audit events
+publish to anybody who can read the blob's events. So an observer was
+handed output from the same stream that minted the credential, one draw
+away from it (issue 5413). The namespace key nonce was minted the same
+way; a nonce is inside a signed JWT, so predicting one forges nothing,
+but it is secret material and revokes a token, and the two had no reason
+to differ.
+
+So a secret comes from `shakenfist.util.credentials`:
+`generate_internal_secret()` for the cluster's own machinery, or
+`generate()` for a key secret an operator will see, both of which draw
+on `secrets` and therefore on the operating system's CSPRNG. The
+distinction a reviewer has to make is not about the value's name but
+about what holding it does, and the tree answers it the same way the
+rest of the secret-handling rules do: `SecretStr` is how this project
+marks a value as secret-carrying, so
+`shakenfist/tests/tools/test_secret_generators.py` fails any
+`SecretStr` in the tree wrapped around a draw from the predictable
+stream.
+
+What this is not about is choice among equals. `random.shuffle()`
+picking which of a blob's locations to fetch from stays exactly as it
+is: every candidate passed the same filter and is equally authorised,
+so predicting the choice reveals nothing the caller cannot already read
+from the blob's locations.

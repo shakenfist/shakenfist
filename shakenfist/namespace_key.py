@@ -25,7 +25,6 @@ from uuid import uuid4
 import bcrypt
 from pydantic import SecretStr
 from shakenfist_utilities import logs  # noreorder
-from shakenfist_utilities import random as sfrandom  # noreorder
 
 from shakenfist import exceptions
 from shakenfist import mariadb
@@ -298,7 +297,7 @@ class NamespaceKey(dbo):
             return existing
 
         key_uuid = str(uuid4())
-        nonce = SecretStr(sfrandom.random_id())
+        nonce = SecretStr(credentials.generate_internal_secret())
         cls._db_create(key_uuid, {
             'uuid': key_uuid,
             'namespace': namespace,
@@ -432,7 +431,7 @@ class NamespaceKey(dbo):
         rotate it performed.
         """
         _uuid = as_uuid(self.uuid)
-        nonce = SecretStr(sfrandom.random_id())
+        nonce = SecretStr(credentials.generate_internal_secret())
 
         with self.get_lock_attr('key', 'Rotate key'):
             attrs = NamespaceKeyAttributesData(

@@ -67,6 +67,7 @@ from shakenfist.node import nodes_by_free_disk_descending
 from shakenfist.util import general as util_general
 from shakenfist.util import image as util_image
 from shakenfist.util import concurrency as util_concurrency
+from shakenfist.util import credentials
 
 
 LOG, _ = logs.setup(__name__)
@@ -929,10 +930,13 @@ class Blob(dbowo):
             random.shuffle(locations)
             transfer_name = sf_random.random_id()
             # The transfer's bearer credential: whoever holds it can read
-            # the blob off the source node's transfer socket. Wrapped as
-            # it is minted so that the only plaintext in this method is
-            # the handshake write below.
-            token = SecretStr(sf_random.random_id())
+            # the blob off the source node's transfer socket. Minted
+            # from the CSPRNG rather than from random_id(), whose
+            # Mersenne Twister stream is partly observable from here --
+            # transfer_name is the draw before this one, and the events
+            # below publish it. Wrapped as it is minted so that the only
+            # plaintext in this method is the handshake write below.
+            token = SecretStr(credentials.generate_internal_secret())
             now = time.time()
 
             # Create transfer request in MariaDB
