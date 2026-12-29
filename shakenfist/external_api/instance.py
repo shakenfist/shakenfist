@@ -1028,7 +1028,7 @@ class InstancesEndpoint(api_base.Resource):
              'A config drive type. Currently "none" and "openstack-disk" are '
              'supported.', False),
             # Deliberately still a bare 'dict' while its neighbours in
-            # this body carry element schemas (D47). The keys here are
+            # this body carry element schemas. The keys here are
             # the caller's and the values are uninterpreted:
             # _validate_instance_metadata() below is key dependent --
             # 'tags' must be a list and 'affinity' a dict in one of two
@@ -1281,7 +1281,7 @@ class InstancesEndpoint(api_base.Resource):
             # from. It is accepted today and produces a disk that
             # nobody asked for. The schema cannot say "at least one of
             # these two" -- Swagger 2.0 has no anyOf -- so this is a
-            # handler guard (decision D45), and like every other guard
+            # handler guard, and like every other guard
             # here it holds at every API_VALIDATION_MODE.
             if (_diskspec_value_absent(d, 'size')
                     and _diskspec_value_absent(d, 'base')):
@@ -1291,7 +1291,7 @@ class InstancesEndpoint(api_base.Resource):
 
             # A negative size is never a disk. The schema's minimum
             # refuses it at enforce, but API_VALIDATION_MODE=warn and
-            # off are the operator's rollback (decision D42), and this
+            # off are the operator's rollback, and this
             # is the one value in that rollback's inventory with a
             # cross-namespace blast radius: the scheduler sums it into
             # the requested capacity, and admit_instance_placement's
@@ -1516,8 +1516,8 @@ class InstancesEndpoint(api_base.Resource):
         else:
             # Absent and null are one fact here, for the reason they are
             # one fact in _netdesc_safety_checks: a videospec property
-            # is nullable by construction (D44 makes only a declared
-            # required key null-hostile, and this schema declares none,
+            # is nullable by construction (only a key declared required is
+            # null-hostile, and this schema declares none,
             # because an empty videospec is legal and gets the whole
             # default). A presence test therefore let an explicit null
             # through to be stored verbatim on the instance, and the
@@ -1537,7 +1537,7 @@ class InstancesEndpoint(api_base.Resource):
             # `is None` rather than a truthiness test: null is what the
             # reference promises about, and refusing '' or 0 as well
             # would be a fourth narrowing which nothing has asked for
-            # and which D50's list does not carry.
+            # and which nothing has listed.
             # A non-mapping videospec reached the value tests below and
             # was an AttributeError, where the presence tests it
             # replaced answered 400 by accident -- `'model' not in

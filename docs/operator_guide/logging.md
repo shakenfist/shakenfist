@@ -389,18 +389,14 @@ finding carrying the count of the rest. A caller sending a thousand
 malformed disk specifications therefore costs a bounded number of log
 lines.
 
-`enforce` is the default because the blast radius was measured before
-it was turned on, rather than left as an opt-in nobody would take. The
-layer ran warn-only for thirty days against a production cluster and
-across full functional CI runs, and every finding it recorded in that
-window was accounted for. Only one signature appeared on a request
-that *succeeded* — 294 type-mismatch findings against the `value` of a
-namespace metadata write — and that was a wrong declaration rather
-than a wrong request, corrected before the flip. Every other finding
-already answered 400 and answers 400 now. So a finding you see today
-is much more likely to be a caller sending something the endpoint
-never accepted than this layer refusing something that used to
-work.
+`enforce` is the default because the layer was measured warn-only
+before it was turned on. A finding you see today is much more likely to
+be a caller sending something the endpoint never accepted than this
+layer refusing something that used to work. The exception is a
+`type-mismatch` finding on a request which then *succeeded* (check the
+access log for its status): that is a wrong declaration rather than a
+wrong request, so report it as a bug and use `warn` as the rollback
+until it is fixed.
 
 A refused request never reaches its handler, so it does not produce
 the `token used to authenticate request` audit event a well formed

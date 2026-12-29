@@ -425,8 +425,8 @@ operator's rollback and a schema check rolls back with them, so a
 handler guard is still the only thing that makes the bound true of the
 server in every mode. Two precedents exist and only one of them is
 the pattern to copy: the events `limit` parameter publishes a range
-and is clamped inside the accessor, where a value outside the range still has a
-defensible target, while `_timing_seconds()` in
+and is clamped inside the accessor, where a value outside the range
+still has a defensible target, while `_timing_seconds()` in
 `shakenfist/external_api/base.py` answers 400. Prefer the refusal
 wherever quietly substituting a different value changes what the caller
 asked for -- a duration is the clear case, because the nearest legal

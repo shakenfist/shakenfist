@@ -313,8 +313,8 @@ class NetworksEndpoint(api_base.Resource):
         # Refuse a netblock which overlaps the floating network. This is a
         # handler guard rather than a schema check (issue 323): whether a
         # netblock overlaps depends on the deployed floating network, which
-        # is cluster configuration the compiled schema cannot see. D34 keeps
-        # it working under warn/off for the same reason.
+        # is cluster configuration the compiled schema cannot see. It
+        # therefore holds under warn and off for the same reason.
         #
         # Below the authorisation check on purpose, unlike the netblock
         # parse above it. The parse is a pure input check and can answer
@@ -1005,7 +1005,7 @@ class NetworkDNSAddressEndpoint(api_base.Resource):
         # carrying whitespace injects extra host entries into that file
         # (issue 4248). The schema's ipv4 declaration refuses it at
         # enforce, but API_VALIDATION_MODE=warn and off are the
-        # operator's rollback (decision D42) and must not hand back the
+        # operator's rollback and must not hand back the
         # injection, so this guard holds at every mode. ip_address()
         # rather than IPv4Address, mirroring the declaration's
         # validator: a hosts file takes an IPv6 address perfectly well.

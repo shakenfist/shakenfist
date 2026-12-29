@@ -1994,7 +1994,7 @@ class AuthNamespaceRulesEndpoint(api_base.Resource):
             ('issuer', 'body', 'string',
              'The name of the trusted issuer whose tokens this rule '
              'accepts.', True),
-            # Deliberately a bare 'dict', with no element schema (D47).
+            # Deliberately a bare 'dict', with no element schema.
             # The claim names are the issuer's, and the matchers are
             # already completely guarded by hand below, better than a
             # schema could manage: federation.claim_matches() returns
@@ -2093,7 +2093,7 @@ class AuthNamespaceRuleEndpoint(api_base.Resource):
             # above: the hand written matcher guards are both wider and
             # more precise than a properties block, and they are the
             # only thing standing between a malformed matcher and a
-            # rule which silently matches nobody (D47).
+            # rule which silently matches nobody.
             ('bound_claims', 'body', 'dict',
              'Claim name to matcher, as for creation.', True),
             ('scopes', 'body', 'arrayofstring',

@@ -341,7 +341,8 @@ def _format_netblock(value: Any) -> Any:
     set, both of which are the handler's behaviour today. The handler's
     additional "below the minimum size of /29" check stays where it is;
     that is a policy about how small a network may be, not a statement
-    about what parses, and handler guards stay in place regardless of what this layer checks.
+    about what parses, and handler guards stay in place regardless of
+    what this layer checks.
     """
     return _string_format(value, ipaddress.ip_network,
                           'a valid CIDR netblock')
@@ -530,8 +531,8 @@ def _field(spec: dict[str, Any], required: bool = False) -> fields.Field[Any]:
     """
     # A required property is the one thing which is not nullable:
     # `required` inside a fragment means present *and not an explicit
-    # null*, the same meaning `required` has at the top level. check() applies that rule to compiled.required_names
-    # a few hundred lines below, with a comment arguing that a caller who
+    # null*, the same meaning `required` has at the top level. check() applies
+    # that rule to compiled.required_names a few hundred lines below, with a comment arguing that a caller who
     # sent `{"key": null}` and one who sent no key at all are stating one
     # fact from the handler's side and must get one answer; this is that
     # rule one level down, not a new one. Without it a required,
@@ -970,9 +971,10 @@ MAX_TYPE_MISMATCH_FINDINGS = 20
 class Finding:
     """One thing validation would have refused.
 
-    Carries the offending value's *type* and never its value, and several of these routes carry
-    credentials, which is why log_request drops the whole body on a credential-handling route
-    rather than naming fields. The parameter *name* is also client
+    Carries the offending value's *type* and never its value, and
+    several of these routes carry credentials, which is why log_request
+    drops the whole body on a credential-handling route rather than
+    naming fields. The parameter *name* is also client
     supplied on the unknown-parameter path, so it is truncated rather
     than trusted.
     """
