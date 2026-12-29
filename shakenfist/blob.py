@@ -1103,7 +1103,10 @@ class Blob(dbowo):
             targets = (config.BLOB_REPLICATION_FACTOR + allow_excess -
                        replica_count - current_transfers)
 
-            if (replica_count + current_transfers) == present_nodes_len:
+            # >=, not ==: a roster which read short leaves the counts above
+            # it, and falling through spends the pass on a candidate list the
+            # same read has emptied.
+            if (replica_count + current_transfers) >= present_nodes_len:
                 self.log.debug('Run out of nodes to replicate to, giving up')
                 return
 
