@@ -16348,8 +16348,9 @@ explicit JSON <code>null</code>, answers
 <p>The caller-visible consequences of enforcement — including requests
 which used to answer 404 or 403 and now answer 400 — are described in
 the <a href="../../release_notes/v07-v08/">v0.7 to v0.8 release notes</a>, and the
-design in
-<a href="../../plans/PLAN-api-input-validation/">PLAN-api-input-validation</a>.</p>
+contract itself in
+<a href="../../developer_guide/writing_an_endpoint/">writing an API endpoint</a>,
+which is where it is stated in full.</p>
 <p>Each line carries:</p>
 <table>
 <thead>
@@ -16395,10 +16396,14 @@ request body is not: at most 20 <code>unknown-parameter</code> findings and 20
 finding carrying the count of the rest. A caller sending a thousand
 malformed disk specifications therefore costs a bounded number of log
 lines.</p>
-<p>The reason codes and the measurement they feed are described in
-<code>docs/plans/PLAN-api-input-validation-phase-03-compile-and-warn.md</code>,
-and the reading which supported turning enforcement on in
-<code>docs/plans/PLAN-api-input-validation-phase-04-enforce.md</code>.</p>
+<p><code>enforce</code> is the default because the layer was measured warn-only
+before it was turned on. A finding you see today is much more likely to
+be a caller sending something the endpoint never accepted than this
+layer refusing something that used to work. The exception is a
+<code>type-mismatch</code> finding on a request which then <em>succeeded</em> (check the
+access log for its status): that is a wrong declaration rather than a
+wrong request, so report it as a bug and use <code>warn</code> as the rollback
+until it is fixed.</p>
 <p>A refused request never reaches its handler, so it does not produce
 the <code>token used to authenticate request</code> audit event a well formed
 request would. It writes a <code>request refused by input validation</code> audit

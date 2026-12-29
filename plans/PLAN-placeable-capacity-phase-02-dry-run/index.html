@@ -15761,7 +15761,7 @@ identical shapes, which is also what makes <code>D10</code>'s bound
 necessary.</p>
 <p><strong><code>F9</code>. Phase 1's deferred bug had no live home.</strong> Phase 1 recorded
 the <code>POST /instances</code> string-<code>cpus</code> 500 as belonging to
-<code>PLAN-api-input-validation</code>'s scope. That plan is <code>Complete</code> (9 of
+<a href="https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md">PLAN-api-input-validation</a>'s scope. That plan is <code>Complete</code> (9 of
 9) and never covered the site. Verified still broken on this tree:
 the handler passes the body value to <code>Instance.new()</code> untyped,
 <code>_capacity_claim()</code> returns it unchanged, and

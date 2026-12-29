@@ -15503,21 +15503,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#trusts-do-not-outlive-the-namespace-they-name" class="md-nav__link">
+  <a href="#namespace-names-are-validated-on-create-only" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Trusts do not outlive the namespace they name
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#vdi-console-token-trust-model" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        VDI console token trust model
+        Namespace names are validated on create only
       
     </span>
   </a>
@@ -15841,6 +15830,24 @@ filter pins it to <code>TYPE_SNAPSHOT</code> — but it resolves by ownership an
 the next artifact type minted against an instance URL does not have to
 rediscover the rule. When looking for write paths, grep for the sink
 (<code>add_index</code>) rather than for callers of the resolver.</p>
+<h2 id="namespace-names-are-validated-on-create-only">Namespace names are validated on create only<a class="headerlink" href="#namespace-names-are-validated-on-create-only" title="Permanent link">&para;</a></h2>
+<p><code>NAMESPACE_NAME_PATTERN</code> (<code>shakenfist/external_api/auth.py</code>, issue</p>
+<h1 id="4250-is-published-in-the-openapi-specification-and-re-checked-by-a">4250) is published in the OpenAPI specification and re-checked by a<a class="headerlink" href="#4250-is-published-in-the-openapi-specification-and-re-checked-by-a" title="Permanent link">&para;</a></h1>
+<p>handler guard, so it holds at every <code>API_VALIDATION_MODE</code>. It exists
+because the name is rendered verbatim into dnsmasq's configuration
+(<code>dhcp.tmpl</code> under <code>shakenfist/deploy/collection/roles/network/files/</code>),
+where a newline injects directives. The guard is create-time only:
+the template does not escape the name at render time, and a namespace
+created before the guard landed was neither migrated nor re-checked on
+use. A deployment which already has a namespace whose name contains a
+newline or other dnsmasq-significant character keeps the injection
+until that namespace is deleted. Closing this properly means escaping
+or re-validating at render time, not widening the create guard. Issue</p>
+<h1 id="4250-is-closed-the-residual-gap-is-tracked-in-5481">4250 is closed; the residual gap is tracked in #5481.<a class="headerlink" href="#4250-is-closed-the-residual-gap-is-tracked-in-5481" title="Permanent link">&para;</a></h1>
+<p>Related: <code>shakenfist/deploy/apivalidationrollbacktests.py</code> exercises the
+<code>warn</code> rollback against a real cluster from the node-lifecycle job,
+but not <code>off</code>, so <code>off</code> mode has no functional coverage (#4253 is closed; the gap is
+tracked in #5481).</p>
 <h2 id="trusts-do-not-outlive-the-namespace-they-name">Trusts do not outlive the namespace they name<a class="headerlink" href="#trusts-do-not-outlive-the-namespace-they-name" title="Permanent link">&para;</a></h2>
 <p>A trust names a namespace by <em>name</em>, not by uuid, and namespace names
 are reusable: the REST create handler refuses a name whose static row

@@ -15858,12 +15858,14 @@ and <code>test_parameter_declarations.py</code>; <code>test_openapi_spec.py</cod
 the generated specification itself in CI. Full reference in
 <code>docs/developer_guide/writing_an_endpoint.md</code>.</p>
 <p><strong>A published numeric bound is backed by a refusal, not a clamp.</strong> The
-compiled-schema validation layer is warn-only, so the handler guard is
-the only thing that makes a declared <code>minimum</code> or <code>maximum</code> true of the
-server. Two precedents exist and only one of them is the pattern to
-copy: the events <code>limit</code> parameter publishes a range and is clamped
-inside the accessor, where a value outside the range still has a
-defensible target, while <code>_timing_seconds()</code> in
+compiled-schema validation layer enforces a declared <code>minimum</code> or
+<code>maximum</code> by default, but <code>API_VALIDATION_MODE=warn</code> and <code>off</code> are the
+operator's rollback and a schema check rolls back with them, so a
+handler guard is still the only thing that makes the bound true of the
+server in every mode. Two precedents exist and only one of them is
+the pattern to copy: the events <code>limit</code> parameter publishes a range
+and is clamped inside the accessor, where a value outside the range
+still has a defensible target, while <code>_timing_seconds()</code> in
 <code>shakenfist/external_api/base.py</code> answers 400. Prefer the refusal
 wherever quietly substituting a different value changes what the caller
 asked for -- a duration is the clear case, because the nearest legal

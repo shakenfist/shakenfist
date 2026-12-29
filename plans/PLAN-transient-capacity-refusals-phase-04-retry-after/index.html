@@ -15994,7 +15994,7 @@ becomes <code>examples['application/json']</code> and that is the whole of it.</
 import time and a malformed declaration stops <code>sf-api</code> from starting
 (<code>CLAUDE.md</code>, "Parameter declarations are enforced"); changing its
 arity touches every endpoint in the API and is a plan of its own, most
-naturally a phase of <code>PLAN-api-input-validation</code>. An issue is filed
+naturally a phase of <a href="https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md">PLAN-api-input-validation</a>. An issue is filed
 against that plan instead.</p>
 <p>This is the decision a reviewer is most likely to argue with, because
 it ships a published contract that is deliberately incomplete: the
@@ -16003,8 +16003,8 @@ specification. The counter-argument is that the alternative is an
 import-time-fatal change to every endpoint's declaration, made as a
 side quest inside a phase about capacity refusals, and that is a worse
 trade than one prose sentence and a filed issue.</p>
-<p>Note for the implementer: <code>PLAN-api-input-validation</code>'s D4
-(<code>PLAN-api-input-validation-phase-00-decisions.md:221-233</code>) decided to
+<p>Note for the implementer: <a href="https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md">PLAN-api-input-validation</a>'s D4
+(<a href="https://github.com/shakenfist/shakenfist/blob/9a4e401c2095789057319ef3437b11778ce9bcab/docs/plans/PLAN-api-input-validation-phase-00-decisions.md">PLAN-api-input-validation-phase-00-decisions.md</a>, lines 221-233) decided to
 keep the <code>{'error': ..., 'status': ...}</code> shape and add "no structured
 field-keyed body". That decision is about <em>validation</em> failures and
 about keying a body by request field; it does not forbid a status-
@@ -16113,7 +16113,7 @@ denials must be split out of the transient set at that point.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>The server-side helper, per D28 and D31. In <code>shakenfist/external_api/base.py</code>, add <code>TRANSIENT_RETRY_AFTER_SECONDS = 15</code> with a comment citing <code>BaseClusterOperation.defer()</code>'s 15.0 default (<code>shakenfist/operations/baseoperation.py:674-678</code>) and phase 3's measured 5.3-5.6 s drop, and a <code>transient_capacity_error(message, stage)</code> helper. It calls <code>sf_api.error(507, message, suppress_traceback=True)</code> -- note <code>sf_api</code> is <code>shakenfist_utilities.api</code>, a third-party package pinned at <code>pyproject.toml:38</code>, so do not try to edit it -- then sets <code>Retry-After</code> on the returned <code>flask.Response</code> and replaces its data with <code>json.dumps({'error': message, 'status': 507, 'stage': stage, 'transient': True})</code>. Docstring records D28's reasoning and cross-references <code>PLAN-api-input-validation</code>'s D4 per D32. Unit test asserts the <em>whole</em> decoded body and the header, so a <code>shakenfist-utilities</code> upgrade that changes the body shape fails here. No callers wired yet. Commit subject: <code>Add a 507 which says it is transient.</code> (D35 later renamed this helper <code>capacity_error()</code> and made <code>transient</code> depend on the stage.)</td>
+<td>The server-side helper, per D28 and D31. In <code>shakenfist/external_api/base.py</code>, add <code>TRANSIENT_RETRY_AFTER_SECONDS = 15</code> with a comment citing <code>BaseClusterOperation.defer()</code>'s 15.0 default (<code>shakenfist/operations/baseoperation.py:674-678</code>) and phase 3's measured 5.3-5.6 s drop, and a <code>transient_capacity_error(message, stage)</code> helper. It calls <code>sf_api.error(507, message, suppress_traceback=True)</code> -- note <code>sf_api</code> is <code>shakenfist_utilities.api</code>, a third-party package pinned at <code>pyproject.toml:38</code>, so do not try to edit it -- then sets <code>Retry-After</code> on the returned <code>flask.Response</code> and replaces its data with <code>json.dumps({'error': message, 'status': 507, 'stage': stage, 'transient': True})</code>. Docstring records D28's reasoning and cross-references <a href="https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md">PLAN-api-input-validation</a>'s D4 per D32. Unit test asserts the <em>whole</em> decoded body and the header, so a <code>shakenfist-utilities</code> upgrade that changes the body shape fails here. No callers wired yet. Commit subject: <code>Add a 507 which says it is transient.</code> (D35 later renamed this helper <code>capacity_error()</code> and made <code>transient</code> depend on the stage.)</td>
 </tr>
 <tr>
 <td>4b</td>
@@ -16279,7 +16279,7 @@ is red waiting for a release.</p>
     therefore matches; read the sentence rather than the grep.</li>
 <li>An issue exists for the OpenAPI response-declaration format's
     inability to express a response header (D32), referenced from this
-    file and from <code>PLAN-api-input-validation.md</code>'s Future work. Filed
+    file and from <a href="https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md">PLAN-api-input-validation.md</a>'s Future work. Filed
     as <a href="https://github.com/shakenfist/shakenfist/issues/4240">#4240</a>.</li>
 <li><code>python3 tools/check-plan-status.py</code> reports agreement.</li>
 <li><code>docs/operator_guide/capacity_refusals.md</code> says which stages are
@@ -16318,7 +16318,7 @@ is red waiting for a release.</p>
   namespace quota refusal that no wait clears.</li>
 <li><strong>A header-capable OpenAPI response declaration</strong> (D32), filed as
   <a href="https://github.com/shakenfist/shakenfist/issues/4240">#4240</a>
-  against <code>PLAN-api-input-validation</code>.</li>
+  against <a href="https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md">PLAN-api-input-validation</a>.</li>
 <li><strong>Name the client release in <code>assertRefusedAtStage()</code>'s header
   guard.</strong> 4f could not name one: <code>client-python</code> has no version
   assigned to the release which will carry <code>APIException.headers</code>
