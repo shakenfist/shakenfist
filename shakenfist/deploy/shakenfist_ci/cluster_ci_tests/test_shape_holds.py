@@ -213,7 +213,10 @@ class HoldTestCase(base.BaseNamespacedTestCase):
         self.assertTrue(
             self.system_client.check_capability(HOLDS_CAPABILITY),
             'This cluster does not advertise %s, so the shape hold verbs '
-            'this suite exercises are not there' % HOLDS_CAPABILITY)
+            'this suite exercises are not there. The token is advertised '
+            'unconditionally by every server which has the holds surface, '
+            'so its absence is the surface being gone rather than a cluster '
+            'deployed without it.' % HOLDS_CAPABILITY)
 
     def tearDown(self):
         # Claims are removed here rather than through addCleanup(),
@@ -277,6 +280,9 @@ class HoldTestCase(base.BaseNamespacedTestCase):
             except apiclient.APIException as e:
                 if e.status_code not in CLAIM_TRANSIENT_STATUSES:
                     raise
+                if (isinstance(e, apiclient.InsufficientResourcesException)
+                        and not base._transient_refusal(e)):
+                    raise
                 if time.time() > deadline:
                     self.fail(
                         'The cluster could not promise a claim of %d cpus, '
@@ -309,6 +315,10 @@ class HoldTestCase(base.BaseNamespacedTestCase):
                     self.namespace, claim['uuid'], shapes)
                 break
             except apiclient.InsufficientResourcesException as e:
+                # A refusal the server does not mark transient is
+                # structural, and no wait clears it.
+                if not base._transient_refusal(e):
+                    raise
                 if time.time() > deadline:
                     self.fail(
                         'The cluster could not book %s inside claim %s in %d '
@@ -416,15 +426,6 @@ class TestShapeHolds(HoldTestCase):
         value which crosses between this repository and client-python,
         and none of it was read from a real peer message before.
         """
-        self.assertTrue(
-            self.system_client.check_capability(HOLDS_CAPABILITY),
-            'This cluster does not advertise %s, so the verbs below would '
-            'raise IncapableException before any request left the client. '
-            'The token is advertised unconditionally by every server which '
-            'has the holds surface, so its absence is the surface being '
-            'gone rather than a cluster which was deployed without it.'
-            % HOLDS_CAPABILITY)
-
         claim = self._create_claim()
 
         # A claim which has booked nothing lists nothing, and that is an
@@ -912,7 +913,9 @@ class TestPlacementDryRun(base.BaseNamespacedTestCase):
         compared label for label.
         """
         answer = self.system_client.check_placement(
-            [{'cpus': IMPOSSIBLE_CPUS, 'memory': INSTANCE_MEMORY_MB,
+            [{'cpus': INSTANCE_CPUS, 'memory': INSTANCE_MEMORY_MB,
+              'disk': INSTANCE_DISK_GB},
+             {'cpus': IMPOSSIBLE_CPUS, 'memory': INSTANCE_MEMORY_MB,
               'disk': INSTANCE_DISK_GB}])
         self.addDetail('placement refusal', content.text_content(
             json.dumps(answer, indent=4, sort_keys=True, default=str)))
@@ -929,8 +932,9 @@ class TestPlacementDryRun(base.BaseNamespacedTestCase):
             % (IMPOSSIBLE_SHAPE_STAGE,
                json.dumps(answer, sort_keys=True, default=str)))
         self.assertEqual(
-            0, answer.get('shape'),
-            'The refusal does not name which shape of the set did not fit, '
+            1, answer.get('shape'),
+            'The refusal does not name which shape of the set did not fit '
+            '(the second, after one which does), '
             'which a caller asking about several cannot act on: %s'
             % json.dumps(answer, sort_keys=True, default=str))
         self.assertNotIn(

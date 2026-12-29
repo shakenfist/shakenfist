@@ -432,10 +432,12 @@ empty walk, not by this refusal.
 
 ### The retained hold fields
 
-A refused create which named a hold also carries `hold`, the uuid it named, and
-`hold_retained: true`, saying the room is still booked. It always is: nothing on
-a refusal path releases or consumes a hold, so a caller which was refused does
-not need a second request to find out whether it still has its room.
+Some refusals of a create which named a hold also carry `hold`, the uuid it
+named, and `hold_retained: true`, saying the room is still booked. Where the
+pair is present it is always true: nothing on a refusal path releases or
+consumes a hold, so a caller which was refused does not need a second request
+to find out whether it still has its room. The rules below say which refusals
+carry it.
 
 The pair accompanies the capacity refusals (the `507`s above, including a `507`
 from the walk emptying), the `409` with `reason: node_not_a_candidate`, and the
