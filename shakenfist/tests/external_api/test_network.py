@@ -11,7 +11,9 @@ from shakenfist.config import config
 from shakenfist.config import SFConfig
 from shakenfist.constants import FLOATING_NETWORK_UUID
 from shakenfist.exceptions import NetworkOperationFailed
+from shakenfist.exceptions import ProcessExecutionError
 from shakenfist.external_api import app as external_api
+from shakenfist.external_api import base as api_base
 from shakenfist.external_api import network as api_network
 from shakenfist.network import network as net
 from shakenfist.schema.ipam_reservation import IPAMReservation
@@ -19,6 +21,7 @@ from shakenfist.schema.ipam_reservation import ReservationType
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
 from shakenfist.tests.mock_mariadb import MockMariaDB
+from shakenfist.util import network as util_network
 
 
 class FakeScheduler:
@@ -1335,3 +1338,138 @@ class NetworkAddressEndpointTestCase(base.ShakenFistTestCase):
         # And the refusal happened before anything was written.
         n = net.Network.from_db(self.network_id)
         self.assertIsNone(n.ipam.get_reservation('10.9.8.3'))
+
+
+class NetworkPingEndpointTestCase(base.ShakenFistTestCase):
+    """What the ping endpoint does when it cannot reach a namespace.
+
+    ``requires_network_active`` asks the database whether the network is
+    created, and ``redirect_to_network_node`` sends the request to
+    whichever node holds the role now. Neither asks whether that node has
+    actually plumbed the namespace, so a network which is active in the
+    database can still have nothing to exec into -- which used to escape
+    the handler as a ProcessExecutionError and become a 500 (#5472).
+    """
+
+    def setUp(self):
+        super().setUp()
+
+        external_api.TESTING = True
+        external_api.app.testing = True
+        external_api.app.debug = False
+
+        external_api.app.logger.setLevel(logging.DEBUG)
+        logging.root.setLevel(logging.DEBUG)
+
+        fake_config = SFConfig(
+            NODE_NAME='seriously',
+            NODE_EGRESS_IP='127.0.0.1',
+            NETWORK_NODE_IP='127.0.0.1',
+            NODE_EGRESS_NIC='eth0',
+            NODE_MESH_NIC='eth1',
+            NODE_IS_NETWORK_NODE=True,
+        )
+        self.config = mock.patch(
+            'shakenfist.external_api.base.config', fake_config)
+        self.mock_config = self.config.start()
+        self.addCleanup(self.config.stop)
+
+        self.mock_mariadb = MockMariaDB(self, node_count=4)
+        self.mock_mariadb.setup()
+
+        self.client = external_api.app.test_client()
+
+        self.mock_mariadb.create_namespace('system', 'key1', 'bar')
+        self.mock_mariadb.create_namespace('foo', 'key1', 'bar')
+
+        self.network_id = str(uuid4())
+        self.mock_mariadb.create_network(
+            'pingnet',
+            uuid=self.network_id,
+            namespace='foo',
+            netblock='10.9.8.0/24',
+            set_state=dbo.STATE_CREATED)
+
+        resp = self.client.post(
+            '/auth', data=json.dumps({'namespace': 'system', 'key': 'bar'}))
+        self.assertEqual(200, resp.status_code)
+        self.auth_token = 'Bearer %s' % resp.get_json()['access_token']
+
+    def _ping(self, address='10.9.8.3'):
+        return self.client.get(
+            '/networks/%s/ping/%s' % (self.network_id, address),
+            headers={'Authorization': self.auth_token})
+
+    @mock.patch('shakenfist.util.concurrency.execute',
+                return_value=('10 packets transmitted', ''))
+    def test_a_ping_names_the_namespace_as_a_parameter(self, mock_execute):
+        """The namespace is a parameter, not text inside the command.
+
+        sf-privexec applies `ip netns exec` itself when a request carries
+        a namespace, and the exit code it then reports for a missing one
+        is what the guard below reads. A handler which built the wrapper
+        into the command string by hand worked, but was the only such
+        site left in the tree and had no namespace to report in its log.
+        """
+        resp = self._ping()
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual(['10 packets transmitted'], resp.get_json()['stdout'])
+
+        command, kwargs = mock_execute.call_args[0][0], \
+            mock_execute.call_args[1]
+        self.assertEqual('ping -c 10 10.9.8.3', command)
+        self.assertEqual(self.network_id, str(kwargs['netns']))
+        self.assertEqual([0, 1], kwargs['check_exit_code'])
+
+    @mock.patch('shakenfist.util.concurrency.execute',
+                return_value=('100% packet loss', ''))
+    def test_an_unanswered_ping_is_still_a_success(self, _mock_execute):
+        # Exit codes 0 and 1 are ping's own "replies" and "no replies",
+        # and the endpoint reports both as the caller's answer rather
+        # than as a failure. Pinned as a floor: narrowing the tolerated
+        # exits to make the guard below simpler would turn every silent
+        # address into an error.
+        resp = self._ping()
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual(['100% packet loss'], resp.get_json()['stdout'])
+
+    @mock.patch('shakenfist.util.concurrency.execute')
+    def test_a_missing_namespace_is_a_retryable_503(self, mock_execute):
+        mock_execute.side_effect = ProcessExecutionError(
+            stdout='', stderr='Cannot open network namespace "%s": No such '
+                              'file or directory' % self.network_id,
+            exit_code=util_network.NETNS_MISSING_EXIT_CODE,
+            cmd='ping -c 10 10.9.8.3')
+
+        resp = self._ping()
+        self.assertEqual(503, resp.status_code)
+
+        # Retryable, because the network node plumbs the namespace
+        # asynchronously and nothing the caller does clears it. A 503
+        # without an interval leaves every client to invent one.
+        self.assertEqual(
+            str(api_base.TRANSIENT_RETRY_AFTER_SECONDS),
+            resp.headers.get('Retry-After'))
+
+        # And the caller is told what happened without being handed a
+        # traceback or the namespace path.
+        self.assertNotIn('Traceback', str(resp.get_json()))
+        self.assertIn('not plumbed', resp.get_json()['error'])
+
+    @mock.patch('shakenfist.util.concurrency.execute')
+    def test_any_other_failed_exec_is_still_loud(self, mock_execute):
+        """A fault must not be laundered into "come back later".
+
+        255 is the exit `ip netns exec` uses for a namespace it cannot
+        open, and it is distinct from the exits of the command run inside
+        one. Tolerating every non-zero exit would hide a broken ping
+        binary or a privexec failure behind a status code which tells the
+        caller to keep asking.
+        """
+        mock_execute.side_effect = ProcessExecutionError(
+            stdout='', stderr='ping: command not found', exit_code=127,
+            cmd='ping -c 10 10.9.8.3')
+
+        resp = self._ping()
+        self.assertEqual(500, resp.status_code)
+        self.assertIsNone(resp.headers.get('Retry-After'))

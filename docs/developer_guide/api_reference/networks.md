@@ -231,6 +231,13 @@ event system.
     ]
     ```
 
+The ping runs inside the network's namespace on the network node, which plumbs
+that namespace asynchronously after the network becomes `created`. A ping which
+arrives before the plumbing is finished -- or just after the network node role
+has moved -- is answered with a `503` carrying a `Retry-After` header, because
+there is nothing to send the traffic from yet. Retry; nothing on the caller's
+side needs to change.
+
 ??? example "Python API client: ping an address on a network."
 
     ```python

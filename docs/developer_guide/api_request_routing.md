@@ -109,6 +109,14 @@ these cannot move. This is the same gap that kept the network ping
 endpoint on its decorator, and it is the prerequisite for most of this
 work rather than a property of any one endpoint.
 
+A redirect names a node, and names it before anybody has asked whether
+that node can answer. The ping endpoint is where that showed: the
+network node it lands on may not have plumbed the namespace yet, which
+is a 503 rather than a 500 --
+[the ping endpoint's missing namespace](network_dispatcher.md#the-ping-endpoints-missing-namespace)
+has the detail. An endpoint moved off a redirect inherits the same
+question in the form of a queued operation which cannot run.
+
 **Mutations whose answer is a payload** --
 `InstanceConsoleDataEndpoint.delete`, `InstanceConsoleKeysEndpoint.post`,
 `InstanceSnapshotEndpoint.post`. Each writes node-local state and then
