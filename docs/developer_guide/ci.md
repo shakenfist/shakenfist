@@ -499,39 +499,81 @@ them spent their daily failure budget and stopped being dispatched, and
 `INFRA_PATTERNS` covers opendev.org outages and has no Galaxy entry. Tracked
 as 33fl#1661.
 
-### How the cache bounds it
+### Why a cache alone did not fix it
 
-`tools/ci-galaxy-cache.sh <dir>` runs `ansible-galaxy collection download`,
-which fetches each pinned collection and its whole dependency closure and
-writes a `requirements.yml` beside the tarballs naming them by path.
-Installing from that file reaches no server.
+The first version of this built the same cache and filled it with
+`ansible-galaxy collection download` on a miss. **It did not work, and the
+reason generalises: a cache cannot cold-start from a service that is down.**
+The first run after it merged found an empty cache, tried to fill it from a
+Galaxy still returning 503, and failed -- in the new fill step instead of the
+wiring test. The outage still failed every pull request; the failure had only
+moved earlier in the job.
 
-The sanity job restores `<dir>` from an `actions/cache` keyed on the hash of
-`examples/_shared/requirements.yml`, so **Galaxy has to be reachable only when
-the pins change** -- which is when the operator install path is worth
-re-exercising anyway. Set `SF_GALAXY_COLLECTIONS_CACHE` to that directory and
-the wiring test installs from it; leave it unset, which is how a developer
-runs the script, and it installs from Galaxy exactly as before.
+So the cache is an optimisation, and not the defence. The defence is that the
+fill does not need Galaxy at all.
 
-The cached set is bounded by what `requirements.yml` pins plus that closure --
-today one collection, which declares no dependencies -- so this cannot grow
-into a mirror of Galaxy. That distinction matters: `pulp_ansible`'s
-`CollectionRemote` was the other option considered, and an **empty**
-requirements list there means a full mirror, documented as a feature.
+### How the build bounds it
 
-The cache script is idempotent and says which path it took. A directory
-holding a generated `requirements.yml` *and* at least one tarball is a hit and
-Galaxy is not contacted; either alone is a miss, because a download
-interrupted part way leaves the first and not the second.
+`tools/ci-galaxy-cache.sh <dir>` builds `shakenfist.kerbside` from Kerbside's
+own tagged source and writes a `requirements.yml` beside the tarball naming it
+by path, which is the shape `collection download` used to leave and what an
+offline install reads. We publish that collection, so the wiring test never
+needed a third party to obtain it.
+
+The fill needs `git`, `python3` with PyYAML, and the Kerbside repository on GitHub, the same host the
+job already checks this repository out from. `SF_KERBSIDE_REPO` overrides the
+source for a fork or a local mirror. The script refuses to run if
+`requirements.yml` pins anything besides `shakenfist.kerbside`, or if the built
+tarball declares dependencies, since a single tarball could not satisfy either.
+
+It resolves the tag from the pin in `examples/_shared/requirements.yml`, which
+is where `site.yml` reads its range from too, so there is one source of truth.
+Two traps are worth knowing, because both are silent:
+
+- **Version sorting must be numeric.** Lexically `v0.10.0` sorts *before*
+  `v0.4.0`, so a plain `sort` picks the newest tag wrongly. With the pin at
+  `>=0.9.0,<0.10.0` and `v0.10.0` published, a lexical sort selects a version
+  the pin forbids, and `site.yml` then refuses the install before any host is
+  changed.
+- **A plain `collection build` produces version 0.0.0.** Kerbside's committed
+  `ansible/galaxy.yml` carries `0.0.0` deliberately, and its release build
+  stamps the real version into a staged copy, rewriting four files and not
+  just that one. So this calls Kerbside's own `build-collection.sh` rather
+  than reimplementing the stamping, which would be a second copy free to
+  drift. That script is at `tools/ansible/build-collection.sh` from kerbside
+  `3c673fb` on and at `tools/build-collection.sh` at `v0.9.0` and before; the
+  interface is the same, so both paths are tried.
+
+The sanity job still restores `<dir>` from an `actions/cache` keyed on the
+hash of `examples/_shared/requirements.yml` and `tools/ci-galaxy-cache.sh`, so
+the build reruns when either the pins or the script change. Set `SF_GALAXY_COLLECTIONS_CACHE` to that directory and the
+wiring test installs from it; leave it unset, which is how a developer runs
+the script, and it installs from Galaxy exactly as before.
+
+The set is bounded by what `requirements.yml` pins -- today one collection,
+which declares no dependencies -- so this cannot grow into a mirror of Galaxy.
+That distinction matters: `pulp_ansible`'s `CollectionRemote` was the other
+option considered, and an **empty** requirements list there means a full
+mirror, documented as a feature.
+
+The script is idempotent and says which path it took. A directory holding a
+generated `requirements.yml` *and* at least one tarball is a hit and nothing
+is fetched; either alone is a miss, because a fill interrupted part way leaves
+the first and not the second.
 
 ### Why the operator path still runs
 
-A cache would quietly stop the wiring test's header being true, because
-`collection download` is not the code path `collection install` takes. So the
-sanity job also installs from Galaxy directly, in a step marked
+Building from source would quietly stop the wiring test's header being true,
+because a source build is not what an operator installs: it tests Kerbside's
+tagged tree rather than the artefact published to Galaxy, and a release that
+failed to publish, or published something different, would not show up here.
+So the sanity job also installs from Galaxy directly, in a step marked
 `continue-on-error: true`. A failure there means either Galaxy is down again
 or the pinned range no longer resolves for an operator, and only the second is
 ours -- which is why it reports rather than gates.
+
+That step is now the **only** thing checking the published artefact, so do not
+drop it on the grounds that the wiring test already passed.
 
 The same reasoning is why the `test-kerbside-wiring` pre-commit hook fills a
 local cache under `.galaxy-cache/` first: a developer should not be unable to

@@ -425,17 +425,18 @@ jobs:
 
       # So that a Galaxy outage does not fail every pull request here:
       # docs/developer_guide/ci.md, "The Kerbside wiring test and Ansible
-      # Galaxy". These runners are ephemeral pods, so /tmp does not survive
-      # a job and the cache service is what carries the set between runs --
-      # which trades a Galaxy dependency for a GitHub one the run already
-      # has.
-      - name: Restore the Galaxy collections cache
+      # Galaxy", which also says why a download-based fill did not work.
+      # These runners are ephemeral pods, so /tmp does not survive a job and
+      # the cache only saves a rebuild; a miss builds the collection from
+      # Kerbside's tagged source, so it succeeds during a Galaxy outage. The
+      # key covers the script because the script decides what is cached.
+      - name: Restore the collections cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/galaxy-collections
-          key: galaxy-collections-${{ hashFiles('examples/_shared/requirements.yml') }}
+          key: galaxy-collections-${{ hashFiles('examples/_shared/requirements.yml', 'tools/ci-galaxy-cache.sh') }}
 
-      - name: Download what requirements.yml pins, on a cache miss
+      - name: Build what requirements.yml pins, on a cache miss
         timeout-minutes: 5
         run: |
           . /tmp/venv-test/bin/activate
@@ -455,11 +456,11 @@ jobs:
           . /tmp/venv-test/bin/activate
           tools/ci-test-kerbside-wiring.sh
 
-      # The cache above would quietly stop the wiring test installing the
-      # way an operator does, because `collection download` is not the code
-      # path `collection install` takes. A failure here means Galaxy is
-      # down again, or the pinned range no longer resolves for an operator,
-      # and only the second is ours -- hence continue-on-error.
+      # The cached set is built from Kerbside's tagged source, not the
+      # published artefact, so this is the only check that the release
+      # published and resolves for an operator. A failure here means Galaxy is
+      # down, or the pinned range no longer resolves for an operator, and only
+      # the second is ours -- hence continue-on-error, and do not drop it.
       - name: Check the operator install path against Galaxy
         timeout-minutes: 5
         continue-on-error: true

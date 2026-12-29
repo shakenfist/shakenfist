@@ -76,9 +76,10 @@ repos:
         files: ^(shakenfist/deploy/collection/roles/node/(tasks/kerbside_(preflight|credentials)\.yml|meta/argument_specs\.yml|defaults/main\.yml|templates/config)|examples/_shared/site\.yml|tools/ci-test-(kerbside-cluster-config|ansible-lib)\.sh)$
         pass_filenames: false
 
-      # Requires: ansible-core, openssl, gnutls-bin (certtool), and Ansible
-      # Galaxy the FIRST time, to fill .galaxy-cache; after that it installs
-      # from there and a Galaxy outage does not stop anyone committing. See
+      # Requires: ansible-core, openssl, gnutls-bin (certtool), and git plus
+      # github.com the FIRST time, to build .galaxy-cache from Kerbside's
+      # tagged source; after that it installs from there and a Galaxy outage
+      # does not stop anyone committing. See
       # docs/developer_guide/ci.md, "The Kerbside wiring test and Ansible
       # Galaxy".
       - id: test-kerbside-wiring

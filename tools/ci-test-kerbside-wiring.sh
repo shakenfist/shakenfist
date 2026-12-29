@@ -98,7 +98,7 @@ if [ -n "${SF_GALAXY_COLLECTIONS_CACHE:-}" ]; then
     ( cd "${SF_GALAXY_COLLECTIONS_CACHE}" \
         && ansible-galaxy collection install -r requirements.yml -p "${WORK}/kerbside" ) \
         < /dev/null > "${LAST_LOG}" 2>&1 \
-        || fail "ansible-galaxy could not install the downloaded collections in ${SF_GALAXY_COLLECTIONS_CACHE}"
+        || fail "ansible-galaxy could not install the built collections in ${SF_GALAXY_COLLECTIONS_CACHE}"
 else
     ansible-galaxy collection install -r "${REQUIREMENTS}" -p "${WORK}/kerbside" \
         < /dev/null > "${LAST_LOG}" 2>&1 \
