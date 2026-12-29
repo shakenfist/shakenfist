@@ -10,31 +10,31 @@
       
       
       
-        <link rel="canonical" href="https://shakenfist.com/components/occystrap/plans/PLAN-structured-logging/">
+        <link rel="canonical" href="https://shakenfist.com/components/occystrap/extending/">
       
       
-        <link rel="prev" href="../">
+        <link rel="prev" href="../docker-tarball-formats/">
       
       
-        <link rel="next" href="../PLAN-info-check/">
+        <link rel="next" href="../internals/">
       
       
         
       
       
-      <link rel="icon" href="../../../../assets/images/favicon.png">
+      <link rel="icon" href="../../../assets/images/favicon.png">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
-        <title>A more structured and less verbose approach to logging - Shaken Fist</title>
+        <title>Extending occystrap - Shaken Fist</title>
       
     
     
-      <link rel="stylesheet" href="../../../../assets/stylesheets/main.57a0d79d.min.css">
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../../../assets/stylesheets/palette.fb2fffe2.min.css">
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
   
@@ -74,9 +74,9 @@
       
     
     
-      <link rel="stylesheet" href="../../../../stylesheets/extra.css">
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -101,7 +101,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#a-more-structured-and-less-verbose-approach-to-logging" class="md-skip">
+        <a href="#extending-occystrap" class="md-skip">
           Skip to content
         </a>
       
@@ -117,7 +117,7 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href="../../../.." title="Shaken Fist" class="md-header__button md-logo" aria-label="Shaken Fist" data-md-component="logo">
+    <a href="../../.." title="Shaken Fist" class="md-header__button md-logo" aria-label="Shaken Fist" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -137,7 +137,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              A more structured and less verbose approach to logging
+              Extending occystrap
             
           </span>
         </div>
@@ -253,7 +253,7 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href="../../../.." title="Shaken Fist" class="md-nav__button md-logo" aria-label="Shaken Fist" data-md-component="logo">
+    <a href="../../.." title="Shaken Fist" class="md-nav__button md-logo" aria-label="Shaken Fist" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -283,7 +283,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../.." class="md-nav__link">
+      <a href="../../.." class="md-nav__link">
         
   
   
@@ -310,7 +310,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../manifesto/" class="md-nav__link">
+      <a href="../../../manifesto/" class="md-nav__link">
         
   
   
@@ -386,7 +386,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../overview/" class="md-nav__link">
+      <a href="../../overview/" class="md-nav__link">
         
   
   
@@ -461,7 +461,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/" class="md-nav__link">
+      <a href="../../cloudgood/" class="md-nav__link">
         
   
   
@@ -489,7 +489,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/technology-primer/" class="md-nav__link">
+      <a href="../../cloudgood/technology-primer/" class="md-nav__link">
         
   
   
@@ -517,7 +517,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/fundamentals/" class="md-nav__link">
+      <a href="../../cloudgood/fundamentals/" class="md-nav__link">
         
   
   
@@ -545,7 +545,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/accounting/" class="md-nav__link">
+      <a href="../../cloudgood/accounting/" class="md-nav__link">
         
   
   
@@ -573,7 +573,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/virtualization-history/" class="md-nav__link">
+      <a href="../../cloudgood/virtualization-history/" class="md-nav__link">
         
   
   
@@ -601,7 +601,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/memory-mapped-devices/" class="md-nav__link">
+      <a href="../../cloudgood/memory-mapped-devices/" class="md-nav__link">
         
   
   
@@ -629,7 +629,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/instance-video/" class="md-nav__link">
+      <a href="../../cloudgood/instance-video/" class="md-nav__link">
         
   
   
@@ -657,7 +657,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/virtual-networking/" class="md-nav__link">
+      <a href="../../cloudgood/virtual-networking/" class="md-nav__link">
         
   
   
@@ -685,7 +685,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/networking-shakenfist/" class="md-nav__link">
+      <a href="../../cloudgood/networking-shakenfist/" class="md-nav__link">
         
   
   
@@ -713,7 +713,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/neutron-linuxbridge/" class="md-nav__link">
+      <a href="../../cloudgood/neutron-linuxbridge/" class="md-nav__link">
         
   
   
@@ -741,7 +741,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/neutron-legacy/" class="md-nav__link">
+      <a href="../../cloudgood/neutron-legacy/" class="md-nav__link">
         
   
   
@@ -769,7 +769,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../cloudgood/galera/" class="md-nav__link">
+      <a href="../../cloudgood/galera/" class="md-nav__link">
         
   
   
@@ -852,7 +852,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../agent-python/" class="md-nav__link">
+      <a href="../../agent-python/" class="md-nav__link">
         
   
   
@@ -880,7 +880,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../agent-python/developer-guide/" class="md-nav__link">
+      <a href="../../agent-python/developer-guide/" class="md-nav__link">
         
   
   
@@ -908,7 +908,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../agent-python/protocol/" class="md-nav__link">
+      <a href="../../agent-python/protocol/" class="md-nav__link">
         
   
   
@@ -991,7 +991,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/" class="md-nav__link">
+      <a href="../../andris/" class="md-nav__link">
         
   
   
@@ -1019,7 +1019,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/development/" class="md-nav__link">
+      <a href="../../andris/development/" class="md-nav__link">
         
   
   
@@ -1047,7 +1047,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/performance/" class="md-nav__link">
+      <a href="../../andris/performance/" class="md-nav__link">
         
   
   
@@ -1075,7 +1075,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/reading-guide/" class="md-nav__link">
+      <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
   
@@ -1103,7 +1103,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/releasing/" class="md-nav__link">
+      <a href="../../andris/releasing/" class="md-nav__link">
         
   
   
@@ -1131,7 +1131,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/running/" class="md-nav__link">
+      <a href="../../andris/running/" class="md-nav__link">
         
   
   
@@ -1159,7 +1159,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/xrdp/" class="md-nav__link">
+      <a href="../../andris/xrdp/" class="md-nav__link">
         
   
   
@@ -1187,7 +1187,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/own-session/" class="md-nav__link">
+      <a href="../../andris/own-session/" class="md-nav__link">
         
   
   
@@ -1215,7 +1215,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/wayland/" class="md-nav__link">
+      <a href="../../andris/wayland/" class="md-nav__link">
         
   
   
@@ -1243,7 +1243,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/several-clients/" class="md-nav__link">
+      <a href="../../andris/several-clients/" class="md-nav__link">
         
   
   
@@ -1318,7 +1318,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/performance/flow-control-baseline/" class="md-nav__link">
+      <a href="../../andris/performance/flow-control-baseline/" class="md-nav__link">
         
   
   
@@ -1401,7 +1401,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/plans/" class="md-nav__link">
+      <a href="../../andris/plans/" class="md-nav__link">
         
   
   
@@ -1429,7 +1429,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/plans/PLAN-x11-desktop/" class="md-nav__link">
+      <a href="../../andris/plans/PLAN-x11-desktop/" class="md-nav__link">
         
   
   
@@ -1457,7 +1457,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/plans/PLAN-multi-client/" class="md-nav__link">
+      <a href="../../andris/plans/PLAN-multi-client/" class="md-nav__link">
         
   
   
@@ -1485,7 +1485,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/plans/PLAN-cross-platform/" class="md-nav__link">
+      <a href="../../andris/plans/PLAN-cross-platform/" class="md-nav__link">
         
   
   
@@ -1513,7 +1513,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/plans/PLAN-flow-control/" class="md-nav__link">
+      <a href="../../andris/plans/PLAN-flow-control/" class="md-nav__link">
         
   
   
@@ -1541,7 +1541,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/plans/PLAN-wayland/" class="md-nav__link">
+      <a href="../../andris/plans/PLAN-wayland/" class="md-nav__link">
         
   
   
@@ -1569,7 +1569,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../andris/plans/PLAN-telemetry/" class="md-nav__link">
+      <a href="../../andris/plans/PLAN-telemetry/" class="md-nav__link">
         
   
   
@@ -1660,7 +1660,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../clingwrap/" class="md-nav__link">
+      <a href="../../clingwrap/" class="md-nav__link">
         
   
   
@@ -1688,7 +1688,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../clingwrap/command-types/" class="md-nav__link">
+      <a href="../../clingwrap/command-types/" class="md-nav__link">
         
   
   
@@ -1716,7 +1716,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../clingwrap/configuration/" class="md-nav__link">
+      <a href="../../clingwrap/configuration/" class="md-nav__link">
         
   
   
@@ -1744,7 +1744,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../clingwrap/development/" class="md-nav__link">
+      <a href="../../clingwrap/development/" class="md-nav__link">
         
   
   
@@ -1772,7 +1772,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../clingwrap/examples/" class="md-nav__link">
+      <a href="../../clingwrap/examples/" class="md-nav__link">
         
   
   
@@ -1800,7 +1800,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../clingwrap/installation/" class="md-nav__link">
+      <a href="../../clingwrap/installation/" class="md-nav__link">
         
   
   
@@ -1883,7 +1883,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/index.md" class="md-nav__link">
+      <a href="../../development/index.md" class="md-nav__link">
         
   
   
@@ -1911,7 +1911,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/automated-pr-review/" class="md-nav__link">
+      <a href="../../development/automated-pr-review/" class="md-nav__link">
         
   
   
@@ -1939,7 +1939,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/ci/" class="md-nav__link">
+      <a href="../../development/ci/" class="md-nav__link">
         
   
   
@@ -1967,7 +1967,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/ci-review-automation/" class="md-nav__link">
+      <a href="../../development/ci-review-automation/" class="md-nav__link">
         
   
   
@@ -1995,7 +1995,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/code-review-tracking/" class="md-nav__link">
+      <a href="../../development/code-review-tracking/" class="md-nav__link">
         
   
   
@@ -2023,7 +2023,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/consistency-audits/" class="md-nav__link">
+      <a href="../../development/consistency-audits/" class="md-nav__link">
         
   
   
@@ -2051,7 +2051,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/renovate-measurement/" class="md-nav__link">
+      <a href="../../development/renovate-measurement/" class="md-nav__link">
         
   
   
@@ -2079,7 +2079,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/release-automation/" class="md-nav__link">
+      <a href="../../development/release-automation/" class="md-nav__link">
         
   
   
@@ -2107,7 +2107,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plan-retirement/" class="md-nav__link">
+      <a href="../../development/plan-retirement/" class="md-nav__link">
         
   
   
@@ -2135,7 +2135,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/templates/" class="md-nav__link">
+      <a href="../../development/templates/" class="md-nav__link">
         
   
   
@@ -2163,7 +2163,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/swarm/" class="md-nav__link">
+      <a href="../../development/swarm/" class="md-nav__link">
         
   
   
@@ -2238,7 +2238,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/llm-doc-naming/" class="md-nav__link">
+      <a href="../../development/audits/llm-doc-naming/" class="md-nav__link">
         
   
   
@@ -2266,7 +2266,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/llm-doc-structure/" class="md-nav__link">
+      <a href="../../development/audits/llm-doc-structure/" class="md-nav__link">
         
   
   
@@ -2294,7 +2294,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/scope-coverage/" class="md-nav__link">
+      <a href="../../development/audits/scope-coverage/" class="md-nav__link">
         
   
   
@@ -2322,7 +2322,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/bypass-actor-identity/" class="md-nav__link">
+      <a href="../../development/audits/bypass-actor-identity/" class="md-nav__link">
         
   
   
@@ -2350,7 +2350,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/ci-review-automation/" class="md-nav__link">
+      <a href="../../development/audits/ci-review-automation/" class="md-nav__link">
         
   
   
@@ -2378,7 +2378,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/cloud-runner-size/" class="md-nav__link">
+      <a href="../../development/audits/cloud-runner-size/" class="md-nav__link">
         
   
   
@@ -2406,7 +2406,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/console-logging/" class="md-nav__link">
+      <a href="../../development/audits/console-logging/" class="md-nav__link">
         
   
   
@@ -2434,7 +2434,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/secret-handling/" class="md-nav__link">
+      <a href="../../development/audits/secret-handling/" class="md-nav__link">
         
   
   
@@ -2462,7 +2462,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/default-branch-naming/" class="md-nav__link">
+      <a href="../../development/audits/default-branch-naming/" class="md-nav__link">
         
   
   
@@ -2490,7 +2490,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/delete-branch-on-merge/" class="md-nav__link">
+      <a href="../../development/audits/delete-branch-on-merge/" class="md-nav__link">
         
   
   
@@ -2518,7 +2518,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/unused-declared-dependency/" class="md-nav__link">
+      <a href="../../development/audits/unused-declared-dependency/" class="md-nav__link">
         
   
   
@@ -2546,7 +2546,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/dependency-name-normalization/" class="md-nav__link">
+      <a href="../../development/audits/dependency-name-normalization/" class="md-nav__link">
         
   
   
@@ -2574,7 +2574,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/diagram-format/" class="md-nav__link">
+      <a href="../../development/audits/diagram-format/" class="md-nav__link">
         
   
   
@@ -2602,7 +2602,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/docs-line-references/" class="md-nav__link">
+      <a href="../../development/audits/docs-line-references/" class="md-nav__link">
         
   
   
@@ -2630,7 +2630,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/eol-distro/" class="md-nav__link">
+      <a href="../../development/audits/eol-distro/" class="md-nav__link">
         
   
   
@@ -2658,7 +2658,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/eol-producers/" class="md-nav__link">
+      <a href="../../development/audits/eol-producers/" class="md-nav__link">
         
   
   
@@ -2686,7 +2686,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/expensive-lane-path-filter/" class="md-nav__link">
+      <a href="../../development/audits/expensive-lane-path-filter/" class="md-nav__link">
         
   
   
@@ -2714,7 +2714,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/export-repo-config/" class="md-nav__link">
+      <a href="../../development/audits/export-repo-config/" class="md-nav__link">
         
   
   
@@ -2742,7 +2742,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/merge-process/" class="md-nav__link">
+      <a href="../../development/audits/merge-process/" class="md-nav__link">
         
   
   
@@ -2770,7 +2770,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/fork-guards/" class="md-nav__link">
+      <a href="../../development/audits/fork-guards/" class="md-nav__link">
         
   
   
@@ -2798,7 +2798,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/fork-inventory/" class="md-nav__link">
+      <a href="../../development/audits/fork-inventory/" class="md-nav__link">
         
   
   
@@ -2826,7 +2826,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
+      <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
   
@@ -2854,7 +2854,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/version-file-gitignore/" class="md-nav__link">
+      <a href="../../development/audits/version-file-gitignore/" class="md-nav__link">
         
   
   
@@ -2882,7 +2882,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/github-security/" class="md-nav__link">
+      <a href="../../development/audits/github-security/" class="md-nav__link">
         
   
   
@@ -2910,7 +2910,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/security-sanitization/" class="md-nav__link">
+      <a href="../../development/audits/security-sanitization/" class="md-nav__link">
         
   
   
@@ -2938,7 +2938,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/review-coverage/" class="md-nav__link">
+      <a href="../../development/audits/review-coverage/" class="md-nav__link">
         
   
   
@@ -2966,7 +2966,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/review-scope-completeness/" class="md-nav__link">
+      <a href="../../development/audits/review-scope-completeness/" class="md-nav__link">
         
   
   
@@ -2994,7 +2994,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/undeclared-direct-dependency/" class="md-nav__link">
+      <a href="../../development/audits/undeclared-direct-dependency/" class="md-nav__link">
         
   
   
@@ -3022,7 +3022,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/docs-external-links/" class="md-nav__link">
+      <a href="../../development/audits/docs-external-links/" class="md-nav__link">
         
   
   
@@ -3050,7 +3050,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/mach33labs-links/" class="md-nav__link">
+      <a href="../../development/audits/mach33labs-links/" class="md-nav__link">
         
   
   
@@ -3078,7 +3078,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/llm-context-lint/" class="md-nav__link">
+      <a href="../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
   
@@ -3106,7 +3106,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/llm-context-lint-ci/" class="md-nav__link">
+      <a href="../../development/audits/llm-context-lint-ci/" class="md-nav__link">
         
   
   
@@ -3134,7 +3134,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/llm-tooling/" class="md-nav__link">
+      <a href="../../development/audits/llm-tooling/" class="md-nav__link">
         
   
   
@@ -3162,7 +3162,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/merge-group-cancellation/" class="md-nav__link">
+      <a href="../../development/audits/merge-group-cancellation/" class="md-nav__link">
         
   
   
@@ -3190,7 +3190,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/merge-queue-config/" class="md-nav__link">
+      <a href="../../development/audits/merge-queue-config/" class="md-nav__link">
         
   
   
@@ -3218,7 +3218,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/mermaid-lint-ci/" class="md-nav__link">
+      <a href="../../development/audits/mermaid-lint-ci/" class="md-nav__link">
         
   
   
@@ -3246,7 +3246,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/moving-ref-source-protection/" class="md-nav__link">
+      <a href="../../development/audits/moving-ref-source-protection/" class="md-nav__link">
         
   
   
@@ -3274,7 +3274,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/npm-unused-declared-dependency/" class="md-nav__link">
+      <a href="../../development/audits/npm-unused-declared-dependency/" class="md-nav__link">
         
   
   
@@ -3302,7 +3302,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/npm-undeclared-direct-dependency/" class="md-nav__link">
+      <a href="../../development/audits/npm-undeclared-direct-dependency/" class="md-nav__link">
         
   
   
@@ -3330,7 +3330,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/pin-indirect-dependencies/" class="md-nav__link">
+      <a href="../../development/audits/pin-indirect-dependencies/" class="md-nav__link">
         
   
   
@@ -3358,7 +3358,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/npm-pin-indirect-dependencies/" class="md-nav__link">
+      <a href="../../development/audits/npm-pin-indirect-dependencies/" class="md-nav__link">
         
   
   
@@ -3386,7 +3386,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/plan-history-in-source/" class="md-nav__link">
+      <a href="../../development/audits/plan-history-in-source/" class="md-nav__link">
         
   
   
@@ -3414,7 +3414,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/plan-index/" class="md-nav__link">
+      <a href="../../development/audits/plan-index/" class="md-nav__link">
         
   
   
@@ -3442,7 +3442,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/plan-phase-references/" class="md-nav__link">
+      <a href="../../development/audits/plan-phase-references/" class="md-nav__link">
         
   
   
@@ -3470,7 +3470,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/plan-source-references/" class="md-nav__link">
+      <a href="../../development/audits/plan-source-references/" class="md-nav__link">
         
   
   
@@ -3498,7 +3498,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/plan-retirement/" class="md-nav__link">
+      <a href="../../development/audits/plan-retirement/" class="md-nav__link">
         
   
   
@@ -3526,7 +3526,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/plan-template/" class="md-nav__link">
+      <a href="../../development/audits/plan-template/" class="md-nav__link">
         
   
   
@@ -3554,7 +3554,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/pre-commit-node-version/" class="md-nav__link">
+      <a href="../../development/audits/pre-commit-node-version/" class="md-nav__link">
         
   
   
@@ -3582,7 +3582,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/push-audit/" class="md-nav__link">
+      <a href="../../development/audits/push-audit/" class="md-nav__link">
         
   
   
@@ -3610,7 +3610,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/plan-audit-phase/" class="md-nav__link">
+      <a href="../../development/audits/plan-audit-phase/" class="md-nav__link">
         
   
   
@@ -3638,7 +3638,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/pyproject-usage/" class="md-nav__link">
+      <a href="../../development/audits/pyproject-usage/" class="md-nav__link">
         
   
   
@@ -3666,7 +3666,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/python-version/" class="md-nav__link">
+      <a href="../../development/audits/python-version/" class="md-nav__link">
         
   
   
@@ -3694,7 +3694,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/reading-guide/" class="md-nav__link">
+      <a href="../../development/audits/reading-guide/" class="md-nav__link">
         
   
   
@@ -3722,7 +3722,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/readme-absolute-links/" class="md-nav__link">
+      <a href="../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
   
@@ -3750,7 +3750,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/readme-structure/" class="md-nav__link">
+      <a href="../../development/audits/readme-structure/" class="md-nav__link">
         
   
   
@@ -3778,7 +3778,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/release-artifacts-exclude-plans/" class="md-nav__link">
+      <a href="../../development/audits/release-artifacts-exclude-plans/" class="md-nav__link">
         
   
   
@@ -3806,7 +3806,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/release-environment-protection/" class="md-nav__link">
+      <a href="../../development/audits/release-environment-protection/" class="md-nav__link">
         
   
   
@@ -3834,7 +3834,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/release-merge-queue/" class="md-nav__link">
+      <a href="../../development/audits/release-merge-queue/" class="md-nav__link">
         
   
   
@@ -3862,7 +3862,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/release-process/" class="md-nav__link">
+      <a href="../../development/audits/release-process/" class="md-nav__link">
         
   
   
@@ -3890,7 +3890,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/renovate/" class="md-nav__link">
+      <a href="../../development/audits/renovate/" class="md-nav__link">
         
   
   
@@ -3918,7 +3918,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/renovate-lockstep-groups/" class="md-nav__link">
+      <a href="../../development/audits/renovate-lockstep-groups/" class="md-nav__link">
         
   
   
@@ -3946,7 +3946,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/review-tracking-templates/" class="md-nav__link">
+      <a href="../../development/audits/review-tracking-templates/" class="md-nav__link">
         
   
   
@@ -3974,7 +3974,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/rust-function-length-lint/" class="md-nav__link">
+      <a href="../../development/audits/rust-function-length-lint/" class="md-nav__link">
         
   
   
@@ -4002,7 +4002,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/rust-unwrap-lint/" class="md-nav__link">
+      <a href="../../development/audits/rust-unwrap-lint/" class="md-nav__link">
         
   
   
@@ -4030,7 +4030,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/scheduled-workflow-health/" class="md-nav__link">
+      <a href="../../development/audits/scheduled-workflow-health/" class="md-nav__link">
         
   
   
@@ -4058,7 +4058,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/reusable-workflow-secrets/" class="md-nav__link">
+      <a href="../../development/audits/reusable-workflow-secrets/" class="md-nav__link">
         
   
   
@@ -4086,7 +4086,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/security-policy/" class="md-nav__link">
+      <a href="../../development/audits/security-policy/" class="md-nav__link">
         
   
   
@@ -4114,7 +4114,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/sfui-vendor/" class="md-nav__link">
+      <a href="../../development/audits/sfui-vendor/" class="md-nav__link">
         
   
   
@@ -4142,7 +4142,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/source-size-ratchet/" class="md-nav__link">
+      <a href="../../development/audits/source-size-ratchet/" class="md-nav__link">
         
   
   
@@ -4170,7 +4170,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/test-tooling-separation/" class="md-nav__link">
+      <a href="../../development/audits/test-tooling-separation/" class="md-nav__link">
         
   
   
@@ -4198,7 +4198,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/test-coverage/" class="md-nav__link">
+      <a href="../../development/audits/test-coverage/" class="md-nav__link">
         
   
   
@@ -4226,7 +4226,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/third-party-action-pinning/" class="md-nav__link">
+      <a href="../../development/audits/third-party-action-pinning/" class="md-nav__link">
         
   
   
@@ -4254,7 +4254,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/workflow-standards/" class="md-nav__link">
+      <a href="../../development/audits/workflow-standards/" class="md-nav__link">
         
   
   
@@ -4282,7 +4282,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/compliance/" class="md-nav__link">
+      <a href="../../development/audits/compliance/" class="md-nav__link">
         
   
   
@@ -4310,7 +4310,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/" class="md-nav__link">
+      <a href="../../development/audits/" class="md-nav__link">
         
   
   
@@ -4338,7 +4338,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/audits/plan-shared-blocks/" class="md-nav__link">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
         
   
   
@@ -4421,7 +4421,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/" class="md-nav__link">
+      <a href="../../development/plans/" class="md-nav__link">
         
   
   
@@ -4449,7 +4449,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-merge-process/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-merge-process/" class="md-nav__link">
         
   
   
@@ -4477,7 +4477,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
   
@@ -4505,7 +4505,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
         
   
   
@@ -4533,7 +4533,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
   
@@ -4561,7 +4561,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
         
   
   
@@ -4589,7 +4589,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
   
@@ -4617,7 +4617,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-contributor-review-posture/" class="md-nav__link">
         
   
   
@@ -4645,7 +4645,35 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-push-audit-everywhere/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Every managed repository carries a pre-push audit runbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
   
@@ -4673,7 +4701,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-fork-guards/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-fork-guards/" class="md-nav__link">
         
   
   
@@ -4701,7 +4729,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-metric-naming/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-metric-naming/" class="md-nav__link">
         
   
   
@@ -4729,7 +4757,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
   
@@ -4757,7 +4785,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-plan-retirement/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-plan-retirement/" class="md-nav__link">
         
   
   
@@ -4785,7 +4813,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
   
@@ -4813,7 +4841,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-typescript-onboarding/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-typescript-onboarding/" class="md-nav__link">
         
   
   
@@ -4841,7 +4869,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
   
@@ -4869,7 +4897,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-audit-compliance-split/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-audit-compliance-split/" class="md-nav__link">
         
   
   
@@ -4897,7 +4925,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-stestr-testtools/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-stestr-testtools/" class="md-nav__link">
         
   
   
@@ -4925,7 +4953,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-image-supply-chain/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-image-supply-chain/" class="md-nav__link">
         
   
   
@@ -4953,7 +4981,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
   
@@ -4981,7 +5009,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-release-gating/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-release-gating/" class="md-nav__link">
         
   
   
@@ -5009,7 +5037,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-renovate-cadence/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-renovate-cadence/" class="md-nav__link">
         
   
   
@@ -5037,7 +5065,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-renovate-shellcheck-audit/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-renovate-shellcheck-audit/" class="md-nav__link">
         
   
   
@@ -5065,7 +5093,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-review-import/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-review-import/" class="md-nav__link">
         
   
   
@@ -5093,7 +5121,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-size-audit/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-size-audit/" class="md-nav__link">
         
   
   
@@ -5121,7 +5149,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-code-review-tracking/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-code-review-tracking/" class="md-nav__link">
         
   
   
@@ -5149,7 +5177,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-workflow-ref-trust/" class="md-nav__link">
+      <a href="../../development/plans/PLAN-workflow-ref-trust/" class="md-nav__link">
         
   
   
@@ -5240,7 +5268,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../hunkydory/" class="md-nav__link">
+      <a href="../../hunkydory/" class="md-nav__link">
         
   
   
@@ -5268,7 +5296,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../hunkydory/development/" class="md-nav__link">
+      <a href="../../hunkydory/development/" class="md-nav__link">
         
   
   
@@ -5296,7 +5324,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../hunkydory/testing/" class="md-nav__link">
+      <a href="../../hunkydory/testing/" class="md-nav__link">
         
   
   
@@ -5324,7 +5352,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../hunkydory/ambiguity/" class="md-nav__link">
+      <a href="../../hunkydory/ambiguity/" class="md-nav__link">
         
   
   
@@ -5352,7 +5380,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../hunkydory/hunk-format/" class="md-nav__link">
+      <a href="../../hunkydory/hunk-format/" class="md-nav__link">
         
   
   
@@ -5435,7 +5463,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/" class="md-nav__link">
+      <a href="../../instar/" class="md-nav__link">
         
   
   
@@ -5463,7 +5491,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/installation/" class="md-nav__link">
+      <a href="../../instar/installation/" class="md-nav__link">
         
   
   
@@ -5491,7 +5519,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/configuration/" class="md-nav__link">
+      <a href="../../instar/configuration/" class="md-nav__link">
         
   
   
@@ -5519,7 +5547,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/remote-input/" class="md-nav__link">
+      <a href="../../instar/remote-input/" class="md-nav__link">
         
   
   
@@ -5547,7 +5575,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/info/" class="md-nav__link">
+      <a href="../../instar/info/" class="md-nav__link">
         
   
   
@@ -5575,7 +5603,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/chain-discovery/" class="md-nav__link">
+      <a href="../../instar/chain-discovery/" class="md-nav__link">
         
   
   
@@ -5603,7 +5631,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/check/" class="md-nav__link">
+      <a href="../../instar/check/" class="md-nav__link">
         
   
   
@@ -5631,7 +5659,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/compare/" class="md-nav__link">
+      <a href="../../instar/compare/" class="md-nav__link">
         
   
   
@@ -5659,7 +5687,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/convert/" class="md-nav__link">
+      <a href="../../instar/convert/" class="md-nav__link">
         
   
   
@@ -5687,7 +5715,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/dd/" class="md-nav__link">
+      <a href="../../instar/dd/" class="md-nav__link">
         
   
   
@@ -5715,7 +5743,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/measure/" class="md-nav__link">
+      <a href="../../instar/measure/" class="md-nav__link">
         
   
   
@@ -5743,7 +5771,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/create/" class="md-nav__link">
+      <a href="../../instar/create/" class="md-nav__link">
         
   
   
@@ -5771,7 +5799,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/resize/" class="md-nav__link">
+      <a href="../../instar/resize/" class="md-nav__link">
         
   
   
@@ -5799,7 +5827,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/rebase/" class="md-nav__link">
+      <a href="../../instar/rebase/" class="md-nav__link">
         
   
   
@@ -5827,7 +5855,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/commit/" class="md-nav__link">
+      <a href="../../instar/commit/" class="md-nav__link">
         
   
   
@@ -5855,7 +5883,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/map/" class="md-nav__link">
+      <a href="../../instar/map/" class="md-nav__link">
         
   
   
@@ -5883,7 +5911,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/snapshot/" class="md-nav__link">
+      <a href="../../instar/snapshot/" class="md-nav__link">
         
   
   
@@ -5911,7 +5939,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/amend/" class="md-nav__link">
+      <a href="../../instar/amend/" class="md-nav__link">
         
   
   
@@ -5939,7 +5967,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/bitmap/" class="md-nav__link">
+      <a href="../../instar/bitmap/" class="md-nav__link">
         
   
   
@@ -5967,7 +5995,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/bench/" class="md-nav__link">
+      <a href="../../instar/bench/" class="md-nav__link">
         
   
   
@@ -5995,7 +6023,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/output-formats/" class="md-nav__link">
+      <a href="../../instar/output-formats/" class="md-nav__link">
         
   
   
@@ -6023,7 +6051,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/quirks/" class="md-nav__link">
+      <a href="../../instar/quirks/" class="md-nav__link">
         
   
   
@@ -6051,7 +6079,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/format-coverage/" class="md-nav__link">
+      <a href="../../instar/format-coverage/" class="md-nav__link">
         
   
   
@@ -6079,7 +6107,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/security/" class="md-nav__link">
+      <a href="../../instar/security/" class="md-nav__link">
         
   
   
@@ -6107,7 +6135,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/security-audits/" class="md-nav__link">
+      <a href="../../instar/security-audits/" class="md-nav__link">
         
   
   
@@ -6135,7 +6163,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/platform-usage/" class="md-nav__link">
+      <a href="../../instar/platform-usage/" class="md-nav__link">
         
   
   
@@ -6163,7 +6191,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/technology-primer/" class="md-nav__link">
+      <a href="../../instar/technology-primer/" class="md-nav__link">
         
   
   
@@ -6191,7 +6219,35 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/development/" class="md-nav__link">
+      <a href="../../instar/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/development/" class="md-nav__link">
         
   
   
@@ -6219,7 +6275,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/testing/" class="md-nav__link">
+      <a href="../../instar/testing/" class="md-nav__link">
         
   
   
@@ -6247,7 +6303,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/guest-architecture/" class="md-nav__link">
+      <a href="../../instar/guest-architecture/" class="md-nav__link">
         
   
   
@@ -6275,7 +6331,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/chain-config/" class="md-nav__link">
+      <a href="../../instar/chain-config/" class="md-nav__link">
         
   
   
@@ -6303,7 +6359,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/format-internals/" class="md-nav__link">
+      <a href="../../instar/format-internals/" class="md-nav__link">
         
   
   
@@ -6339,10 +6395,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_33" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_34" >
         
           
-          <label class="md-nav__link" for="__nav_3_8_33" id="__nav_3_8_33_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_8_34" id="__nav_3_8_34_label" tabindex="0">
             
   
   
@@ -6360,8 +6416,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_33_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_33">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_34_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_34">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6378,7 +6434,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/commentary/" class="md-nav__link">
+      <a href="../../instar/commentary/" class="md-nav__link">
         
   
   
@@ -6406,7 +6462,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/commentary/reading-order/" class="md-nav__link">
+      <a href="../../instar/commentary/reading-order/" class="md-nav__link">
         
   
   
@@ -6434,7 +6490,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/commentary/architectural-decisions/" class="md-nav__link">
+      <a href="../../instar/commentary/architectural-decisions/" class="md-nav__link">
         
   
   
@@ -6455,61 +6511,6 @@
 
               
             
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_34" >
-        
-          
-          <label class="md-nav__link" for="__nav_3_8_34" id="__nav_3_8_34_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Crates
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_34_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_34">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Crates
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
               
                 
   
@@ -6517,42 +6518,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/crates/guest-protocol/" class="md-nav__link">
+      <a href="../../instar/commentary/prototypes/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    guest-protocol
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/crates/fetch-protocol/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    fetch-protocol
+    How the design was reached
   
 
     
@@ -6599,7 +6572,7 @@
   <span class="md-ellipsis">
     
   
-    Development, in detail
+    Crates
   
 
     
@@ -6615,7 +6588,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Development, in detail
+    Crates
   
 
           </label>
@@ -6628,14 +6601,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/development/building/" class="md-nav__link">
+      <a href="../../instar/crates/guest-protocol/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Building, containers and toolchains
+    guest-protocol
   
 
     
@@ -6656,70 +6629,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/development/conventions/" class="md-nav__link">
+      <a href="../../instar/crates/fetch-protocol/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Code conventions and checks
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/development/ci/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    CI and GitHub automation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/development/releases/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Releases
+    fetch-protocol
   
 
     
@@ -6766,7 +6683,7 @@
   <span class="md-ellipsis">
     
   
-    Test image notes
+    Development, in detail
   
 
     
@@ -6782,7 +6699,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Test image notes
+    Development, in detail
   
 
           </label>
@@ -6795,14 +6712,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/image_notes/" class="md-nav__link">
+      <a href="../../instar/development/building/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    About these notes
+    Building, containers and toolchains
   
 
     
@@ -6823,14 +6740,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/image_notes/cirros-qcow2/" class="md-nav__link">
+      <a href="../../instar/development/conventions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    cirros-qcow2
+    Code conventions and checks
   
 
     
@@ -6851,14 +6768,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/image_notes/qcow2-v2/" class="md-nav__link">
+      <a href="../../instar/development/ci/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qcow2-v2
+    CI and GitHub automation
   
 
     
@@ -6879,14 +6796,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/image_notes/virtualpc-vhd/" class="md-nav__link">
+      <a href="../../instar/development/releases/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    virtualpc-vhd
+    Releases
   
 
     
@@ -6933,7 +6850,7 @@
   <span class="md-ellipsis">
     
   
-    Plans
+    Test image notes
   
 
     
@@ -6949,7 +6866,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Plans
+    Test image notes
   
 
           </label>
@@ -6962,14 +6879,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/" class="md-nav__link">
+      <a href="../../instar/image_notes/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Plans index
+    About these notes
   
 
     
@@ -6990,14 +6907,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-differencing/" class="md-nav__link">
+      <a href="../../instar/image_notes/cirros-qcow2/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    VHD and VHDX differencing output
+    cirros-qcow2
   
 
     
@@ -7018,14 +6935,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bat-population/" class="md-nav__link">
+      <a href="../../instar/image_notes/qcow2-v2/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Populated BAT output
+    qcow2-v2
   
 
     
@@ -7046,126 +6963,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-multi-extent-vmdk/" class="md-nav__link">
+      <a href="../../instar/image_notes/virtualpc-vhd/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Multi-extent VMDK output
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-http-input/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Streaming image input over HTTP and HTTPS
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-543-merge-queue-path/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Cutting the merge queue's critical path
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-611-backing-path-oracle/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Backing-path resolution oracle
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-654-subcluster-classification/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    One subcluster classification for qcow2
+    virtualpc-vhd
   
 
     
@@ -7212,7 +7017,7 @@
   <span class="md-ellipsis">
     
   
-    qcow2 format
+    Plans
   
 
     
@@ -7228,7 +7033,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    qcow2 format
+    Plans
   
 
           </label>
@@ -7241,14 +7046,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/qcow2/qcow2-format/" class="md-nav__link">
+      <a href="../../instar/plans/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Format specification
+    Plans index
   
 
     
@@ -7269,14 +7074,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/qcow2/qcow2-l1l2-tables/" class="md-nav__link">
+      <a href="../../instar/plans/PLAN-differencing/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    L1 and L2 tables
+    VHD and VHDX differencing output
   
 
     
@@ -7297,14 +7102,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/qcow2/qcow2-refcount/" class="md-nav__link">
+      <a href="../../instar/plans/PLAN-bat-population/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Reference counting
+    Populated BAT output
   
 
     
@@ -7325,14 +7130,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/qcow2/qcow2-snapshots/" class="md-nav__link">
+      <a href="../../instar/plans/PLAN-multi-extent-vmdk/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Snapshots
+    Multi-extent VMDK output
   
 
     
@@ -7353,14 +7158,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/qcow2/qcow2-compression/" class="md-nav__link">
+      <a href="../../instar/plans/PLAN-http-input/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Compression
+    Streaming image input over HTTP and HTTPS
   
 
     
@@ -7381,14 +7186,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/qcow2/qcow2-encryption/" class="md-nav__link">
+      <a href="../../instar/plans/PLAN-543-merge-queue-path/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Encryption
+    Cutting the merge queue's critical path
   
 
     
@@ -7409,14 +7214,98 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/qcow2/qcow2-write-planner/" class="md-nav__link">
+      <a href="../../instar/plans/PLAN-611-backing-path-oracle/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Write planner and executor
+    Backing-path resolution oracle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/plans/PLAN-654-subcluster-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One subcluster classification for qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/plans/PLAN-vmm-main-split/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Splitting the VMM's main.rs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/plans/PLAN-test-module-split/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Splitting the largest test modules
   
 
     
@@ -7463,7 +7352,7 @@
   <span class="md-ellipsis">
     
   
-    Differences from qemu-img, in detail
+    qcow2 format
   
 
     
@@ -7479,7 +7368,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Differences from qemu-img, in detail
+    qcow2 format
   
 
           </label>
@@ -7492,14 +7381,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/quirks/output/" class="md-nav__link">
+      <a href="../../instar/qcow2/qcow2-format/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Sizes and output
+    Format specification
   
 
     
@@ -7520,14 +7409,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/quirks/detection/" class="md-nav__link">
+      <a href="../../instar/qcow2/qcow2-l1l2-tables/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Format detection
+    L1 and L2 tables
   
 
     
@@ -7548,14 +7437,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/quirks/image-structure/" class="md-nav__link">
+      <a href="../../instar/qcow2/qcow2-refcount/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Block tables and copy-on-write
+    Reference counting
   
 
     
@@ -7576,14 +7465,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/quirks/differencing/" class="md-nav__link">
+      <a href="../../instar/qcow2/qcow2-snapshots/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    VHD and VHDX differencing images
+    Snapshots
   
 
     
@@ -7604,14 +7493,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/quirks/vdi/" class="md-nav__link">
+      <a href="../../instar/qcow2/qcow2-compression/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    VDI
+    Compression
   
 
     
@@ -7632,14 +7521,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/quirks/parallels/" class="md-nav__link">
+      <a href="../../instar/qcow2/qcow2-encryption/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Parallels
+    Encryption
   
 
     
@@ -7660,42 +7549,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/quirks/qcow1/" class="md-nav__link">
+      <a href="../../instar/qcow2/qcow2-write-planner/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW1
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/quirks/dmg/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    DMG
+    Write planner and executor
   
 
     
@@ -7742,7 +7603,7 @@
   <span class="md-ellipsis">
     
   
-    raw format
+    Differences from qemu-img, in detail
   
 
     
@@ -7758,7 +7619,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    raw format
+    Differences from qemu-img, in detail
   
 
           </label>
@@ -7771,14 +7632,210 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/raw/raw-format/" class="md-nav__link">
+      <a href="../../instar/quirks/output/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Raw disk images
+    Sizes and output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/quirks/detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/quirks/image-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Block tables and copy-on-write
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/quirks/differencing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VHD and VHDX differencing images
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/quirks/vdi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VDI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/quirks/parallels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Parallels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/quirks/qcow1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    QCOW1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/quirks/dmg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DMG
   
 
     
@@ -7825,7 +7882,7 @@
   <span class="md-ellipsis">
     
   
-    Testing, in detail
+    raw format
   
 
     
@@ -7841,7 +7898,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Testing, in detail
+    raw format
   
 
           </label>
@@ -7854,182 +7911,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/testing/harness/" class="md-nav__link">
+      <a href="../../instar/raw/raw-format/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    The test harness and test categories
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/testing/running/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Running the tests, and CI
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/testing/test-images/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Test images and test data
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/testing/qemu-versions/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    qemu-img versions and baselines
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/testing/differential-fuzzing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Differential fuzzing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/testing/coverage-fuzzing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Coverage-guided fuzzing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/testing/differencing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Differencing oracles and mutation harness
+    Raw disk images
   
 
     
@@ -8076,7 +7965,7 @@
   <span class="md-ellipsis">
     
   
-    VMDK format
+    Testing, in detail
   
 
     
@@ -8089,6 +7978,257 @@
         
         <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_42_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_3_8_42">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Testing, in detail
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/testing/harness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The test harness and test categories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/testing/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the tests, and CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/testing/test-images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test images and test data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/testing/qemu-versions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qemu-img versions and baselines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/testing/differential-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differential fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/testing/coverage-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coverage-guided fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../instar/testing/differencing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differencing oracles and mutation harness
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_43" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_43" id="__nav_3_8_43_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VMDK format
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_43_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_43">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -8105,7 +8245,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/vmdk/vmdk-format/" class="md-nav__link">
+      <a href="../../instar/vmdk/vmdk-format/" class="md-nav__link">
         
   
   
@@ -8133,7 +8273,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/vmdk/vmdk-extents/" class="md-nav__link">
+      <a href="../../instar/vmdk/vmdk-extents/" class="md-nav__link">
         
   
   
@@ -8161,7 +8301,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/vmdk/vmdk-grain-tables/" class="md-nav__link">
+      <a href="../../instar/vmdk/vmdk-grain-tables/" class="md-nav__link">
         
   
   
@@ -8189,7 +8329,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/vmdk/vmdk-compression/" class="md-nav__link">
+      <a href="../../instar/vmdk/vmdk-compression/" class="md-nav__link">
         
   
   
@@ -8280,7 +8420,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/" class="md-nav__link">
+      <a href="../../kerbside/" class="md-nav__link">
         
   
   
@@ -8308,7 +8448,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/configuration/" class="md-nav__link">
+      <a href="../../kerbside/configuration/" class="md-nav__link">
         
   
   
@@ -8336,7 +8476,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/console-sources/" class="md-nav__link">
+      <a href="../../kerbside/console-sources/" class="md-nav__link">
         
   
   
@@ -8364,7 +8504,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/schema/" class="md-nav__link">
+      <a href="../../kerbside/schema/" class="md-nav__link">
         
   
   
@@ -8392,7 +8532,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/development/" class="md-nav__link">
+      <a href="../../kerbside/development/" class="md-nav__link">
         
   
   
@@ -8420,7 +8560,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/installation/" class="md-nav__link">
+      <a href="../../kerbside/installation/" class="md-nav__link">
         
   
   
@@ -8448,7 +8588,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/proxy-architecture/" class="md-nav__link">
+      <a href="../../kerbside/proxy-architecture/" class="md-nav__link">
         
   
   
@@ -8476,7 +8616,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/network-ports/" class="md-nav__link">
+      <a href="../../kerbside/network-ports/" class="md-nav__link">
         
   
   
@@ -8504,7 +8644,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/releasing/" class="md-nav__link">
+      <a href="../../kerbside/releasing/" class="md-nav__link">
         
   
   
@@ -8532,7 +8672,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/testing/" class="md-nav__link">
+      <a href="../../kerbside/testing/" class="md-nav__link">
         
   
   
@@ -8560,7 +8700,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/direct-qemu-harness/" class="md-nav__link">
+      <a href="../../kerbside/direct-qemu-harness/" class="md-nav__link">
         
   
   
@@ -8635,7 +8775,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/deployment/manual/" class="md-nav__link">
+      <a href="../../kerbside/deployment/manual/" class="md-nav__link">
         
   
   
@@ -8663,7 +8803,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/deployment/ansible/" class="md-nav__link">
+      <a href="../../kerbside/deployment/ansible/" class="md-nav__link">
         
   
   
@@ -8691,7 +8831,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/deployment/kolla-ansible/" class="md-nav__link">
+      <a href="../../kerbside/deployment/kolla-ansible/" class="md-nav__link">
         
   
   
@@ -8719,7 +8859,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/deployment/containers/" class="md-nav__link">
+      <a href="../../kerbside/deployment/containers/" class="md-nav__link">
         
   
   
@@ -8802,7 +8942,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/quic-experiment/" class="md-nav__link">
+      <a href="../../kerbside/performance/quic-experiment/" class="md-nav__link">
         
   
   
@@ -8830,7 +8970,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/dbus-helper-measurements/" class="md-nav__link">
+      <a href="../../kerbside/performance/dbus-helper-measurements/" class="md-nav__link">
         
   
   
@@ -8858,7 +8998,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/dbus-display-spike/" class="md-nav__link">
+      <a href="../../kerbside/performance/dbus-display-spike/" class="md-nav__link">
         
   
   
@@ -8886,7 +9026,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/proxy-backpressure/" class="md-nav__link">
+      <a href="../../kerbside/performance/proxy-backpressure/" class="md-nav__link">
         
   
   
@@ -8914,7 +9054,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/quic-transport-bench/" class="md-nav__link">
+      <a href="../../kerbside/performance/quic-transport-bench/" class="md-nav__link">
         
   
   
@@ -8942,7 +9082,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/spice-server-patches/" class="md-nav__link">
+      <a href="../../kerbside/performance/spice-server-patches/" class="md-nav__link">
         
   
   
@@ -8970,7 +9110,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/ack-window/" class="md-nav__link">
+      <a href="../../kerbside/performance/ack-window/" class="md-nav__link">
         
   
   
@@ -8998,7 +9138,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/streaming-rebaseline/" class="md-nav__link">
+      <a href="../../kerbside/performance/streaming-rebaseline/" class="md-nav__link">
         
   
   
@@ -9026,7 +9166,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/transcoding-switching/" class="md-nav__link">
+      <a href="../../kerbside/performance/transcoding-switching/" class="md-nav__link">
         
   
   
@@ -9054,7 +9194,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/transcoding-measurements/" class="md-nav__link">
+      <a href="../../kerbside/performance/transcoding-measurements/" class="md-nav__link">
         
   
   
@@ -9082,7 +9222,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/transcoding-spike/" class="md-nav__link">
+      <a href="../../kerbside/performance/transcoding-spike/" class="md-nav__link">
         
   
   
@@ -9157,7 +9297,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/performance/dbus-helper/summary/" class="md-nav__link">
+      <a href="../../kerbside/performance/dbus-helper/summary/" class="md-nav__link">
         
   
   
@@ -9248,7 +9388,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/" class="md-nav__link">
+      <a href="../../kerbside/plans/" class="md-nav__link">
         
   
   
@@ -9276,7 +9416,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-consistency-audit/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-consistency-audit/" class="md-nav__link">
         
   
   
@@ -9304,7 +9444,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-06-push-audit/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-06-push-audit/" class="md-nav__link">
         
   
   
@@ -9332,7 +9472,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-01-blocks-and-stamp/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-01-blocks-and-stamp/" class="md-nav__link">
         
   
   
@@ -9360,7 +9500,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-02-retire-addresser/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-02-retire-addresser/" class="md-nav__link">
         
   
   
@@ -9388,7 +9528,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-03-skillsaw-detection/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-03-skillsaw-detection/" class="md-nav__link">
         
   
   
@@ -9416,7 +9556,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-04-review-coverage/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-04-review-coverage/" class="md-nav__link">
         
   
   
@@ -9444,7 +9584,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-05-diagram-discipline/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-05-diagram-discipline/" class="md-nav__link">
         
   
   
@@ -9472,7 +9612,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-deployment-options/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-deployment-options/" class="md-nav__link">
         
   
   
@@ -9500,7 +9640,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-01-survey-and-scaffolding/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-deployment-options-phase-01-survey-and-scaffolding/" class="md-nav__link">
         
   
   
@@ -9528,7 +9668,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-02-manual/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-deployment-options-phase-02-manual/" class="md-nav__link">
         
   
   
@@ -9556,7 +9696,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-03-openstack/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-deployment-options-phase-03-openstack/" class="md-nav__link">
         
   
   
@@ -9584,7 +9724,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-04-containers/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-deployment-options-phase-04-containers/" class="md-nav__link">
         
   
   
@@ -9612,7 +9752,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-05-ansible/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-deployment-options-phase-05-ansible/" class="md-nav__link">
         
   
   
@@ -9640,7 +9780,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-06-installation/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-deployment-options-phase-06-installation/" class="md-nav__link">
         
   
   
@@ -9668,7 +9808,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-07-push-audit/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-deployment-options-phase-07-push-audit/" class="md-nav__link">
         
   
   
@@ -9696,7 +9836,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-01-shaken-fist/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-01-shaken-fist/" class="md-nav__link">
         
   
   
@@ -9724,7 +9864,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-01-proxy-backpressure/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-spice-performance-phase-01-proxy-backpressure/" class="md-nav__link">
         
   
   
@@ -9752,7 +9892,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-02-openstack/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-02-openstack/" class="md-nav__link">
         
   
   
@@ -9780,7 +9920,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-03-standalone/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-03-standalone/" class="md-nav__link">
         
   
   
@@ -9808,7 +9948,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-03-transcoding/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-spice-performance-phase-03-transcoding/" class="md-nav__link">
         
   
   
@@ -9836,7 +9976,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-04-multi-cloud/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-04-multi-cloud/" class="md-nav__link">
         
   
   
@@ -9864,7 +10004,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-04-dbus-spike/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-spice-performance-phase-04-dbus-spike/" class="md-nav__link">
         
   
   
@@ -9892,7 +10032,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-05-spice-server/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-spice-performance-phase-05-spice-server/" class="md-nav__link">
         
   
   
@@ -9920,7 +10060,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-05-index-slimdown/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-05-index-slimdown/" class="md-nav__link">
         
   
   
@@ -9948,7 +10088,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-07-quic-experiments/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-spice-performance-phase-07-quic-experiments/" class="md-nav__link">
         
   
   
@@ -9976,7 +10116,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source/" class="md-nav__link">
         
   
   
@@ -10004,7 +10144,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-01b-ci-substrate/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-01b-ci-substrate/" class="md-nav__link">
         
   
   
@@ -10032,7 +10172,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-02-ryll-connect/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-02-ryll-connect/" class="md-nav__link">
         
   
   
@@ -10060,7 +10200,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-03a-connect-time-minting/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-03a-connect-time-minting/" class="md-nav__link">
         
   
   
@@ -10088,7 +10228,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-03b-tunnel-transport/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-03b-tunnel-transport/" class="md-nav__link">
         
   
   
@@ -10116,7 +10256,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-04-source-driver/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-04-source-driver/" class="md-nav__link">
         
   
   
@@ -10144,7 +10284,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-05-ci-lane/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-05-ci-lane/" class="md-nav__link">
         
   
   
@@ -10172,7 +10312,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-06-use-case-page/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-06-use-case-page/" class="md-nav__link">
         
   
   
@@ -10200,7 +10340,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-07-push-audit/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-07-push-audit/" class="md-nav__link">
         
   
   
@@ -10228,7 +10368,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-rdp-gateway/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-rdp-gateway/" class="md-nav__link">
         
   
   
@@ -10256,7 +10396,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-direct-console-admin/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-direct-console-admin/" class="md-nav__link">
         
   
   
@@ -10284,7 +10424,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-06-push-audit/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-spice-performance-phase-06-push-audit/" class="md-nav__link">
         
   
   
@@ -10312,7 +10452,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-09-push-audit/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-spice-performance-phase-09-push-audit/" class="md-nav__link">
         
   
   
@@ -10340,7 +10480,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-spice-performance/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-spice-performance/" class="md-nav__link">
         
   
   
@@ -10368,7 +10508,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-use-case-docs/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-use-case-docs/" class="md-nav__link">
         
   
   
@@ -10396,7 +10536,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-06-push-audit/" class="md-nav__link">
+      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-06-push-audit/" class="md-nav__link">
         
   
   
@@ -10479,7 +10619,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/protocol-overview/" class="md-nav__link">
+      <a href="../../kerbside/spice/protocol-overview/" class="md-nav__link">
         
   
   
@@ -10507,7 +10647,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/spice-link-protocol/" class="md-nav__link">
+      <a href="../../kerbside/spice/spice-link-protocol/" class="md-nav__link">
         
   
   
@@ -10535,7 +10675,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/capabilities/" class="md-nav__link">
+      <a href="../../kerbside/spice/capabilities/" class="md-nav__link">
         
   
   
@@ -10563,7 +10703,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/channel-protocols/" class="md-nav__link">
+      <a href="../../kerbside/spice/channel-protocols/" class="md-nav__link">
         
   
   
@@ -10591,7 +10731,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/compression-protocols/" class="md-nav__link">
+      <a href="../../kerbside/spice/compression-protocols/" class="md-nav__link">
         
   
   
@@ -10619,7 +10759,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/scancodes/" class="md-nav__link">
+      <a href="../../kerbside/spice/scancodes/" class="md-nav__link">
         
   
   
@@ -10647,7 +10787,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/vd-agent-protocol/" class="md-nav__link">
+      <a href="../../kerbside/spice/vd-agent-protocol/" class="md-nav__link">
         
   
   
@@ -10675,7 +10815,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/usb-redirection/" class="md-nav__link">
+      <a href="../../kerbside/spice/usb-redirection/" class="md-nav__link">
         
   
   
@@ -10703,7 +10843,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/spice/console-vv-extensions/" class="md-nav__link">
+      <a href="../../kerbside/spice/console-vv-extensions/" class="md-nav__link">
         
   
   
@@ -10786,7 +10926,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/use-cases/standalone/" class="md-nav__link">
+      <a href="../../kerbside/use-cases/standalone/" class="md-nav__link">
         
   
   
@@ -10814,7 +10954,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/use-cases/shakenfist/" class="md-nav__link">
+      <a href="../../kerbside/use-cases/shakenfist/" class="md-nav__link">
         
   
   
@@ -10842,7 +10982,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/use-cases/openstack/" class="md-nav__link">
+      <a href="../../kerbside/use-cases/openstack/" class="md-nav__link">
         
   
   
@@ -10870,7 +11010,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/use-cases/ovirt/" class="md-nav__link">
+      <a href="../../kerbside/use-cases/ovirt/" class="md-nav__link">
         
   
   
@@ -10898,7 +11038,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/use-cases/proxmox/" class="md-nav__link">
+      <a href="../../kerbside/use-cases/proxmox/" class="md-nav__link">
         
   
   
@@ -10926,7 +11066,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/use-cases/multi-cloud/" class="md-nav__link">
+      <a href="../../kerbside/use-cases/multi-cloud/" class="md-nav__link">
         
   
   
@@ -10954,7 +11094,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../kerbside/use-cases/placement/" class="md-nav__link">
+      <a href="../../kerbside/use-cases/placement/" class="md-nav__link">
         
   
   
@@ -11047,7 +11187,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../" class="md-nav__link">
+      <a href="../" class="md-nav__link">
         
   
   
@@ -11075,7 +11215,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../command-reference/" class="md-nav__link">
+      <a href="../command-reference/" class="md-nav__link">
         
   
   
@@ -11103,7 +11243,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/" class="md-nav__link">
+      <a href="../development/" class="md-nav__link">
         
   
   
@@ -11131,7 +11271,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../docker-tarball-formats/" class="md-nav__link">
+      <a href="../docker-tarball-formats/" class="md-nav__link">
         
   
   
@@ -11139,251 +11279,6 @@
     
   
     Docker Tarball Format Reference
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../internals/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Implementation internals
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../installation/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Installation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../performance/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Performance Tuning
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../pipeline/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Pipeline Architecture
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../tar-format-selection/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Tar Format Selection
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../use-cases/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Use Cases
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-    
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_11" checked>
-        
-          
-          <label class="md-nav__link" for="__nav_3_10_11" id="__nav_3_10_11_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plans
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_10_11">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Plans
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    LLM planning documents
   
 
     
@@ -11420,7 +11315,7 @@
   <span class="md-ellipsis">
     
   
-    A more structured and less verbose approach to logging
+    Extending occystrap
   
 
     
@@ -11438,7 +11333,7 @@
   <span class="md-ellipsis">
     
   
-    A more structured and less verbose approach to logging
+    Extending occystrap
   
 
     
@@ -11464,44 +11359,22 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#prompt" class="md-nav__link">
+  <a href="#adding-to-the-pipeline" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Prompt
+        Adding to the pipeline
       
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#situation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Situation
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#mission-and-problem-statement" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Mission and problem statement
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Mission and problem statement">
+    <nav class="md-nav" aria-label="Adding to the pipeline">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#logger-initialization-consistency" class="md-nav__link">
+  <a href="#adding-a-new-filter" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Logger initialization consistency
+        Adding a New Filter
       
     </span>
   </a>
@@ -11509,10 +11382,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cleaning-up-verbose" class="md-nav__link">
+  <a href="#adding-a-new-input-source" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Cleaning up --verbose
+        Adding a New Input Source
       
     </span>
   </a>
@@ -11520,10 +11393,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#progress-bars-for-slow-operations" class="md-nav__link">
+  <a href="#multi-image-input-quay-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Progress bars for slow operations
+        Multi-Image Input (quay:// pattern)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#adding-a-new-output-writer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a New Output Writer
       
     </span>
   </a>
@@ -11536,102 +11420,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#execution" class="md-nav__link">
+  <a href="#which-class-to-copy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Execution
+        Which class to copy
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Execution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#testing-strategy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Testing strategy
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#administration-and-logistics" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Administration and logistics
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Administration and logistics">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#success-criteria" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Success criteria
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#implementation-summary" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Implementation summary
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#future-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Future work
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#bugs-fixed-during-this-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Bugs fixed during this work
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#back-brief" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Back brief
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -11651,14 +11446,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-info-check/" class="md-nav__link">
+      <a href="../internals/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Implementing `info` and `check` subcommands for occystrap
+    Implementation internals
   
 
     
@@ -11679,14 +11474,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-make-the-speed/" class="md-nav__link">
+      <a href="../installation/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Make the speed: occystrap performance overhaul
+    Installation
   
 
     
@@ -11707,7 +11502,222 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-compatibility/" class="md-nav__link">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance Tuning
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pipeline Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tar-format-selection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tar Format Selection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../use-cases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use Cases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_13" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_10_13" id="__nav_3_10_13_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plans
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_13">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plans
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LLM planning documents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-compatibility/" class="md-nav__link">
         
   
   
@@ -11735,63 +11745,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-quay-label-search-phase-01-api-client/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 1: Quay.io API client
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-make-the-speed-phase-01-httpx/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 1: Replace requests with httpx
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+      <a href="../plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
         
   
   
@@ -11819,63 +11773,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 1: Verification framework and DirWriter verifier
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-make-the-speed-phase-02-parallel-resolution/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 2: Parallel Quay API resolution
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+      <a href="../plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
         
   
   
@@ -11903,119 +11801,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 2: quay:// URI parsing and multi-image resolution
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-post-write-verification-phase-02-tar-docker/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 2: TarWriter and DockerWriter verifiers
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-make-the-speed-phase-03-multi-image-concurrency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 3: Concurrent multi-image processing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-quay-label-search-phase-03-commands/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 3: info and process multi-image support
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+      <a href="../plans/PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
         
   
   
@@ -12043,287 +11829,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 3: RegistryWriter verifier
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-post-write-verification-phase-04-docs-tests/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 4: Documentation and functional tests
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-quay-label-search-phase-04-tests-docs/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 4: Functional tests and documentation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-make-the-speed-phase-04-parallel-output-io/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 4: Parallel and async output I/O
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-make-the-speed-phase-05-benchmarking/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 5: Benchmarking and tuning
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-quay-label-search-phase-05-since-filter/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Phase 5: Filter by tag age (`since` parameter)
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-workflow-refactor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: Refactor Developer Automation Workflows to Shared Actions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-post-write-verification/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Post-write verification for output integrity
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-quay-label-search/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Quay.io tag-based bulk image discovery and download
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-registry-proxy/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Registry Proxy Mode (dockerpush as persistent registry)
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-registry-proxy-future/" class="md-nav__link">
+      <a href="../plans/PLAN-registry-proxy-future/" class="md-nav__link">
         
   
   
@@ -12351,7 +11857,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-static-registry/" class="md-nav__link">
+      <a href="../plans/PLAN-static-registry/" class="md-nav__link">
         
   
   
@@ -12442,7 +11948,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/" class="md-nav__link">
+      <a href="../../ryll/" class="md-nav__link">
         
   
   
@@ -12470,7 +11976,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/portability/" class="md-nav__link">
+      <a href="../../ryll/portability/" class="md-nav__link">
         
   
   
@@ -12498,7 +12004,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/development-macos/" class="md-nav__link">
+      <a href="../../ryll/development-macos/" class="md-nav__link">
         
   
   
@@ -12526,7 +12032,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/channel-diagnostics-audit/" class="md-nav__link">
+      <a href="../../ryll/channel-diagnostics-audit/" class="md-nav__link">
         
   
   
@@ -12554,7 +12060,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/configuration/" class="md-nav__link">
+      <a href="../../ryll/configuration/" class="md-nav__link">
         
   
   
@@ -12582,7 +12088,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/ci/" class="md-nav__link">
+      <a href="../../ryll/ci/" class="md-nav__link">
         
   
   
@@ -12610,7 +12116,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/control-socket-protocol/" class="md-nav__link">
+      <a href="../../ryll/control-socket-protocol/" class="md-nav__link">
         
   
   
@@ -12638,7 +12144,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/development/" class="md-nav__link">
+      <a href="../../ryll/development/" class="md-nav__link">
         
   
   
@@ -12666,7 +12172,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/device-redirection/" class="md-nav__link">
+      <a href="../../ryll/device-redirection/" class="md-nav__link">
         
   
   
@@ -12694,7 +12200,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/diagnostics/" class="md-nav__link">
+      <a href="../../ryll/diagnostics/" class="md-nav__link">
         
   
   
@@ -12722,7 +12228,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/extending/" class="md-nav__link">
+      <a href="../../ryll/extending/" class="md-nav__link">
         
   
   
@@ -12750,7 +12256,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/features/" class="md-nav__link">
+      <a href="../../ryll/features/" class="md-nav__link">
         
   
   
@@ -12778,7 +12284,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/installation/" class="md-nav__link">
+      <a href="../../ryll/installation/" class="md-nav__link">
         
   
   
@@ -12806,7 +12312,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/design-decisions/" class="md-nav__link">
+      <a href="../../ryll/design-decisions/" class="md-nav__link">
         
   
   
@@ -12834,7 +12340,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/libvirt-spice-recommendations/" class="md-nav__link">
+      <a href="../../ryll/libvirt-spice-recommendations/" class="md-nav__link">
         
   
   
@@ -12862,7 +12368,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/macos-metrics-verification/" class="md-nav__link">
+      <a href="../../ryll/macos-metrics-verification/" class="md-nav__link">
         
   
   
@@ -12890,7 +12396,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/multi-mode-parity/" class="md-nav__link">
+      <a href="../../ryll/multi-mode-parity/" class="md-nav__link">
         
   
   
@@ -12918,7 +12424,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/rdp-mode-internals/" class="md-nav__link">
+      <a href="../../ryll/rdp-mode-internals/" class="md-nav__link">
         
   
   
@@ -12946,7 +12452,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/releasing/" class="md-nav__link">
+      <a href="../../ryll/releasing/" class="md-nav__link">
         
   
   
@@ -12974,7 +12480,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/rendering-pipeline/" class="md-nav__link">
+      <a href="../../ryll/rendering-pipeline/" class="md-nav__link">
         
   
   
@@ -13002,7 +12508,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/kasm-workspace/" class="md-nav__link">
+      <a href="../../ryll/kasm-workspace/" class="md-nav__link">
         
   
   
@@ -13030,7 +12536,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/rdp-frontend/" class="md-nav__link">
+      <a href="../../ryll/rdp-frontend/" class="md-nav__link">
         
   
   
@@ -13058,7 +12564,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/web-frontend/" class="md-nav__link">
+      <a href="../../ryll/web-frontend/" class="md-nav__link">
         
   
   
@@ -13086,7 +12592,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/session-lifecycle/" class="md-nav__link">
+      <a href="../../ryll/session-lifecycle/" class="md-nav__link">
         
   
   
@@ -13114,7 +12620,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/spice-protocol/" class="md-nav__link">
+      <a href="../../ryll/spice-protocol/" class="md-nav__link">
         
   
   
@@ -13142,7 +12648,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/troubleshooting/" class="md-nav__link">
+      <a href="../../ryll/troubleshooting/" class="md-nav__link">
         
   
   
@@ -13170,7 +12676,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/web-mode-internals/" class="md-nav__link">
+      <a href="../../ryll/web-mode-internals/" class="md-nav__link">
         
   
   
@@ -13245,7 +12751,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/" class="md-nav__link">
+      <a href="../../ryll/plans/" class="md-nav__link">
         
   
   
@@ -13273,7 +12779,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-remaining-issues/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-remaining-issues/" class="md-nav__link">
         
   
   
@@ -13301,7 +12807,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-display-iteration-followups/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-display-iteration-followups/" class="md-nav__link">
         
   
   
@@ -13329,7 +12835,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-pr20-followup/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-pr20-followup/" class="md-nav__link">
         
   
   
@@ -13357,7 +12863,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-pr23-followup/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-pr23-followup/" class="md-nav__link">
         
   
   
@@ -13385,7 +12891,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-supply-chain-scanning/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-supply-chain-scanning/" class="md-nav__link">
         
   
   
@@ -13413,7 +12919,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-supply-chain-followups/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-supply-chain-followups/" class="md-nav__link">
         
   
   
@@ -13441,7 +12947,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-android-apk/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-android-apk/" class="md-nav__link">
         
   
   
@@ -13469,7 +12975,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-macbook-bugreport-fixes/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-macbook-bugreport-fixes/" class="md-nav__link">
         
   
   
@@ -13497,7 +13003,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-connection-properties/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-connection-properties/" class="md-nav__link">
         
   
   
@@ -13525,7 +13031,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-opus-decoder/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-opus-decoder/" class="md-nav__link">
         
   
   
@@ -13553,7 +13059,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-crate-release/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-crate-release/" class="md-nav__link">
         
   
   
@@ -13581,7 +13087,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-ci-platform-matrix/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-ci-platform-matrix/" class="md-nav__link">
         
   
   
@@ -13609,7 +13115,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-stream-caps-and-flap/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-stream-caps-and-flap/" class="md-nav__link">
         
   
   
@@ -13637,7 +13143,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-streaming-test-automation/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-streaming-test-automation/" class="md-nav__link">
         
   
   
@@ -13665,7 +13171,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/OPEN-QUESTIONS/" class="md-nav__link">
+      <a href="../../ryll/plans/OPEN-QUESTIONS/" class="md-nav__link">
         
   
   
@@ -13693,7 +13199,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-self-hosted-runners/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-self-hosted-runners/" class="md-nav__link">
         
   
   
@@ -13721,7 +13227,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-main-event-drops/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-main-event-drops/" class="md-nav__link">
         
   
   
@@ -13749,7 +13255,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-decoder-hardening/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-decoder-hardening/" class="md-nav__link">
         
   
   
@@ -13777,7 +13283,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-app-split/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-app-split/" class="md-nav__link">
         
   
   
@@ -13805,7 +13311,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-rdp-frontend/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-rdp-frontend/" class="md-nav__link">
         
   
   
@@ -13833,7 +13339,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-untrusted-value-sweep/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-untrusted-value-sweep/" class="md-nav__link">
         
   
   
@@ -13861,7 +13367,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-crate-boundaries/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-crate-boundaries/" class="md-nav__link">
         
   
   
@@ -13889,7 +13395,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-bugreport-split/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-bugreport-split/" class="md-nav__link">
         
   
   
@@ -13917,7 +13423,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
         
   
   
@@ -13968,7 +13474,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../features/" class="md-nav__link">
+      <a href="../../../features/" class="md-nav__link">
         
   
   
@@ -13995,7 +13501,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../glossary/" class="md-nav__link">
+      <a href="../../../glossary/" class="md-nav__link">
         
   
   
@@ -14069,7 +13575,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../release_notes/v07-v08/" class="md-nav__link">
+      <a href="../../../release_notes/v07-v08/" class="md-nav__link">
         
   
   
@@ -14104,7 +13610,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../community/" class="md-nav__link">
+      <a href="../../../community/" class="md-nav__link">
         
   
   
@@ -14178,7 +13684,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/usage/" class="md-nav__link">
+      <a href="../../../user_guide/usage/" class="md-nav__link">
         
   
   
@@ -14206,7 +13712,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/authentication/" class="md-nav__link">
+      <a href="../../../user_guide/authentication/" class="md-nav__link">
         
   
   
@@ -14234,7 +13740,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/ansible/" class="md-nav__link">
+      <a href="../../../user_guide/ansible/" class="md-nav__link">
         
   
   
@@ -14262,7 +13768,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/artifacts/" class="md-nav__link">
+      <a href="../../../user_guide/artifacts/" class="md-nav__link">
         
   
   
@@ -14290,7 +13796,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/affinity/" class="md-nav__link">
+      <a href="../../../user_guide/affinity/" class="md-nav__link">
         
   
   
@@ -14318,7 +13824,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/placement/" class="md-nav__link">
+      <a href="../../../user_guide/placement/" class="md-nav__link">
         
   
   
@@ -14346,7 +13852,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/consoles/" class="md-nav__link">
+      <a href="../../../user_guide/consoles/" class="md-nav__link">
         
   
   
@@ -14374,7 +13880,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/events/" class="md-nav__link">
+      <a href="../../../user_guide/events/" class="md-nav__link">
         
   
   
@@ -14402,7 +13908,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/objects/" class="md-nav__link">
+      <a href="../../../user_guide/objects/" class="md-nav__link">
         
   
   
@@ -14430,7 +13936,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../user_guide/metadata/" class="md-nav__link">
+      <a href="../../../user_guide/metadata/" class="md-nav__link">
         
   
   
@@ -14559,7 +14065,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/admin/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/admin/" class="md-nav__link">
         
   
   
@@ -14587,7 +14093,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/agentoperations/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/agentoperations/" class="md-nav__link">
         
   
   
@@ -14615,7 +14121,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/artifacts/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/artifacts/" class="md-nav__link">
         
   
   
@@ -14643,7 +14149,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/authentication/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/authentication/" class="md-nav__link">
         
   
   
@@ -14671,7 +14177,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/blob_checksums/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/blob_checksums/" class="md-nav__link">
         
   
   
@@ -14699,7 +14205,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/blobs/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/blobs/" class="md-nav__link">
         
   
   
@@ -14727,7 +14233,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/clusteroperations/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/clusteroperations/" class="md-nav__link">
         
   
   
@@ -14755,7 +14261,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/instances/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/instances/" class="md-nav__link">
         
   
   
@@ -14783,7 +14289,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/label/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/label/" class="md-nav__link">
         
   
   
@@ -14811,7 +14317,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/networks/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/networks/" class="md-nav__link">
         
   
   
@@ -14839,7 +14345,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/interfaces/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/interfaces/" class="md-nav__link">
         
   
   
@@ -14867,7 +14373,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/nodes/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/nodes/" class="md-nav__link">
         
   
   
@@ -14895,7 +14401,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_reference/upload/" class="md-nav__link">
+      <a href="../../../developer_guide/api_reference/upload/" class="md-nav__link">
         
   
   
@@ -14931,7 +14437,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/agent_operations/" class="md-nav__link">
+      <a href="../../../developer_guide/agent_operations/" class="md-nav__link">
         
   
   
@@ -14959,7 +14465,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/agent_protocol/" class="md-nav__link">
+      <a href="../../../developer_guide/agent_protocol/" class="md-nav__link">
         
   
   
@@ -14987,7 +14493,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/authentication/" class="md-nav__link">
+      <a href="../../../developer_guide/authentication/" class="md-nav__link">
         
   
   
@@ -15015,7 +14521,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/ci_api_coverage/" class="md-nav__link">
+      <a href="../../../developer_guide/ci_api_coverage/" class="md-nav__link">
         
   
   
@@ -15043,7 +14549,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/mypy/" class="md-nav__link">
+      <a href="../../../developer_guide/mypy/" class="md-nav__link">
         
   
   
@@ -15071,7 +14577,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/grpc-stub-regeneration/" class="md-nav__link">
+      <a href="../../../developer_guide/grpc-stub-regeneration/" class="md-nav__link">
         
   
   
@@ -15099,7 +14605,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/network_dispatcher/" class="md-nav__link">
+      <a href="../../../developer_guide/network_dispatcher/" class="md-nav__link">
         
   
   
@@ -15127,7 +14633,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/release_process/" class="md-nav__link">
+      <a href="../../../developer_guide/release_process/" class="md-nav__link">
         
   
   
@@ -15155,7 +14661,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/standards/" class="md-nav__link">
+      <a href="../../../developer_guide/standards/" class="md-nav__link">
         
   
   
@@ -15183,7 +14689,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/state_machine/" class="md-nav__link">
+      <a href="../../../developer_guide/state_machine/" class="md-nav__link">
         
   
   
@@ -15211,7 +14717,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/updating_docs/" class="md-nav__link">
+      <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
   
@@ -15239,7 +14745,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/workflow/" class="md-nav__link">
+      <a href="../../../developer_guide/workflow/" class="md-nav__link">
         
   
   
@@ -15321,7 +14827,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../plans/" class="md-nav__link">
+      <a href="../../../plans/" class="md-nav__link">
         
   
   
@@ -15349,7 +14855,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../plans/api-query-batching-roadmap/" class="md-nav__link">
+      <a href="../../../plans/api-query-batching-roadmap/" class="md-nav__link">
         
   
   
@@ -15377,7 +14883,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../plans/blob-storage-roadmap/" class="md-nav__link">
+      <a href="../../../plans/blob-storage-roadmap/" class="md-nav__link">
         
   
   
@@ -15459,7 +14965,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/installation/" class="md-nav__link">
+      <a href="../../../operator_guide/installation/" class="md-nav__link">
         
   
   
@@ -15487,7 +14993,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/agent_operations/" class="md-nav__link">
+      <a href="../../../operator_guide/agent_operations/" class="md-nav__link">
         
   
   
@@ -15515,7 +15021,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/artifacts/" class="md-nav__link">
+      <a href="../../../operator_guide/artifacts/" class="md-nav__link">
         
   
   
@@ -15543,7 +15049,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/authentication/" class="md-nav__link">
+      <a href="../../../operator_guide/authentication/" class="md-nav__link">
         
   
   
@@ -15571,7 +15077,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/capacity_refusals/" class="md-nav__link">
+      <a href="../../../operator_guide/capacity_refusals/" class="md-nav__link">
         
   
   
@@ -15599,7 +15105,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/credential_rotation/" class="md-nav__link">
+      <a href="../../../operator_guide/credential_rotation/" class="md-nav__link">
         
   
   
@@ -15627,7 +15133,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/database/" class="md-nav__link">
+      <a href="../../../operator_guide/database/" class="md-nav__link">
         
   
   
@@ -15655,7 +15161,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/events/" class="md-nav__link">
+      <a href="../../../operator_guide/events/" class="md-nav__link">
         
   
   
@@ -15683,7 +15189,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/exception_tracking/" class="md-nav__link">
+      <a href="../../../operator_guide/exception_tracking/" class="md-nav__link">
         
   
   
@@ -15711,7 +15217,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/kerbside/" class="md-nav__link">
+      <a href="../../../operator_guide/kerbside/" class="md-nav__link">
         
   
   
@@ -15739,7 +15245,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/load_balancing/" class="md-nav__link">
+      <a href="../../../operator_guide/load_balancing/" class="md-nav__link">
         
   
   
@@ -15767,7 +15273,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/locks/" class="md-nav__link">
+      <a href="../../../operator_guide/locks/" class="md-nav__link">
         
   
   
@@ -15795,7 +15301,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/logging/" class="md-nav__link">
+      <a href="../../../operator_guide/logging/" class="md-nav__link">
         
   
   
@@ -15823,7 +15329,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/networking/overview/" class="md-nav__link">
+      <a href="../../../operator_guide/networking/overview/" class="md-nav__link">
         
   
   
@@ -15851,7 +15357,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/node_health/" class="md-nav__link">
+      <a href="../../../operator_guide/node_health/" class="md-nav__link">
         
   
   
@@ -15879,7 +15385,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/power_states/" class="md-nav__link">
+      <a href="../../../operator_guide/power_states/" class="md-nav__link">
         
   
   
@@ -15907,7 +15413,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/python_versions/" class="md-nav__link">
+      <a href="../../../operator_guide/python_versions/" class="md-nav__link">
         
   
   
@@ -15935,7 +15441,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/scheduler/" class="md-nav__link">
+      <a href="../../../operator_guide/scheduler/" class="md-nav__link">
         
   
   
@@ -15963,7 +15469,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/threads/" class="md-nav__link">
+      <a href="../../../operator_guide/threads/" class="md-nav__link">
         
   
   
@@ -15991,7 +15497,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/upgrades/" class="md-nav__link">
+      <a href="../../../operator_guide/upgrades/" class="md-nav__link">
         
   
   
@@ -16019,7 +15525,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../operator_guide/vdi_console_tokens/" class="md-nav__link">
+      <a href="../../../operator_guide/vdi_console_tokens/" class="md-nav__link">
         
   
   
@@ -16074,44 +15580,22 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#prompt" class="md-nav__link">
+  <a href="#adding-to-the-pipeline" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Prompt
+        Adding to the pipeline
       
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#situation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Situation
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#mission-and-problem-statement" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Mission and problem statement
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Mission and problem statement">
+    <nav class="md-nav" aria-label="Adding to the pipeline">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#logger-initialization-consistency" class="md-nav__link">
+  <a href="#adding-a-new-filter" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Logger initialization consistency
+        Adding a New Filter
       
     </span>
   </a>
@@ -16119,10 +15603,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cleaning-up-verbose" class="md-nav__link">
+  <a href="#adding-a-new-input-source" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Cleaning up --verbose
+        Adding a New Input Source
       
     </span>
   </a>
@@ -16130,10 +15614,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#progress-bars-for-slow-operations" class="md-nav__link">
+  <a href="#multi-image-input-quay-pattern" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Progress bars for slow operations
+        Multi-Image Input (quay:// pattern)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#adding-a-new-output-writer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a New Output Writer
       
     </span>
   </a>
@@ -16146,102 +15641,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#execution" class="md-nav__link">
+  <a href="#which-class-to-copy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Execution
+        Which class to copy
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Execution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#testing-strategy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Testing strategy
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#administration-and-logistics" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Administration and logistics
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Administration and logistics">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#success-criteria" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Success criteria
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#implementation-summary" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Implementation summary
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#future-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Future work
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#bugs-fixed-during-this-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Bugs fixed during this work
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#back-brief" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Back brief
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -16266,256 +15672,148 @@
   
 
 
-<h1 id="a-more-structured-and-less-verbose-approach-to-logging">A more structured and less verbose approach to logging<a class="headerlink" href="#a-more-structured-and-less-verbose-approach-to-logging" title="Permanent link">&para;</a></h1>
-<h2 id="prompt">Prompt<a class="headerlink" href="#prompt" title="Permanent link">&para;</a></h2>
-<p>Before responding to questions or discussion points in this
-document, explore the occystrap codebase thoroughly. Read relevant
-source files, understand existing patterns (project structure,
-command-line argument handling, input source abstractions, output
-formatting, error handling), and ground your answers in what the
-code actually does today. Do not speculate about the codebase when
-you could read it instead. Where a question touches on external
-concepts (OCI image specs, Docker/Podman compatibility, registry
-APIs), research as needed to give a confident answer. Flag any
-uncertainty explicitly rather than guessing.</p>
-<h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
-<p><code>occystrap</code> is an interesting and useful tool which has grown
-organically over time. It lacks a consistent approach to what
-warrants the various levels of log message, and is therefore
-overly verbose during normal operation. Log messages also lack
-structure -- a message may say "filtered N elements from layer",
-but it does not specify <em>which</em> layer.</p>
-<h2 id="mission-and-problem-statement">Mission and problem statement<a class="headerlink" href="#mission-and-problem-statement" title="Permanent link">&para;</a></h2>
-<p><code>occystrap</code> already depends on Shaken Fist's structured logging
-library in <code>shakenfist_utilities.logs</code>, but does not use the
-<code>with_fields()</code> functionality. It is also fair criticism to say
-that the logging library does not do a great job of rendering
-<code>with_fields()</code> information sensible for console scripts like
-<code>occystrap</code>, so it is possible we need to perform some cleanups
-in the shared code as well.</p>
-<p>For every <code>LOG</code> call in <code>occystrap</code> we should audit the log message
-to ensure that it:</p>
-<ul>
-<li>
-<p>Provides relevant context: the layer it is acting on, the
-  filter being applied if relevant, and so on.</p>
-</li>
-<li>
-<p>Log message level: we massively overuse <code>info()</code> level for
-  example, which should only be used for messages a user would
-  actually care about either because they're actionable, or
-  directly speak to their request. Simply starting to process a
-  layer for example should be at <code>debug()</code> level. A filter
-  <em>changing</em> a layer should be at <code>info()</code>. Obviousy errors and
-  warnings should remain at those facility levels as well.</p>
-</li>
-<li>
-<p>Many log lines are painful to read because they have been
-  wrapped too tightly. We can fix this by pre-loading context
-  into local variables (see the example below), using f-strings,
-  and by wrapping lines at 80 characters. We often wrap much
-  earlier right now.</p>
-</li>
-</ul>
-<h3 id="logger-initialization-consistency">Logger initialization consistency<a class="headerlink" href="#logger-initialization-consistency" title="Permanent link">&para;</a></h3>
-<p>Currently only <code>main.py</code> uses
-<code>shakenfist_utilities.logs.setup_console()</code> to initialize its
-logger. Every other module uses plain
-<code>logging.getLogger(__name__)</code> and often manually calls
-<code>LOG.setLevel(logging.INFO)</code>. This means <code>with_fields()</code> is not
-available on those loggers. As part of this work, all modules
-should be migrated to use <code>shakenfist_utilities.logs</code> consistently
-so that <code>with_fields()</code> is available everywhere. The manual
-<code>setLevel()</code> calls should also be removed -- log level should be
-controlled centrally by the CLI entry point, not scattered across
-individual modules.</p>
-<h3 id="cleaning-up-verbose">Cleaning up <code>--verbose</code><a class="headerlink" href="#cleaning-up-verbose" title="Permanent link">&para;</a></h3>
-<p>The current <code>--verbose</code> flag sets the root logger and all its
-handlers to <code>DEBUG</code>, which turns on debug output for every
-library (<code>requests</code>, <code>urllib3</code>, etc.) -- this is extremely noisy
-and buries <code>occystrap</code>'s own debug messages. As part of this
-work, <code>--verbose</code> should be scoped to just the <code>occystrap.*</code>
-loggers. If there is a need for the full firehose (including
-third-party library debug output), a separate <code>--debug</code> flag
-could be added for that purpose.</p>
-<h3 id="progress-bars-for-slow-operations">Progress bars for slow operations<a class="headerlink" href="#progress-bars-for-slow-operations" title="Permanent link">&para;</a></h3>
-<p>For operations we know will be slow (e.g. downloading large
-layers), we should use <code>tqdm</code> progress bars rather than periodic
-log messages. <code>tqdm</code> is already a dependency of <code>client-python</code>
-in the Shaken Fist ecosystem with an established usage pattern,
-so this is a natural fit.</p>
-<p>Key design points for <code>tqdm</code> integration:</p>
-<ul>
-<li>
-<p><strong>Stacked progress bars for parallel downloads.</strong> <code>tqdm</code>
-  supports multiple simultaneous progress bars via the
-  <code>position</code> parameter. Each concurrent download gets a unique
-  <code>position</code> value (0, 1, 2, ...) so bars stack vertically
-  without overwriting each other -- similar to how Docker
-  displays parallel layer pulls.</p>
-</li>
-<li>
-<p><strong>Interactive detection.</strong> <code>tqdm</code> supports automatic TTY
-  detection via <code>disable=None</code>, which checks
-  <code>sys.stderr.isatty()</code>. When running in a non-interactive
-  context (piped to a file, CI, cron), the progress bars are
-  suppressed entirely and we should fall back to periodic log
-  messages instead. Example:</p>
-</li>
-</ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tqdm</span><span class="w"> </span><span class="kn">import</span> <span class="n">tqdm</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">progress</span> <span class="o">=</span> <span class="n">tqdm</span><span class="p">(</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">total</span><span class="o">=</span><span class="n">layer_size</span><span class="p">,</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">desc</span><span class="o">=</span><span class="sa">f</span><span class="s1">'Layer </span><span class="si">{</span><span class="n">digest</span><span class="p">[:</span><span class="mi">12</span><span class="p">]</span><span class="si">}</span><span class="s1">'</span><span class="p">,</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">unit</span><span class="o">=</span><span class="s1">'B'</span><span class="p">,</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">unit_scale</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">disable</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>  <span class="c1"># auto-detect TTY</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">position</span><span class="o">=</span><span class="n">layer_index</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span>
-</code></pre></div>
-<ul>
-<li>
-<p><strong>Logging integration.</strong> <code>tqdm</code> and Python's <code>logging</code> module
-  both write to <code>stderr</code> by default, which causes garbled output
-  when log messages fire during an active progress bar. <code>tqdm</code>
-  provides <code>tqdm.contrib.logging.logging_redirect_tqdm()</code> as an
-  official solution -- this context manager temporarily redirects
-  log output through <code>tqdm.write()</code>, which clears the progress
-  bar before printing and redraws it afterward.</p>
-</li>
-<li>
-<p><strong>Non-interactive fallback.</strong> When <code>tqdm</code> is disabled (non-TTY),
-  we should emit periodic <code>LOG.info()</code> progress messages instead
-  (e.g. every 30 seconds or every 10% of layer size) so that
-  scripts and CI logs still show that work is happening.</p>
-</li>
-</ul>
-<p>Handling interactive vs non-interactive progress bars, as well
-as periodic messages during non-interactive use should be handled by
-a single helper wrapper to ensure consistency of usage.</p>
-<p>An example of using a local variable for context and to save
-space when logging:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">do_thing_to_layer</span><span class="p">(</span><span class="n">layer</span><span class="p">,</span> <span class="n">thing</span><span class="p">):</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">log</span> <span class="o">=</span> <span class="n">LOG</span><span class="o">.</span><span class="n">with_fields</span><span class="p">({</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>        <span class="s1">'layer'</span><span class="p">:</span> <span class="n">layer</span><span class="p">,</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>        <span class="s1">'thing'</span><span class="p">:</span> <span class="n">thing</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="p">})</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s1">'Starting processing'</span><span class="p">)</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="o">...</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="k">if</span> <span class="n">layer</span> <span class="n">changed</span><span class="p">:</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>        <span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s1">'Layer altered by filter'</span><span class="p">)</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="o">...</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>    <span class="n">log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s1">'Finished processing'</span><span class="p">)</span>
-</code></pre></div>
-<h2 id="execution">Execution<a class="headerlink" href="#execution" title="Permanent link">&para;</a></h2>
-<p>Please scan the <code>occystrap</code> code, thinking both about what a
-human user needs to know in normal day to day operation, as well
-as what an LLM might need to proccess. Remember that when things
-go wrong we can always use <code>--verbose</code> to display debug messages.
-However, humans are impatient sorts, so for example if its been
-a long time since we last emitted a progress message then a user
-might be concerned about a crash and might welcome a message we
-would otherwise think wasn't particularly important.</p>
-<h3 id="testing-strategy">Testing strategy<a class="headerlink" href="#testing-strategy" title="Permanent link">&para;</a></h3>
-<p>Testing is hard here. I think perhaps enforcement is the right
-way to ensure we don't end up back in a bad state. I am not sure
-what that looks like though. <code>black</code> might help with line wrapping,
-but is likely onerous in terms of other formatting changes and
-enforces a style we may not fully agree with. Perhaps unit tests
-should assert that not "too many" log messages are emitted? I am
-open to suggestions here.</p>
-<p>The following approaches should be used in combination:</p>
-<ul>
-<li>
-<p><strong>Log-level linting via a pre-commit script.</strong> A simple script
-  that scans for <code>LOG.info(</code> calls per file and flags any file
-  that exceeds a threshold. This won't catch <em>wrong</em> levels, but
-  it catches verbosity regressions where someone adds many new
-  <code>info</code> calls without thinking about whether they should be
-  <code>debug</code>.</p>
-</li>
-<li>
-<p><strong>Integration test log capture.</strong> Rather than asserting exact
-  log message counts (which is fragile), assert that a standard
-  pull operation at <code>INFO</code> level produces fewer than N lines of
-  output. This catches verbosity creep without being tied to
-  specific messages.</p>
-</li>
-<li>
-<p><strong><code>with_fields()</code> enforcement.</strong> A grep-based pre-commit check
-  that warns if a new <code>LOG.info/debug/warning/error</code> call appears
-  in a function that does not have a prior <code>with_fields()</code> call.
-  This is imperfect but useful as a nudge toward structured
-  logging.</p>
-</li>
-</ul>
-<h2 id="administration-and-logistics">Administration and logistics<a class="headerlink" href="#administration-and-logistics" title="Permanent link">&para;</a></h2>
-<h3 id="success-criteria">Success criteria<a class="headerlink" href="#success-criteria" title="Permanent link">&para;</a></h3>
-<p>We will know when this plan has been successfully implemented
-because the following statements will be true:</p>
-<ul>
-<li>The actionability of log messages has improved.</li>
-<li>We have some form of precommit enforcement to keep us honest
-  in the future.</li>
-<li>We are using <code>with_fields()</code> when appropriate.</li>
-<li>All modules use <code>shakenfist_utilities.logs</code> consistently for
-  logger initialization -- no manual <code>setLevel()</code> calls remain.</li>
-<li><code>--verbose</code> is scoped to <code>occystrap.*</code> loggers only.</li>
-<li>Slow operations (large layer downloads) use <code>tqdm</code> progress
-  bars in interactive sessions, with a log-based fallback for
-  non-interactive contexts.</li>
-</ul>
-<h3 id="implementation-summary">Implementation summary<a class="headerlink" href="#implementation-summary" title="Permanent link">&para;</a></h3>
-<p>This plan has been implemented across six commits:</p>
+<h1 id="extending-occystrap">Extending occystrap<a class="headerlink" href="#extending-occystrap" title="Permanent link">&para;</a></h1>
+<p>How to add a filter, an input, an output, a command or a proxy route,
+and which existing class to copy for each. This page moved out of
+<code>AGENTS.md</code>, which is loaded into every session and so pays for each
+line on every task, whether or not the task extends anything.</p>
+<p>Read <a href="/components/occystrap/reading-guide/">reading-guide.md</a> first if you have not read
+the code before: it gives the order, this page gives the recipes. The
+contracts the recipes rest on are in <a href="/components/occystrap/pipeline/">pipeline.md</a>, and
+the invariants you must not break while following them stay in
+<code>AGENTS.md</code>.</p>
+<h2 id="adding-to-the-pipeline">Adding to the pipeline<a class="headerlink" href="#adding-to-the-pipeline" title="Permanent link">&para;</a></h2>
+<h3 id="adding-a-new-filter">Adding a New Filter<a class="headerlink" href="#adding-a-new-filter" title="Permanent link">&para;</a></h3>
 <ol>
-<li><strong>Logger initialization consistency</strong> (<code>e20ae2d</code>): Migrated all
-   modules to <code>shakenfist_utilities.logs.setup_console(__name__)</code>,
-   removed manual <code>setLevel()</code> calls, monkeypatched
-   <code>ConsoleLoggingHandler</code> to write to stderr.</li>
-<li><strong>Log level audit and with_fields() adoption</strong> (<code>bf0edc4</code>):
-   Downgraded ~60 <code>LOG.info()</code> calls to <code>LOG.debug()</code> across 13
-   files. Added <code>with_fields()</code> structured summaries to the four
-   main pipeline endpoints.</li>
-<li><strong>--verbose cleanup and --debug flag</strong> (<code>87dd747</code>): Scoped
-   <code>--verbose</code> to <code>occystrap.*</code> loggers only. Added <code>--debug</code> for
-   the full firehose including library output.</li>
-<li><strong>tqdm progress wrapper</strong> (<code>0656684</code>): Created
-   <code>occystrap/progress.py</code> with <code>LayerProgress</code> (tqdm in TTY,
-   periodic log in non-TTY) and <code>redirect_logging()</code>. Integrated
-   into registry download and upload paths.</li>
-<li><strong>Pre-commit enforcement</strong> (<code>6f77532</code>): Added
-   <code>tools/check-log-levels.sh</code> pre-commit hook enforcing max 10
-   <code>LOG.info()</code> calls per file.</li>
-<li><strong>Documentation updates</strong>: Updated README.md, AGENTS.md, and
-   ARCHITECTURE.md to reflect all changes.</li>
+<li>Create a new file in <code>occystrap/filters/</code> (e.g., <code>myfilter.py</code>)</li>
+<li>Subclass <code>ImageFilter</code> from <code>occystrap.filters.base</code></li>
+<li>Implement <code>process_image_element(element)</code> taking an <code>ImageElement</code></li>
+<li>Export from <code>occystrap/filters/__init__.py</code></li>
+<li>Register in <code>PipelineBuilder.build_filter()</code> in <code>occystrap/pipeline.py</code></li>
 </ol>
-<h3 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h3>
-<p>We should list obvious extensions, known issues, unrelated bugs
-we encountered, and anything else we should one day do but have
-chosen to defer to here so that we don't forget them.</p>
+<p>Template for a filter that modifies layers:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">occystrap</span><span class="w"> </span><span class="kn">import</span> <span class="n">constants</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">occystrap.filters.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">ImageFilter</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">MyFilter</span><span class="p">(</span><span class="n">ImageFilter</span><span class="p">):</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">wrapped_output</span><span class="p">,</span> <span class="n">option</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>                 <span class="n">temp_dir</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">diff_id_map</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">wrapped_output</span><span class="p">,</span> <span class="n">temp_dir</span><span class="o">=</span><span class="n">temp_dir</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>                         <span class="n">diff_id_map</span><span class="o">=</span><span class="n">diff_id_map</span><span class="p">)</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">option</span> <span class="o">=</span> <span class="n">option</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">process_image_element</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">element</span><span class="p">):</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>        <span class="k">if</span> <span class="n">element</span><span class="o">.</span><span class="n">element_type</span> <span class="o">==</span> <span class="n">constants</span><span class="o">.</span><span class="n">CONFIG_FILE</span><span class="p">:</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_buffer_config</span><span class="p">(</span><span class="n">element</span><span class="p">)</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>        <span class="k">elif</span> <span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">element_type</span> <span class="o">==</span> <span class="n">constants</span><span class="o">.</span><span class="n">IMAGE_LAYER</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>                <span class="ow">and</span> <span class="n">element</span><span class="o">.</span><span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">):</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>            <span class="c1"># Process the layer, return modified data and new name</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>            <span class="n">new_data</span><span class="p">,</span> <span class="n">new_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_process_layer</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_record_new_diff_id</span><span class="p">(</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>                <span class="n">new_name</span><span class="p">,</span> <span class="n">element</span><span class="o">.</span><span class="n">layer_index</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>                <span class="n">original_hex</span><span class="o">=</span><span class="n">element</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>            <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_wrapped</span><span class="o">.</span><span class="n">process_image_element</span><span class="p">(</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>                    <span class="n">constants</span><span class="o">.</span><span class="n">ImageElement</span><span class="p">(</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>                        <span class="n">element</span><span class="o">.</span><span class="n">element_type</span><span class="p">,</span> <span class="n">new_name</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>                        <span class="n">new_data</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>                        <span class="n">layer_index</span><span class="o">=</span><span class="n">element</span><span class="o">.</span><span class="n">layer_index</span><span class="p">))</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>            <span class="k">finally</span><span class="p">:</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>                <span class="c1"># Clean up temporary files</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>                <span class="k">pass</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>        <span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>            <span class="k">if</span> <span class="n">element</span><span class="o">.</span><span class="n">element_type</span> <span class="o">==</span> <span class="n">constants</span><span class="o">.</span><span class="n">IMAGE_LAYER</span><span class="p">:</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_skip_layer</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">layer_index</span><span class="p">)</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_wrapped</span><span class="o">.</span><span class="n">process_image_element</span><span class="p">(</span><span class="n">element</span><span class="p">)</span>
+</code></pre></div>
+<p>Content-modifying filters must accept <code>diff_id_map</code> and forward it to the
+base class. This enables cross-image diff_id tracking in proxy mode (see
+<code>_forward_buffered_config</code> in <code>filters/base.py</code>). The <code>original_hex</code>
+parameter to <code>_record_new_diff_id</code> records the <code>original -&gt; filtered</code>
+mapping. Register the <code>diff_id_map</code> kwarg in <code>PipelineBuilder.build_filter</code>.</p>
+<h3 id="adding-a-new-input-source">Adding a New Input Source<a class="headerlink" href="#adding-a-new-input-source" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Create a new file in <code>occystrap/inputs/</code></li>
+<li>Subclass <code>ImageInput</code> from <code>occystrap.inputs.base</code></li>
+<li>Implement <code>image</code>, <code>tag</code> properties and <code>fetch()</code> method</li>
+<li>Register in <code>PipelineBuilder.build_input()</code> in <code>occystrap/pipeline.py</code></li>
+</ol>
+<h3 id="multi-image-input-quay-pattern">Multi-Image Input (quay:// pattern)<a class="headerlink" href="#multi-image-input-quay-pattern" title="Permanent link">&para;</a></h3>
+<p>The <code>quay://</code> scheme is a <strong>multi-image resolver</strong>, not an <code>ImageInput</code>
+subclass. It resolves a single URI into a list of <code>(registry, image, tag)</code>
+tuples, then the command (<code>info</code> or <code>process</code>) loops over them, creating a
+standard <code>registry.Image</code> input for each. The <code>PipelineBuilder</code> has no
+knowledge of <code>quay://</code> — resolution happens before the pipeline is built.</p>
+<p>Key files:
+- <code>occystrap/quay.py</code> - <code>QuayClient</code> (API v1 wrapper) and <code>resolve_quay_uri()</code>
+- <code>occystrap/uri.py</code> - <code>parse_quay_uri()</code> and <code>quay</code> in <code>INPUT_SCHEMES</code>
+- <code>occystrap/main.py</code> - <code>_resolve_quay_images()</code>, <code>_info_multi()</code>,
+  <code>_process_multi()</code></p>
+<p>To add a similar multi-image scheme for another registry (e.g., Docker Hub,
+ghcr.io), follow the same pattern: add a client module, a URI parser, a
+resolver function, and detect the scheme in <code>_resolve_quay_images()</code> (or
+rename it to a more generic helper).</p>
+<h3 id="adding-a-new-output-writer">Adding a New Output Writer<a class="headerlink" href="#adding-a-new-output-writer" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Create a new file in <code>occystrap/outputs/</code></li>
+<li>Subclass <code>ImageOutput</code> from <code>occystrap.outputs.base</code></li>
+<li>Implement <code>fetch_callback()</code>, <code>process_image_element()</code>, <code>finalize()</code></li>
+<li>Optionally override <code>verify(full=False)</code> for post-write output verification.
+   Record expectations during <code>process_image_element()</code> and check them in
+   <code>verify()</code>. See <code>DirWriter</code> for a reference implementation.</li>
+<li>Register in <code>PipelineBuilder.build_output()</code> in <code>occystrap/pipeline.py</code></li>
+<li>Add the scheme to <code>OUTPUT_SCHEMES</code> in <code>occystrap/uri.py</code></li>
+</ol>
+<h2 id="which-class-to-copy">Which class to copy<a class="headerlink" href="#which-class-to-copy" title="Permanent link">&para;</a></h2>
+<p>For anything the pipeline already does once, copy the existing class
+rather than writing from the base class:</p>
 <ul>
-<li><strong>Integration test log capture</strong>: Assert that a standard pull
-  at INFO level produces fewer than N lines of output (deferred
-  as it requires functional test infrastructure).</li>
-<li><strong><code>with_fields()</code> enforcement</strong>: A grep-based pre-commit check
-  that warns if new log calls lack structured context (deferred
-  as the benefit is marginal given the log-level linting).</li>
-<li><strong>Unit tests for progress.py</strong>: The <code>LayerProgress</code> class and
-  <code>redirect_logging()</code> helper have no unit test coverage. Tests
-  should verify TTY vs non-TTY behavior, update intervals, and
-  context manager lifecycle.</li>
-<li><strong>Unit tests for --verbose/--debug flags</strong>: The CLI flag logic
-  in <code>main.py</code> that scopes logger levels has no test coverage.</li>
+<li><strong>Search for files in layers</strong>: Use <code>SearchFilter</code> as reference</li>
+<li><strong>Modify layer contents</strong>: Use <code>TimestampNormalizer</code> or <code>ExcludeFilter</code> as
+  reference (they rewrite tarballs)</li>
+<li><strong>Record layer metadata</strong>: Use <code>InspectFilter</code> as reference (accumulates
+  state across elements and writes output in <code>finalize()</code>)</li>
+<li><strong>Passthrough filter</strong>: Check element type, process if needed, always call
+  <code>self._wrapped.process_image_element()</code> to pass data through</li>
+<li><strong>Write to Docker daemon</strong>: Use <code>DockerWriter</code> as reference (builds tarball
+  in memory and posts via API)</li>
+<li><strong>Push to registry</strong>: Use <code>RegistryWriter</code> as reference (uploads blobs and
+  manifest via Docker Registry HTTP API V2)</li>
+<li><strong>Layer caching</strong>: Use <code>LayerCache</code> in <code>layer_cache.py</code> for cross-invocation
+  caching of processed layers. Integrated into <code>RegistryWriter</code> via
+  <code>fetch_callback</code> (skip cached layers) and <code>_compress_and_upload_layer</code>
+  (record new entries). Cache is filter-aware via <code>filters_hash</code>.</li>
+<li><strong>Handle layer compression</strong>: Use <code>compression.py</code> module for detecting and
+  handling gzip/zstd compressed layers. Media type constants are in <code>constants.py</code>.</li>
+<li><strong>Add new compression format</strong>: Extend <code>compression.py</code> with detection magic,
+  <code>StreamingDecompressor</code>/<code>StreamingCompressor</code> classes, and media type mapping</li>
+<li><strong>Access image metadata without downloading layers</strong>: Use
+  <code>get_manifest()</code> and <code>get_config()</code> on the input source. Registry inputs
+  provide both, docker/tarfile inputs provide config only, dockerpush provides
+  neither. See <code>_build_info()</code> in <code>main.py</code> for an example of handling all
+  cases gracefully.</li>
+<li><strong>Add a new metadata-only command</strong>: Follow the <code>info</code> command pattern --
+  take a <code>SOURCE</code> argument, use <code>PipelineBuilder.build_input()</code> to get an
+  input, call <code>get_manifest()</code>/<code>get_config()</code> for metadata, and use the
+  <code>-O</code>/<code>--output-format</code> global option for text/JSON output</li>
+<li><strong>Add a new validation command</strong>: Follow the <code>check</code> command pattern --
+  use <code>check.py</code> module with <code>CheckResults</code> accumulator for errors/warnings/
+  info, separate metadata checks (fast mode) from layer checks (full mode),
+  and exit non-zero on errors for CI integration</li>
+<li><strong>Add a new standalone command</strong>: Follow the <code>proxy</code> command pattern in
+  <code>main.py</code> (<code>proxy_cmd</code>) -- add a Click command that doesn't use the
+  standard <code>process</code> SOURCE/DESTINATION arguments. The proxy command builds
+  its own pipeline per received image using <code>PipelineBuilder</code> directly</li>
+<li><strong>Create a synthetic input</strong>: Follow <code>_ProxyInput</code> in <code>proxy.py</code> as a
+  reference for creating an <code>ImageInput</code> subclass that yields
+  <code>ImageElement</code>s from data already in memory or on disk (rather than
+  fetching from a remote source)</li>
 </ul>
-<h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
-<p><em>None tracked at this time.</em></p>
-<h3 id="back-brief">Back brief<a class="headerlink" href="#back-brief" title="Permanent link">&para;</a></h3>
-<p>Before executing any step of this plan, please back brief the
-operator as to your understanding of the plan and how the work
-you intend to do aligns with that plan.</p>
+<p>Proxy work has invariants of its own -- what must be mutated under
+<code>state.lock</code>, what the push path is allowed to trust, and which helper
+a new read path must go through. Those stay in <code>AGENTS.md</code> under
+<em>Common Tasks</em>, because getting one wrong is a defect rather than a
+style mismatch.</p>
 
 
 
@@ -16536,7 +15834,7 @@ you intend to do aligns with that plan.</p>
 
 
 <p class="md-content__report-issue">
-  <a href="https://github.com/shakenfist/shakenfist/issues/new?title=Docs%20issue%3A%20components/occystrap/plans/PLAN-structured-logging.md&body=%2A%2ASource%20file%3A%2A%2A%20%60components/occystrap/plans/PLAN-structured-logging.md%60%0A%2A%2APage%20URL%3A%2A%2A%20https%3A//shakenfist.com/components/occystrap/plans/PLAN-structured-logging/%0A%0A%2A%2ADescribe%20the%20issue%3A%2A%2A%0A&labels=documentation" target="_blank" rel="noopener">
+  <a href="https://github.com/shakenfist/shakenfist/issues/new?title=Docs%20issue%3A%20components/occystrap/extending.md&body=%2A%2ASource%20file%3A%2A%2A%20%60components/occystrap/extending.md%60%0A%2A%2APage%20URL%3A%2A%2A%20https%3A//shakenfist.com/components/occystrap/extending/%0A%0A%2A%2ADescribe%20the%20issue%3A%2A%2A%0A&labels=documentation" target="_blank" rel="noopener">
     📝 Report an issue with this page
   </a>
 </p>
@@ -16581,10 +15879,10 @@ you intend to do aligns with that plan.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "features": [], "search": "../../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": [], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

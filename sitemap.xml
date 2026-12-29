@@ -713,6 +713,10 @@
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/development/plans/PLAN-push-audit-everywhere/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/development/plans/PLAN-release-gating/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
@@ -865,6 +869,10 @@
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/reading-guide/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/rebase/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
@@ -902,6 +910,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/commentary/architectural-decisions/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/commentary/prototypes/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
@@ -1238,6 +1250,18 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-test-module-split-phase-01-guards/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-test-module-split/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-vmm-main-split/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
@@ -1705,6 +1729,10 @@
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/occystrap/extending/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/occystrap/installation/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
@@ -1718,6 +1746,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/occystrap/pipeline/</loc>
+         <lastmod>2026-12-29</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/occystrap/reading-guide/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
@@ -1737,78 +1769,6 @@
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-info-check/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-make-the-speed-phase-01-httpx/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-make-the-speed-phase-02-parallel-resolution/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-make-the-speed-phase-03-multi-image-concurrency/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-make-the-speed-phase-04-parallel-output-io/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-make-the-speed-phase-05-benchmarking/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-make-the-speed/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-post-write-verification-phase-01-framework/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-post-write-verification-phase-02-tar-docker/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-post-write-verification-phase-03-registry/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-post-write-verification-phase-04-docs-tests/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-post-write-verification/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-quay-label-search-phase-01-api-client/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-quay-label-search-phase-03-commands/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-quay-label-search-phase-04-tests-docs/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-quay-label-search-phase-05-since-filter/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-quay-label-search/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
@@ -1825,19 +1785,7 @@
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-registry-proxy/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/occystrap/plans/PLAN-static-registry/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-structured-logging/</loc>
-         <lastmod>2026-12-29</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-workflow-refactor/</loc>
          <lastmod>2026-12-29</lastmod>
     </url>
     <url>
