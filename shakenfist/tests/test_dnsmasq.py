@@ -10,6 +10,7 @@ from unittest import mock
 
 import psutil
 import testtools
+from shakenfist import constants
 from pydantic import AnyHttpUrl
 from pydantic import IPvAnyAddress
 from shakenfist.network import network
@@ -24,7 +25,14 @@ from shakenfist.util import network as util_network
 TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
-class DnsMasqTestCase(testtools.TestCase):
+class DnsMasqFixture(testtools.TestCase):
+    """The configuration every dnsmasq case needs, and no tests.
+
+    A case which needs this fixture subclasses it rather than
+    DnsMasqTestCase, because subclassing a case runs every test it
+    declares a second time and the unit suite has a cpu budget.
+    """
+
     def setUp(self):
         super().setUp()
 
@@ -49,6 +57,8 @@ class DnsMasqTestCase(testtools.TestCase):
         self.mock_config = self.config.start()
         self.addCleanup(self.config.stop)
 
+
+class DnsMasqTestCase(DnsMasqFixture):
     def test_init(self):
         self.mock_mariadb = MockMariaDB(self, node_count=4)
         self.mock_mariadb.setup()
@@ -1076,3 +1086,136 @@ class DnsMasqTestCase(testtools.TestCase):
         self.assertNotIn(
             'released a DHCP lease',
             [call[0][3] for call in mock_event.call_args_list])
+
+
+class DnsMasqConfigInjectionTestCase(DnsMasqFixture):
+    """A namespace or instance name cannot write dnsmasq directives.
+
+    Issue 5481. The create handler has refused an unsafe namespace name
+    since issue #4250, but a name which predates that guard was never
+    migrated nor re-checked, so these drive the render directly with the
+    names such a cluster still holds.
+    """
+
+    def test_a_conformant_namespace_name_is_rendered_unchanged(self):
+        # The floor the substitution must not move: every legal name,
+        # including the underscore CI itself uses, renders as itself.
+        for name in ('unittest', 'ci_namespace', 'a-b_C-9',
+                     'n' * constants.NAMESPACE_NAME_MAX_LENGTH):
+            self.assertEqual(
+                name, managedexecutable.namespace_safe_for_config(name))
+
+    def test_an_unsafe_namespace_name_is_substituted(self):
+        self.assertEqual(
+            'inject-log-queries',
+            managedexecutable.namespace_safe_for_config(
+                'inject\nlog-queries'))
+        self.assertEqual(
+            '-'.join(['a', 'b', 'c', 'd', 'e']),
+            managedexecutable.namespace_safe_for_config('a b,c/d#e'))
+
+    def test_substitution_cannot_collapse_two_names_into_one(self):
+        # Disallowed characters become a hyphen rather than being
+        # dropped, so two namespaces cannot end up sharing a rendered
+        # domain by deletion alone.
+        self.assertNotEqual(
+            managedexecutable.namespace_safe_for_config('a.b'),
+            managedexecutable.namespace_safe_for_config('ab'))
+
+    def test_a_long_namespace_name_is_truncated(self):
+        self.assertEqual(
+            constants.NAMESPACE_NAME_MAX_LENGTH,
+            len(managedexecutable.namespace_safe_for_config('n' * 500)))
+
+    def test_subst_dict_reports_the_substituted_namespace(self):
+        self.mock_mariadb = MockMariaDB(self, node_count=4)
+        self.mock_mariadb.setup()
+
+        network_uuid = str(uuid.uuid4())
+        self.mock_mariadb.create_network(
+            'bobnet', network_uuid, netblock='10.0.0.0/8',
+            namespace='bad\nlog-queries')
+        n = network.Network.from_db(network_uuid)
+        d = dnsmasq.DnsMasq.new(n, provide_dhcp=True, provide_nat=False,
+                                provide_dns=False)
+
+        self.assertEqual('bad-log-queries', d.subst_dict()['namespace'])
+        # The object still knows which namespace it belongs to: the
+        # substitution is for the template, not for the lookup key.
+        self.assertEqual('bad\nlog-queries', d.namespace)
+
+    @mock.patch('os.makedirs')
+    def test_make_config_with_an_unsafe_namespace_name(self, mock_makedir):
+        # The defect: a newline in the name made domain= the end of one
+        # directive and the start of another, so the rendered conf-file
+        # carried a directive nobody configured.
+        self.mock_mariadb = MockMariaDB(self, node_count=4)
+        self.mock_mariadb.setup()
+
+        network_uuid = str(uuid.uuid4())
+        self.mock_mariadb.create_network(
+            'bobnet', network_uuid, netblock='10.0.0.0/8',
+            namespace='bad\nlog-queries\nlog-dhcp')
+        n = network.Network.from_db(network_uuid)
+        d = dnsmasq.DnsMasq.new(n, provide_dhcp=True, provide_nat=False,
+                                provide_dns=False)
+        d._read_templates()
+
+        mock_open = mock.mock_open()
+        with mock.patch.object(builtins, 'open', new=mock_open):
+            d._make_config(just_this_path='config')
+
+        rendered = mock_open().write.call_args[0][0]
+        self.assertIn('domain=bad-log-queries-log-dhcp.shakenfist', rendered)
+        self.assertIn('local=/bad-log-queries-log-dhcp.shakenfist/', rendered)
+        self.assertIn(
+            'dhcp-option=15,bad-log-queries-log-dhcp.shakenfist', rendered)
+        for line in rendered.split('\n'):
+            self.assertNotIn(
+                line.strip(), ('log-queries', 'log-dhcp'),
+                'the rendered configuration carries an injected directive: '
+                '%s' % rendered)
+
+    @mock.patch('os.makedirs')
+    def test_make_dhcp_hosts_with_an_unsafe_instance_name(self, mock_makedir):
+        # An instance name has no published pattern at all, and reaches
+        # both hosts files. A record break in one is the same defect as
+        # a directive break in the conf-file, and the comma is the DHCP
+        # hosts file's own field separator.
+        self.mock_mariadb = MockMariaDB(self, node_count=4)
+        self.mock_mariadb.setup()
+
+        instance_uuid = str(uuid.uuid4())
+        network_uuid = str(uuid.uuid4())
+        iface_uuid = str(uuid.uuid4())
+
+        self.mock_mariadb.create_network(
+            'testing', network_uuid, netblock='127.0.0.0/8')
+        self.mock_mariadb.create_network_interface(
+            iface_uuid,
+            {
+                'network_uuid': network_uuid,
+                'address': '127.0.0.5',
+                'model': None,
+                'macaddress': '1a:91:64:d2:15:39',
+            },
+            instance_uuid=instance_uuid, order=0)
+        self.mock_mariadb.create_instance(
+            'inst1\n1a:91:64:d2:15:99,evil,127.0.0.99', instance_uuid)
+
+        n = network.Network.from_db(network_uuid)
+        d = dnsmasq.DnsMasq.new(n)
+        d._read_templates()
+
+        mock_open = mock.mock_open()
+        with mock.patch.object(builtins, 'open', new=mock_open):
+            d._make_config(just_this_path='hosts')
+
+        # One record for the one interface, whatever the name says.
+        mock_open().write.assert_called_with(
+            '\n'.join([
+                '',
+                '1a:91:64:d2:15:39,'
+                'inst11a:91:64:d2:15:99evil127.0.0.99,127.0.0.5',
+            ])
+        )

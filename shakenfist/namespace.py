@@ -1,4 +1,5 @@
 # Copyright 2019 Michael Still and contributors
+import re
 import secrets
 import string
 import time
@@ -11,6 +12,7 @@ from pydantic import SecretStr
 
 from shakenfist_utilities import logs  # noreorder
 
+from shakenfist import constants
 from shakenfist import exceptions
 from shakenfist import mapping_rule
 from shakenfist import mariadb
@@ -195,6 +197,22 @@ class Namespace(dbo):
         n = Namespace.from_db(name, suppress_failure_audit=True)
         if n:
             return n
+
+        # Checked here as well as in the create handler because a name
+        # is rendered into dnsmasq's configuration on a network node and
+        # the character set is what keeps it inert there (issue #4250).
+        # The handler guards the one route which creates a namespace
+        # today; this guards the writer, so a second route, a bootstrap
+        # path or a test cannot put a name in the database which the
+        # renderer then has to substitute (issue 5481). Deliberately
+        # after the lookup above: a namespace which already has such a
+        # name must still load, or it could never be deleted.
+        if not isinstance(name, str) or not re.fullmatch(
+                constants.NAMESPACE_NAME_PATTERN, name):
+            raise exceptions.InvalidNamespaceName(
+                'namespace names are at most %d characters from the set '
+                '[%s]' % (constants.NAMESPACE_NAME_MAX_LENGTH,
+                          constants.NAMESPACE_NAME_CHARACTERS))
 
         cls._db_create(name, {'uuid': name, 'version': cls.current_version})
         n = Namespace.from_db(name)

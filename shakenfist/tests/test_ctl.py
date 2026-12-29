@@ -1244,3 +1244,75 @@ class GatewayHealthCommandTestCase(base.ShakenFistTestCase):
 
         self.assertNotEqual(0, result.exit_code)
         mock_channel.return_value.close.assert_called_once()
+
+
+class NamespaceNameHealthCommandTestCase(base.ShakenFistTestCase):
+    """Tests for the namespace-name-health CLI command.
+
+    The report for namespace names which predate the create-time guard
+    and were never migrated (issue 5481).
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.verify_config_patcher = mock.patch(
+            'shakenfist.config.verify_config', mock.MagicMock())
+        cls.verify_config_patcher.start()
+
+        if 'shakenfist.client.ctl' in sys.modules:
+            del sys.modules['shakenfist.client.ctl']
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.verify_config_patcher.stop()
+
+    def setUp(self):
+        super().setUp()
+        self.runner = CliRunner()
+
+    def _namespaces(self, *names):
+        return [mock.MagicMock(uuid=name) for name in names]
+
+    @mock.patch('shakenfist.client.ctl.Namespaces')
+    def test_conformant_names_exit_zero(self, mock_namespaces):
+        from shakenfist.client.ctl import namespace_name_health
+
+        mock_namespaces.return_value = self._namespaces(
+            'system', 'ci_namespace', 'a-b')
+
+        result = self.runner.invoke(namespace_name_health, [])
+
+        self.assertEqual(0, result.exit_code)
+        self.assertIn('conformant', result.output)
+        # Only active namespaces: a deleted one holds no network, so
+        # nothing renders its name.
+        mock_namespaces.assert_called_once_with(filters=[], prefilter='active')
+
+    @mock.patch('shakenfist.client.ctl.Namespaces')
+    def test_an_unsafe_name_is_named_and_exits_nonzero(self, mock_namespaces):
+        from shakenfist.client.ctl import namespace_name_health
+
+        mock_namespaces.return_value = self._namespaces(
+            'system', 'legacy\nlog-queries')
+
+        result = self.runner.invoke(namespace_name_health, [])
+
+        self.assertNotEqual(0, result.exit_code)
+        # repr(), so the name cannot carry a terminal escape or break
+        # the report into two lines of its own.
+        self.assertIn("'legacy\\nlog-queries'", result.output)
+        self.assertNotIn("'system'", result.output)
+
+    @mock.patch('shakenfist.client.ctl.Namespaces')
+    def test_an_unavailable_database_is_not_an_all_clear(
+            self, mock_namespaces):
+        from shakenfist.client import ctl
+
+        mock_namespaces.side_effect = ctl.exceptions.DatabaseUnavailable(
+            'no tier')
+
+        result = self.runner.invoke(ctl.namespace_name_health, [])
+
+        self.assertNotEqual(0, result.exit_code)
+        self.assertIn('unavailable', result.output)
+        self.assertNotIn('conformant', result.output)

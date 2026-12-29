@@ -74,7 +74,7 @@
 17 17 shakenfist/deploy/shakenfist_ci/smoke_ci_tests/test_loki.py
 127 34 shakenfist/external_api/app.py
 54 28 shakenfist/external_api/artifact.py
-391 42 shakenfist/external_api/auth.py
+375 42 shakenfist/external_api/auth.py
 315 54 shakenfist/external_api/base.py
 21 21 shakenfist/external_api/blob.py
 237 32 shakenfist/external_api/instance.py

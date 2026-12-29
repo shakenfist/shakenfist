@@ -194,6 +194,17 @@ if ! python3 apivalidationrollbacktests.py --mode warn; then
     exit 1
 fi
 
+log "Rolling back further: set API_VALIDATION_MODE=off and restart sf-api"
+if ! sf_ctl_config set-config API_VALIDATION_MODE off; then
+    log "sf-ctl set-config failed"
+    exit 1
+fi
+restart_local_sf_api
+if ! python3 apivalidationrollbacktests.py --mode off; then
+    log "API validation off rollback assertions failed"
+    exit 1
+fi
+
 log "Rolling forward: unset API_VALIDATION_MODE and restart sf-api"
 if ! sf_ctl_config unset-config API_VALIDATION_MODE; then
     log "sf-ctl unset-config failed"

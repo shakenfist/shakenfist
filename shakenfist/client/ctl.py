@@ -3,6 +3,7 @@ import importlib
 import json
 import logging
 import os
+import re
 import sys
 import time
 import uuid as uuid_module
@@ -141,12 +142,14 @@ config = sf_config.config
 # because "operation" is also a loop variable in database_load(). Click
 # takes the group's CLI name from its own name=, so the alias is not
 # visible to anybody running sf-ctl.
+from shakenfist import constants                           # noqa
 from shakenfist import exceptions                          # noqa
 from shakenfist import mariadb                             # noqa
 from shakenfist.client.ctl_operations import operation as operation_group  # noqa
 from shakenfist.constants import EVENT_TYPE_AUDIT          # noqa
 from shakenfist.external_api import scopes as api_scopes   # noqa
 from shakenfist.namespace import Namespace                 # noqa
+from shakenfist.namespace import Namespaces                # noqa
 from shakenfist.namespace import usable_key_counts         # noqa
 from shakenfist.node import Node                           # noqa
 from shakenfist.schema.object_state import State           # noqa
@@ -621,6 +624,49 @@ def gateway_health(host: Optional[str], timeout: int) -> None:
     click.echo(f'gateway {host} is SERVING')
 
 
+@click.command(name='namespace-name-health')
+def namespace_name_health() -> None:
+    """Report namespaces whose name is not safe to render.
+
+    A namespace name is rendered into dnsmasq's configuration on the
+    network node, and the character set NAMESPACE_NAME_PATTERN declares
+    is what keeps it inert there. It has been refused on create since
+    issue #4250, but names created before that landed were never
+    re-checked, so this answers which of them a cluster still holds
+    (issue 5481).
+
+    Such a name is no longer an injection -- the renderer substitutes
+    every disallowed character -- so this is a report rather than an
+    alarm. What it is for is the migration the substitution cannot
+    perform: the name is the key every object the namespace owns is
+    filed under, so a cluster cannot safely rename it, and the remedy is
+    to move the workload into a conformant namespace and delete the old
+    one. Exits non-zero when any namespace needs that, so it can gate an
+    upgrade.
+
+    Names are printed with repr() because a name which can inject a
+    dnsmasq directive can inject a terminal escape sequence too.
+    """
+    try:
+        offenders = [
+            ns.uuid for ns in Namespaces(filters=[], prefilter='active')
+            if not re.fullmatch(constants.NAMESPACE_NAME_PATTERN, ns.uuid)]
+    except exceptions.DatabaseUnavailable as e:
+        raise click.ClickException(f'the database tier is unavailable: {e}')
+
+    if not offenders:
+        click.echo('every active namespace has a conformant name')
+        return
+
+    for name in sorted(offenders):
+        click.echo(f'{name!r}')
+    raise click.ClickException(
+        f'{len(offenders)} namespace(s) carry a name which is substituted '
+        'when it is rendered into a dnsmasq configuration. Move their '
+        'workload to a namespace named from the set '
+        f'[{constants.NAMESPACE_NAME_CHARACTERS}] and delete them.')
+
+
 @click.command(name='namespace-key-health')
 def namespace_key_health() -> None:
     """Report how many keys could authenticate, per namespace.
@@ -1028,5 +1074,6 @@ cli.add_command(return_node_to_service, name='clear-node-error')
 cli.add_command(stop)
 cli.add_command(gateway_health)
 cli.add_command(namespace_key_health)
+cli.add_command(namespace_name_health)
 cli.add_command(database_load)
 cli.add_command(operation_group)

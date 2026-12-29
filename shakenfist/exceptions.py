@@ -778,6 +778,10 @@ class NamespaceMissing(AuthException):
     ...
 
 
+class InvalidNamespaceName(AuthException):
+    ...
+
+
 # Utility exceptions
 class MissingNodeLockSocket(Exception):
     ...
