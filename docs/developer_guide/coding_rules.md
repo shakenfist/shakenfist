@@ -298,6 +298,21 @@ every healthy rule in the namespace, and made a successful delete report
 failure on the one call that would have cleaned it up. Ask what the caller will
 do with the answer before choosing.
 
+The network namespace cases are the same rule read from the other end, and
+they are where it is most tempting to get wrong. `ip netns exec` raises
+`ProcessExecutionError` with an exit code of its own
+(`util_network.NETNS_MISSING_EXIT_CODE`) when the namespace is absent, and
+`os.path.exists('/var/run/netns/<uuid>')` looks like it prevents that. It does
+not: the namespace can go away between the check and the exec, which is why
+`DnsMasq.remove_lease` guards the exception and `restart()`'s pre-check is not
+the pattern to copy (issue 4921). `NetworkPingEndpoint.get` is the same guard
+answering differently, as the paragraph above asks: a daemon tearing down a
+lease *tolerates* a vanished namespace and carries on, while an operator
+asking for a ping is *refused*, with a retryable 503, because an empty ping
+result is not an answer about the network (issue 5472). Either way the exit
+code is read rather than guessed at, so a command which failed inside a
+namespace which is there still raises.
+
 ## A cleanup step must not be abortable by its own instrumentation
 
 `psutil.Process.wait()` documents `NoSuchProcess` and `TimeoutExpired`, and

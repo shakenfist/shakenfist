@@ -62,6 +62,13 @@ CLUSTER_CI_IMAGE = 'sf://upload/system/debian'
 # look at the other.
 CLUSTER_HEADROOM_WAIT = 420
 
+# How long _test_ping() rides out the ping endpoint's 503 before failing
+# with it in hand. Why the endpoint answers one at all is under "The ping
+# endpoint's missing namespace" in docs/developer_guide/network_dispatcher.md.
+# Short, because the only thing being waited on is one node's own queue,
+# and a wait this does not clear is a network which is not coming up.
+NETWORK_PLUMBING_WAIT = 60
+
 # How often to re-read /admin/resources while waiting. The poll is
 # activity-coupled: it runs only while a create is being retried, so it
 # adds nothing to an idle cluster and adds load in proportion to how
@@ -2026,8 +2033,35 @@ class BaseTestCase(testtools.TestCase):
             'expected': expected
         })
 
+        # A 503 means the network node which answered has no namespace for
+        # this network yet, which is a wait rather than a verdict on the
+        # network: it is ridden out, and reported with the body in hand if
+        # the deadline passes. Every other status, including one a test
+        # means to assert, is left to the client to raise.
+        def _ping_once():
+            try:
+                return 200, self.system_client.ping(network_uuid, ip)
+            except apiclient.APIException as e:
+                if e.status_code != 503:
+                    raise
+                return 503, {'stdout': [], 'stderr': [str(e.text)]}
+
         packet_loss = None
-        output = self.system_client.ping(network_uuid, ip)
+        status, output = retries.retry_while_transient(
+            _ping_once, (503,), time.time() + NETWORK_PLUMBING_WAIT,
+            interval=5)
+        if status == 503:
+            self._emit_tracing_event({
+                'msg': 'Test ping never left the network node',
+                'network_uuid': network_uuid,
+                'output': output
+            })
+            self._log_netns()
+            self.fail(
+                'Ping test failed. The network node still had no namespace '
+                'for %s after %d seconds: %s'
+                % (network_uuid, NETWORK_PLUMBING_WAIT, output['stderr']))
+
         for line in output.get('stdout', []):
             m = packet_loss_re.match(line)
             if m:
