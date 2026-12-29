@@ -4,7 +4,7 @@
 #   - API reference docs exist: no
 #        - and link to OpenAPI docs: no
 #        - and include examples: no
-#   - Has complete CI coverage:
+#   - Has complete CI coverage: yes
 """Ask whether a set of requested shapes would fit the cluster now.
 
 A placement query is the scheduler's own answer to "could I create

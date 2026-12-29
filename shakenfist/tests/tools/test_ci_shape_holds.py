@@ -218,8 +218,8 @@ class HoldsSuiteHeadroomTestCase(HoldsSuiteSourceTestCase):
                     tree, helper))
                 if isinstance(handler, ast.ExceptHandler)]
             names = [
-                node.attr for node in caught
-                if isinstance(node, ast.Attribute)]
+                node.attr if isinstance(node, ast.Attribute)
+                else ast.dump(node) for node in caught]
             self.assertEqual(
                 ['InsufficientResourcesException'], names,
                 '%s waits out something other than a capacity refusal, or '

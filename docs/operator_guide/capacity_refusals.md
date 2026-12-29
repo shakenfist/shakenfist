@@ -437,17 +437,16 @@ A refused create which named a hold also carries `hold`, the uuid it named, and
 a refusal path releases or consumes a hold, so a caller which was refused does
 not need a second request to find out whether it still has its room.
 
-This applies to every refusal answered once the instance exists: the `507`s
-above, a `507` from the walk emptying, the `409` with
-`reason: node_not_a_candidate`, and the `409` for an unsatisfiable hard
-affinity, which carries no `reason` key because the constraint is in its
-sentence. That last one is not about the booked node at all -- the instance's
-own affinity emptied the walk -- but the room is booked after it exactly as it
-is after the others, and a client is not asked to know which refusals are the
-exceptions.
+The pair accompanies the capacity refusals (the `507`s above, including a `507`
+from the walk emptying), the `409` with `reason: node_not_a_candidate`, and the
+`409` for an unsatisfiable hard affinity, which carries no `reason` key because
+the constraint is in its sentence. That last one is not about the booked node at
+all -- the instance's own affinity emptied the walk -- but the room is booked
+after it exactly as it is after the others, and a client is not asked to know
+which refusals are the exceptions.
 
-It does not apply to the other `409` reasons, which are answered before the
-instance exists: `consumed` is precisely a hold which did not survive for this
+It is absent from every refusal carrying `consumed`, `displaced` or `too_small`,
+wherever on the path it is answered: those say the hold did not survive for this
 caller, and reporting it as retained would be untrue.
 
 **The fields appear only where the caller named a hold.** A create which

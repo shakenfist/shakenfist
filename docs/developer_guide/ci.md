@@ -1565,9 +1565,8 @@ rather than about the contract:
 - **Displacement.** A hold is displaced when the node it is booked on
   loses its capacity row and no surviving node has room for it, which
   the reconciler acts on in its five-minute pass. Taking a node out of
-  service and waiting out a reconcile period belongs in a soak. What
-  the suite does assert is that `displaced_holds` is published in the
-  shape a client parses.
+  service and waiting out a reconcile period belongs in a soak. The suite
+  does not read `displaced_holds` either.
 
 The `node_not_a_candidate` 409 is covered, and is the one case which
 needs a second hypervisor: it is produced by forcing a create onto a

@@ -50,9 +50,11 @@ right about a moment rather than about the cluster, exactly as it is
 for an instance create (issue 3907), so every request whose *success*
 is asserted waits it out for ``base.CLUSTER_HEADROOM_WAIT``.
 
-Requests whose *refusal* is asserted never retry. Retrying one risks
-retrying away the very refusal under test if the cluster frees up
-between attempts, which is backwards from what the test is proving.
+Refusals asserted through the claim and hold verbs never retry:
+retrying one risks retrying away the very refusal under test. The
+create refusals go through ``create_instance()``, which re-raises
+everything but a transient 507 at once, so the 409 under test is never
+waited out.
 
 What this file deliberately does not assert
 -------------------------------------------
@@ -69,9 +71,8 @@ What this file deliberately does not assert
   loses its capacity row and no surviving node has room for it, which
   the reconciler acts on in its five-minute pass. Taking a node out of
   service and waiting out a reconcile period belongs in a soak, not in
-  a suite every merge waits for. What is asserted here is that
-  ``displaced_holds`` is published in the shape a client parses, and
-  that a hold this file booked is not in it.
+  a suite every merge waits for. Nothing here reads ``displaced_holds``;
+  it is left to unit and live-MariaDB coverage.
 * **That the cluster's held counters moved by exactly the booking.**
   ``/admin/resources`` is one view shared by every test running
   concurrently on this cluster, so an exact delta would measure the
@@ -219,20 +220,18 @@ class HoldTestCase(base.BaseNamespacedTestCase):
         problems = []
         try:
             for claim_uuid in getattr(self, '_created_claims', []):
+                # One attempt per claim: a client which predates the verbs
+                # (AttributeError), a connection error or a timeout on one
+                # claim must not abandon the rest, nor skip the namespace
+                # delete below.
                 try:
                     self.system_client.delete_namespace_claim(
                         self.namespace, claim_uuid)
                 except apiclient.ResourceNotFoundException:
                     pass
-        except Exception as e:
-            # A client which predates the verbs (AttributeError), a
-            # connection error or a client-side timeout would otherwise
-            # escape this loop and skip the namespace delete below,
-            # leaking a namespace and its instances on a shared CI
-            # cluster -- a worse outcome than the leaked claim this
-            # method exists to prevent.
-            problems.append(
-                'the claim delete loop raised %s: %s' % (type(e).__name__, e))
+                except Exception as e:
+                    problems.append(
+                        'claim %s: %s: %s' % (claim_uuid, type(e).__name__, e))
         finally:
             super().tearDown()
 
