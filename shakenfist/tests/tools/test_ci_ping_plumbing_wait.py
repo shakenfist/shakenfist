@@ -26,7 +26,6 @@ as default arguments, so a test which wants the loop to run more than
 once without sleeping has to hand them in.
 """
 
-import importlib.util
 import logging
 import os
 import sys
