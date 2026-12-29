@@ -138,7 +138,10 @@ class RequestReplicationMixin:
 
     def _request_replication(self, transfers, cluster=None,
                              locations=None, free_disk=None, allow_excess=0,
-                             factor=2):
+                             factor=2, short_roster=None):
+        # short_roster, when given, is what the roster reads return instead
+        # of the in service nodes, to model a roster read which disagrees
+        # with the locations read.
         # cluster is (fqdn, mesh ip, in service) per node, because the
         # roster reads only see the nodes which are in service while
         # Node.from_db() sees them all -- which is the difference a copy on
@@ -149,6 +152,7 @@ class RequestReplicationMixin:
                   for fqdn, ip, in_service in cluster]
         by_fqdn = {n.fqdn: n for n in roster}
         in_service = [n for n in roster if n.in_service]
+        roster_read = in_service if short_roster is None else short_roster
         self.from_db_audit_flags = []
 
         def fake_from_db(fqdn, suppress_failure_audit=False):
@@ -160,9 +164,9 @@ class RequestReplicationMixin:
                 mock.patch('shakenfist.mariadb.get_blob_transfers_for_blob',
                            return_value=transfers), \
                 mock.patch('shakenfist.node.Nodes',
-                           return_value=in_service), \
+                           return_value=roster_read), \
                 mock.patch('shakenfist.blob.Nodes',
-                           return_value=in_service), \
+                           return_value=roster_read), \
                 mock.patch('shakenfist.blob.Node.from_db',
                            side_effect=fake_from_db), \
                 mock.patch('shakenfist.blob.nodes_by_free_disk_descending',
@@ -200,6 +204,17 @@ class RequestReplicationAccountingTestCase(
         # arrive still accounts for the node it is going to, so the blob is
         # not copied to a node which is already receiving it.
         nbo = self._request_replication([_fake_transfer('10.0.0.2')])
+        nbo.assert_not_called()
+
+    def test_a_roster_shorter_than_the_copies_gives_up(self):
+        # Two in-service copies against a roster read of one node, with a
+        # candidate available: == would fall through and enqueue a copy.
+        nodes = [('sf-1', '10.0.0.1', True), ('sf-2', '10.0.0.2', True),
+                 ('sf-3', '10.0.0.3', True)]
+        nbo = self._request_replication(
+            [], cluster=nodes, locations=['sf-1', 'sf-2'], factor=3,
+            free_disk=['sf-3'],
+            short_roster=[_fake_roster_node('sf-1', '10.0.0.1', True)])
         nbo.assert_not_called()
 
     def test_a_copy_on_a_node_which_has_left_is_not_a_replica(self):

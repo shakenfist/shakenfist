@@ -1103,9 +1103,11 @@ class Blob(dbowo):
             targets = (config.BLOB_REPLICATION_FACTOR + allow_excess -
                        replica_count - current_transfers)
 
-            # >=, not ==: a roster which read short leaves the counts above
-            # it, and falling through spends the pass on a candidate list the
-            # same read has emptied.
+            # Both sides resolve to ACTIVE_STATES, so on a consistent read
+            # the counts cannot exceed the roster. >= rather than == is for
+            # a roster read which truncated: give up for the pass rather than
+            # trust a length the locations read contradicts (issue 5411). The
+            # cluster daemon retries, so a false give-up costs one pass.
             if (replica_count + current_transfers) >= present_nodes_len:
                 self.log.debug('Run out of nodes to replicate to, giving up')
                 return
