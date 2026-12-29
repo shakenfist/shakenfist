@@ -970,8 +970,11 @@ given one with `KVM_SET_CPUID2` before anything else (`setup_cpuid` in
 until 6.12.112 backported validation of EFER against the guest's
 advertised capabilities; since then, omitting it fails every operation
 with `Error: Error(22)` and nothing more informative.
-`tools/ci/check-vcpu-cpuid.py` asserts in CI that each `create_vcpu` is
-followed by that call, because no pull-request job starts a guest.
+`tools/ci/check-vcpu-cpuid.py` asserts in CI that each function which
+calls `create_vcpu` itself calls `setup_cpuid` and then `set_sregs`. A
+call in another function does not count. The guard reads every `.rs`
+file in the VMM crate, needs no KVM and no build, and names the faulty
+line.
 
 What the vCPU is given is KVM's *supported* CPUID -- everything the host
 advertises -- rather than a hand-built subset. That is a deliberate
@@ -1055,13 +1058,15 @@ failure ever got, and a guest already waiting on a request would wait
 for ever.
 
 `tools/ci/check-run-guest.py` asserts in CI that every vCPU is entered
-through `run_guest`, for the same reason as the CPUID guard above: no
-pull-request job starts a guest, so a loop that went back to
-`vcpu.run()` would pass every check and show up only as a hang. It also
-asserts that `run_guest` still consults the recorded failure, since a
-passthrough of the same name satisfies every call site while reporting
-nothing. `tools/ci/test_check_run_guest.py` breaks each property in
-turn on a copy of the source and requires the guard to notice.
+through `run_guest`, and that each function which calls `create_vcpu`
+calls `run_guest` itself. It reads the whole VMM crate, as the CPUID
+guard above does. Guest tests are not enough here: a loop that went back
+to `vcpu.run()` works until a virtqueue cannot be read, so they can pass
+over it. The guard also asserts that `run_guest` still consults the
+recorded failure, since a passthrough of the same name satisfies every
+call site while reporting nothing. `tools/ci/test_check_run_guest.py`
+breaks each property in turn on a copy of the source and requires the
+guard to notice.
 
 Every way to reach this is an instar bug rather than anything a hostile
 image can ask for: the guest builds its own descriptor chains, and the

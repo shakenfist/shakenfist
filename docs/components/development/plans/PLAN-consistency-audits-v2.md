@@ -1144,15 +1144,17 @@ because the following statements will be true:
   audit named (2a-i-18, 2a-ii-14):
   - from `packaging.py`, the release-artifact exclusion model and the
     dependency criteria;
-  - from `ci_workflows.py`, fuzz reporting and review automation;
+  - ~~from `ci_workflows.py`, fuzz reporting and review automation;~~
+    Done in December 2026, with path filters, the merge queue and fork
+    lanes given modules of their own as well.
   - ~~from `plans.py`, the plan-structure parser, into `audit/text/`.~~
     Done in December 2026, with the module itself divided by criterion.
 
   Each split moves reviewed lines and stales their marks for no change
-  in behaviour, so the two remaining bullets are worth doing only
-  alongside a change that touches the module anyway. `plans.py` was
-  done on its own because it had grown past what a review session can
-  read.
+  in behaviour, so the remaining bullet is worth doing only alongside
+  a change that touches the module anyway. `plans.py` and
+  `ci_workflows.py` were done on their own because they had grown past
+  what a review session can read.
 
 * Automatic assignment or triage of audit issues.
 

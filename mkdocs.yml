@@ -136,6 +136,7 @@ nav:
             - Audits:
                 - "Audit: Agent instruction file naming": components/development/audits/llm-doc-naming.md
                 - "Audit: AGENTS.md / ARCHITECTURE.md structure": components/development/audits/llm-doc-structure.md
+                - "Audit: Audit range template": components/development/audits/audit-range-template.md
                 - "Audit: audit scope against the organisation": components/development/audits/scope-coverage.md
                 - "Audit: Bypass actor identity": components/development/audits/bypass-actor-identity.md
                 - "Audit: CI review automation and developer automation": components/development/audits/ci-review-automation.md

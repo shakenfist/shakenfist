@@ -506,11 +506,13 @@ Handle manifest lists/indices:
 ### Phase 6: Push audit
 
 Run [PUSH-AUDIT.md](https://github.com/shakenfist/occystrap/blob/develop/PUSH-AUDIT.md)
-over the accumulated diff of phases 1 to 5 against `develop`, not over
-the last phase alone: what the phases did to each other is the point,
-and an njs handler written in phase 2 against a directory layout phase
-5 then changed for multi-arch is exactly the shape a per-phase audit
-misses.
+over what phases 1 to 5 landed, taken together, not the last phase
+alone: what the phases did to each other is the point, and an njs
+handler written in phase 2 against a directory layout phase 5 then
+changed for multi-arch is exactly the shape a per-phase audit misses.
+Read it from the recorded landings, either one pass per landing with
+the findings pooled or as the union of their diffs, never as one span
+from the first landing to the last.
 
 Each phase records what put it on `develop` as a `Merged:` line in its
 own section above, as it lands, because once they have all merged a

@@ -117,14 +117,16 @@ backing-chain code is one the issue did not name.
 
 ### What makes this more than moving text
 
-1. **Two CI guards go quiet when code leaves the file.**
+1. **Three checks go quiet when code leaves the file.**
    `check-vcpu-cpuid.py` and `check-run-guest.py` read one file. With
    `run_rebase_guest` removed from a copy of `main.rs`, both still
    exit 0 and merely report 16 where they had reported 17. Given only
    the two helper functions, `check-vcpu-cpuid.py` passes with
    "all 0 vCPU(s)". Every subcommand that moved out would lose the
-   guard without a failure.
-2. **52 mutation cases name the file.** `tools/mutate-differencing.sh`,
+   guard without a failure. The third is a unit test,
+   `every_path_shaped_key_is_classified` in `fetch/scope.rs`, which
+   scans `main.rs` for `-o` keys that name a path.
+2. **58 mutation cases name the file.** `tools/mutate-differencing.sh`,
    `tools/mutate/output-integrity.sh` and `tools/mutate/image-lock.sh`
    pin literals in it. This half fails loudly: `--check-patterns` runs
    as a pre-commit hook and in CI. The two under `tools/mutate/` also
@@ -213,7 +215,7 @@ and `bench`, whose tests are about as long as their code.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Guards and move checker | PLAN-vmm-main-split-phase-01-guards.md | Not started | |
+| 1. Guards and move checker | [PLAN-vmm-main-split-phase-01-guards.md](/components/instar/plans/PLAN-vmm-main-split-phase-01-guards/) | In progress | |
 | 2. Guest VM and serial | PLAN-vmm-main-split-phase-02-guest-vm.md | Not started | |
 | 3. Sizes and outputs | PLAN-vmm-main-split-phase-03-outputs.md | Not started | |
 | 4. Chain, info probe and inputs | PLAN-vmm-main-split-phase-04-chain.md | Not started | |
@@ -230,13 +232,16 @@ again later.
 
 ### Phase 1: Guards and move checker
 
-Plan at high effort. No Rust moves in this phase.
+Plan at high effort. No Rust moves in this phase, though one test
+changes.
 
 - Make both guards read every `.rs` file under `src/vmm/src/`. The
   helper must be defined exactly once in the crate, call sites are
   checked in every file, and complaints name the file. Finding no vCPU
   at all becomes a failure in both.
-- Extend their mutation tests, which share
+- Make `every_path_shaped_key_is_classified` scan the whole crate,
+  except the file that defines it.
+- Extend the guards' mutation tests, which share
   `tools/ci/vmm_source_guard.py`, with the case that motivates this: an
   unguarded vCPU in a second file is reported.
 - Write `tools/ci/check-moved-items.py`, which compares the crate at
@@ -244,7 +249,8 @@ Plan at high effort. No Rust moves in this phase.
   attributes and comments, are the same collection. It ignores only
   what the rules above allow to change, and lists every item it had to
   normalise. Its own tests must show it catching a changed literal, a
-  dropped comment, a dropped attribute and a missing item.
+  dropped comment, a dropped attribute and a missing item. It is run
+  by hand on each move, and phase 9 deletes it.
 
 ### Phase 2: Guest VM and serial
 
@@ -252,7 +258,7 @@ Plan at high effort. `guest_vm.rs` and `serial.rs`, with the guest
 exception, input length and debug buffer tests. `ACTIVE_MMIO_BASE`
 becomes private to `guest_vm.rs` behind its accessor; the direct reads
 change to calls, which is the one deliberate code edit here and has its
-own commit. Five mutation cases sit in `SerialDecoder`.
+own commit. At least five mutation cases sit in `SerialDecoder`.
 
 ### Phase 3: Sizes and outputs
 
@@ -266,7 +272,8 @@ Plan at high effort. `chain_discovery.rs`, `chain_devices.rs`,
 `image_input.rs`, and the answer to open question 3. This is the
 security-sensitive phase: the code decides which host paths an image
 may cause to be opened. `PathOrigin` arguments must arrive unchanged,
-and `layout_descriptor_extents` alone carries ten mutation cases.
+and `layout_descriptor_extents` alone carries at least ten mutation
+cases.
 
 ### Phase 5: CLI and in-place subcommands
 
@@ -282,8 +289,8 @@ and `bench`.
 ### Phase 7: Writing subcommands
 
 Plan at high effort. `copy`, `create`, `convert` and `dd`, with open
-question 2. `run_convert` and `execute_convert` carry ten mutation
-cases between them. The file holding `execute_convert` is likely to
+question 2. `run_convert` and `execute_convert` carry at least ten
+mutation cases between them. The file holding `execute_convert` is likely to
 exceed 1,500 lines because of that one function; if it does, its
 baseline entry says so. At the end `main.rs` has no entry in
 `tools/source-size-baseline`.
@@ -309,20 +316,22 @@ check fails on it; this phase takes the rest.
 Runs `PUSH-AUDIT.md` over the union of the recorded ranges. The
 questions specific to this plan are whether any item's behaviour
 changed, whether visibility is wider than its callers need, and whether
-any tool still reads `main.rs` for something that has left it.
+any tool still reads `main.rs` for something that has left it. The
+pull request that closes the plan deletes `check-moved-items.py`,
+`moved_items_rust.py` and `test_check_moved_items.py`.
 
 ### How a phase is verified
 
 | Check | What it shows |
 |-------|---------------|
-| `tools/ci/check-moved-items.py` | Every item arrived, unaltered |
+| `tools/ci/check-moved-items.py` | Every item arrived, unaltered. Where each went, what became more visible and new module docs are printed for the reviewer to judge |
 | `make instar`, `make lint`, `make test-rust` | It compiles and the unit tests pass, with the same set of test names as before |
 | `instar --help` and each subcommand's `--help` | Byte-identical before and after |
 | `--check-patterns` on the mutation harnesses | Every case still lands |
-| Both guards | The vCPU and run-loop counts are the same before and after |
+| Both vCPU guards | The vCPU and run-loop counts are the same before and after |
 | The pull request's integration jobs | Guests still start and the qemu-img comparisons still hold |
 
-<!-- shared-block: plan-push-audit-phase v5 -->
+<!-- shared-block: plan-push-audit-phase v6 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -335,12 +344,15 @@ copy lives in shakenfist/development at
   `Superseded` and does not carry the phase is not reopened to
   acquire one, and a plan that has the phase runs it even if it
   reaches `Complete` before the phase does.
-- That phase audits the accumulated diff of every phase in the plan
-  against the default branch, not the diff of the last phase alone.
-  Auditing one phase at a time would miss what the phases did to
-  each other -- the duplicated helper that only exists once phases
-  three and six have both landed, the doc page that phase two made
-  wrong and phase five never revisited.
+- That phase audits what every phase of the plan landed, taken
+  together, not the last phase alone. Read it from the recorded
+  landings, either in one pass per landing with the findings pooled,
+  or as the union of the landings' diffs. Never read it as one span
+  from the first landing to the last, which also holds unrelated
+  work. Auditing one phase at a time without pooling would miss what
+  the phases did to each other -- the duplicated helper that only
+  exists once phases three and six have both landed, the doc page
+  that phase two made wrong and phase five never revisited.
 - Once the plan's phases have merged, a diff against the default
   branch is empty and would read as a clean audit. The range is not
   reliably derivable after the fact either: unrelated work lands on
@@ -604,7 +616,7 @@ codebase, can be planned at medium effort.
 
 ### Step-level guidance
 
-<!-- shared-block: subagent-step-guidance v1 -->
+<!-- shared-block: subagent-step-guidance v2 -->
 Sub-agent step guidance (shared block; do not edit -- the
 canonical copy lives in shakenfist/development at
 `templates/shared-blocks/subagent-step-guidance.md`):
@@ -644,6 +656,14 @@ the implementing agent does not repeat it. Instead of "add storage
 functions for the new object", name the functions to add, the file
 they belong in, the existing equivalent to mirror (with line
 numbers), and any registration the change also needs.
+
+A brief written to prevent a failure can reintroduce it. Before
+writing a verification step, name each file it tests and say why
+that file is quiet when the work did nothing. A file whose bytes
+the run itself changes, because it carries a timestamp or the very
+data the run bumps, can never report "nothing moved" as a whole
+file, so it belongs in a did-anything-change test only if the
+brief says which part of it is excluded.
 
 The better the brief, the lower the effort level needed and the
 lighter the model that can succeed.

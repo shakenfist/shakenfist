@@ -91,15 +91,22 @@ the state this convention exists to end. A caller stub with one
 per-adopter line (`pr-review-publish.yml`'s `workflows:`) is a hybrid:
 copies are not byte-identical, so the right measure is a criterion
 comparing everything outside that line and the comment above it, as
-above; until one exists its README says so. A third shape exists for a
-template that ships no document: a criterion comparing inside
-delimited shared-wording regions. It is weaker than both, because it
-says nothing about text no block covers;
-`templates/merge-process/README.md` describes it, and the criterion
-`merge-process` enforces it in every repository that has ever taken a
-pull request from a fork. Where none has, that README is the whole of
-the answer for the copy its maintainer writes anyway, because the
-criterion reports `not_applicable` rather than comparing it.
+above; until one exists its README says so.
+
+A third shape catches drift only inside delimited shared-wording
+regions in each adopter's own file, which a criterion compares. It is
+weaker than the two comparisons above, because it says nothing about
+text no block covers. It has two members.
+`templates/merge-process/` ships no document: the criterion
+`merge-process` enforces its blocks in every repository that has ever
+taken a pull request from a fork. Where none has, that README is the
+whole of the answer for the copy its maintainer writes anyway, because
+the criterion reports `not_applicable` rather than comparing it.
+`templates/push-audit/` ships skeletons, which an adopter starts from
+and nothing compares with the result: the `push-audit` criterion
+compares only the blocks. By contrast, the scripts in
+`templates/source-size-ratchet/` and `templates/audit-range/` are
+compared byte for byte.
 
 ## How the convention is held
 

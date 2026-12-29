@@ -612,7 +612,9 @@ more than one module lives in `audit/text/`. That is also how a family
 too long to review in one file is divided: the plan criteria are several
 modules, and share the index reader in `audit/text/plan_index.py` and
 the containment rules in `audit/plan_files.py` rather than importing
-from each other.
+from each other. `audit/text/` also holds reading split out of a check
+module for size alone: `audit/text/fork_jobs.py` has the one consumer,
+`fork_lanes.py`.
 
 **`scripts/audit-check.py` is a shim at its old path.** The workflows,
 `README.md` and these documents name it by path, so it keeps the path,
