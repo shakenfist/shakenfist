@@ -82,7 +82,10 @@ CAPABILITY_TOKENS = ('claim-shape-holds', 'placement-query')
 # headroom wait rather than a number of its own: two independent 420s
 # which have to stay equal are coupled by nothing but a comment, and a
 # comment does not fail when one of them moves.
-WAITING_HELPERS = ('_create_claim', '_book_holds')
+WAITING_HELPERS = {
+    '_create_claim': ['APIException'],
+    '_book_holds': ['InsufficientResourcesException'],
+}
 
 
 class HoldsSuiteSourceTestCase(base.ShakenFistTestCase):
@@ -167,7 +170,8 @@ class HoldsSuiteDispatchTestCase(HoldsSuiteSourceTestCase):
             'The shape holds suite calls _request_url(), so some request in '
             'it reaches past the client verbs it is meant to defend.')
 
-    def test_the_capability_tokens_are_spelled_as_the_server_spells_them(self):
+    def test_the_suite_names_each_capability_token(self):
+        """Only that the suite spells each token, not that the server does."""
         literals = {
             node.value for node in ast.walk(self._tree())
             if isinstance(node, ast.Constant) and isinstance(node.value, str)}
@@ -204,12 +208,15 @@ class HoldsSuiteHeadroomTestCase(HoldsSuiteSourceTestCase):
                 'cluster or carries a poll interval of its own.' % helper)
 
     def test_the_waiting_helpers_only_wait_out_a_capacity_refusal(self):
-        """Only a 507 is waited out, and nothing else.
+        """Only a transient refusal is waited out, and nothing else.
 
         A booking can also be refused 409 (the claim is no longer
-        active) and 404, neither of which a wait clears. A helper which
-        caught the family rather than the capacity exception would turn
-        a clear failure into a seven minute one.
+        active) and 404, neither of which a wait clears. Booking waits
+        out the capacity exception alone. A claim create also answers
+        503 before the first reconcile pass, so it catches the family
+        but re-raises any status outside CLAIM_TRANSIENT_STATUSES;
+        a helper which swallowed the rest would turn a clear failure
+        into a seven minute one.
         """
         tree = self._tree()
         for helper in WAITING_HELPERS:
@@ -221,6 +228,12 @@ class HoldsSuiteHeadroomTestCase(HoldsSuiteSourceTestCase):
                 node.attr if isinstance(node, ast.Attribute)
                 else ast.dump(node) for node in caught]
             self.assertEqual(
-                ['InsufficientResourcesException'], names,
+                WAITING_HELPERS[helper], names,
                 '%s waits out something other than a capacity refusal, or '
                 'waits out nothing: it catches %s.' % (helper, names))
+        self.assertIn(
+            'CLAIM_TRANSIENT_STATUSES',
+            {n.id for n in ast.walk(self._function(tree, '_create_claim'))
+             if isinstance(n, ast.Name)},
+            '_create_claim() catches the whole API exception family but '
+            'does not filter it by CLAIM_TRANSIENT_STATUSES.')

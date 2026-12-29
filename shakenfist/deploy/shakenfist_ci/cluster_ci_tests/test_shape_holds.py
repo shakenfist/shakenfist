@@ -126,6 +126,10 @@ CLAIM_HEADROOM_MULTIPLE = 2
 # number, as test_namespace_claims.py's.
 CLAIM_EXPIRY_SECONDS = 3600
 
+# What a claim create answers while the cluster cannot yet promise the
+# room: 507 for a full cluster, 503 for accounting not yet started.
+CLAIM_TRANSIENT_STATUSES = (503, 507)
+
 # A shape no cluster can host, for the dry run's refusal. Absurd by
 # design rather than derived from the cluster's real totals: it is
 # refused at cpu_max_per_instance, which is a property of the largest
@@ -206,6 +210,10 @@ class HoldTestCase(base.BaseNamespacedTestCase):
     def setUp(self):
         super().setUp()
         self._created_claims = []
+        self.assertTrue(
+            self.system_client.check_capability(HOLDS_CAPABILITY),
+            'This cluster does not advertise %s, so the shape hold verbs '
+            'this suite exercises are not there' % HOLDS_CAPABILITY)
 
     def tearDown(self):
         # Claims are removed here rather than through addCleanup(),
@@ -251,7 +259,10 @@ class HoldTestCase(base.BaseNamespacedTestCase):
         cluster_capacity singleton, so it needs free cluster capacity at
         that instant -- capacity this file never reserved. A 507 here is
         the moment rather than the cluster, so it is waited out; see the
-        module docstring.
+        module docstring. So is a 503, which a claim create answers for
+        'no_cluster_capacity' until the first reconcile pass has made
+        the cluster_capacity singleton -- the window a freshly deployed
+        cluster is in when this suite starts.
         """
         deadline = time.time() + base.CLUSTER_HEADROOM_WAIT
         while True:
@@ -263,7 +274,9 @@ class HoldTestCase(base.BaseNamespacedTestCase):
                     limit_disk_gb=INSTANCE_DISK_GB * multiple,
                     expires_in_seconds=CLAIM_EXPIRY_SECONDS)
                 break
-            except apiclient.InsufficientResourcesException as e:
+            except apiclient.APIException as e:
+                if e.status_code not in CLAIM_TRANSIENT_STATUSES:
+                    raise
                 if time.time() > deadline:
                     self.fail(
                         'The cluster could not promise a claim of %d cpus, '

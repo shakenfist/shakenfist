@@ -947,10 +947,10 @@ def _hold_refusal(reason, hold=None):
     ``hold`` names the booking the request asked for, where the refusal
     is one the caller can tie back to it, and a refusal which names it
     also says it was retained -- see _retained_hold_fields(). It is left
-    off the refusals answered before the instance exists: a booking
-    another create has already consumed is precisely one which did not
-    survive for this caller, so reporting it as retained there would be
-    the one case where the field is untrue.
+    off the consumed, displaced and too_small tokens wherever they are
+    answered, including the late consumed refusal after the instance
+    exists: those say the booking did not survive for this caller, so
+    reporting it as retained would be untrue.
 
     The body is a superset of sf_api.error()'s own shape -- 'error' and
     'status', plus the token in 'reason' -- for the reason

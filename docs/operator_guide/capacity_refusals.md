@@ -449,6 +449,10 @@ It is absent from every refusal carrying `consumed`, `displaced` or `too_small`,
 wherever on the path it is answered: those say the hold did not survive for this
 caller, and reporting it as retained would be untrue.
 
+The one exception to "every `507`" is the pair of `507`s the admission guard
+answers for a create pinned to a hold's node (`capacity_guard` and
+`capacity_held`): they carry neither the pair nor a `reason` today.
+
 **The fields appear only where the caller named a hold.** A create which
 named nothing can still consume a hold: the placement walk resolves whichever
 of the namespace's holds fits best, and the request handler is never told that
