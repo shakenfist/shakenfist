@@ -167,6 +167,15 @@ REASON_CONSUMED = 'consumed'
 REASON_TOO_SMALL = 'too_small'
 REASON_NODE_NOT_A_CANDIDATE = 'node_not_a_candidate'
 
+# The pair a refusal carries when the booking it names outlived the
+# request: the uuid asked for, and the word that it still stands. They
+# travel together and are read as a pair here, because a client which
+# got one without the other could not tell "retained" from "released".
+# Only the refusals answered once the instance exists carry them -- a
+# booking already consumed by someone else is the documented exception,
+# and this file asserts both sides of that split.
+RETAINED_HOLD_FIELDS = ('hold', 'hold_retained')
+
 # What a booking which cannot be found is answered with, wherever that is
 # answered -- the release route and a create which names one. A hold has
 # no name, so a reference which is not a uuid reads the same way, and the
@@ -560,12 +569,30 @@ class TestShapeHolds(HoldTestCase):
                 'A create naming a consumed hold was refused with %s, which '
                 'does not say the booking is already spent'
                 % json.dumps(body, sort_keys=True, default=str))
-            self.assertTrue(
-                (body or {}).get('hold_retained'),
-                'A refused create released or failed to report retaining '
-                'hold %s: %s'
-                % (hold['uuid'], json.dumps(body, sort_keys=True,
-                                            default=str)))
+            # The retained-hold fields are absent here, where the
+            # node_not_a_candidate refusal below carries them. A booking
+            # another create has already consumed is precisely the one
+            # which did not survive for this caller, so naming it as
+            # retained would be the single case where that field lies --
+            # see "The retained hold fields" in
+            # docs/operator_guide/capacity_refusals.md. Both keys are
+            # asserted because they travel as a pair.
+            for field in RETAINED_HOLD_FIELDS:
+                self.assertNotIn(
+                    field, body or {},
+                    'A refusal which cannot honestly say the booking was '
+                    'kept for this caller published %s anyway: %s'
+                    % (field, json.dumps(body, sort_keys=True, default=str)))
+
+        # What that refusal does not say, the booking itself does, and
+        # this is the assertion the missing field would have been making:
+        # being refused neither released the booking nor took it off the
+        # instance which is using it.
+        self.assertEqual(
+            inst['uuid'], self._hold(claim, hold['uuid'])['instance_uuid'],
+            'A second create, refused for naming a booking instance %s '
+            'already consumes, released that booking or moved it to '
+            'another instance' % inst['uuid'])
 
         # Deleting the held instance returns its room to the hold rather
         # than to the cluster, so a delete-and-recreate does not lose the

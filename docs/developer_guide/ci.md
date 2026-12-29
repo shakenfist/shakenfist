@@ -1545,6 +1545,12 @@ names it was written against: a verb renamed next door is an
 `AttributeError` rather than an answer, and the cluster lanes are
 skipped on `pull_request`.
 
+For the same reason, where that file asserts the shape of a refusal
+body the unit suite pins the same shape. The duplication is what makes
+an expectation written against the wrong contract fail on the pull
+request rather than in a merge group, where the cluster lanes first run
+it.
+
 Two parts of that surface are deliberately left to unit and
 live-MariaDB coverage, for reasons that are about the shared cluster
 rather than about the contract:
