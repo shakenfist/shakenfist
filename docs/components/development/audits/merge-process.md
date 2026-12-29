@@ -93,7 +93,7 @@ Thirteen blocks are required:
 | `merge-process-state-file-setup` | Copying the review state template into the worktree, and keeping it unstaged |
 | `merge-process-wave0-tooling` | Why the deterministic Wave 0 tools run first, and that they come from the base branch |
 | `merge-process-scanner-self-match` | Why a branch that edits the scanners' own documentation trips them, and what to do |
-| `merge-process-injection-brief` | The brief for the prompt-injection review: the question asked and where to look |
+| `merge-process-injection-brief` | The brief for the prompt-injection review: where the range comes from, the question asked, and where to look |
 | `merge-process-injection-reporting` | How that review reports, and the reviewer's own exposure to the diff |
 | `merge-process-triage` | The classes findings are sorted into, and the action for each |
 | `merge-process-followup-plan-sections` | The sections a follow-up plan carries |

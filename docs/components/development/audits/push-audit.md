@@ -76,6 +76,15 @@ nobody could check. Only the file that would be audited counts: a
 readable `PUSH-AUDIT.md` is audited even beside an unreadable legacy
 `PUSH-TEMPLATE.md`, which is still flagged as a legacy name.
 
+A repository writing its first runbook starts from a skeleton in
+[`templates/push-audit/`](https://github.com/shakenfist/development/tree/main/templates/push-audit),
+whose
+[README](https://github.com/shakenfist/development/blob/main/templates/push-audit/README.md)
+says which to pick and how to fill it in. Each skeleton holds every
+block required above, and a test here keeps those copies current.
+This criterion does not read the skeletons, and compares nothing
+outside the blocks in an adopted copy.
+
 ### Why the reference is checked
 
 Checking only the file's contents is how the runbook went untriggered.

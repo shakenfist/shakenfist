@@ -1516,7 +1516,9 @@ Before any step runs, the management session puts these to Michael:
   defect, and the branch they are canonical on is `main`. The
   prompt-injection brief keeps `git diff develop...HEAD`, because a
   placeholder inside a command that gets pasted is a worse trap. The
-  management session made that split, not 2b.
+  management session made that split, not 2b. (`audit-range-rule`
+  later reversed it: see the versions section of
+  `templates/shared-blocks/README.md`.)
 - 2c's `README.md` bullet is two lines where its neighbours are
   three. `README_MAX_LINES` in `scripts/audit/checks/docs_content.py`
   is 150 and the file is now exactly at it, so a fuller bullet failed

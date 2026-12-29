@@ -150,7 +150,8 @@ Further than it looks, and not far enough.
   429-433), which is wrong for anyone else.
 - **Fleet code that would misfire elsewhere is small but real.**
   `AUDITED_CALLEE_PREFIXES` treats any `shakenfist/` reusable
-  workflow as audited (`scripts/audit/checks/ci_workflows.py:674`),
+  workflow as audited (`ci_workflows.py:674` when surveyed; now
+  `merge_queue.py`),
   and `ScopeCoverage.applies()` gates on the bare name `development`
   (`github_config.py:992-1003`) before listing `repo.org`
   (lines 1046-1049). Both belong to checks this plan classifies as
@@ -205,8 +206,8 @@ Five checks reach the branch-rules endpoint: `MergeQueueConfig`
 `BypassActorIdentity` once its environment is confirmed absent
 (588-589) and `MovingRefSourceProtection` (820), all four through
 `branch_rules()` (47-65), and a second copy of the same read in
-`merge_queue_is_serial()` (`ci_workflows.py:889-926`) for
-`merge-group-cancellation`. Each raises `ToolFailure` on the 403.
+`merge_queue_is_serial()` (`ci_workflows.py:889-926` when surveyed;
+now `merge_queue.py`) for `merge-group-cancellation`. Each raises `ToolFailure` on the 403.
 `GithubSecurity` raises one for the `null`
 (`github_config.py:233-236`). Of those, only `merge-queue-config` and
 `github-security` are generic under the classification below; the
@@ -1289,7 +1290,7 @@ chosen to defer to here, so that we do not forget them.
   file against the adopting organisation's listing, in the runner
   repository, so a new repository there is decided rather than
   invisible.
-* `merge_queue_is_serial()` (`scripts/audit/checks/ci_workflows.py`)
+* `merge_queue_is_serial()` (`scripts/audit/checks/merge_queue.py`)
   reads the branch rules a second way rather than through
   `branch_rules()`. Harmless while `merge-group-cancellation` is
   fleet-only; route it through the one helper if that ever changes.
@@ -1390,16 +1391,16 @@ reasoning for each is in the row.
 | runners | cloud-runner-size | fleet-only | the fleet's runner labels |
 | distros | eol-distro | generic | the end-of-life table is about distributions, not the fleet |
 | distros | eol-producers | fleet-only | measures the fleet's runner-label producers |
-| ci_workflows | ci-review-automation | fleet-only | requires `shakenfist/actions` review workflows |
+| ci_review_automation | ci-review-automation | fleet-only | requires `shakenfist/actions` review workflows |
 | ci_workflows | workflow-permissions | generic | |
 | ci_workflows | pre-commit-config | generic | |
 | ci_workflows | devpi-fallback | fleet-only | the fleet's devpi cache |
 | ci_workflows | devpi-stale-ip | fleet-only | the fleet's devpi cache |
-| ci_workflows | expensive-lane-path-filter | fleet-only | "expensive" is the fleet's `vm` runner pool |
-| ci_workflows | review-scope-ci | fleet-only | this repository's review tracking |
-| ci_workflows | merge-group-cancellation | fleet-only | **boundary**: its cost model is the fleet's shared runner pool, and it treats any `shakenfist/` callee as audited |
+| ci_lane_filters | expensive-lane-path-filter | fleet-only | "expensive" is the fleet's `vm` runner pool |
+| ci_lane_filters | review-scope-ci | fleet-only | this repository's review tracking |
+| merge_queue | merge-group-cancellation | fleet-only | **boundary**: its cost model is the fleet's shared runner pool, and it treats any `shakenfist/` callee as audited |
 | ci_workflows | secret-scanning-ci | generic | |
-| ci_workflows | fuzz-nightly-reporting | generic | |
+| fuzz_nightly | fuzz-nightly-reporting | generic | |
 | ci_workflows | scheduled-workflow-health | generic | |
 | ci_workflows | reusable-workflow-secrets | generic | |
 | ci_workflows | pre-commit-node-version | generic | |
