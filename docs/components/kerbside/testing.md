@@ -521,10 +521,9 @@ a dispatched run never attaches to the pull request's checks.
 when a sentence in `docs/use-cases/` or the Use Cases table in
 `docs/index.md` claims the Kerbside-to-hypervisor leg is TLS'd or
 certificate-pinned without naming the condition that makes it so.
-Five consecutive phases of
-[PLAN-use-case-docs.md](/components/kerbside/plans/PLAN-use-case-docs/) overstated that
-leg and three were caught by review rather than by writing, so the
-check exists to trip on the sixth.
+Five consecutive phases of the use-case documentation work
+overstated that leg and three were caught by review rather than by
+writing, so the check exists to trip on the sixth.
 
 **It is its own job, and that is the point.** `sanity_checks` is
 gated on `check_paths`, whose filter excludes `docs/**`, so a
@@ -559,6 +558,18 @@ is what proves that file -- it breaks the guard once per rule and
 asserts the suite notices each one, so a vocabulary change is only
 covered once a mutation for it fails without the test. Four of its
 mutations exist because a run reported them uncaught.
+
+**Its coverage is deliberately partial, and an audit that raises
+that is answered rather than acted on.** Most of the `ASSERTS`
+vocabulary, the `PIN` regex, table-row grouping and fenced-block
+skipping have no mutation of their own; several are exercised
+incidentally by the unit tests' fixture text. The rule above is
+disclosed and unenforced on purpose, because the coupling between
+the guard and the mutator is what makes drift loud:
+`apply_mutation()` exits when its search string is not found
+exactly once, so a rule edited without its mutation fails the next
+run rather than passing quietly. A standing issue against a tool
+working as designed is the only thing filing it would buy.
 
 **It is a manual proof and no CI lane runs it**, which matters
 because the point of the section above is that a claim of

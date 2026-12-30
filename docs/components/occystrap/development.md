@@ -226,6 +226,11 @@ lane is deliberately not filtered.
 
 ### Fork pull requests
 
+[MERGE-TEMPLATE.md](https://github.com/shakenfist/occystrap/blob/develop/MERGE-TEMPLATE.md) is the process for reviewing
+and merging one, and its Step 7 is what this section is read for. The
+posture below says what approving a fork's run releases; that step says
+what to read first.
+
 This repository's posture is **approval**: every run from an external
 contributor waits for a maintainer to release it, and that one gate
 stands in front of all of the jobs rather than a guard sitting inside
@@ -300,6 +305,20 @@ was trusted -- history cannot be rewritten to unpublish it. A recurring
 false positive (a documentation placeholder, a test fixture) is
 allowlisted by adding a `.gitleaks.toml` keyed on the text; there is no
 such file yet, because there has been nothing to forgive.
+
+### Unicode control characters and fork pull request scanning
+
+`tools/check-bidi.sh` looks for bidi override and isolate controls
+(Trojan Source, CVE-2021-42574) and zero-width characters. With no
+arguments it scans every tracked file; given file names it scans only
+those. It exits 0 when clean, 1 when it finds a codepoint, and 2 when a
+file could not be read, which is not the same as clean.
+
+`tools/wave0-scan.sh REF` is the operator-run first pass over a fork
+branch described in [MERGE-TEMPLATE.md](https://github.com/shakenfist/occystrap/blob/develop/MERGE-TEMPLATE.md).
+It runs from the base branch's copy of every tool, never from CI, and
+uses `check-bidi.sh` over the changed files. `check-bidi.sh` has no CI
+caller today; it exists for the fork-review path.
 
 ### Agent context lint
 

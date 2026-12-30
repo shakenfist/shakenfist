@@ -467,7 +467,8 @@ copy lives in shakenfist/development at
 
   Phase 5 can start.
 
-- **`PLAN-use-case-docs.md`** (Complete) set the page format,
+- **[`PLAN-use-case-docs.md`](https://github.com/shakenfist/kerbside/blob/e68f403aefa0aa0d4a8ce714f806db7d77fb7442/docs/plans/PLAN-use-case-docs.md)** (Complete, retired) set the
+  page format,
   the planned-row index convention, and the backend-TLS claim
   guard this plan reuses.
 - **[`PLAN-demo-install.md`](https://github.com/shakenfist/kerbside/blob/b3a1a5a4272398f45e27b86c1586d221c92b90b5/docs/plans/PLAN-demo-install.md)** (Complete) owns `installation.md`'s

@@ -30,6 +30,19 @@ apply it:
 * where the URL is on mach33labs.com and the site has a sheet for this
   repository, it is that sheet and not the home page or another page.
 
+A repository that is part of another project links that project's
+sheet. `kerbside-client` is the Python client for `kerbside`,
+documented and supported with it rather than as a project of its own,
+so mach33labs.com has no sheet for the client and is not going to have
+one. Without being told, the rule reads the server project's sheet as
+another project's page and asks for a client sheet that would 404.
+Which sheet covers a repository is its `mach33labs_sheet` entry in
+`REPO_OVERRIDES` in `scripts/audit/repo.py`, and it replaces the
+repository's own name everywhere the rule above says "this
+repository": the covering sheet is what passes, the sitemap is asked
+about the covering project, and a sheet named for the repository
+itself fails like any other project's.
+
 ### GitHub Website field (`mach33labs-homepage`)
 
 The repository's `homepage`, which GitHub shows as its Website, is set
@@ -79,7 +92,10 @@ time: there is no public Website field for a reader to follow.
   project site is trusted to link back because it is in the set, and a
   sheet that is in the sitemap is trusted to exist.
 * A URL that is another project's sheet fails: it names which project it
-  is for, so no fetch is needed to decide it.
+  is for, so no fetch is needed to decide it. Which project covers a
+  repository is read from `REPO_OVERRIDES` and never from the site, so
+  a sheet that starts covering a second repository is recorded here by
+  hand.
 * Other manifests (`package.json`, a Dockerfile's `LABEL`s, a
   `setup.cfg`) are not read.
 * The links in a README, and whether the project site's footer still
