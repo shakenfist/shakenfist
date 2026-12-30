@@ -75,11 +75,16 @@ What the numbers mean:
   explained -- so the count of node-samples which fell back to cpu_hard_max
   is a deliverable of this report, not a diagnostic aside. A run which is
   entirely fallback says something about that question by itself.
-* **Committed memory** is derived, because the payload publishes no such
-  field: ram_available is ram_max minus memory_total_instance_actual, so
-  ram_max minus ram_available is what the instances actually hold. A node
-  publishing no ram_max has no memory ledger at all and is counted, not
-  divided by.
+* **Committed memory** is max(ram_measured, ram_committed), the same
+  charge and for the same reason as committed vCPU, against a ledger which
+  is the capacity row's ram_limit_mb where the row exists and ram_max
+  where it does not. A series banked before the server published those
+  fields falls back to deriving commitment as ram_max minus ram_available,
+  which is what this tool did for every sample until issue 5473: that
+  derivation is only correct while no capacity row bounds ram_available,
+  and once one does it recovers the node's memory reservation plus its
+  bookings as though they were instance memory. A node publishing no
+  ledger at all is counted, not divided by.
 * **Ledger unreadable is not idle.** A failed capacity read makes every
   cpu_committed zero and every cpu_committed_row_present false at once, which
   from the payload alone looks exactly like a cluster doing nothing. The
@@ -457,14 +462,48 @@ class NodeSample:
         row_present = payload.get('cpu_committed_row_present')
         self.row_present = row_present if isinstance(row_present, bool) else None
 
+        # The memory ledger reads exactly as the cpu one above: the
+        # capacity row's own ram_limit_mb where the row exists, the live
+        # ram_max derivation where it does not. The two are different
+        # quantities -- ram_limit_mb is ram_max less the node's memory
+        # reservation -- so the fallback is flagged rather than equated.
+        ram_limit = numeric(payload.get('ram_limit_mb'))
         ram_max = numeric(payload.get('ram_max'))
-        ram_available = numeric(payload.get('ram_available'))
-        if ram_max and ram_max > 0 and ram_available is not None:
+        if ram_limit is not None:
+            self.memory_ledger_mb = ram_limit
+            self.memory_ledger_from_fallback = False
+        elif ram_max and ram_max > 0:
             self.memory_ledger_mb = ram_max
-            self.committed_memory_mb = ram_max - ram_available
+            self.memory_ledger_from_fallback = True
         else:
             self.memory_ledger_mb = None
+            self.memory_ledger_from_fallback = False
+
+        # Committed memory is max(measurement, ledger), the charge
+        # admission applies, for the same reason committed vCPU is. A
+        # series banked before those fields existed has neither, and falls
+        # back to deriving commitment from the headroom -- which is wrong
+        # by the node's reservation plus its bookings whenever the ledger
+        # is the binding term in ram_available, so it is used only when
+        # there is nothing better to read.
+        ram_measured = numeric(payload.get('ram_measured'))
+        ram_committed = numeric(payload.get('ram_committed'))
+        if ram_measured is not None or ram_committed is not None:
+            self.committed_memory_mb = max(
+                ram_measured or 0.0, ram_committed or 0.0)
+        else:
+            ram_available = numeric(payload.get('ram_available'))
+            if ram_max and ram_max > 0 and ram_available is not None:
+                self.committed_memory_mb = ram_max - ram_available
+            else:
+                self.committed_memory_mb = None
+        # Paired or absent, never one of the two: cluster_cpu_fraction
+        # explains what an unpaired node does to a fraction.
+        if self.memory_ledger_mb is None:
             self.committed_memory_mb = None
+        elif self.committed_memory_mb is None:
+            self.memory_ledger_mb = None
+            self.memory_ledger_from_fallback = False
 
     @property
     def cpu_fraction(self):
@@ -1468,9 +1507,11 @@ def ledger_provenance_record(series):
     because they are a failed capacity read wearing the fallback's clothes,
     and the reconciliation must read the second figure alone.
 
-    The memory-ledger count rides along here rather than in the per-node
-    block it is printed beside, because it is the same kind of fact about
-    the same node-samples: how many of them had no ledger to divide by.
+    The memory-ledger counts ride along here rather than in the per-node
+    block they are printed beside, because they are the same kind of fact
+    about the same node-samples: how many of them had no ledger to divide
+    by, and how many were divided by the live ram_max derivation instead
+    of the capacity row's own ram_limit_mb.
     """
     record = collections.OrderedDict([
         ('node_samples_with_row', 0),
@@ -1479,6 +1520,7 @@ def ledger_provenance_record(series):
         ('node_samples_without_ledger', 0),
         ('node_samples_total', 0),
         ('node_samples_without_memory_ledger', 0),
+        ('node_samples_memory_fallback', 0),
     ])
     for sample in series.samples:
         unreadable = sample.ledger_unreadable
@@ -1494,6 +1536,8 @@ def ledger_provenance_record(series):
                 record['node_samples_with_row'] += 1
             if node.memory_ledger_mb is None:
                 record['node_samples_without_memory_ledger'] += 1
+            elif node.memory_ledger_from_fallback:
+                record['node_samples_memory_fallback'] += 1
     record['node_samples_total'] = (
         record['node_samples_with_row'] + record['node_samples_fallback']
         + record['node_samples_fallback_unreadable']
@@ -1506,8 +1550,11 @@ def cluster_record(series):
 
     The CPU figures are computed over the usable samples only: a sample
     whose capacity read failed publishes zero committed vCPU on every node
-    at once, which averages in as an idle cluster. Memory comes from node
-    metrics and is unaffected, so it is computed over every sample.
+    at once, which averages in as an idle cluster. Memory is computed over
+    every sample because it degrades rather than collapsing: a failed
+    capacity read leaves ram_measured standing, so committed memory falls
+    back to the measurement and the ledger to ram_max, both of which the
+    provenance record counts.
     """
     usable = series.usable_cpu_samples
     cpu = [s.cluster_committed_cpu for s in usable]
@@ -2293,9 +2340,17 @@ def print_per_node_tables(record):
     no_memory_ledger = record['ledger_provenance'][
         'node_samples_without_memory_ledger']
     if no_memory_ledger:
-        print('  %d node-samples published no ram_max and therefore have no'
-              % no_memory_ledger)
-        print('  memory ledger. They are counted here and divided by nowhere.')
+        print('  %d node-%s published neither ram_limit_mb nor ram_max and so'
+              % (no_memory_ledger, plural(no_memory_ledger, 'sample')))
+        print('  have no memory ledger. They are counted here and divided by')
+        print('  nowhere.')
+    memory_fallback = record['ledger_provenance']['node_samples_memory_fallback']
+    if memory_fallback:
+        print('  %d node-%s had no ram_limit_mb and %s divided by ram_max,'
+              % (memory_fallback, plural(memory_fallback, 'sample'),
+                 'was' if memory_fallback == 1 else 'were'))
+        print('  which is the same ceiling without the node reservation taken')
+        print('  off, so those fractions read slightly low.')
 
 
 def print_absences(record):

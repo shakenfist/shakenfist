@@ -82,9 +82,18 @@ report = _load_report()
 
 def node_payload(cpu_measured=4, cpu_committed=6, cpu_limit=10,
                  cpu_hard_max=12, ram_max=32000, ram_available=24000,
+                 ram_measured=6000, ram_committed=8000, ram_limit_mb=29952,
                  row_present=True):
-    """One node's slice of a /admin/resources per_node payload."""
-    return {
+    """One node's slice of a /admin/resources per_node payload.
+
+    ``None`` for one of the three memory ledger fields leaves it out of
+    the payload altogether, which is what a series banked before the
+    server published it looks like, and what a node with no capacity row
+    sends for ``ram_limit_mb``. The default ``ram_limit_mb`` is
+    ``ram_max`` less the ``memory_reserved_mb`` below, as the
+    reconciler's own derivation makes it.
+    """
+    payload = {
         'cpu_max_per_instance': 4,
         'cpu_schedulable': 8,
         'cpu_committed_row_present': row_present,
@@ -104,6 +113,12 @@ def node_payload(cpu_measured=4, cpu_committed=6, cpu_limit=10,
         'instances_total': 2,
         'instances_active': 1,
     }
+    for key, value in (('ram_measured', ram_measured),
+                       ('ram_committed', ram_committed),
+                       ('ram_limit_mb', ram_limit_mb)):
+        if value is not None:
+            payload[key] = value
+    return payload
 
 
 def roster_entry(uuid, fqdn, is_hypervisor=True):
@@ -490,22 +505,27 @@ class LedgerUnreadableTestCase(HeadroomReportTestCase):
             'exists to prevent.')
 
     def test_memory_survives_a_ledger_unreadable_sample(self):
-        """Memory comes from node metrics, not the capacity row.
+        """Memory degrades on a failed capacity read; it does not collapse.
 
-        Excluding an unreadable sample from the memory figures too would
-        throw away data which was never in doubt.
+        An unreadable capacity row takes ram_committed and ram_limit_mb
+        with it, but ram_measured and ram_max are node metrics and stand.
+        Committed memory therefore falls back to the measurement and the
+        ledger to ram_max, both counted in the provenance record.
+        Excluding the sample instead would throw away the half of the
+        figure which was never in doubt.
         """
         path = self._series([
             sample({NODE_ONE: node_payload(
                 cpu_limit=None, row_present=False,
-                ram_max=32000, ram_available=24000)}),
+                ram_max=32000, ram_available=24000,
+                ram_committed=0, ram_limit_mb=None)}),
         ])
         code, output = self._run('--series', path)
         self.assertEqual(0, code)
         self.assertIn(
             'committed memory (MB) 1', output,
             'The memory figures were discarded along with the CPU ones for a '
-            'ledger-unreadable sample, but ram_max and ram_available come '
+            'ledger-unreadable sample, but ram_measured and ram_max come '
             'from node metrics and are unaffected by a capacity read.')
 
 
@@ -629,33 +649,94 @@ class CapacityDegradedTestCase(HeadroomReportTestCase):
 
 
 class MemoryTestCase(HeadroomReportTestCase):
-    def test_committed_memory_is_derived_from_the_published_fields(self):
-        """There is no committed-memory field, so it is ram_max - ram_available."""
+    def test_committed_memory_is_the_published_charge(self):
+        """Committed memory is max(ram_measured, ram_committed).
+
+        That is the charge admission applies, exactly as committed vCPU
+        is max(cpu_measured, cpu_committed), and it is read from the two
+        published fields rather than derived.
+        """
         path = self._series([
-            sample({NODE_ONE: node_payload(ram_max=32000, ram_available=24000)}),
+            sample({NODE_ONE: node_payload(
+                ram_measured=6000, ram_committed=9000)}),
+        ])
+        code, output = self._run('--series', path)
+        self.assertEqual(0, code)
+        self.assertIn(
+            '9000.0', output,
+            'Committed memory should be the larger of ram_measured and '
+            'ram_committed (9000), as committed vCPU is. Reading the '
+            'measurement alone reads a node whose ledger is full but whose '
+            'instances are still booting as idle.')
+
+    def test_the_memory_ledger_is_the_capacity_rows_own_limit(self):
+        """The ledger is ram_limit_mb, not ram_max (issue 5473).
+
+        ram_max is the KSM overcommit ceiling and carries no reservation
+        term; ram_limit_mb is what the admission guard refuses against.
+        Dividing by the wrong one understates the fraction by the node's
+        reservation, which is the whole reason the field is published.
+        """
+        path = self._series([
+            sample({NODE_ONE: node_payload(
+                ram_measured=0, ram_committed=14976, ram_max=32000,
+                ram_limit_mb=29952)}),
+        ])
+        code, output = self._run('--series', path)
+        self.assertEqual(0, code)
+        self.assertIn(
+            '0.500', output,
+            'Committed memory of 14976 against a published ram_limit_mb of '
+            '29952 is exactly half the ledger. A different fraction means '
+            'the report divided by ram_max instead, which is the ceiling '
+            'before the node reservation comes off it.')
+        self.assertNotIn(
+            'divided by ram_max', output,
+            'A node which published ram_limit_mb was counted as a fallback.')
+
+    def test_a_payload_without_the_ledger_fields_falls_back_and_says_so(self):
+        """An old series is still readable, and is flagged as derived.
+
+        Before the server published ram_measured, ram_committed and
+        ram_limit_mb the only available figure was ram_max minus
+        ram_available. The harvest reads ninety days of banked bundles,
+        so that path stays -- but it is wrong by the node's reservation
+        plus its bookings whenever a capacity row bounds ram_available,
+        so a reader has to be told which figure they are looking at.
+        """
+        path = self._series([
+            sample({NODE_ONE: node_payload(
+                ram_max=32000, ram_available=24000, ram_measured=None,
+                ram_committed=None, ram_limit_mb=None)}),
         ])
         code, output = self._run('--series', path)
         self.assertEqual(0, code)
         self.assertIn(
             '8000.0', output,
-            'Committed memory should be ram_max minus ram_available '
-            '(32000 - 24000). A different figure means the derivation '
-            'changed and the memory dimension no longer measures what the '
-            'instances actually hold.')
+            'A payload carrying neither ram_measured nor ram_committed '
+            'should still report committed memory as ram_max minus '
+            'ram_available (32000 - 24000), or ninety days of banked '
+            'bundles become unreadable.')
+        self.assertIn(
+            'divided by ram_max', output,
+            'A node-sample divided by ram_max rather than by the capacity '
+            "row's own limit was not reported as a fallback, so a derived "
+            'fraction is indistinguishable from a published one.')
 
     def test_a_node_with_no_memory_ledger_is_counted_not_divided_by(self):
-        """ram_max of zero is a node with no memory ledger, not a crash."""
+        """No ram_limit_mb and no ram_max is no ledger, not a crash."""
         path = self._series([
-            sample({NODE_ONE: node_payload(ram_max=0, ram_available=0),
+            sample({NODE_ONE: node_payload(
+                ram_max=0, ram_available=0, ram_limit_mb=None),
                     NODE_TWO: node_payload(ram_max=32000, ram_available=16000)}),
         ])
         code, output = self._run('--series', path)
         self.assertEqual(
-            0, code, 'A node publishing ram_max of zero made the report fail, '
-                     'which is a division by zero that should have been '
-                     'counted instead.')
+            0, code, 'A node publishing no memory ledger at all made the '
+                     'report fail, which is a division by zero that should '
+                     'have been counted instead.')
         self.assertIn(
-            'node-samples published no ram_max', output,
+            'published neither ram_limit_mb nor ram_max', output,
             'A node with no memory ledger was dropped silently rather than '
             'counted, so the memory figures would cover fewer nodes than '
             'they appear to.')
@@ -2167,16 +2248,20 @@ class SummaryRecordTestCase(HeadroomReportTestCase):
             records.append(sample({
                 NODE_ONE: node_payload(
                     cpu_measured=i, cpu_committed=i + 1, cpu_limit=10 + (i % 3),
-                    ram_available=24000 - 500 * i),
+                    ram_available=24000 - 500 * i,
+                    ram_committed=8000 + 500 * i),
                 NODE_TWO: node_payload(
                     cpu_measured=2, cpu_committed=0, cpu_limit=None,
-                    cpu_hard_max=6, ram_max=16000, ram_available=8000),
+                    cpu_hard_max=6, ram_max=16000, ram_available=8000,
+                    ram_limit_mb=13952),
             }, nodes=roster, sampled_at=1756000000.0 + 15 * i))
         records.append(sample({
             NODE_ONE: node_payload(cpu_measured=0, cpu_committed=0,
-                                   cpu_limit=None, row_present=False),
+                                   cpu_limit=None, row_present=False,
+                                   ram_committed=0, ram_limit_mb=None),
             NODE_TWO: node_payload(cpu_measured=0, cpu_committed=0,
-                                   cpu_limit=None, row_present=False),
+                                   cpu_limit=None, row_present=False,
+                                   ram_committed=0, ram_limit_mb=None),
         }, nodes=roster, sampled_at=1756000200.0))
         records.append({'sampled_at': 1756000215.0, 'error': 'HTTP 503'})
         return self._series(records)
