@@ -13764,6 +13764,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#namespace-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Namespace names
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#capacity-and-scheduling" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16132,6 +16143,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#namespace-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Namespace names
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#capacity-and-scheduling" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16688,6 +16710,18 @@ scopes</a>.</p>
 namespace and exits non-zero when <code>system</code> has none. It reads the database
 rather than the API, because the condition it reports is one that takes the
 API away.</p>
+<h3 id="namespace-names">Namespace names<a class="headerlink" href="#namespace-names" title="Permanent link">&para;</a></h3>
+<p>A namespace name is now restricted to at most 63 characters of <code>a-z</code>,
+<code>A-Z</code>, <code>0-9</code>, hyphen and underscore, because every network in the
+namespace renders it into that network's dnsmasq configuration on the
+network node. A name outside that set is refused on create, and where one
+already exists it is substituted character by character at the point it is
+rendered — which changes the DNS domain that namespace's guests are handed,
+and nothing else. <code>sf-ctl namespace-name-health</code> reports which active
+namespaces have such a name. Nothing can rename them for you: the name is
+the key every object in the namespace is filed under, so the remedy is to
+move the workload into a conformant namespace and delete the old one. See
+<a href="/operator_guide/authentication/">namespace names</a>.</p>
 <h3 id="capacity-and-scheduling">Capacity and scheduling<a class="headerlink" href="#capacity-and-scheduling" title="Permanent link">&para;</a></h3>
 <p><strong>Per-node reservations.</strong> Every node reserves RAM, CPU and disk for the
 operating system and host services, through <code>NODE_RAM_RESERVATION_GB</code>
