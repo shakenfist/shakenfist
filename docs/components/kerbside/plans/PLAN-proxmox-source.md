@@ -25,7 +25,7 @@ master plan on 2026-09-24 when phase 2 was planned. The two
 questions that could have invalidated the design had by then
 been answered by measurement. Promotion brings the mandatory
 push-audit phase with it, the same promotion
-PLAN-use-case-docs.md went through on 2026-09-18; see
+[PLAN-use-case-docs.md](https://github.com/shakenfist/kerbside/blob/e68f403aefa0aa0d4a8ce714f806db7d77fb7442/docs/plans/PLAN-use-case-docs.md) went through on 2026-09-18; see
 *Execution*.
 
 ## Mission
@@ -46,8 +46,8 @@ Out of scope: PVE's VNC consoles, PVE clustering (a
 single-node source is enough to prove the model), direct
 (unbrokered) `.vv` files for Proxmox consoles, for the reason
 given under *What the measurements settled*. The Proxmox
-use-case page was first left to PLAN-use-case-docs.md's
-table; that plan closed leaving it here, as phase 6.
+use-case page was first left to
+[PLAN-use-case-docs.md](https://github.com/shakenfist/kerbside/blob/e68f403aefa0aa0d4a8ce714f806db7d77fb7442/docs/plans/PLAN-use-case-docs.md)'s table; that plan closed leaving it here, as phase 6.
 
 ## Why this is not another `ovirt.py`
 
@@ -488,7 +488,8 @@ and cited from phase 2's *Outcome*.
   work also proposes the Proxmox CI lane that phase 5 builds,
   in the merge tier. The cloud lanes have since left the merge
   queue, and phase 5 decides the lane's tier.
-- **PLAN-use-case-docs.md** — holds the deferred Proxmox
+- **[PLAN-use-case-docs.md](https://github.com/shakenfist/kerbside/blob/e68f403aefa0aa0d4a8ce714f806db7d77fb7442/docs/plans/PLAN-use-case-docs.md)** (retired) — holds the
+  deferred Proxmox
   page; phase 6 is what unblocks that row.
 - **[`PLAN-host-subject.md`](https://github.com/shakenfist/kerbside/blob/cc17cc987f28855bc56700f64e46bdc92f6b1f3c/docs/plans/PLAN-host-subject.md)** — the precedent for a ryll change
   adopted by kerbside, and the origin of the pinning this

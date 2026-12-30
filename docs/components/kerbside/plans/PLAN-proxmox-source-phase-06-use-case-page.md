@@ -6,8 +6,7 @@ master plan first, and the
 [phase 4](/components/kerbside/plans/PLAN-proxmox-source-phase-04-source-driver/) and
 [phase 5](/components/kerbside/plans/PLAN-proxmox-source-phase-05-ci-lane/) plans, whose
 driver and lane this page describes. The page format was settled
-by [PLAN-use-case-docs.md](/components/kerbside/plans/PLAN-use-case-docs/), which is
-complete. Its phase plans record the lesson that matters most
+by [PLAN-use-case-docs.md](https://github.com/shakenfist/kerbside/blob/e68f403aefa0aa0d4a8ce714f806db7d77fb7442/docs/plans/PLAN-use-case-docs.md), which is complete and retired. Its phase plans record the lesson that matters most
 here: five phases running, a page stated the backend TLS leg more
 strongly than the code supports.
 
@@ -71,9 +70,9 @@ Out of scope:
 
 2. **The master plan's Mission is stale about this page.** It puts
    "the Proxmox use-case documentation page" out of scope, as
-   belonging to PLAN-use-case-docs.md's table
+   belonging to [PLAN-use-case-docs.md](https://github.com/shakenfist/kerbside/blob/e68f403aefa0aa0d4a8ce714f806db7d77fb7442/docs/plans/PLAN-use-case-docs.md)'s table
    (`PLAN-proxmox-source.md:48-51`). Its own phase table makes the
-   page phase 6, and PLAN-use-case-docs.md closed saying Proxmox
+   page phase 6, and that plan closed saying Proxmox
    stays with this plan. Corrected at source.
 
 3. **The checker's model of the backend leg predates the tunnel.**
@@ -103,8 +102,8 @@ Out of scope:
    - the 409 for a direct `.vv`;
    - that a second session displaces the first.
 
-   This is the duplication hazard PLAN-use-case-docs.md's phases met
-   on every page.
+   This is the duplication hazard the use-case documentation
+   work's phases met on every page.
 
 5. **The lane proved what the page may claim.** Phase 5's run
    40805221046 proved, against a real PVE 9 node:
@@ -139,7 +138,7 @@ Out of scope:
 
 8. **`ovirt.md:310-311` is stale.** It says the oVirt source "is
    exercised end to end on every merge-queue entry". The oVirt lane
-   has been nightly-tier since before PLAN-use-case-docs.md closed
+   has been nightly-tier since before that plan closed
    (`docs/testing.md`, *CI tiers*). This phase edits that page's
    *See also* anyway, so the sentence is corrected in passing rather
    than filed (decision 7).

@@ -234,7 +234,8 @@ three days after this plan was written, `6fa22b0` rewrote
 several whitespace-separated ranges in `AUDIT_RANGE` and
 cover their union. Its commit message argues the same case
 decision 1 argues, from the same evidence -- the audit of
-`PLAN-use-case-docs.md` crediting the plan with 991 added
+[`PLAN-use-case-docs.md`](https://github.com/shakenfist/kerbside/blob/e68f403aefa0aa0d4a8ce714f806db7d77fb7442/docs/plans/PLAN-use-case-docs.md) crediting the plan with 991
+added
 Python lines against the 758 its merges landed, 233 of them
 issue #132's secret-redaction tests. The conclusion was
 right and is now the default; what is wrong is the

@@ -175,7 +175,10 @@ shipping the tests, is in "What ships in the Python wheel" in
 ## Prerequisites
 
 The one-time configuration of PyPI, GitHub and Ansible Galaxy. None of
-it needs repeating per release.
+it needs repeating per release. The same seven steps are a tick-box
+checklist in
+[RELEASE-SETUP.md](https://github.com/shakenfist/kerbside/blob/develop/RELEASE-SETUP.md),
+which links back to each section here rather than restating it.
 
 ### 1. PyPI trusted publisher for `kerbside`
 
