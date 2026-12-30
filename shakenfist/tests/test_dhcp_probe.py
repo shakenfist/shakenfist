@@ -54,12 +54,9 @@ from shakenfist.util import dhcp_probe
 
 # The probe's overall deadline, divided between its attempts. _FakeSocket
 # never blocks -- it answers or raises socket.timeout at once -- so a long
-# deadline costs no wall clock in these tests, while a short one is a race
-# against the test worker. At 0.01s each of the three attempts got 3.3ms, and
-# a worker descheduled past that left _await_reply returning on
-# remaining <= 0 having never read the scripted reply: the probe then
-# retransmits, which fails a send count, and an assertion about what the
-# reply means passes without the reply ever being read.
+# deadline costs no wall clock in these tests. A deadline which can expire
+# mid-test lets the probe retransmit and read nothing, which both breaks the
+# send counts and passes a reply assertion vacuously.
 _PROBE_TIMEOUT = 60
 
 
@@ -232,6 +229,9 @@ class ProbeTestCase(base.ShakenFistTestCase):
         self.assertEqual(dhcp_probe.DEFAULT_ATTEMPTS, len(sock.sent))
 
     def test_the_timeout_is_applied_to_the_socket(self):
+        # Not _PROBE_TIMEOUT: this test asserts the timeout the probe computed,
+        # so the value has to be one the assertion can name. The 0.5s margin is
+        # what tolerates a descheduled worker here.
         sock = _FakeSocket([])
         with mock.patch.object(
                 dhcp_probe, 'build_inform',
