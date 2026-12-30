@@ -464,14 +464,8 @@ Sequencing constraints:
 - Phase 6 is the push audit. It runs `PUSH-AUDIT.md` once per recorded
   merge -- one pass per phase, taken from this plan's `Merged` column
   and diffed against that merge's first parent, with the findings
-  pooled. It is **not** one pass over the accumulated diff of every
-  phase against `develop`, which is what this row used to say and what
-  `PUSH-AUDIT.md`'s *What `$RANGE` means* section rules out in terms:
-  "a plan with four merges gets four passes, not one pass over a union
-  that git cannot express." The superseded wording comes from
-  `plan-push-audit-phase.md` in shakenfist/development, which still
-  carries it at v5; that is filed as shakenfist/development#631 and
-  should not be re-derived a seventh time. Findings land as their own
+  pooled. It is never read as one span from the first landing to the
+  last, which also holds unrelated work. Findings land as their own
   pull request, and the plan is not complete until each is resolved or
   declined in writing here. If the audit finds nothing, that is
   recorded in one sentence.

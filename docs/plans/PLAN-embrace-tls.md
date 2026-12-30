@@ -211,12 +211,12 @@ Notes on sequencing:
   pattern is established, but probably better sequenced
   serially to keep CI green.
 - **Phase 8 is the push audit.** It runs `PUSH-AUDIT.md`
-  over the accumulated diff of every phase in this plan
-  against `develop`, not the last phase's diff alone.
-  Findings land as their own pull request, and the plan
-  is not complete until each is resolved or declined in
-  writing here. If the audit finds nothing, that is
-  recorded in one sentence.
+  over what every phase of this plan landed, taken
+  together rather than the last phase alone, read from
+  the recorded landings. Findings land as their own pull
+  request, and the plan is not complete until each is
+  resolved or declined in writing here. If the audit
+  finds nothing, that is recorded in one sentence.
 
 ## Dependencies on other plans
 

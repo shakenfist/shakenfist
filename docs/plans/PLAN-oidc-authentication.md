@@ -1736,13 +1736,11 @@ coverage here and still has no merge-gating functional test,
 which phase 10 should record.
 
 **Phase 10 — push audit.** Runs `PUSH-AUDIT.md` over every
-phase of this plan that landed. This section used to ask for
-"the accumulated diff of every phase in this plan against
-`develop`", which is superseded: `PUSH-AUDIT.md` gained a
-*What `$RANGE` means* section on 2026-09-13 (`f445a9d31e`)
-which rules that union out in terms, because by the time
-this phase runs every phase has merged, `develop...HEAD` is
-empty, and no single range is the union of eleven merges.
+phase of this plan that landed. No single range is the union
+of eleven merges, and by the time this phase runs every phase
+has merged, so `develop...HEAD` is empty. `PUSH-AUDIT.md`'s
+`audit-range-rule` block rules out one span from the first
+landing to the last, which would also hold unrelated work.
 The range comes from the Execution table's `Merged` column
 instead, one pass per recorded merge, findings pooled.
 Phase 10's own plan carries the resulting baseline as its
@@ -1760,7 +1758,7 @@ nothing, that is recorded in one sentence.
 
 The audit read fourteen ranges from the `Merged` column -- eleven here,
 two in `client-python`, one in `shakenfist/actions` -- one pass per
-merge, pooled, per `PUSH-AUDIT.md`'s *What `$RANGE` means*. Wave 1 was
+merge, pooled, per `PUSH-AUDIT.md`'s range section. Wave 1 was
 clean at `689d1f6d01`. Fifty-nine findings: five blocking, one medium,
 the rest advisory. Nothing is fixed in the audit's own pull request; a
 follow-up fixes the findings, records the audit's merge commit and marks

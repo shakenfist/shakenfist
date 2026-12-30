@@ -249,7 +249,7 @@ deleted, along with the tests that hold them up and the prose in
 `docs/developer_guide/ci_cloud_sizing.md` that justifies them. The
 probe's obligation to trim its exemption on retirement goes with them.
 
-<!-- shared-block: plan-push-audit-phase v5 -->
+<!-- shared-block: plan-push-audit-phase v6 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -262,12 +262,15 @@ copy lives in shakenfist/development at
   `Superseded` and does not carry the phase is not reopened to
   acquire one, and a plan that has the phase runs it even if it
   reaches `Complete` before the phase does.
-- That phase audits the accumulated diff of every phase in the plan
-  against the default branch, not the diff of the last phase alone.
-  Auditing one phase at a time would miss what the phases did to
-  each other -- the duplicated helper that only exists once phases
-  three and six have both landed, the doc page that phase two made
-  wrong and phase five never revisited.
+- That phase audits what every phase of the plan landed, taken
+  together, not the last phase alone. Read it from the recorded
+  landings, either in one pass per landing with the findings pooled,
+  or as the union of the landings' diffs. Never read it as one span
+  from the first landing to the last, which also holds unrelated
+  work. Auditing one phase at a time without pooling would miss what
+  the phases did to each other -- the duplicated helper that only
+  exists once phases three and six have both landed, the doc page
+  that phase two made wrong and phase five never revisited.
 - Once the plan's phases have merged, a diff against the default
   branch is empty and would read as a clean audit. The range is not
   reliably derivable after the fact either: unrelated work lands on
@@ -349,7 +352,7 @@ copy lives in shakenfist/development at
 !!! note "In this project"
 
     The runbook is `PUSH-AUDIT.md` at the repository root, and
-    it reads its `$RANGE` from the `Merged` column, so a plan
+    it takes `AUDIT_RANGE` from the `Merged` column, so a plan
     without one cannot be audited once its phases have merged.
 
     The column goes in the master plan's Execution table, last:

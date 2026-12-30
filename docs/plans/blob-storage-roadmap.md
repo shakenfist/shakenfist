@@ -440,9 +440,9 @@ Blob Y (composite) → [C1, C2, C5, C6, ...]  ←── Ubuntu 22.04 with custom
 
 ### Phase 4: Push audit
 
-**Goal**: Run the checks in `PUSH-AUDIT.md` over the accumulated diff of every phase in this
-roadmap against `develop`, rather than the last phase's diff alone, so that what the phases did
-to each other is caught.
+**Goal**: Run the checks in `PUSH-AUDIT.md` over what every phase of this roadmap landed, taken
+together rather than the last phase alone, read from the recorded landings, so that what the
+phases did to each other is caught.
 
 **Status**: Not started
 
