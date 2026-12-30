@@ -15806,6 +15806,20 @@ which rule is broken -- raising there turned one bad row into a 500 that hid
 every healthy rule in the namespace, and made a successful delete report
 failure on the one call that would have cleaned it up. Ask what the caller will
 do with the answer before choosing.</p>
+<p>The network namespace cases are the same rule read from the other end, and
+they are where it is most tempting to get wrong. <code>ip netns exec</code> raises
+<code>ProcessExecutionError</code> with an exit code of its own
+(<code>util_network.NETNS_MISSING_EXIT_CODE</code>) when the namespace is absent, and
+<code>os.path.exists('/var/run/netns/&lt;uuid&gt;')</code> looks like it prevents that. It does
+not: the namespace can go away between the check and the exec, which is why
+<code>DnsMasq.remove_lease</code> guards the exception and <code>restart()</code>'s pre-check is not
+the pattern to copy (issue 4921). <code>NetworkPingEndpoint.get</code> is the same guard
+answering differently, as the paragraph above asks: a daemon tearing down a
+lease <em>tolerates</em> a vanished namespace and carries on, while an operator
+asking for a ping is <em>refused</em>, with a retryable 503, because an empty ping
+result is not an answer about the network (issue 5472). Either way the exit
+code is read rather than guessed at, so a command which failed inside a
+namespace which is there still raises.</p>
 <h2 id="a-cleanup-step-must-not-be-abortable-by-its-own-instrumentation">A cleanup step must not be abortable by its own instrumentation<a class="headerlink" href="#a-cleanup-step-must-not-be-abortable-by-its-own-instrumentation" title="Permanent link">&para;</a></h2>
 <p><code>psutil.Process.wait()</code> documents <code>NoSuchProcess</code> and <code>TimeoutExpired</code>, and
 <code>ManagedExecutable._wait_for_exit()</code> caught both. On Linux it waits with

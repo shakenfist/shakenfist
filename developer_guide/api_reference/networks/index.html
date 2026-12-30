@@ -15952,6 +15952,12 @@ to the 100 most recent events.</p>
 <a id="__codelineno-10-28" name="__codelineno-10-28" href="#__codelineno-10-28"></a><span class="p">]</span>
 </code></pre></div>
 </details>
+<p>The ping runs inside the network's namespace on the network node, which plumbs
+that namespace asynchronously after the network becomes <code>created</code>. A ping which
+arrives before the plumbing is finished -- or just after the network node role
+has moved -- is answered with a <code>503</code> carrying a <code>Retry-After</code> header, because
+there is nothing to send the traffic from yet. Retry; nothing on the caller's
+side needs to change.</p>
 <details class="example">
 <summary>Python API client: ping an address on a network.</summary>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>

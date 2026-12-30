@@ -15058,6 +15058,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="redirect_to_network_node — three sites removed, one retained">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-ping-endpoints-missing-namespace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The ping endpoint's missing namespace
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -16597,6 +16614,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="redirect_to_network_node — three sites removed, one retained">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-ping-endpoints-missing-namespace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The ping endpoint's missing namespace
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -17689,9 +17723,11 @@ longer needed on most endpoints. It has been removed from three sites:</p>
 </tbody>
 </table>
 <p>The decorator <strong>remains</strong> on <code>NetworkPingEndpoint.get</code> (<code>network.py</code>). The ping
-handler executes <code>ip netns exec &lt;network_uuid&gt; ping -c 10 &lt;addr&gt;</code> directly and
-returns its stdout/stderr synchronously. The network namespace exists only on
-the network node, so this handler genuinely needs to run there.</p>
+handler runs <code>ping -c 10 &lt;addr&gt;</code> inside the network's namespace -- passed to
+<code>util_concurrency.execute()</code> as its <code>netns</code> parameter, so sf-privexec applies
+the <code>ip netns exec</code> wrapper -- and returns its stdout/stderr synchronously. The
+network namespace exists only on the network node, so this handler genuinely
+needs to run there.</p>
 <p>Migrating the ping endpoint to be queue-based requires new op-output
 infrastructure: today the queue carries only error reports, not arbitrary command
 output. Until that infrastructure exists, the redirect is a tactical necessity.
@@ -17703,6 +17739,30 @@ this one remaining use. Future work can either:</p>
 <li>Retain the redirect indefinitely if ping latency requirements make async
   delivery unacceptable.</li>
 </ul>
+<h4 id="the-ping-endpoints-missing-namespace">The ping endpoint's missing namespace<a class="headerlink" href="#the-ping-endpoints-missing-namespace" title="Permanent link">&para;</a></h4>
+<p>Neither decorator above the handler promises there is a namespace to exec
+into. <code>redirect_to_network_node</code> names whichever node holds the role <em>now</em>,
+and <code>requires_network_active</code> asks the database whether the network is
+created; the namespace itself is plumbed asynchronously by that node's
+<code>net-worker</code>. A node which has just taken the role over, or whose namespace
+was torn down under it, therefore answers for a network which is active
+everywhere the API can see and has nothing on the host.</p>
+<p><code>ip netns exec</code> reports that with exit code 255
+(<code>util_network.NETNS_MISSING_EXIT_CODE</code>), which <code>check_exit_code=[0, 1]</code> --
+sized for ping's own "replies" and "no replies" -- does not tolerate. Before
+issue 5472 that escaped the handler as a <code>ProcessExecutionError</code> and reached
+the <code>api_base</code> catch-all, so an operator diagnostic answered 500 and wrote a
+<code>Server error</code> line with a traceback for a condition which was neither a fault
+nor permanent.</p>
+<p>The handler now catches that one exit code and answers
+<code>api_base.retryable_error(503, ...)</code>, with an audit event on the network
+recording that the ping was abandoned. Any other non-tolerated exit still
+raises, because a ping which failed inside a namespace which <em>is</em> there is a
+fault and must stay loud. The guard sits on the exception rather than on an
+<code>os.path.exists('/var/run/netns/&lt;uuid&gt;')</code> pre-check for the reason
+<code>DnsMasq.remove_lease</code> records (issue 4921): the namespace can go away between
+such a check and the exec, so the pre-check narrows the window without closing
+it.</p>
 <h3 id="client-python-transparent-polling-feature-branch-network-facade-phase-07">client-python transparent polling (feature branch network-facade-phase-07)<a class="headerlink" href="#client-python-transparent-polling-feature-branch-network-facade-phase-07" title="Permanent link">&para;</a></h3>
 <p>The sibling <code>client-python</code> repo carries matching changes on the
 <code>network-facade-phase-07</code> feature branch:</p>
