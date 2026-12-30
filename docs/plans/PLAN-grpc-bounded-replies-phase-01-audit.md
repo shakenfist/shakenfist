@@ -940,8 +940,14 @@ per-subclass weighting reconciles with F8's.
 **Four `_find()` overrides change the failure shape, and which four
 matters.** `Instances`, `Artifacts`, `Networks` and `NetworkInterfaces`
 reach `find_*`, which has no `except` on the gRPC path, so they raise
-where the base `_find()` truncates; only sf-database and sf-ctl take
-the direct `[]` half. `NamespaceKeys` raises when namespaced (issue
+where the base `_find()` truncates. **The second half of that sentence
+was wrong and is corrected here**: it read "only sf-database and sf-ctl
+take the direct `[]` half", but sf-database *is* the server, so it took
+the direct path on behalf of every client -- the `Find*` servicers call
+the `_direct_find_*` accessor, which had already turned the
+`OperationalError` into `[]` and an OK status. Filed as issue 5471 and
+fixed there by raising `DatabaseUnavailable` from all four accessors,
+so the claim now holds on both transports. `NamespaceKeys` raises when namespaced (issue
 3522) and falls back to the truncating base when not. `NamespaceClaims`
 overrides `get_iterator()` rather than `_find()` and reads an accessor
 that raises on both transports. The consequence is the useful part: the

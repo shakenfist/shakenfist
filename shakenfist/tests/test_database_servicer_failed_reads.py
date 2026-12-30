@@ -24,6 +24,7 @@ it happens while sf-database itself is healthy and answering.
 from unittest import mock
 
 import grpc
+from sqlalchemy.exc import OperationalError
 
 from shakenfist.daemons.database import main as daemons_database_main
 from shakenfist import exceptions
@@ -437,6 +438,15 @@ class FindObjectsFailedReadTestCase(base.ShakenFistTestCase):
     `FindArtifacts` was the one handler which left the gRPC status alone
     on failure (#4944); these tests hold all four to the same contract so
     the next handler added here cannot quietly drop it again.
+
+    That was necessary and not sufficient. Until #5471 all four accessors
+    ended `except OperationalError: return []`, so the one failure these
+    arms exist to report -- MariaDB failing while sf-database stays
+    healthy and answering -- never reached them, and the handler returned
+    an empty listing with an OK status. The accessors raise
+    `DatabaseUnavailable` now, and
+    `test_a_transient_mariadb_failure_is_unavailable` is the arm that
+    receives it.
     """
 
     def setUp(self):
@@ -474,6 +484,49 @@ class FindObjectsFailedReadTestCase(base.ShakenFistTestCase):
             # to log beside the code.
             context.set_details.assert_called_once_with(
                 f'database {handler} failed')
+            self.assertEqual([], list(getattr(reply, field)))
+
+    def test_a_transient_mariadb_failure_is_unavailable(self):
+        # The arm that #4944 could not reach. UNAVAILABLE rather than
+        # INTERNAL because _grpc_call retries it and then raises
+        # DatabaseUnavailable, which is what a MariaDB blip deserves;
+        # INTERNAL is kept for a handler bug no retry improves.
+        for handler, helper, field in self.HANDLERS:
+            context = mock.MagicMock()
+            with mock.patch(
+                    f'shakenfist.mariadb.{helper}',
+                    side_effect=exceptions.DatabaseUnavailable('db gone')):
+                reply = getattr(self.servicer, handler)(
+                    self._request(handler), context)
+
+            context.set_code.assert_called_once_with(
+                grpc.StatusCode.UNAVAILABLE)
+            context.set_details.assert_called_once_with(
+                f'{handler} read failed')
+            self.assertEqual([], list(getattr(reply, field)))
+
+    def test_an_operational_error_reaches_the_status(self):
+        # End to end over the real accessor rather than a mocked raise,
+        # because the defect in #5471 was precisely that the accessor
+        # never let the exception out. A mocked side effect would pass
+        # just as well against the broken code.
+        for handler, _helper, field in self.HANDLERS:
+            context = mock.MagicMock()
+            engine = mock.MagicMock()
+            conn = mock.MagicMock()
+            conn.execute.side_effect = OperationalError(
+                'statement', {}, Exception('DB gone'))
+            engine.connect.return_value.__enter__ = mock.Mock(
+                return_value=conn)
+            engine.connect.return_value.__exit__ = mock.Mock(
+                return_value=False)
+            with mock.patch('shakenfist.mariadb._get_engine',
+                            return_value=engine):
+                reply = getattr(self.servicer, handler)(
+                    self._request(handler), context)
+
+            context.set_code.assert_called_once_with(
+                grpc.StatusCode.UNAVAILABLE)
             self.assertEqual([], list(getattr(reply, field)))
 
     def test_genuinely_empty_is_not_an_error(self):

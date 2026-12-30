@@ -46,6 +46,16 @@ class BlobSweepPendingOperationTestCase(
         super().setUp()
         while not st.BLOB_CHECKS_QUEUE.empty():
             st.BLOB_CHECKS_QUEUE.get(block=False)
+        # The fixture's sqlite schema carries the cluster operation
+        # tables and nothing else, so the sweep's instance-usage gate
+        # reads a table which is not there. That used to answer an empty
+        # usage map, which these tests silently depended on; since issue
+        # 5471 the accessor raises and the gate holds every candidate.
+        # The premise belongs in the test rather than in a missing table.
+        mock.patch(
+            'shakenfist.daemons.cluster.scheduled_tasks'
+            '.instance_blob_usage', return_value={}).start()
+        self.addCleanup(mock.patch.stopall)
 
     def _enqueue_blob_op(self, op_uuid, tasks):
         op_util.enqueue_cluster_operation(

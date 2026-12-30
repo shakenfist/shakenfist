@@ -9,10 +9,10 @@
 # - _direct_find_instances() — same eight scenarios
 # - _direct_find_networks()  — same eight scenarios
 # - _grpc_find_* smoke tests — verify proto conversion without DB access
-# - find_network_vxids() — the stray vxlan reaper's claim lookup, whose
-#   error contract is the inverse of every other finder here: it must
-#   raise rather than return {}, because an unclaimed vxid authorises
-#   deletion of host network devices
+# - find_network_vxids() — the stray vxlan reaper's claim lookup
+#
+# Every finder here raises on an OperationalError rather than answering
+# an empty result (issue 5471 for the four object finders).
 
 import collections
 from typing import Optional
@@ -234,9 +234,16 @@ class DirectFindArtifactsTestCase(base.ShakenFistTestCase):
         self.assertEqual(result, [])
 
     @mock.patch('shakenfist.mariadb._get_engine')
-    def test_operational_error_logs_and_returns_empty(
+    def test_operational_error_raises_rather_than_emptying(
             self, mock_get_engine):
-        """OperationalError — logs warning with all criteria and returns []."""
+        """OperationalError — logs the criteria and raises.
+
+        Issue 5471: returning [] here let the Find servicer answer
+        an OK status with an empty listing, so a MariaDB failure
+        reached every gRPC client as an authoritative "nothing
+        matched". A handler cannot report an exception its accessor
+        has already flattened into a valid-looking answer.
+        """
         mock_engine = mock.MagicMock()
         mock_conn = mock.MagicMock()
         mock_conn.execute.side_effect = OperationalError(
@@ -251,9 +258,10 @@ class DirectFindArtifactsTestCase(base.ShakenFistTestCase):
             states=['active'], namespace='system', name='img.qcow2')
 
         with self.assertLogs('shakenfist.mariadb', level='WARNING') as cm:
-            result = mariadb._direct_find_artifacts(criteria)
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._direct_find_artifacts, criteria)
 
-        self.assertEqual(result, [])
         self.assertIn('artifacts', cm.output[0])
         fields = cm.records[0].extra_fields
         self.assertEqual(['active'], fields['states'])
@@ -375,9 +383,16 @@ class DirectFindNetworksTestCase(base.ShakenFistTestCase):
         self.assertEqual(result, [])
 
     @mock.patch('shakenfist.mariadb._get_engine')
-    def test_operational_error_logs_and_returns_empty(
+    def test_operational_error_raises_rather_than_emptying(
             self, mock_get_engine):
-        """OperationalError — logs warning with all criteria and returns []."""
+        """OperationalError — logs the criteria and raises.
+
+        Issue 5471: returning [] here let the Find servicer answer
+        an OK status with an empty listing, so a MariaDB failure
+        reached every gRPC client as an authoritative "nothing
+        matched". A handler cannot report an exception its accessor
+        has already flattened into a valid-looking answer.
+        """
         mock_engine = mock.MagicMock()
         mock_conn = mock.MagicMock()
         mock_conn.execute.side_effect = OperationalError(
@@ -392,9 +407,10 @@ class DirectFindNetworksTestCase(base.ShakenFistTestCase):
             states=['active'], namespace='ns1', name='mynet')
 
         with self.assertLogs('shakenfist.mariadb', level='WARNING') as cm:
-            result = mariadb._direct_find_networks(criteria)
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._direct_find_networks, criteria)
 
-        self.assertEqual(result, [])
         self.assertIn('networks', cm.output[0])
         fields = cm.records[0].extra_fields
         self.assertEqual(['active'], fields['states'])
@@ -514,9 +530,16 @@ class DirectFindInstancesTestCase(base.ShakenFistTestCase):
         self.assertEqual(result, [])
 
     @mock.patch('shakenfist.mariadb._get_engine')
-    def test_operational_error_logs_and_returns_empty(
+    def test_operational_error_raises_rather_than_emptying(
             self, mock_get_engine):
-        """OperationalError — logs warning with all criteria and returns []."""
+        """OperationalError — logs the criteria and raises.
+
+        Issue 5471: returning [] here let the Find servicer answer
+        an OK status with an empty listing, so a MariaDB failure
+        reached every gRPC client as an authoritative "nothing
+        matched". A handler cannot report an exception its accessor
+        has already flattened into a valid-looking answer.
+        """
         mock_engine = mock.MagicMock()
         mock_conn = mock.MagicMock()
         mock_conn.execute.side_effect = OperationalError(
@@ -531,9 +554,10 @@ class DirectFindInstancesTestCase(base.ShakenFistTestCase):
             states=['active'], namespace='ns1', name='myvm')
 
         with self.assertLogs('shakenfist.mariadb', level='WARNING') as cm:
-            result = mariadb._direct_find_instances(criteria)
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._direct_find_instances, criteria)
 
-        self.assertEqual(result, [])
         self.assertIn('instances', cm.output[0])
         fields = cm.records[0].extra_fields
         self.assertEqual(['active'], fields['states'])
@@ -846,8 +870,16 @@ class DirectFindNetworkInterfacesTestCase(base.ShakenFistTestCase):
         self.assertEqual(result, [])
 
     @mock.patch('shakenfist.mariadb._get_engine')
-    def test_operational_error_logs_and_returns_empty(self, mock_get_engine):
-        """OperationalError — logs warning with all criteria and returns []."""
+    def test_operational_error_raises_rather_than_emptying(
+            self, mock_get_engine):
+        """OperationalError — logs the criteria and raises.
+
+        Issue 5471: returning [] here let the Find servicer answer
+        an OK status with an empty listing, so a MariaDB failure
+        reached every gRPC client as an authoritative "nothing
+        matched". A handler cannot report an exception its accessor
+        has already flattened into a valid-looking answer.
+        """
         mock_engine = mock.MagicMock()
         mock_conn = mock.MagicMock()
         mock_conn.execute.side_effect = OperationalError(
@@ -862,9 +894,10 @@ class DirectFindNetworkInterfacesTestCase(base.ShakenFistTestCase):
             states=['created'], network_uuid=str(NETWORK_UUID))
 
         with self.assertLogs('shakenfist.mariadb', level='WARNING') as cm:
-            result = mariadb._direct_find_network_interfaces(criteria)
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._direct_find_network_interfaces, criteria)
 
-        self.assertEqual(result, [])
         self.assertIn('network_interfaces', cm.output[0])
         fields = cm.records[0].extra_fields
         self.assertEqual(['created'], fields['states'])
@@ -1237,15 +1270,13 @@ class GrpcFindNetworkInterfacesTestCase(base.ShakenFistTestCase):
 class DirectFindNetworkVxidsTestCase(base.ShakenFistTestCase):
     """Tests for _direct_find_network_vxids().
 
-    This finder is deliberately unlike every other one in this module:
-    its caller (the stray vxlan reaper in the network maintainer) reads
+    Its caller (the stray vxlan reaper in the network maintainer) reads
     an absent vxid as permission to delete host network devices, so a
     database failure must raise rather than present as "nothing claims
-    these vxids". The sibling finders above each have a
-    test_operational_error case asserting the *opposite* contract, so
-    this test is what stands between a well-meaning refactor which makes
-    them all consistent and a database outage deleting cluster
-    networking.
+    these vxids". This finder has always done so; the sibling finders
+    above asserted the opposite contract until issue 5471 brought them
+    into line. It raises the OperationalError untranslated, which the
+    FindNetworkVxids handler reports as INTERNAL.
     """
 
     @mock.patch('shakenfist.mariadb._get_engine')

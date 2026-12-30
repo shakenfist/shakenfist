@@ -29,6 +29,13 @@ The derivation follows ``STRUCTURED_PARAMETERS`` in
 ``test_openapi_spec.py``: the *completeness* of the registry is
 computed from the source, while the reason on each entry is written by
 hand.
+
+Reading the handler is not enough on its own, which is what
+``FIND_ACCESSOR_SILENT_ARMS`` at the foot of this file is for. A
+handler whose ``except`` arm sets a status reads as converted here even
+when the accessor below it has already flattened the exception into a
+valid-looking answer, so the arm is dead code and the registry cannot
+tell. Four ``Find*`` handlers sat in exactly that state (#5471).
 """
 
 import ast
@@ -282,3 +289,117 @@ class ServicerSilentFailureInventoryTestCase(base.ShakenFistTestCase):
         arms = _handler_arms()
         self.assertNotEqual({}, arms)
         self.assertIn('GetLockHolder', arms)
+
+
+# The accessor half of the same inventory, for the ``_direct_find_*``
+# family. Keyed by accessor name, each value a reason, with completeness
+# derived from ``mariadb.py`` below. The handler registry above cannot
+# see this shape: it reads the servicer's ``except`` arms, so a handler
+# whose arm sets a status looks converted even when the accessor beneath
+# it has already turned the exception into a valid-looking answer and the
+# arm is dead code (issue 5471, and issue 5419 before it).
+#
+# Scope is the ``_direct_find_*`` family and not all 253 ``_direct_*``
+# accessors because a Find reply is a bare ``repeated`` field: the gRPC
+# status is its only failure channel, so a flattened error is
+# unreportable rather than merely unreported. An accessor whose RPC
+# answers ``success=False`` or ``read_failed=True`` can flatten an
+# ``OperationalError`` and still be honest, so widening this reader needs
+# a per-RPC judgement rather than a larger glob.
+FIND_ACCESSOR_SILENT_ARMS: dict[str, str] = {
+    '_direct_find_blob_by_hash':
+        'unconverted: returns None, which FindBlobByHash answers as '
+        'found=False and a caller reads as "no blob has this hash". '
+        'Registered on the handler side as well, so both halves of the '
+        'conversion fail the build until both are deleted',
+    '_direct_find_existing_coalescible_op':
+        'unconverted: returns None, which FindExistingCoalescibleOpV2 '
+        'answers as an empty op_uuid. Also registered on the handler '
+        'side, where the reason is that nothing to coalesce with means '
+        'the work is done twice rather than wrongly',
+}
+
+MARIADB_SOURCE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    'mariadb.py')
+
+
+def _find_accessor_arms() -> dict[str, list[int]]:
+    """Every _direct_find_* OperationalError arm which does not raise.
+
+    Returns a map of accessor name to the line numbers of the returns
+    which answer an OperationalError with a value, so a failure names
+    where to look. An arm which raises -- whether it translates to
+    DatabaseUnavailable or lets the OperationalError out untouched --
+    is not an offender.
+    """
+    with open(MARIADB_SOURCE) as f:
+        tree = ast.parse(f.read())
+
+    offenders: dict[str, list[int]] = {}
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if not fn.name.startswith('_direct_find_'):
+            continue
+        for handler in ast.walk(fn):
+            if not isinstance(handler, ast.ExceptHandler):
+                continue
+            if not (isinstance(handler.type, ast.Name)
+                    and handler.type.id == 'OperationalError'):
+                continue
+            if any(isinstance(n, ast.Raise) for n in ast.walk(handler)):
+                continue
+            for ret in ast.walk(handler):
+                if isinstance(ret, ast.Return):
+                    offenders.setdefault(fn.name, []).append(ret.lineno)
+    return offenders
+
+
+class FindAccessorSilentFailureTestCase(base.ShakenFistTestCase):
+    def test_no_unregistered_silent_find_accessor(self):
+        unregistered = {
+            name: lines for name, lines in _find_accessor_arms().items()
+            if name not in FIND_ACCESSOR_SILENT_ARMS
+        }
+        self.assertEqual(
+            {}, unregistered,
+            'These _direct_find_* accessors answer a MariaDB '
+            'OperationalError with a value rather than raising, which '
+            'makes their servicer handler return an OK status with a '
+            'reply that cannot say the read failed -- whatever that '
+            'handler\'s except arms do. Raise '
+            'exceptions.DatabaseUnavailable instead, following '
+            '_direct_find_instances, or register the accessor with its '
+            'reasoning. See #5471.')
+
+    def test_no_registered_find_accessor_has_been_converted(self):
+        arms = _find_accessor_arms()
+        stale = sorted(
+            name for name in FIND_ACCESSOR_SILENT_ARMS if name not in arms)
+        self.assertEqual(
+            [], stale,
+            'These accessors are registered in FIND_ACCESSOR_SILENT_ARMS '
+            'but no longer flatten an OperationalError. Delete their '
+            'entries.')
+
+    def test_the_four_converted_accessors_still_raise(self):
+        # The positive half of the ratchet. #4944 made the four Find
+        # handlers consistent and the defect survived it, because the
+        # accessor is where this is decided.
+        arms = _find_accessor_arms()
+        for name in ('_direct_find_instances', '_direct_find_artifacts',
+                     '_direct_find_networks',
+                     '_direct_find_network_interfaces',
+                     '_direct_find_namespace_keys',
+                     '_direct_find_mapping_rules'):
+            self.assertNotIn(
+                name, arms,
+                f'{name} has gone back to answering a MariaDB failure '
+                f'with an empty list (#5471)')
+            self.assertNotIn(name, FIND_ACCESSOR_SILENT_ARMS)
+
+    def test_the_accessor_reader_finds_something(self):
+        # The negative control, as above: a reader which matched nothing
+        # would make the assertions above pass on their own.
+        self.assertIn('_direct_find_blob_by_hash', _find_accessor_arms())
