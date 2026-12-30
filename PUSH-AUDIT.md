@@ -57,10 +57,21 @@ In this repository:
   command below reads `origin/develop...HEAD`.
 - Running as a plan's push-audit phase, that default is empty because
   the phases have merged, and the ranges come from the plan's
-  `Merged` column. Set `AUDIT_RANGE` to each in turn and run the
-  whole audit once per range, pooling the findings. A phase which
-  names several merges has a range for each, and a plan with four
-  merges gets four passes here, not one pass over a union.
+  `Merged` column. Of the two forms the audit-range block allows, this
+  repository takes one pass per range, pooling the findings: a
+  union of several landings is not one range git can express, and
+  the first-to-last span is wrong. A phase which names several
+  merges has a range for each, and a plan with four merges gets
+  four passes.
+- `AUDIT_RANGE` does not survive from one shell invocation to the
+  next, and an unset one quietly falls back to the empty default.
+  For a landed-work pass, write the resolved range into each
+  command or prefix each with the assignment, for example
+  `AUDIT_RANGE=3797716023^1..3797716023 git diff --shortstat
+  "${AUDIT_RANGE:-origin/develop...HEAD}"`, rather than relying on
+  an earlier `export`.
+- Run `git fetch origin develop` before wave 1, so the
+  remote-tracking ref the default range names is current.
 - A phase whose cell names another repository is audited there, as
   part of the pull request that lands it, and this audit cites that
   one rather than re-running it -- provided that audit exists. If
@@ -115,7 +126,16 @@ tox -e genprotos
 git diff --exit-code shakenfist/protos
 ```
 
-Then a few grep-level style checks on the diff:
+Then a few grep-level style checks on the diff. Each pipes `git diff`
+into a filter, so an unresolvable range prints nothing and looks
+clean. Run this first, unpiped, and read its totals; an error or a
+zero is a failed audit, not a pass:
+
+```
+git diff --shortstat "${AUDIT_RANGE:-origin/develop...HEAD}"
+```
+
+Then the checks:
 
 ```
 git diff "${AUDIT_RANGE:-origin/develop...HEAD}" -- '*.py' | grep -nE '^\+[^+].{120,}'  # lines > 120 chars

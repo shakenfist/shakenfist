@@ -1760,7 +1760,7 @@ nothing, that is recorded in one sentence.
 
 The audit read fourteen ranges from the `Merged` column -- eleven here,
 two in `client-python`, one in `shakenfist/actions` -- one pass per
-merge, pooled, per `PUSH-AUDIT.md`'s *What `$RANGE` means*. Wave 1 was
+merge, pooled, per `PUSH-AUDIT.md`'s range section. Wave 1 was
 clean at `689d1f6d01`. Fifty-nine findings: five blocking, one medium,
 the rest advisory. Nothing is fixed in the audit's own pull request; a
 follow-up fixes the findings, records the audit's merge commit and marks

@@ -531,7 +531,8 @@ what the feature needs.
 
 **Brief for sub-agent:**
 
-Security review of the diff (`git diff "${AUDIT_RANGE:-origin/develop...HEAD}"`).
+Security review of the diff (`git diff
+"${AUDIT_RANGE:-origin/develop...HEAD}"`).
 This is the same brief as `PUSH-AUDIT.md`'s "2d. Security
 review", with the added lens of "this code came from an
 external contributor, so assume less context than our own
