@@ -59,17 +59,20 @@ In this repository:
   the phases have merged, and the ranges come from the plan's
   `Merged` column. Of the two forms the audit-range block allows, this
   repository takes one pass per range, pooling the findings: a
-  union of several landings is not one range git can express, and
-  the first-to-last span is wrong. A phase which names several
-  merges has a range for each, and a plan with four merges gets
-  four passes.
+  pooled per-range pass keeps each finding attributable to the
+  landing that caused it, and the first-to-last span is wrong. A
+  phase which names several merges has a range for each, and a plan
+  with four merges gets four passes.
 - `AUDIT_RANGE` does not survive from one shell invocation to the
   next, and an unset one quietly falls back to the empty default.
   For a landed-work pass, write the resolved range into each
-  command or prefix each with the assignment, for example
-  `AUDIT_RANGE=3797716023^1..3797716023 git diff --shortstat
-  "${AUDIT_RANGE:-origin/develop...HEAD}"`, rather than relying on
-  an earlier `export`.
+  command, for example `git diff --shortstat 3797716023^1..3797716023`,
+  or set it as a separate statement in the same invocation, for
+  example `AUDIT_RANGE='3797716023^1..3797716023'; git diff
+  --shortstat "$AUDIT_RANGE"`. A prefix assignment does not work:
+  the shell expands the command's own words before applying it, so
+  the empty default is still read. Do not rely on an earlier
+  `export`.
 - Run `git fetch origin develop` before wave 1, so the
   remote-tracking ref the default range names is current.
 - A phase whose cell names another repository is audited there, as
@@ -84,8 +87,8 @@ In this repository:
   follow-up pull request records it: the findings pull request where
   there are findings, otherwise the commit which closes the phase.
 - Every brief below is handed over with the resolved range written
-  into it. The cross-repository brief, which names no command, is
-  given the range too.
+  into it. A reviewer sent here from another runbook, or to a brief
+  which names no command, is given the range the same way.
 
 ## Wave 1: Mechanical checks
 

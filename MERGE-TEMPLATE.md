@@ -402,7 +402,9 @@ users, or our supply chain. These run in parallel.
 
 **Give every reviewer in this step and Step 4 the range.** A
 sub-agent's shell inherits nothing. Fetch `develop` again, resolve
-the range -- `origin/develop...pr<NN>-review` here -- and write it
+the range -- `origin/develop...pr<NN>-review` here, where the base
+is the remote-tracking ref and `pr<NN>-review` is the ref Step 2
+fetched from `pull/<NN>/head`, not an older local branch -- and write it
 into each brief before handing it over, in place of
 `"${AUDIT_RANGE:-origin/develop...HEAD}"` where the brief shows that.
 This applies equally to a brief which follows one in

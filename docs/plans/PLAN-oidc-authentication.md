@@ -1738,9 +1738,9 @@ which phase 10 should record.
 **Phase 10 — push audit.** Runs `PUSH-AUDIT.md` over every
 phase of this plan that landed. This section used to ask for
 "the accumulated diff of every phase in this plan against
-`develop`", which is superseded: `PUSH-AUDIT.md` gained a
-*What `$RANGE` means* section on 2026-09-13 (`f445a9d31e`)
-which rules that union out in terms, because by the time
+`develop`", which is superseded: `PUSH-AUDIT.md`'s range section
+(added 2026-09-13, `f445a9d31e`, since replaced by the
+`audit-range-rule` block) rules that union out in terms, because by the time
 this phase runs every phase has merged, `develop...HEAD` is
 empty, and no single range is the union of eleven merges.
 The range comes from the Execution table's `Merged` column
