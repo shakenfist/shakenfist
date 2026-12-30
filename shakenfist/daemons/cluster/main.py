@@ -111,8 +111,8 @@ def replication_target_available(locations, candidate_fqdns):
     copy -- both named the way blob locations are named, by FQDN.
 
     This is the cheap half of the give-up test
-    Blob.request_replication() makes for itself. That one is exact, and
-    it is also expensive: it lists the node roster twice, takes the
+    Blob.request_replication() makes for itself. That one is exact on a roster it
+    could read, and it is also expensive: it lists the node roster twice, takes the
     blob's locations lock and reads each location's node back before
     concluding it has run out of nodes to replicate to. Asking it per
     blob per maintenance pass is therefore pure database load whenever
