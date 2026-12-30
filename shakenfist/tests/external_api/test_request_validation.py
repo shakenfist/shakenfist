@@ -136,8 +136,9 @@ class RequestValidationTestCase(base.ShakenFistTestCase):
         # observed and stood aside" from "warn rejected" -- which a
         # status code on its own cannot say.
         self.assertNotIn('not declared by this endpoint', body['error'])
-        # The body is the opaque one every 500 carries (decision D31),
-        # not merely "not the 400 that used to be here". Warn is
+        # The body is the opaque one every 500 carries -- a bare
+        # 'server error' naming no exception -- not merely "not the 400
+        # that used to be here". Warn is
         # precisely the mode where a handler-raised TypeError still
         # happens, so it is where a regression in
         # suppress_exceptions_to_client leaking interpreter text back
@@ -159,13 +160,13 @@ class RequestValidationTestCase(base.ShakenFistTestCase):
         self.assertEqual(401, response.status_code)
 
     def test_a_body_uuid_is_an_ordinary_undeclared_parameter(self):
-        """Decision D11: the passed_uuid remap is gone.
+        """The passed_uuid remap is gone.
 
-        It renamed a body `uuid` to a kwarg no handler in the tree
-        accepts and no declaration names, so `{"uuid": ...}` was a
+        log_request renamed a body `uuid` to a kwarg no handler in the
+        tree accepts and no declaration names, so `{"uuid": ...}` was a
         guaranteed 400 carrying interpreter text on every endpoint --
-        not the collision dodge decision D8 cites it as. Reported as
-        what it is instead.
+        not a dodge of the body-path collision it was taken for.
+        Reported as what it is instead.
         """
         _, findings = self._post_auth(
             {'namespace': 'sys', 'key': 'k', 'uuid': 'x'})
@@ -187,9 +188,10 @@ class RequestValidationTestCase(base.ShakenFistTestCase):
         self.assertEqual(400, response.status_code)
 
     def test_a_finding_records_the_type_and_never_the_value(self):
-        """Decision D5. Several of these routes carry credentials, which
-        is why log_request drops the whole body on one rather than
-        naming fields."""
+        """A finding records the offending value's type and never the
+        value, which may be user data. Several of these routes carry
+        credentials, which is why log_request drops the whole body on
+        one rather than naming fields."""
         _, findings = self._post_auth({'namespace': 'sys', 'key': 5})
 
         fields = findings[0].fields()
@@ -255,10 +257,11 @@ class RequestValidationTestCase(base.ShakenFistTestCase):
             response.get_json()['error'])
 
     def test_warn_mode_still_answers_the_handlers_own_message(self):
-        """D34/D35's promise, pinned directly: an operator rolled back
-        to 'warn' after this phase gets the exact response a caller got
-        before it -- the handler's own guard, in its own words, with
-        the finding recorded and logged rather than acted on.
+        """The rollback promise, pinned directly: an operator rolled
+        back to 'warn' gets the exact response a caller got before
+        required-ness was enforced -- the handler's own guard, in its
+        own words, with the finding recorded and logged rather than
+        acted on.
         RequiredSweepTestCase makes the same assertion for all 76
         declarations, including the `faults` population this single
         example cannot reach without that file's fixtures; this one is
@@ -793,9 +796,10 @@ class AuthenticatedValidationTestCase(AuthenticatedStackTestCase):
         Every other warn-mode test lands on a request that was already
         failing, so none of them could catch the warn layer breaking
         traffic that works today -- and a finding on a 200 is exactly
-        the population decision D10 is trying to size. A body key
-        shadowing its own path parameter with the same value is a
-        finding by construction and a no-op by construction, so the
+        the population the warn window existed to size: a finding on a
+        request nothing else refuses. A body key shadowing its own path
+        parameter with the same value is a finding by construction and
+        a no-op by construction, so the
         response must be byte for byte the response of the same
         request without the body.
 
@@ -917,10 +921,11 @@ class EnforcedValidationTestCase(AuthenticatedStackTestCase):
                 'the refusal leaked interpreter text: %s' % body)
 
     def test_an_undeclared_body_key_is_refused_by_name(self):
-        """Decision D14, and the defect the whole plan exists to close.
+        """An undeclared body key is refused by name, which is the
+        defect the whole validation effort exists to close.
 
-        This is the exact request the confirmatory reading of D22 sent
-        to sfcbr on 2026-09-08, which answered
+        This is the exact request the confirmatory reading before the
+        enforce flip sent to sfcbr on 2026-09-08, which answered
         `InstancesEndpoint.get() got an unexpected keyword argument
         'banana'`. The response asserted here is what replaces it.
         """
@@ -996,8 +1001,8 @@ class EnforcedValidationTestCase(AuthenticatedStackTestCase):
 
         # Recorded rather than swallowed: the operator gets a file
         # under /srv/shakenfist/exceptions/ for a fault the caller is
-        # told nothing useful about, which is the trade decision D25
-        # makes.
+        # told nothing useful about, which is the trade a rollback to
+        # warn or off deliberately makes.
         self.assertEqual(1, recorded.call_count)
 
         raw = response.get_data(as_text=True)
@@ -1007,9 +1012,9 @@ class EnforcedValidationTestCase(AuthenticatedStackTestCase):
                 'the server error leaked interpreter text: %s' % raw)
 
     def test_an_omitted_required_parameter_is_refused_by_name(self):
-        """Decision D17, resolved: the one filter that used to live in
-        the enforce branch is gone, and this is the request it used to
-        wave through.
+        """Required-ness is enforced now: the filter which used to keep
+        a missing-required finding out of the enforce branch is gone,
+        and this is the request it used to wave through.
 
         `command_line` on the agent execute route was step 3's example
         of a declaration that is right while the handler is lenient --
@@ -1065,9 +1070,10 @@ class EnforcedValidationTestCase(AuthenticatedStackTestCase):
             response.get_json())
 
     def test_a_body_key_colliding_with_a_path_parameter_is_refused(self):
-        """Decision D18. The window observed none of these, so this is
-        the one piece of enforcement switched on without a population
-        behind it -- which makes a test the only evidence it works.
+        """A body key colliding with a path parameter is refused. The
+        warn window observed none of these, so this is the one piece of
+        enforcement switched on without a population behind it -- which
+        makes a test the only evidence it works.
 
         In 'warn' this same request reaches the handler and answers the
         404 that AuthenticatedValidationTestCase pins. Enforcement
@@ -1379,12 +1385,12 @@ class InstanceCreateBodyTestCase(AuthenticatedStackTestCase):
     def test_a_fractional_cpu_count_is_a_bad_request(self):
         """A fractional integer, end to end.
 
-        Before decision D46 this answered 500: marshmallow's
-        fields.Integer accepted 1.5 because int(1.5) succeeds, the
-        check-only layer (D14) handed the handler the body it was sent,
-        and InstanceData raised a pydantic ValidationError. A recorded
-        500 for a caller's mistake, which is what the whole plan
-        exists to stop.
+        Before an integer field learned to refuse a fractional number
+        this answered 500: marshmallow's fields.Integer accepted 1.5
+        because int(1.5) succeeds, the check-only layer handed the
+        handler the body it was sent, and InstanceData raised a
+        pydantic ValidationError. A recorded 500 for a caller's
+        mistake, which is what the validation layer exists to stop.
         """
         body = dict(PLACEABLE_INSTANCE)
         body['cpus'] = 1.5
@@ -1425,7 +1431,8 @@ class InstanceCreateBodyTestCase(AuthenticatedStackTestCase):
         recorded.assert_not_called()
 
     def test_metadata_takes_a_dict_and_a_list_under_the_same_key(self):
-        """Definition-of-done item 1, and the regression guard for D47.
+        """Definition-of-done item 1, and the regression guard for
+        metadata publishing no element schema.
 
         ARGTYPES['dict'] renders a bare {'type': 'object'}, which the
         compiler must keep compiling to fields.Dict rather than to an

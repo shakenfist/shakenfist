@@ -146,11 +146,11 @@ class NestedRequiredNullTestCase(SweepFixtureTestCase):
         """The same null on instance create, where the netdesc is an
         element rather than the whole parameter.
 
-        The finding has to name which netdesc was wrong -- D48's rule,
-        and the reason ``_flatten_messages`` renders an integer key as
-        ``name[0]``. A second, valid netdesc is sent first so that the
-        index in the message is a real index and not the only one
-        available.
+        The finding has to name which netdesc was wrong -- a nested
+        failure names its path, which is why ``_flatten_messages``
+        renders an integer key as ``name[0]``. A second, valid netdesc
+        is sent first so that the index in the message is a real index
+        and not the only one available.
 
         This also asserts the refusal happens before placement: the
         create fixture's single node is not a hypervisor, so anything

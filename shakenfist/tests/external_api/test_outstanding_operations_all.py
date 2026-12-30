@@ -134,8 +134,8 @@ class OutstandingOperationsAllTestCase(base.ShakenFistTestCase):
                 self._get(path, body={'all': False}), True)
 
     def test_body_is_authoritative_over_query(self):
-        # Decision D6: when a key arrives in both places, the JSON body
-        # wins.
+        # The JSON body stays authoritative: when a key arrives in
+        # both places, the body wins.
         self._assert_outstanding_only(
             self._get(self._paths()[0], body={'all': True},
                       query='?all=false'),

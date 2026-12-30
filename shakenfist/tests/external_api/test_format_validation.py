@@ -9,7 +9,8 @@ published specification promised a base64 body, a CIDR netblock or a
 UUID and the server accepted any string at all.
 
 `validation._FORMATS` gives five of those format strings a validator
-apiece, keyed on the exact string `ARGTYPES` renders (decision D33).
+apiece, keyed on the exact string `ARGTYPES` renders, so what the
+document publishes and what the server checks are one string.
 This module holds each of them to the three properties the step
 requires: it accepts something, it refuses something, and it returns a
 None untouched.
@@ -61,7 +62,7 @@ class FormatValidatorTestCase(base.ShakenFistTestCase):
         self.assertRaises(marshmallow.ValidationError, validator, value)
 
     def test_the_table_is_keyed_on_what_argtypes_renders(self):
-        """D33, asserted rather than assumed.
+        """The table's key, asserted rather than assumed.
 
         The entire design of this table is that the string the OpenAPI
         document publishes and the string the server dispatches its

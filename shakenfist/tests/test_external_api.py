@@ -410,7 +410,7 @@ class ExternalApiGeneralTestCase(ExternalApiTestCase):
         self.mock_mariadb.create_network('banana', namespace='foo')
         # As with the instance metadata test above: the key rides in
         # the URL, and repeating it in the body is a body-path
-        # collision decision D18 refuses.
+        # collision, which validation refuses by name.
         resp = self.client.put(
             '/networks/12345678-1234-4321-8234-000000000001/metadata/foo',
             headers={'Authorization': self.auth_token},
@@ -2421,7 +2421,7 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
     def test_a_booking_named_in_another_spelling_is_still_found(self):
         # The ``hold`` parameter is declared with the uuid format, which
         # takes every spelling uuid.UUID() takes and hands the handler
-        # the caller's own, because that layer is check-only (D14). The
+        # the caller's own, because that layer is check-only. The
         # rows carry str(uuid4()), so a raw string comparison answered
         # 404 for a booking which exists and is consumable -- while
         # DELETE of the very same reference worked, since the delete
@@ -2771,9 +2771,10 @@ class ExternalApiInstanceDiskLoopTestCase(ExternalApiInstanceTestCase):
                 'memory': 1024,
                 'network': [],
                 # Spelled as a base rather than as a bare blob_uuid:
-                # the diskspec schema refuses an undocumented key now
-                # (D41), and blob_uuid is one the handler writes for
-                # itself rather than one a caller supplies. The blob
+                # the diskspec schema publishes
+                # additionalProperties: false, so an undocumented key
+                # is refused, and blob_uuid is one the handler writes
+                # for itself rather than one a caller supplies. The blob
                 # URL form is the documented spelling and reaches the
                 # same branch -- external_api/instance.py's BLOB_URL
                 # arm sets d['blob_uuid'] from it before the fetch loop
