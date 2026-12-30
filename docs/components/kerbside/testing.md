@@ -45,6 +45,10 @@ Test locations:
   `consoletoken.generate_token()` and is a product test for that reason.
   `tox -e py3` runs both; `tox -e py3 -- tests.unit.tools` runs one (the
   argument is a regex matched against test ids, not a path).
+- `tools/audit/test-audit-range.sh` — the script that decides which
+  commits a push audit reads. It is a shell script copied from
+  shakenfist/development with its subject, so `tox` does not run it:
+  `sanity_checks` does, and it runs by hand with no arguments.
 - Functional tests: `kerbside/tests/functional/`
 - Tempest plugin: `tempest-plugin/kerbside_tempest_plugin/` (a separate
   releasable, driven via `tools/kolla-e2e/run-tempest-tests` and the

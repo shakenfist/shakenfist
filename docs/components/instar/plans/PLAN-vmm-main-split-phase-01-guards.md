@@ -1,6 +1,6 @@
 # Splitting the VMM's main.rs phase 1: guards and move checker
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 

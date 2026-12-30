@@ -1,6 +1,6 @@
 # Splitting the VMM's main.rs
 
-## Status: Not started
+## Status: In progress
 
 ## Prompt
 
@@ -164,7 +164,9 @@ The target layout, all under `src/vmm/src/`:
 | `cli.rs` | `Cli` and `Commands` |
 | `size.rs` | qemu-style size parsing and human-readable size formatting |
 | `guest_vm.rs` | Guest addresses, GDT, page tables, registers, CPUID, binary loading, the MMIO base, `DeviceSet`, `run_guest` |
-| `serial.rs` | `SerialDecoder`, `SerialTransmitter`, `DebugBuffer`, `format_message`, guest exception and I/O failure reporting |
+| `serial.rs` | The serial ports, `SerialDecoder`, `SerialTransmitter`, `DebugBuffer`, `format_message` |
+| `serial/failure.rs` | Why a guest failed, in words: exceptions, refused images and I/O failures |
+| `image_format.rs` | The `IMAGE_FORMAT_*` codes and `image_format_name` |
 | `chain_discovery.rs` | `discover_backing_chain`, parent resolution, chain printing |
 | `chain_devices.rs` | Descriptor extent layout, chain device opening, chain config writing |
 | `output_extents.rs` | The output extent table and output config writing |
@@ -215,8 +217,8 @@ and `bench`, whose tests are about as long as their code.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Guards and move checker | [PLAN-vmm-main-split-phase-01-guards.md](/components/instar/plans/PLAN-vmm-main-split-phase-01-guards/) | In progress | |
-| 2. Guest VM and serial | PLAN-vmm-main-split-phase-02-guest-vm.md | Not started | |
+| 1. Guards and move checker | [PLAN-vmm-main-split-phase-01-guards.md](/components/instar/plans/PLAN-vmm-main-split-phase-01-guards/) | Complete | `1b1e8353` (#1227) |
+| 2. Guest VM and serial | [PLAN-vmm-main-split-phase-02-guest-vm.md](/components/instar/plans/PLAN-vmm-main-split-phase-02-guest-vm/) | In progress | |
 | 3. Sizes and outputs | PLAN-vmm-main-split-phase-03-outputs.md | Not started | |
 | 4. Chain, info probe and inputs | PLAN-vmm-main-split-phase-04-chain.md | Not started | |
 | 5. CLI and in-place subcommands | PLAN-vmm-main-split-phase-05-in-place.md | Not started | |
@@ -254,17 +256,20 @@ changes.
 
 ### Phase 2: Guest VM and serial
 
-Plan at high effort. `guest_vm.rs` and `serial.rs`, with the guest
-exception, input length and debug buffer tests. `ACTIVE_MMIO_BASE`
-becomes private to `guest_vm.rs` behind its accessor; the direct reads
-change to calls, which is the one deliberate code edit here and has its
-own commit. At least five mutation cases sit in `SerialDecoder`.
+Plan at high effort. `guest_vm.rs`, `serial.rs` and
+`serial/failure.rs`, with the guest exception and debug buffer tests.
+`ACTIVE_MMIO_BASE` becomes private to `guest_vm.rs`, read only through
+`device_mmio_base`; the direct reads change to calls, which is the one
+deliberate code edit here and has its own commit. Five mutation cases sit
+in `SerialDecoder`, three in one new file and two in the other.
 
 ### Phase 3: Sizes and outputs
 
-Plan at medium effort. `size.rs`, `output_extents.rs` and
-`output_file.rs`. Updates the imports in `vmdk_create`, `vmdk_convert`,
-`backing`, `created_files` and `fetch`.
+Plan at medium effort. `size.rs`, `image_format.rs`, `output_extents.rs`
+and `output_file.rs`. Updates the imports in `vmdk_create`,
+`vmdk_convert`, `backing`, `created_files`, `output_finish`, `fetch` and
+`serial/failure.rs`. Phase 1's plan lists what its rehearsal of `size.rs`
+showed.
 
 ### Phase 4: Chain, info probe and inputs
 
@@ -274,6 +279,13 @@ security-sensitive phase: the code decides which host paths an image
 may cause to be opened. `PathOrigin` arguments must arrive unchanged,
 and `layout_descriptor_extents` alone carries at least ten mutation
 cases.
+
+It also places what phase 2 left behind: `input_byte_length` and its
+tests, `reclaim_probed_input` and its tests, `get_binary_dir` and
+`get_binary_path`, and `DifferencingComposition`. The last is used by
+`serial/failure.rs`, which discovery reaches through the info probe, so
+it cannot live in `chain_discovery.rs` without the two importing each
+other.
 
 ### Phase 5: CLI and in-place subcommands
 
@@ -840,7 +852,9 @@ intend to do aligns with that plan.
 
     * The seventeen guest launch sequences look alike, and a shared
       launcher might remove much of `commands/`. It changes
-      behaviour-bearing code, so it follows the split.
+      behaviour-bearing code, so it follows the split. The vCPU guards
+      check each function on its own, so a launcher that creates the
+      vCPU in one function and runs it in another must change them.
     * `execute_convert` is 1,400 lines in one function. Moving it does
       not make it readable.
     * `src/vmm/src/chain.rs` (4,064 lines) and `backing.rs` (3,314) are

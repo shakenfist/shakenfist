@@ -442,6 +442,7 @@ nav:
             - "Use Cases": components/occystrap/use-cases.md
             - Plans:
                 - "LLM planning documents": components/occystrap/plans/index.md
+                - "Follow-up to PR #274: progress.py test coverage": components/occystrap/plans/PLAN-pr274-followup.md
                 - "Occystrap Compatibility Enhancement Plan": components/occystrap/plans/PLAN-compatibility.md
                 - "Phase 1: Upstream freshness checking and layer cache proxy tests": components/occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness.md
                 - "Phase 2: Pull-through functional tests": components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests.md
@@ -467,6 +468,7 @@ nav:
             - "macOS runtime-metrics verification runbook": components/ryll/macos-metrics-verification.md
             - "Multi-mode feature parity": components/ryll/multi-mode-parity.md
             - "RDP mode internals": components/ryll/rdp-mode-internals.md
+            - "Reading ryll": components/ryll/reading-guide.md
             - "Releasing": components/ryll/releasing.md
             - "Rendering and audio pipeline": components/ryll/rendering-pipeline.md
             - "Running ryll as a Kasm workspace": components/ryll/kasm-workspace.md
