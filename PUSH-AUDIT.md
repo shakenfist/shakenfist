@@ -78,8 +78,11 @@ In this repository:
   the shell expands the command's own words before applying it, so
   the empty default is still read. Do not rely on an earlier
   `export`.
-- Wave 1's first command is `git fetch origin develop`, so the
-  remote-tracking ref the default range names is current.
+- Wave 1's first command is
+  `git fetch origin develop:refs/remotes/origin/develop`, so the
+  remote-tracking ref the default range names is current even in a
+  single-branch checkout. A shallow clone must be unshallowed first,
+  or the three-dot merge base is wrong.
 - A phase whose cell names another repository is audited there, as
   part of the pull request that lands it, and this audit cites that
   one rather than re-running it -- provided that audit exists. If
@@ -100,7 +103,7 @@ In this repository:
 Run the following, stopping on the first failure:
 
 ```
-git fetch origin develop
+git fetch origin develop:refs/remotes/origin/develop
 pre-commit run --all-files
 tox
 ```
@@ -138,7 +141,8 @@ git diff --exit-code shakenfist/protos
 Then a few grep-level style checks on the diff. Each pipes `git diff`
 into a filter, so an unresolvable range prints nothing and looks
 clean. Run this first, unpiped, and read its totals; an error or a
-zero is a failed audit, not a pass:
+zero is a failed audit, not a pass (a landing which is empty by
+construction is the exception; see the exit condition):
 
 ```
 git diff --shortstat "${AUDIT_RANGE:-origin/develop...HEAD}"
@@ -157,8 +161,9 @@ git diff "${AUDIT_RANGE:-origin/develop...HEAD}" -- '*.py' ':(exclude)shakenfist
 Exit condition: wave 1 passes when pre-commit, tox, the
 mermaid render and proto regeneration (each if applicable),
 and the style greps all come back clean, and
-`git diff --shortstat` reported a non-zero total that matches
-the range being audited. A landing which is empty by construction
+`git diff --shortstat` reported a non-zero total, which is
+recorded and becomes the figure every wave-2 report is checked
+against. A landing which is empty by construction
 (an empty `ci: trigger checks` commit, say) is recorded as empty,
 with its sha, rather than as a pass or a failure. A pass scoped to
 paths takes its shortstat with the same pathspec:
@@ -177,9 +182,8 @@ style questions need a sub-agent to read code:
 
 **Brief for sub-agent (only if wave 1 passes):**
 
-The management session replaces the range below with the resolved
-one before handing this brief over. Report the insertions and
-deletions you read; an empty diff is reported as such, never passed.
+Report the insertions and deletions you read; an empty diff is
+reported as such, never passed.
 
 Check `git diff "${AUDIT_RANGE:-origin/develop...HEAD}"` for
 adherence to project conventions in `AGENTS.md` and
@@ -279,16 +283,14 @@ to protect.
 
 **Brief for sub-agent:**
 
-The management session replaces the range below with the resolved
-one before handing this brief over. Report the insertions and
-deletions you read; an empty diff is reported as such, never passed.
+Report the insertions and deletions you read; an empty diff is
+reported as such, never passed.
 
 The mechanical sweep has already extracted TODO/FIXME
 comments, new `# noqa` / `# type: ignore`, and subprocess
 calls. Take that report as input.
 
-Add the judgment-level review on the diff (`git diff
-"${AUDIT_RANGE:-origin/develop...HEAD}"`):
+Add the judgment-level review on the diff (`git diff "${AUDIT_RANGE:-origin/develop...HEAD}"`):
 
 - **Duplicated code:** Are there significant blocks of
   duplicated logic that the mechanical scan can't see?
@@ -561,12 +563,10 @@ push) or advisory (can address later).
 
 **Brief for sub-agent:**
 
-The management session replaces the range below with the resolved
-one before handing this brief over. Report the insertions and
-deletions you read; an empty diff is reported as such, never passed.
+Report the insertions and deletions you read; an empty diff is
+reported as such, never passed.
 
-Review the diff (`git diff
-"${AUDIT_RANGE:-origin/develop...HEAD}"`) for test coverage:
+Review the diff (`git diff "${AUDIT_RANGE:-origin/develop...HEAD}"`) for test coverage:
 
 - Does every new public function or significant code path
   have unit test coverage?
@@ -692,9 +692,8 @@ Report findings as a bullet list grouped by file.
 
 **Brief for sub-agent:**
 
-The management session replaces the range below with the resolved
-one before handing this brief over. Report the insertions and
-deletions you read; an empty diff is reported as such, never passed.
+Report the insertions and deletions you read; an empty diff is
+reported as such, never passed.
 
 Check that documentation matches the current code state. Read
 the diff (`git diff "${AUDIT_RANGE:-origin/develop...HEAD}"`)
@@ -911,12 +910,10 @@ found" is a valid answer.
 
 **Brief for sub-agent:**
 
-The management session replaces the range below with the resolved
-one before handing this brief over. Report the insertions and
-deletions you read; an empty diff is reported as such, never passed.
+Report the insertions and deletions you read; an empty diff is
+reported as such, never passed.
 
-Security review of the diff (`git diff
-"${AUDIT_RANGE:-origin/develop...HEAD}"`). This requires
+Security review of the diff (`git diff "${AUDIT_RANGE:-origin/develop...HEAD}"`). This requires
 careful judgment — read the actual code, not just the diff
 summary.
 
