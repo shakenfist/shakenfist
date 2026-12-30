@@ -245,12 +245,13 @@ the merge commit of its pull request, or an explicit
 filled in as each phase lands, so `—` means the phase has not
 landed yet.
 
-**Phase 5 — push audit.** Runs `PUSH-AUDIT.md` over the
-accumulated diff of every phase in this plan against
-`develop`, not the last phase's diff alone. Findings land as
-their own pull request, and the plan is not complete until
-each is resolved or declined in writing here. If the audit
-finds nothing, that is recorded in one sentence.
+**Phase 5 — push audit.** Runs `PUSH-AUDIT.md` over what
+every phase of this plan landed, taken together rather than
+the last phase alone, read from the recorded landings.
+Findings land as their own pull request, and the plan is not
+complete until each is resolved or declined in writing here.
+If the audit finds nothing, that is recorded in one
+sentence.
 
 ## Dependencies on other plans
 

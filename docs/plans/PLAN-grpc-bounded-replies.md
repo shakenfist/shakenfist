@@ -453,14 +453,8 @@ Sequencing constraints:
 - Phase 6 is the push audit. It runs `PUSH-AUDIT.md` once per recorded
   merge -- one pass per phase, taken from this plan's `Merged` column
   and diffed against that merge's first parent, with the findings
-  pooled. It is **not** one pass over the accumulated diff of every
-  phase against `develop`, which is what this row used to say and what
-  `PUSH-AUDIT.md`'s *What `$RANGE` means* section rules out in terms:
-  "a plan with four merges gets four passes, not one pass over a union
-  that git cannot express." The superseded wording comes from
-  `plan-push-audit-phase.md` in shakenfist/development, which still
-  carries it at v5; that is filed as shakenfist/development#631 and
-  should not be re-derived a seventh time. Findings land as their own
+  pooled. It is never read as one span from the first landing to the
+  last, which also holds unrelated work. Findings land as their own
   pull request, and the plan is not complete until each is resolved or
   declined in writing here. If the audit finds nothing, that is
   recorded in one sentence.
@@ -603,7 +597,7 @@ codebase, can be planned at medium effort.
 
 ### Step-level guidance
 
-<!-- shared-block: subagent-step-guidance v1 -->
+<!-- shared-block: subagent-step-guidance v2 -->
 Sub-agent step guidance (shared block; do not edit -- the
 canonical copy lives in shakenfist/development at
 `templates/shared-blocks/subagent-step-guidance.md`):
@@ -643,6 +637,14 @@ the implementing agent does not repeat it. Instead of "add storage
 functions for the new object", name the functions to add, the file
 they belong in, the existing equivalent to mirror (with line
 numbers), and any registration the change also needs.
+
+A brief written to prevent a failure can reintroduce it. Before
+writing a verification step, name each file it tests and say why
+that file is quiet when the work did nothing. A file whose bytes
+the run itself changes, because it carries a timestamp or the very
+data the run bumps, can never report "nothing moved" as a whole
+file, so it belongs in a did-anything-change test only if the
+brief says which part of it is excluded.
 
 The better the brief, the lower the effort level needed and the
 lighter the model that can succeed.

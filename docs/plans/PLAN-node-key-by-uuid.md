@@ -191,11 +191,11 @@ phase landed over several, and `—` where nothing has landed yet.
 ### Push audit
 
 However the later phases are cut, the last one is the push audit. It runs
-`PUSH-AUDIT.md` over the accumulated diff of every phase in this plan against
-`develop`, one pass per recorded merge rather than over a union of the
-ranges. Findings land as their own pull request, and this plan is not
-complete until each is resolved or declined in writing here. If the audit
-finds nothing, that is recorded in one sentence.
+`PUSH-AUDIT.md` over what every phase of this plan landed, taken together,
+read from the recorded landings, one pass per recorded merge rather than over
+a union of the ranges. Findings land as their own pull request, and this plan
+is not complete until each is resolved or declined in writing here. If the
+audit finds nothing, that is recorded in one sentence.
 
 ## Agent guidance
 

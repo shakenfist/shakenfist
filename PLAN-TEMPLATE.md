@@ -144,7 +144,7 @@ spelling above is the one to write.
 
 ...
 
-<!-- shared-block: plan-push-audit-phase v5 -->
+<!-- shared-block: plan-push-audit-phase v6 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -157,12 +157,15 @@ copy lives in shakenfist/development at
   `Superseded` and does not carry the phase is not reopened to
   acquire one, and a plan that has the phase runs it even if it
   reaches `Complete` before the phase does.
-- That phase audits the accumulated diff of every phase in the plan
-  against the default branch, not the diff of the last phase alone.
-  Auditing one phase at a time would miss what the phases did to
-  each other -- the duplicated helper that only exists once phases
-  three and six have both landed, the doc page that phase two made
-  wrong and phase five never revisited.
+- That phase audits what every phase of the plan landed, taken
+  together, not the last phase alone. Read it from the recorded
+  landings, either in one pass per landing with the findings pooled,
+  or as the union of the landings' diffs. Never read it as one span
+  from the first landing to the last, which also holds unrelated
+  work. Auditing one phase at a time without pooling would miss what
+  the phases did to each other -- the duplicated helper that only
+  exists once phases three and six have both landed, the doc page
+  that phase two made wrong and phase five never revisited.
 - Once the plan's phases have merged, a diff against the default
   branch is empty and would read as a clean audit. The range is not
   reliably derivable after the fact either: unrelated work lands on
@@ -243,15 +246,12 @@ copy lives in shakenfist/development at
 
 !!! note "In this project"
 
-    The runbook is `PUSH-AUDIT.md` at the repository root, and
-    it reads its `$RANGE` from the `Merged` column, so a plan
-    without one cannot be audited once its phases have merged.
-    The audit runs once per recorded merge and pools the findings,
-    rather than over an accumulated diff, and a cross-repository
-    range is audited from this repository when the other
-    repository's pull request records no audit to cite. The block
-    above still says otherwise until shakenfist/development#611
-    resyncs it.
+    The runbook is `PUSH-AUDIT.md` at the repository root, and it
+    reads its `$RANGE` from the `Merged` column, so a plan without
+    one cannot be audited once its phases have merged. The audit
+    runs once per recorded merge and pools the findings, and a
+    cross-repository range is audited from this repository when
+    the other repository's pull request records no audit to cite.
 
     The column goes in the master plan's Execution table, last:
 
@@ -429,7 +429,7 @@ codebase, can be planned at medium effort.
 
 ### Step-level guidance
 
-<!-- shared-block: subagent-step-guidance v1 -->
+<!-- shared-block: subagent-step-guidance v2 -->
 Sub-agent step guidance (shared block; do not edit -- the
 canonical copy lives in shakenfist/development at
 `templates/shared-blocks/subagent-step-guidance.md`):
@@ -469,6 +469,14 @@ the implementing agent does not repeat it. Instead of "add storage
 functions for the new object", name the functions to add, the file
 they belong in, the existing equivalent to mirror (with line
 numbers), and any registration the change also needs.
+
+A brief written to prevent a failure can reintroduce it. Before
+writing a verification step, name each file it tests and say why
+that file is quiet when the work did nothing. A file whose bytes
+the run itself changes, because it carries a timestamp or the very
+data the run bumps, can never report "nothing moved" as a whole
+file, so it belongs in a did-anything-change test only if the
+brief says which part of it is excluded.
 
 The better the brief, the lower the effort level needed and the
 lighter the model that can succeed.
