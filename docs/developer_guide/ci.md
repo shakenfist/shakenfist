@@ -1608,8 +1608,8 @@ an expectation written against the wrong contract fail on the pull
 request rather than in a merge group, where the cluster lanes first run
 it.
 
-Two parts of that surface are deliberately left to unit and
-live-MariaDB coverage, for reasons that are about the shared cluster
+Three parts of that surface are deliberately left to unit and
+live-MariaDB coverage. The first two are about the shared cluster
 rather than about the contract:
 
 - **The `capacity_held` 507.** Reaching it means every candidate node
@@ -1624,7 +1624,8 @@ rather than about the contract:
   the reconciler acts on in its five-minute pass. Taking a node out of
   service and waiting out a reconcile period belongs in a soak. The suite
   does not read `displaced_holds` either.
-- **The rest of the placement surface.** The functional suite covers the
+- **The rest of the placement surface.** Request validation needs no
+  cluster to test. The functional suite covers the
   verdict, the admin and tenant views, the capability tokens and "creates
   nothing". `count` expansion, `disk_spec` summing, affinity validation,
   the `MAX_PLACEMENT_SHAPES` bound and every 400 are covered by unit tests
@@ -1633,8 +1634,8 @@ rather than about the contract:
 The `node_not_a_candidate` 409 is covered, and is the one case which
 needs a second hypervisor with room for the create: it is produced by
 forcing a create onto a node the booking is not on, so the single-machine
-lane reports it as a named skip. A multi-node lane skipping it is a cluster which lost its
-members, which is the same reading
+lane reports it as a named skip. A multi-node lane skipping it is a
+cluster which lost its members, which is the same reading
 [the affinity skip](#an-affinity-run-which-says-nothing-skips-and-names-why)
 gets.
 

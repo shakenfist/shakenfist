@@ -447,9 +447,10 @@ all -- the instance's own affinity emptied the walk -- but the room is booked
 after it exactly as it is after the others, and a client is not asked to know
 which refusals are the exceptions.
 
-It is absent from every refusal carrying `consumed`, `displaced` or `too_small`,
-wherever on the path it is answered: those say the hold did not survive for this
-caller, and reporting it as retained would be untrue.
+It is absent from every refusal carrying `consumed`, wherever on the path it is
+answered, because a consumed hold did not survive for this caller. `displaced`
+and `too_small` are answered before the instance exists and do not carry it
+today, although the booking is untouched by them.
 
 The one exception to "every `507`" is the pair of `507`s the admission guard
 answers for a create pinned to a hold's node (`capacity_guard` and
