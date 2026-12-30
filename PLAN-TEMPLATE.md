@@ -247,7 +247,7 @@ copy lives in shakenfist/development at
 !!! note "In this project"
 
     The runbook is `PUSH-AUDIT.md` at the repository root, and it
-    reads its `$RANGE` from the `Merged` column, so a plan without
+    takes `AUDIT_RANGE` from the `Merged` column, so a plan without
     one cannot be audited once its phases have merged. The audit
     runs once per recorded merge and pools the findings, and a
     cross-repository range is audited from this repository when
