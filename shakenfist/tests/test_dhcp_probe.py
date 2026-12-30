@@ -52,6 +52,17 @@ from shakenfist.util import concurrency as util_concurrency
 from shakenfist.util import dhcp_probe
 
 
+# The probe's overall deadline, divided between its attempts. _FakeSocket
+# never blocks -- it answers or raises socket.timeout at once -- so a long
+# deadline costs no wall clock in these tests, while a short one is a race
+# against the test worker. At 0.01s each of the three attempts got 3.3ms, and
+# a worker descheduled past that left _await_reply returning on
+# remaining <= 0 having never read the scripted reply: the probe then
+# retransmits, which fails a send count, and an assertion about what the
+# reply means passes without the reply ever being read.
+_PROBE_TIMEOUT = 60
+
+
 def _reply(xid, message_type, include_cookie=True):
     packet = struct.pack(
         '!BBBBIHH4s4s4s4s16s64s128s',
@@ -137,7 +148,7 @@ class ProbeTestCase(base.ShakenFistTestCase):
                 dhcp_probe, 'build_inform',
                 lambda *a, **k: (self.XID, b'packet')):
             result = dhcp_probe.probe(
-                '10.0.0.1', '10.0.0.1', timeout=0.01, sock=sock)
+                '10.0.0.1', '10.0.0.1', timeout=_PROBE_TIMEOUT, sock=sock)
         return result, sock
 
     def test_an_ack_means_it_is_serving(self):
@@ -169,7 +180,7 @@ class ProbeTestCase(base.ShakenFistTestCase):
                 dhcp_probe, 'build_inform',
                 lambda *a, **k: (self.XID, b'packet')):
             self.assertFalse(dhcp_probe.probe(
-                '10.0.0.1', '10.0.0.1', timeout=0.01, sock=sock))
+                '10.0.0.1', '10.0.0.1', timeout=_PROBE_TIMEOUT, sock=sock))
 
     def test_another_clients_reply_is_not_mistaken_for_ours(self):
         # dnsmasq broadcasts, so a guest mid-handshake can land in our
@@ -454,7 +465,7 @@ class LoopbackTestCase(base.ShakenFistTestCase):
                                return_value=False):
             self.assertRaises(
                 dhcp_probe.ProbeImpossible, dhcp_probe.probe,
-                '10.0.0.1', '10.0.0.1', timeout=0.01, sock=sock)
+                '10.0.0.1', '10.0.0.1', timeout=_PROBE_TIMEOUT, sock=sock)
         self.assertEqual(
             [], sock.sent,
             'A request which cannot be delivered should not be sent')
@@ -483,7 +494,7 @@ class LoopbackTestCase(base.ShakenFistTestCase):
                 mock.patch.object(dhcp_probe, 'build_inform',
                                   lambda *a, **k: (xid, b'packet')):
             self.assertTrue(dhcp_probe.probe(
-                '10.0.0.1', '10.0.0.1', timeout=0.01, sock=sock))
+                '10.0.0.1', '10.0.0.1', timeout=_PROBE_TIMEOUT, sock=sock))
 
 
 class IsServingDhcpTestCase(base.ShakenFistTestCase):
