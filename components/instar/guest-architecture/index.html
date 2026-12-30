@@ -2294,6 +2294,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/audit-range-template/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Audit range template
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/scope-coverage/" class="md-nav__link">
         
   
@@ -16636,8 +16664,11 @@ given one with <code>KVM_SET_CPUID2</code> before anything else (<code>setup_cpu
 until 6.12.112 backported validation of EFER against the guest's
 advertised capabilities; since then, omitting it fails every operation
 with <code>Error: Error(22)</code> and nothing more informative.
-<code>tools/ci/check-vcpu-cpuid.py</code> asserts in CI that each <code>create_vcpu</code> is
-followed by that call, because no pull-request job starts a guest.</p>
+<code>tools/ci/check-vcpu-cpuid.py</code> asserts in CI that each function which
+calls <code>create_vcpu</code> itself calls <code>setup_cpuid</code> and then <code>set_sregs</code>. A
+call in another function does not count. The guard reads every <code>.rs</code>
+file in the VMM crate, needs no KVM and no build, and names the faulty
+line.</p>
 <p>What the vCPU is given is KVM's <em>supported</em> CPUID -- everything the host
 advertises -- rather than a hand-built subset. That is a deliberate
 choice about where the sandbox boundary sits, so it is worth stating
@@ -16712,13 +16743,15 @@ the failure or <code>stop</code> clears <code>running</code> -- one kick would b
 failure ever got, and a guest already waiting on a request would wait
 for ever.</p>
 <p><code>tools/ci/check-run-guest.py</code> asserts in CI that every vCPU is entered
-through <code>run_guest</code>, for the same reason as the CPUID guard above: no
-pull-request job starts a guest, so a loop that went back to
-<code>vcpu.run()</code> would pass every check and show up only as a hang. It also
-asserts that <code>run_guest</code> still consults the recorded failure, since a
-passthrough of the same name satisfies every call site while reporting
-nothing. <code>tools/ci/test_check_run_guest.py</code> breaks each property in
-turn on a copy of the source and requires the guard to notice.</p>
+through <code>run_guest</code>, and that each function which calls <code>create_vcpu</code>
+calls <code>run_guest</code> itself. It reads the whole VMM crate, as the CPUID
+guard above does. Guest tests are not enough here: a loop that went back
+to <code>vcpu.run()</code> works until a virtqueue cannot be read, so they can pass
+over it. The guard also asserts that <code>run_guest</code> still consults the
+recorded failure, since a passthrough of the same name satisfies every
+call site while reporting nothing. <code>tools/ci/test_check_run_guest.py</code>
+breaks each property in turn on a copy of the source and requires the
+guard to notice.</p>
 <p>Every way to reach this is an instar bug rather than anything a hostile
 image can ask for: the guest builds its own descriptor chains, and the
 addresses in them come from the guest's own fixed DMA pool. Image data

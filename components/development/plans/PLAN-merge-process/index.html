@@ -2296,6 +2296,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../audits/audit-range-template/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Audit range template
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../audits/scope-coverage/" class="md-nav__link">
         
   
@@ -18589,7 +18617,9 @@ three sentences -- plus the checklist item that goes with it.</p>
   defect, and the branch they are canonical on is <code>main</code>. The
   prompt-injection brief keeps <code>git diff develop...HEAD</code>, because a
   placeholder inside a command that gets pasted is a worse trap. The
-  management session made that split, not 2b.</li>
+  management session made that split, not 2b. (<code>audit-range-rule</code>
+  later reversed it: see the versions section of
+  <code>templates/shared-blocks/README.md</code>.)</li>
 <li>2c's <code>README.md</code> bullet is two lines where its neighbours are
   three. <code>README_MAX_LINES</code> in <code>scripts/audit/checks/docs_content.py</code>
   is 150 and the file is now exactly at it, so a fuller bullet failed

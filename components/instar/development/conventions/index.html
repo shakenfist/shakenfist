@@ -2294,6 +2294,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/audit-range-template/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Audit range template
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/scope-coverage/" class="md-nav__link">
         
   
@@ -16312,11 +16340,14 @@ review through <code>import</code>.</p>
 <li><code>docs/testing/coverage-fuzzing.md</code>, <code>docs/security-audits.md</code> or <code>docs/development/ci.md</code> states a different number of targets</li>
 <li><code>coverage-fuzz.yml</code>'s <code>FUZZ_DEADLINE</code> is computed from a different number of minutes than the job's <code>timeout-minutes</code>, which GitHub cannot read back at runtime</li>
 <li><code>tools/ci/test-check-fuzz-targets.sh</code> - Tests for the registration guard, against a synthetic four-target tree with the three docs pages; the <code>ci-tooling</code> CI job runs it</li>
-<li><code>tools/ci/check-run-guest.py</code> - Fails if a VMM run loop in <code>src/vmm/src/main.rs</code> enters the guest other than through <code>run_guest</code>, if <code>run_guest</code> no longer mentions the I/O thread's recorded failure, or if it finds no run loop at all (a refactor that moved them would otherwise pass). See "A request the host cannot answer" in <a href="/components/instar/guest-architecture/">guest-architecture.md</a></li>
+<li><code>tools/ci/check-run-guest.py</code> - Reads every <code>.rs</code> file under <code>src/vmm/src</code>. Fails if a vCPU is entered other than through <code>run_guest</code>, if a function that creates vCPUs does not itself call <code>run_guest</code> at least once for each, if <code>run_guest</code> is not defined exactly once or no longer consults the I/O thread's recorded failure, or if it finds no vCPU or no run loop. See "A request the host cannot answer" in <a href="/components/instar/guest-architecture/">guest-architecture.md</a></li>
 <li><code>tools/ci/test_check_run_guest.py</code>, <code>tools/ci/test_check_vcpu_cpuid.py</code> - Mutation tests for that guard and for <code>check-vcpu-cpuid.py</code>, sharing <code>tools/ci/vmm_source_guard.py</code>; they run in <code>ci-tooling</code> via <code>python3 -m unittest discover -s tools/ci</code></li>
 <li><code>tools/ci/check-runner-labels.py</code> - Fails if a job that consumes the testdata disk lacks the <code>instar</code> runner label (unless it runs on <code>claude-code</code>), if a labelled job does not consume it or lacks <code>debian-13</code> and <code>TESTDATA_REQUIRE_CACHE</code>, or if a <code>claude-code</code> job asks for it; it exits 2 when it finds no consumer or no labelled job, since every rule is vacuous then. Runs in <code>ci-tooling</code>. See <a href="/components/instar/testing/test-images/#the-instar-runner-label">the <code>instar</code> runner label</a></li>
 <li><code>tools/ci/test_check_runner_labels.py</code> - Tests for that guard, one broken fixture per rule; they run in <code>ci-tooling</code> via <code>python3 -m unittest discover -s tools/ci</code></li>
-<li><code>tools/ci/check-vcpu-cpuid.py</code> - The sibling source-reading guard for vCPU CPUID setup</li>
+<li><code>tools/ci/check-vcpu-cpuid.py</code> - The sibling guard, over the same files. Fails if a function that creates a vCPU does not itself call <code>setup_cpuid</code> and then <code>set_sregs</code> on it, if <code>setup_cpuid</code> is not defined exactly once or no longer calls <code>set_cpuid2</code>, or if it finds no vCPU. See "vCPU setup and what the guest can see" in <a href="/components/instar/guest-architecture/#vcpu-setup-and-what-the-guest-can-see">guest-architecture.md</a></li>
+<li><code>tools/ci/vmm_source.py</code> - Reads the VMM crate as text for those two guards and says which function each call is in; it relies on <code>rustfmt</code>'s layout. Its tests, <code>tools/ci/test_vmm_source.py</code>, run in <code>ci-tooling</code></li>
+<li><code>tools/ci/check-moved-items.py</code> - Compares the VMM crate item by item at two revisions, to show that a change moved code without altering it. Run it by hand on a pull request that moves code in the crate, as <code>python3 -I tools/ci/check-moved-items.py [--base REV] [--head REV] [--expect-changed NAME]...</code>; by default it compares the merge base with <code>origin/develop</code> against the working tree. CI does not run it. It exits 1 on anything it refuses. A pass still leaves the reviewer to judge what it prints (where items and comments moved, changed visibility and paths, new module docs, deliberate changes) and what its docstring says it cannot see. A new Rust construct in the crate may fail its ci-tooling tests until <code>moved_items_rust.py</code> learns it; phase 9 of the main.rs split deletes the tool.</li>
+<li><code>tools/ci/moved_items_rust.py</code>, <code>tools/ci/test_check_moved_items.py</code> - The checker's Rust tokeniser and item reader, and its tests, which run in <code>ci-tooling</code></li>
 <li><code>tools/ci/check-workflow-shell.sh</code> - Fails when the shell inside a workflow's <code>run:</code> blocks is not really being linted: when <code>.github/actionlint.yaml</code> has a <code>paths:</code> suppression of any kind, when a workflow file mentions a <code>shellcheck disable</code> directive anywhere, when there are no workflow files to read, or when PATH holds no shellcheck that reports SC2086 on a script with an unquoted expansion. actionlint is the only thing that reads those blocks as shell and it reports nothing at all when it cannot find shellcheck, so both halves have to hold for its hook to mean anything. <code>--config-only</code> is the half that needs nothing installed and runs in <code>check_paths</code>; the full check is the <code>workflow-shell-lint</code> pre-commit hook, beside the actionlint that needs it. See "Linting the workflows' inline shell" in <a href="/components/instar/development/ci/#linting-the-workflows-inline-shell">ci.md</a></li>
 <li><code>tools/ci/test-check-workflow-shell.sh</code> - Tests for that guard: a re-added suppression with and without <code>--config-only</code>, one that names no rule id, an inline directive, an empty workflows directory, an absent shellcheck, a shellcheck of the right name that reports nothing, and <code>--config-only</code> needing no shellcheck. It stubs both a working and a silent shellcheck, so it needs neither; the <code>ci-tooling</code> CI job runs it</li>
 <li><code>tools/ci/check-doc-phrases.sh</code> - Fails if any tracked file contains a plan filename mangled by a bad automated replace that spliced the word "work" into it; seven of these in <code>docs/testing.md</code> were repaired by hand, and a further 17 had spread to other pages before anything checked. It decides by rejoining the text either side of " work" and asking whether that names a file in <code>docs/plans/</code>, so it catches a splice at any offset and cannot false-positive on a real English continuation like "PLAN-differencing workflow", which rejoins to nothing. <code>docs/plans/</code> and <code>tools/ci/</code> are exempt: the plan pages quote corrupted phrases verbatim as examples when describing the bug, and this guard's own tests build fixtures carrying the pattern on purpose</li>

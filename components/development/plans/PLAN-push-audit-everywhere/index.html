@@ -2296,6 +2296,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../audits/audit-range-template/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Audit range template
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../audits/scope-coverage/" class="md-nav__link">
         
   
@@ -16415,7 +16443,7 @@ blocks say.</p>
    reach for <code>only_checks</code>.</strong> It is an allowlist, not an exclusion:
    <code>run_all()</code> reports every check <em>not</em> in the list as
    <code>not_applicable</code>, so exempting <code>kerbside-patches</code> from one
-   criterion means enumerating the other 82 of the 83 registered
+   criterion means enumerating the other 83 of the 84 registered
    checks in <code>scripts/audit/repo.py</code> and naming that same list again
    in the partial-scope paragraph of <code>docs/audits/README.md</code>, which
    <code>test_the_partial_scope_paragraph_matches_the_overrides</code> holds to
@@ -16800,7 +16828,7 @@ start until 2e has merged, and 4c does not take its baseline until
    decisions about the seven. Narrowing a repository through
    <code>only_checks</code> is permitted where an open question settles that way,
    with a stated reason -- but it is not the one-line tool it looks
-   like. It is an allowlist of 83 check ids maintained in two files
+   like. It is an allowlist of 84 check ids maintained in two files
    under an equality test, and it freezes the repository's scope
    against every future criterion, so a decision to exempt one
    criterion is recorded as prose unless the repository really does
@@ -17977,21 +18005,21 @@ last review was pushed after it had merged, and lands with phase 3.</p>
 <td>high</td>
 <td>opus</td>
 <td>none</td>
-<td>Both skeletons hold their diff range in one <code>AUDIT_RANGE</code> variable, as this repository's runbook does, and carry the warning that goes with it. This is <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/616" title="GitHub Issue: shakenfist/development #616">development#616</a> and <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/631" title="GitHub Issue: shakenfist/development #631">development#631</a> reaching the skeletons before the skeletons reach nine repositories: an unqualified <code>&lt;branch&gt;...HEAD</code> has two failure modes, a stale local branch ref that silently widens the audit and -- against work that has already merged -- an empty range that reads as a clean audit rather than as no audit, and <code>A..B</code> excludes <code>A</code>, so a direct landing is read as <code>&lt;first&gt;^..&lt;last&gt;</code>. A runbook written without this is born with the defect, and a skeleton is the one place to fix it once rather than nine times. Say in <code>templates/push-audit/README.md</code> that the range is the first thing to check in an adopted copy. Parameterise <code>PushAuditRunbookRangeTest</code> and <code>PushAuditRunbookPathspecTest</code> over the root <code>PUSH-AUDIT.md</code> plus every <code>templates/push-audit/*/PUSH-AUDIT.md</code>, asserting the glob matched at least one skeleton (the empty-glob guard 3a specifies). Parameterising is not enough: <code>BARE_RANGE_RE</code> matches only <code>main...HEAD</code>, so <code>develop...HEAD</code>, which eight of the nine adopters would write, passes it. Widen it to any unqualified left-hand side, a placeholder included, and to a bare <code>$AUDIT_RANGE</code> outside a defaulted expansion, and show each form failing. The skeletons write the default as <code>origin/&lt;default-branch&gt;...HEAD</code>, which git rejects by name if an adopter forgets to fill it in. A skeleton with a bare range or an option after <code>--</code> fails here rather than in nine adopters. <code>PushAuditRunbookPathspecTest.test_every_git_command_is_found</code> asserts <code>assertEqual(15, len(self._commands()))</code>, a count specific to the root runbook and the guard against an empty list: keep it as a per-file expected count (root 15, each skeleton its own, read off the skeleton) alongside a per-file <code>assertGreater(len(...), 0)</code>, and never delete or loosen it to go green. <code>_commands()</code> takes a path for this; <code>PushAuditPlanReferenceGrepTest</code> deliberately stays on the root file only. The rule itself is 3h's block, which has settled <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/631" title="GitHub Issue: shakenfist/development #631">development#631</a>, so the prose around it states only what is specific to a skeleton.</td>
+<td>The skeletons hold their diff range in one <code>AUDIT_RANGE</code> variable, as this repository's runbook does, and carry the warning that goes with it. This is <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/616" title="GitHub Issue: shakenfist/development #616">development#616</a> and <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/631" title="GitHub Issue: shakenfist/development #631">development#631</a> reaching the skeletons before the skeletons reach nine repositories: an unqualified <code>&lt;branch&gt;...HEAD</code> has two failure modes, a stale local branch ref that silently widens the audit and -- against work that has already merged -- an empty range that reads as a clean audit rather than as no audit, and <code>A..B</code> excludes <code>A</code>, so a direct landing is read as <code>&lt;first&gt;^..&lt;last&gt;</code>. A runbook written without this is born with the defect, and a skeleton is the one place to fix it once rather than nine times. Say in <code>templates/push-audit/README.md</code> that the range is the first thing to check in an adopted copy. Parameterise <code>PushAuditRunbookRangeTest</code> and <code>PushAuditRunbookPathspecTest</code> over the root <code>PUSH-AUDIT.md</code> plus every <code>templates/push-audit/*/PUSH-AUDIT.md</code>, asserting the glob matched at least one skeleton (the empty-glob guard 3a specifies). Parameterising is not enough: <code>BARE_RANGE_RE</code> matches only <code>main...HEAD</code>, so <code>develop...HEAD</code>, which eight of the nine adopters would write, passes it. Widen it to any unqualified left-hand side, a placeholder included, and to a bare <code>$AUDIT_RANGE</code> outside a defaulted expansion, and show each form failing. The skeletons write the default as <code>origin/&lt;default-branch&gt;...HEAD</code>, which git rejects by name if an adopter forgets to fill it in. A skeleton with a bare range or an option after <code>--</code> fails here rather than in nine adopters. <code>PushAuditRunbookPathspecTest.test_every_git_command_is_found</code> asserts <code>assertEqual(15, len(self._commands()))</code>, a count specific to the root runbook and the guard against an empty list: keep it as a per-file expected count (root 15, each skeleton its own, read off the skeleton) alongside a per-file <code>assertGreater(len(...), 0)</code>, and never delete or loosen it to go green. <code>_commands()</code> takes a path for this; <code>PushAuditPlanReferenceGrepTest</code> deliberately stays on the root file only. The rule itself is 3h's block, which has settled <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/631" title="GitHub Issue: shakenfist/development #631">development#631</a>, so the prose around it states only what is specific to a skeleton.</td>
 </tr>
 <tr>
 <td>3c</td>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Add <code>templates/push-audit/mechanical/</code> with one appendix per language family the nine span -- python, rust, docs-only, and patches-for-upstream for open question 1 -- each giving the wave-1 command set and greps for that family, including the <code>plan-references-in-code</code> grep adapted to its comment syntax and file extensions. These are fragments to paste into a skeleton's wave 1, not whole documents. No <code>node</code> appendix: none of the nine has any JavaScript. Add one case for each of python, rust and patches to <code>scripts/tests/test_plan_documents.py</code>, mirroring <code>PushAuditPlanReferenceGrepTest</code>: a fixture file in that language with a plan reference in a comment must match, and one under a plans directory must not. The docs-only appendix has no such grep, because the root one excludes <code>*.md</code>, and says so. Two of the Python six differ from the rest and the appendix covers both: <code>library-utilities</code> runs only flake8 under <code>tox</code>, and <code>client-python</code> runs its tests from <code>pre-commit</code>. Keep the Python family's commands consistent with what the fleet's Python repositories actually run (<code>tox</code>, <code>stestr</code>, <code>pre-commit</code>), read off their <code>tox.ini</code> rather than assumed.</td>
+<td>Add <code>templates/push-audit/mechanical/</code> with one appendix per language family the nine span -- python, rust, docs-only, and patches-for-upstream for open question 1 -- each giving the wave-1 command set and greps for that family, including the <code>plan-references-in-code</code> grep adapted to its comment syntax and file extensions. These are fragments to paste into a skeleton's wave 1, not whole documents. No <code>node</code> appendix: none of the nine has any JavaScript. Add one case for each of python, rust and patches to <code>scripts/tests/test_push_audit_appendices.py</code>, mirroring <code>PushAuditPlanReferenceGrepTest</code>: a fixture file in that language with a plan reference in a comment must match, and one under a plans directory must not. The docs-only appendix has no such grep, because the root one excludes <code>*.md</code>, and says so. Two of the Python six differ from the rest and the appendix covers both: <code>library-utilities</code> runs only flake8 under <code>tox</code>, and <code>client-python</code> runs its tests from <code>pre-commit</code>. Keep the Python family's commands consistent with what the fleet's Python repositories actually run (<code>tox</code>, <code>stestr</code>, <code>pre-commit</code>), read off their <code>tox.ini</code> rather than assumed.</td>
 </tr>
 <tr>
 <td>3d</td>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Document the whole thing where a human will find it: <code>docs/templates.md</code> (written as the third shape with a skeleton, not a fourth: the same criterion and regions as <code>templates/merge-process/</code>, the difference being that an adopter starts from a file nothing compares; rewrite the page's 'ships no document' clause so the shape is defined by where drift is caught, inside delimited shared-wording regions in each adopter's own file, with two members, one shipping no document and one shipping a skeleton nothing compares -- and contrasted with <code>templates/source-size-ratchet/</code>), <code>templates/shared-blocks/README.md</code> (its 'Updating a block' procedure gains the skeleton copies and the 2c/3a tripwire that fails when they are not re-copied. Its 'Nothing sweeps the fleet afterwards' paragraph is <strong>not</strong> touched here: 1b already amended it with the exception, and re-adding the sentence is the failure this instruction used to invite. Read the paragraph first; if the sentence is absent, 1b did not land and that is the finding), an entry for <code>templates/push-audit/</code> in <code>README.md</code>'s <code>## Templates</code> list, a paragraph in <code>docs/audits/push-audit.md</code> explaining the skeletons and the block set (<code>docs/consistency-audits.md</code> has no per-criterion sections), leaving that page's <code>## Template</code> section to 4b, and the summary-and-link in <code>README.md</code> if the documentation links changed. <code>.claude/skills/standards-alignment/SKILL.md</code> gains a step in its Recommended order, before 'Add the repo to the audit matrix', that picks a skeleton from <code>templates/push-audit/README.md</code>, fills in the blast-radius section and adds the <code>AGENTS.md</code> reference. <code>AGENTS.md</code> changes only if a convention changed -- adopting a skeleton is one, so a line is likely warranted, and it must be a line and not a transplanted explanation. <code>ARCHITECTURE.md</code> does not change: no component moved.</td>
+<td>Document the whole thing where a human will find it: <code>docs/templates.md</code> (written as the third shape with a skeleton, not a fourth: the same kind of regions as <code>templates/merge-process/</code>, under its own criterion, the difference being that an adopter starts from a file nothing compares; rewrite the page's 'ships no document' clause so the shape is defined by where drift is caught, inside delimited shared-wording regions in each adopter's own file, with two members, one shipping no document and one shipping a skeleton nothing compares -- and contrasted with <code>templates/source-size-ratchet/</code>), <code>templates/shared-blocks/README.md</code> (its 'Updating a block' procedure gains the skeleton copies and the 2c/3a tripwire that fails when they are not re-copied. Its 'Nothing sweeps the fleet afterwards' paragraph is <strong>not</strong> touched here: 1b already amended it with the exception, and re-adding the sentence is the failure this instruction used to invite. Read the paragraph first; if the sentence is absent, 1b did not land and that is the finding), an entry for <code>templates/push-audit/</code> in <code>README.md</code>'s <code>## Templates</code> list, a paragraph in <code>docs/audits/push-audit.md</code> explaining the skeletons and the block set (<code>docs/consistency-audits.md</code> has no per-criterion sections), leaving that page's <code>## Template</code> section to 4b, and the summary-and-link in <code>README.md</code> if the documentation links changed. <code>.claude/skills/standards-alignment/SKILL.md</code> gains a step in its Recommended order, before 'Add the repo to the audit matrix', that picks a skeleton from <code>templates/push-audit/README.md</code>, fills in the blast-radius section and adds the <code>AGENTS.md</code> reference. <code>AGENTS.md</code> changes only if a convention changed -- adopting a skeleton is one, so a line is likely warranted, and it must be a line and not a transplanted explanation. <code>ARCHITECTURE.md</code> does not change: no component moved.</td>
 </tr>
 <tr>
 <td>3e</td>
@@ -18005,7 +18033,7 @@ last review was pushed after it had merged, and lands with phase 3.</p>
 <td>medium</td>
 <td>opus</td>
 <td>none</td>
-<td>Add an <code>audit-range-template</code> criterion, titled <code>Audit range template</code>, by the six-file procedure in <em>Adding a criterion</em> in <code>docs/consistency-audits.md</code>. It applies to a repository that tracks any of <code>tools/audit/audit-range.sh</code>, <code>tools/audit/audit-scope.sh</code> or <code>tools/audit/plan-range.sh</code>; it fails where either installed file is missing or differs from its template by a byte, where either legacy name, <code>tools/audit/audit-scope.sh</code> or <code>tools/audit/plan-range.sh</code>, is still present, and where the literal install path of the test script appears in no workflow file under <code>.github/workflows/</code>. A hook <code>entry</code> does not count: neither <code>kerbside</code> nor <code>instar</code> runs <code>pre-commit run --all-files</code> in CI, so a hook alone would pass there while CI never ran the test. The specification says beside the fourth-resolver limit that an indirect caller, such as a <code>tox</code> target, is not recognised. Any new test or check module 3e and 3f add counts toward the review-coverage exception below. Compare bytes as <code>review-tracking-templates</code> does, reading the adopter's copy through <code>repo.read_blob()</code> and the template through <code>read_within(DEVELOPMENT_ROOT, ..., binary=True)</code>, raising <code>ToolFailure</code> when the template is unreadable, so the comparison stays inside the guarded opens that <code>scripts/tests/test_containment.py</code> enforces (<code>scripts/audit/checks/review.py:384-406</code>). <code>audit-range.sh</code> is deliberately not a legacy name, because it is the install path: <code>ryll</code>'s pre-adoption copy is caught by the byte comparison. The legacy names are listed because without them the repositories that most need the template would be <code>not_applicable</code>. State the limits in the specification: a fourth resolver written under another name is not noticed, and a repository that removes both installed files returns to <code>not_applicable</code> by design, because the template is offered and not required. Predict, then measure with <code>tools/audit-snapshot.sh</code>: <code>instar</code>, <code>kerbside</code> and <code>ryll</code> fail, every other repository is <code>not_applicable</code>, and no other criterion moves. With the criterion in place, say in <code>templates/audit-range/README.md</code> that it is what catches drift, and add the line to <code>docs/templates.md</code> that puts the template beside <code>templates/source-size-ratchet/</code> as a byte-compared script template. The criterion adds one to the registry count, so the same pull request re-counts <code>CHECKS</code> and updates the two spelled-out counts, "the other 82 of the 83 registered checks" in open question 1 and "83 check ids" in decision 7, to the measured value (83 before this change at the time of writing).</td>
+<td>Add an <code>audit-range-template</code> criterion, titled <code>Audit range template</code>, by the six-file procedure in <em>Adding a criterion</em> in <code>docs/consistency-audits.md</code>. It applies to a repository that tracks any of <code>tools/audit/audit-range.sh</code>, <code>tools/audit/audit-scope.sh</code> or <code>tools/audit/plan-range.sh</code>; it fails where either installed file is missing or differs from its template by a byte, where either legacy name, <code>tools/audit/audit-scope.sh</code> or <code>tools/audit/plan-range.sh</code>, is still present, and where the literal install path of the test script appears in no workflow file under <code>.github/workflows/</code>. A hook <code>entry</code> does not count: neither <code>kerbside</code> nor <code>instar</code> runs <code>pre-commit run --all-files</code> in CI, so a hook alone would pass there while CI never ran the test. The specification says beside the fourth-resolver limit that an indirect caller, such as a <code>tox</code> target, is not recognised. Any new test or check module 3e and 3f add counts toward the review-coverage exception below. Compare bytes as <code>review-tracking-templates</code> does, reading the adopter's copy through <code>repo.read_blob()</code> and the template through <code>read_within(DEVELOPMENT_ROOT, ..., binary=True)</code>, raising <code>ToolFailure</code> when the template is unreadable, so the comparison stays inside the guarded opens that <code>scripts/tests/test_containment.py</code> enforces (<code>scripts/audit/checks/review.py:384-406</code>). <code>audit-range.sh</code> is deliberately not a legacy name, because it is the install path: <code>ryll</code>'s pre-adoption copy is caught by the byte comparison. The legacy names are listed because without them the repositories that most need the template would be <code>not_applicable</code>. State the limits in the specification: a fourth resolver written under another name is not noticed, and a repository that removes both installed files returns to <code>not_applicable</code> by design, because the template is offered and not required. Predict, then measure with <code>tools/audit-snapshot.sh</code>: <code>instar</code>, <code>kerbside</code> and <code>ryll</code> fail, every other repository is <code>not_applicable</code>, and no other criterion moves. With the criterion in place, say in <code>templates/audit-range/README.md</code> that it is what catches drift, and add the line to <code>docs/templates.md</code> that puts the template beside <code>templates/source-size-ratchet/</code> as a byte-compared script template. The criterion adds one to the registry count, so the same pull request re-counts <code>CHECKS</code> and updates the two spelled-out counts, "the other 83 of the 84 registered checks" in open question 1 and "84 check ids" in decision 7, to the measured value (83 before this change, 84 after it, measured on 2026-12-29).</td>
 </tr>
 <tr>
 <td>3g</td>
@@ -18132,6 +18160,10 @@ be audited. The README gives this reason beside the statuses.</p>
 <td>Warns; returns zero; no members; unscoped checks run; the summary repeats it and returns non-zero</td>
 </tr>
 <tr>
+<td>Same, <code>HEAD</code> is unborn</td>
+<td>Fatal, no default: there is nothing to audit. An explicit member naming <code>HEAD</code> there is a bad range, because it is not a commit</td>
+</tr>
+<tr>
 <td>Same, <code>refs/remotes/origin/HEAD</code> absent</td>
 <td>Reads the name with <code>git ls-remote --symref origin HEAD</code>, with prompts off, ssh in batch mode and a short <code>timeout</code></td>
 </tr>
@@ -18172,10 +18204,6 @@ be audited. The README gives this reason beside the statuses.</p>
 <td>Fatal, bad range; a glob is never expanded</td>
 </tr>
 <tr>
-<td>Same, <code>HEAD</code> is unborn</td>
-<td>Fatal, no default: there is nothing to audit</td>
-</tr>
-<tr>
 <td><code>A...B</code> with no merge base</td>
 <td>Fatal, bad range</td>
 </tr>
@@ -18184,11 +18212,15 @@ be audited. The README gives this reason beside the statuses.</p>
 <td>Fatal, bad range, even when another member's is not; the message says to leave out a landing that changed nothing and to record that it was read and empty</td>
 </tr>
 <tr>
+<td><code>A..B</code> where <code>A</code> is not an ancestor of <code>B</code></td>
+<td>Fatal, bad range: additions would read as deletions. The message says to write <code>A...B</code> for a branch, or to swap reversed ends. Checked after the empty diff, so <code>X..X</code> is reported as changing nothing</td>
+</tr>
+<tr>
 <td>A member's head is not an ancestor of the next member's head</td>
 <td>Fatal, bad range: content would be read from before the change</td>
 </tr>
 <tr>
-<td>Uncommitted changes in the working tree</td>
+<td>Uncommitted changes in the working tree, untracked files that are not ignored among them</td>
 <td>Warns that they are not audited; content is still the head's</td>
 </tr>
 <tr>
@@ -18221,15 +18253,19 @@ be audited. The README gives this reason beside the statuses.</p>
 </tr>
 <tr>
 <td>A member with an unreadable blob</td>
-<td>The reader returns non-zero; never a shorter answer</td>
+<td><code>audit_range_diff</code>, <code>audit_range_member_diff</code> and <code>audit_range_show</code> return non-zero and print nothing; never a shorter answer. <code>audit_range_files</code> reads trees, so it still lists every path, unless finding renames needs that blob, when it fails too</td>
 </tr>
 <tr>
 <td>Run directly, with merge SHAs, oldest first</td>
 <td>Prints the bare value, <code>&lt;sha&gt;^1..&lt;sha&gt;</code> for each, space-separated, ignoring any <code>AUDIT_RANGE</code> already set. The default branch is looked up as for an unset <code>AUDIT_RANGE</code>, with the same statuses</td>
 </tr>
 <tr>
-<td>Same, a SHA is not a merge commit, is not on the default branch, or is out of order</td>
-<td>Fatal, bad range; for a direct landing the message says to write <code>&lt;first&gt;^..&lt;last&gt;</code> by hand</td>
+<td>Same, a SHA is not a merge commit, is not on the default branch's first-parent chain, or is out of order</td>
+<td>Fatal, bad range; for a direct landing the message says to write <code>&lt;first&gt;^..&lt;last&gt;</code> by hand. Being an ancestor is not enough: a merge of the default branch into a topic branch is one, and holds everybody else's work</td>
+</tr>
+<tr>
+<td>Same, with no arguments</td>
+<td>Fatal, bad range: prints the usage</td>
 </tr>
 <tr>
 <td>Same, on any failure</td>
@@ -18385,6 +18421,31 @@ the fifteen the back brief above approved, which was given before the
 survey ran. Gate 2 asks for the sixteenth.</p>
 <p><em>3e runs beside 3h</em>, in a worktree of its own, because it uses nothing
 3h writes. It still lands after 3d.</p>
+<p><em>3i opened fifteen pull requests on 2026-12-29</em>, after 3h merged.
+Michael approved the one for <code>private-ci</code>, which made them fifteen
+without <code>shakenfist</code>'s. In <code>ryll</code> and <code>instar</code> the runbook now passes the
+range to the wave scripts explicitly, because by default they compare
+with the local <code>develop</code>. An empty range therefore fails there instead of
+passing.</p>
+<p><em>3a's skeletons were tried, not only written.</em> The wave one was filled in
+for <code>clingwrap</code> and the docs one for <code>cloudgood</code>. The flat one was not
+tried, so its first adopter in phase 5 is its trial.</p>
+<p><em>3c found that <code>tox -eflake8</code> hides earlier commits.</em> In five of the six
+Python adopters it reads only the files changed since <code>HEAD~1</code>, so the
+Python appendix lints every tracked file instead. <code>library-utilities</code> has
+one existing error (F824 in <code>shakenfist_utilities/api.py</code>), which its
+phase 5 pull request meets first. The root runbook's plan-reference grep
+missed a reference at the start of a line, and is fixed in this series.
+<code>teneral</code>'s copy has the same gap.</p>
+<p><em>3f's prediction held.</em> Over fresh clones of all 30 repositories in the
+matrix, <code>instar</code>, <code>kerbside</code> and <code>ryll</code> fail, the other 27 are
+<code>not_applicable</code>, and no other criterion changed. The check has a module
+of its own, <code>scripts/audit/checks/audit_range.py</code>. Two choices the row
+left open are in the specification: a workflow line that starts with <code>#</code>
+does not count as naming the tests, and the executable bit is not
+checked, because the template's tests fail when <code>audit-range.sh</code> lacks
+it. A link to an identical file fails, which <code>review-tracking-templates</code>
+allows.</p>
 <p><strong>Landing table.</strong> One row per landing outside this repository, filled
 in by the step that lands it.</p>
 <table>
@@ -18791,30 +18852,28 @@ step, and phase landing follows the shared block as written.</p>
 because the following statements will be true:</p>
 <ul>
 <li><code>pre-commit run --all-files</code> passes.</li>
-<li><code>scripts/audit-check.py</code> run against this repository reports no
-  new failures, and the nine verdicts that moved are the nine phase
-  4c predicted, with no movement in any other criterion and none in
-  any repository held to <code>only_checks</code>; the criterion 3f adds is
-  measured on its own, before that. The one accepted exception is
-  <code>review-coverage</code>: phase 3 adds up to eight files under
-  <code>templates/push-audit/</code>, three under <code>templates/audit-range/</code>,
-  one criterion specification and any new test or check module 3e
-  and 3f add, <code>.vscode/review-scope.toml</code> includes <code>*.md</code> and
-  <code>*.sh</code> and excludes only <code>docs/plans/*</code>, <code>PLAN-*.md</code> and
-  a short generated list, so every skeleton, appendix, audit-range
-  file, new check and test module and the criterion specification
-  enters whole-file human review scope, and five unreviewed files is
-  the threshold. The files 3f modifies (<code>registry.py</code>,
-  <code>test_metadata.py</code>, the check module it extends and
-  <code>docs/audits/README.md</code>'s spec-index line) are re-read in the same
-  session, and any mark they carry when 3f lands is pruned; several
-  are unreviewed already. The exception closes when the review
-  session 3a calls for lands -- which must cover the appendices 3c
-  adds, the three audit-range files, the new check and test modules
-  and the criterion specification as well as the skeletons -- and it
-  is the only new failure this plan accepts here. In <code>kerbside</code>,
-  <code>ryll</code> and <code>instar</code> the same criterion may fail for the two copies
-  3g installs, until that session is imported there.</li>
+<li><code>scripts/audit-check.py</code> run against this repository reports no new
+  failures, and the nine verdicts that moved are the nine phase 4c
+  predicted, with no movement in any other criterion and none in any
+  repository held to <code>only_checks</code>; the criterion 3f adds is measured on
+  its own, before that. The one accepted exception is <code>review-coverage</code>:
+  phase 3 adds up to eight files under <code>templates/push-audit/</code>, three
+  under <code>templates/audit-range/</code>, one criterion specification and any
+  new test or check module 3e and 3f add, <code>.vscode/review-scope.toml</code>
+  includes <code>*.md</code> and <code>*.sh</code> and excludes only <code>docs/plans/*</code>,
+  <code>PLAN-*.md</code> and a short generated list, so every skeleton, appendix,
+  audit-range file, new check and test module and the criterion
+  specification enters whole-file human review scope, and five
+  unreviewed files is the threshold. The files 3f modifies
+  (<code>registry.py</code>, <code>test_metadata.py</code> and <code>docs/audits/README.md</code>'s
+  spec-index line) are re-read in the same session, and any mark they
+  carry when 3f lands is pruned; several are unreviewed already. The
+  exception closes when the review session 3a calls for lands -- which
+  must cover the appendices 3c adds, the three audit-range files, the
+  new check and test modules and the criterion specification as well as
+  the skeletons -- and it is the only new failure this plan accepts
+  here. In <code>kerbside</code>, <code>ryll</code> and <code>instar</code> the same criterion may fail
+  for the two copies 3g installs, until that session is imported there.</li>
 <li>The <code>push-audit</code> criterion has all six of its files in step, in
   the order <em>Adding a criterion</em> in <code>docs/consistency-audits.md</code>
   lists them, and its <code>id</code> and <code>issue_title</code> are unchanged, so no

@@ -2294,6 +2294,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/audit-range-template/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Audit range template
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/scope-coverage/" class="md-nav__link">
         
   
@@ -16523,14 +16551,16 @@ shared, and each <code>*Args</code> struct is used by its own subcommand. The
 backing-chain code is one the issue did not name.</p>
 <h3 id="what-makes-this-more-than-moving-text">What makes this more than moving text<a class="headerlink" href="#what-makes-this-more-than-moving-text" title="Permanent link">&para;</a></h3>
 <ol>
-<li><strong>Two CI guards go quiet when code leaves the file.</strong>
+<li><strong>Three checks go quiet when code leaves the file.</strong>
    <code>check-vcpu-cpuid.py</code> and <code>check-run-guest.py</code> read one file. With
    <code>run_rebase_guest</code> removed from a copy of <code>main.rs</code>, both still
    exit 0 and merely report 16 where they had reported 17. Given only
    the two helper functions, <code>check-vcpu-cpuid.py</code> passes with
    "all 0 vCPU(s)". Every subcommand that moved out would lose the
-   guard without a failure.</li>
-<li><strong>52 mutation cases name the file.</strong> <code>tools/mutate-differencing.sh</code>,
+   guard without a failure. The third is a unit test,
+   <code>every_path_shaped_key_is_classified</code> in <code>fetch/scope.rs</code>, which
+   scans <code>main.rs</code> for <code>-o</code> keys that name a path.</li>
+<li><strong>58 mutation cases name the file.</strong> <code>tools/mutate-differencing.sh</code>,
    <code>tools/mutate/output-integrity.sh</code> and <code>tools/mutate/image-lock.sh</code>
    pin literals in it. This half fails loudly: <code>--check-patterns</code> runs
    as a pre-commit hook and in CI. The two under <code>tools/mutate/</code> also
@@ -16663,8 +16693,8 @@ and <code>bench</code>, whose tests are about as long as their code.</p>
 <tbody>
 <tr>
 <td>1. Guards and move checker</td>
-<td>PLAN-vmm-main-split-phase-01-guards.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-vmm-main-split-phase-01-guards/">PLAN-vmm-main-split-phase-01-guards.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16722,13 +16752,16 @@ pull request with one commit per module moved. Shared code goes first,
 so that no subcommand module has to import from <code>main.rs</code> and be edited
 again later.</p>
 <h3 id="phase-1-guards-and-move-checker">Phase 1: Guards and move checker<a class="headerlink" href="#phase-1-guards-and-move-checker" title="Permanent link">&para;</a></h3>
-<p>Plan at high effort. No Rust moves in this phase.</p>
+<p>Plan at high effort. No Rust moves in this phase, though one test
+changes.</p>
 <ul>
 <li>Make both guards read every <code>.rs</code> file under <code>src/vmm/src/</code>. The
   helper must be defined exactly once in the crate, call sites are
   checked in every file, and complaints name the file. Finding no vCPU
   at all becomes a failure in both.</li>
-<li>Extend their mutation tests, which share
+<li>Make <code>every_path_shaped_key_is_classified</code> scan the whole crate,
+  except the file that defines it.</li>
+<li>Extend the guards' mutation tests, which share
   <code>tools/ci/vmm_source_guard.py</code>, with the case that motivates this: an
   unguarded vCPU in a second file is reported.</li>
 <li>Write <code>tools/ci/check-moved-items.py</code>, which compares the crate at
@@ -16736,14 +16769,15 @@ again later.</p>
   attributes and comments, are the same collection. It ignores only
   what the rules above allow to change, and lists every item it had to
   normalise. Its own tests must show it catching a changed literal, a
-  dropped comment, a dropped attribute and a missing item.</li>
+  dropped comment, a dropped attribute and a missing item. It is run
+  by hand on each move, and phase 9 deletes it.</li>
 </ul>
 <h3 id="phase-2-guest-vm-and-serial">Phase 2: Guest VM and serial<a class="headerlink" href="#phase-2-guest-vm-and-serial" title="Permanent link">&para;</a></h3>
 <p>Plan at high effort. <code>guest_vm.rs</code> and <code>serial.rs</code>, with the guest
 exception, input length and debug buffer tests. <code>ACTIVE_MMIO_BASE</code>
 becomes private to <code>guest_vm.rs</code> behind its accessor; the direct reads
 change to calls, which is the one deliberate code edit here and has its
-own commit. Five mutation cases sit in <code>SerialDecoder</code>.</p>
+own commit. At least five mutation cases sit in <code>SerialDecoder</code>.</p>
 <h3 id="phase-3-sizes-and-outputs">Phase 3: Sizes and outputs<a class="headerlink" href="#phase-3-sizes-and-outputs" title="Permanent link">&para;</a></h3>
 <p>Plan at medium effort. <code>size.rs</code>, <code>output_extents.rs</code> and
 <code>output_file.rs</code>. Updates the imports in <code>vmdk_create</code>, <code>vmdk_convert</code>,
@@ -16753,7 +16787,8 @@ own commit. Five mutation cases sit in <code>SerialDecoder</code>.</p>
 <code>image_input.rs</code>, and the answer to open question 3. This is the
 security-sensitive phase: the code decides which host paths an image
 may cause to be opened. <code>PathOrigin</code> arguments must arrive unchanged,
-and <code>layout_descriptor_extents</code> alone carries ten mutation cases.</p>
+and <code>layout_descriptor_extents</code> alone carries at least ten mutation
+cases.</p>
 <h3 id="phase-5-cli-and-in-place-subcommands">Phase 5: CLI and in-place subcommands<a class="headerlink" href="#phase-5-cli-and-in-place-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at medium effort. <code>cli.rs</code> and the <code>commands/</code> directory, then
 <code>config</code>, <code>resize</code>, <code>rebase</code>, <code>commit</code>, <code>amend</code>, <code>bitmap</code> and
@@ -16763,8 +16798,8 @@ and <code>layout_descriptor_extents</code> alone carries ten mutation cases.</p>
 and <code>bench</code>.</p>
 <h3 id="phase-7-writing-subcommands">Phase 7: Writing subcommands<a class="headerlink" href="#phase-7-writing-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at high effort. <code>copy</code>, <code>create</code>, <code>convert</code> and <code>dd</code>, with open
-question 2. <code>run_convert</code> and <code>execute_convert</code> carry ten mutation
-cases between them. The file holding <code>execute_convert</code> is likely to
+question 2. <code>run_convert</code> and <code>execute_convert</code> carry at least ten
+mutation cases between them. The file holding <code>execute_convert</code> is likely to
 exceed 1,500 lines because of that one function; if it does, its
 baseline entry says so. At the end <code>main.rs</code> has no entry in
 <code>tools/source-size-baseline</code>.</p>
@@ -16786,7 +16821,9 @@ check fails on it; this phase takes the rest.</p>
 <p>Runs <code>PUSH-AUDIT.md</code> over the union of the recorded ranges. The
 questions specific to this plan are whether any item's behaviour
 changed, whether visibility is wider than its callers need, and whether
-any tool still reads <code>main.rs</code> for something that has left it.</p>
+any tool still reads <code>main.rs</code> for something that has left it. The
+pull request that closes the plan deletes <code>check-moved-items.py</code>,
+<code>moved_items_rust.py</code> and <code>test_check_moved_items.py</code>.</p>
 <h3 id="how-a-phase-is-verified">How a phase is verified<a class="headerlink" href="#how-a-phase-is-verified" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -16798,7 +16835,7 @@ any tool still reads <code>main.rs</code> for something that has left it.</p>
 <tbody>
 <tr>
 <td><code>tools/ci/check-moved-items.py</code></td>
-<td>Every item arrived, unaltered</td>
+<td>Every item arrived, unaltered. Where each went, what became more visible and new module docs are printed for the reviewer to judge</td>
 </tr>
 <tr>
 <td><code>make instar</code>, <code>make lint</code>, <code>make test-rust</code></td>
@@ -16813,7 +16850,7 @@ any tool still reads <code>main.rs</code> for something that has left it.</p>
 <td>Every case still lands</td>
 </tr>
 <tr>
-<td>Both guards</td>
+<td>Both vCPU guards</td>
 <td>The vCPU and run-loop counts are the same before and after</td>
 </tr>
 <tr>
@@ -16822,7 +16859,7 @@ any tool still reads <code>main.rs</code> for something that has left it.</p>
 </tr>
 </tbody>
 </table>
-<!-- shared-block: plan-push-audit-phase v5 -->
+<!-- shared-block: plan-push-audit-phase v6 -->
 <p>Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 <code>templates/shared-blocks/plan-push-audit-phase.md</code>):</p>
@@ -16835,12 +16872,15 @@ copy lives in shakenfist/development at
   <code>Superseded</code> and does not carry the phase is not reopened to
   acquire one, and a plan that has the phase runs it even if it
   reaches <code>Complete</code> before the phase does.</li>
-<li>That phase audits the accumulated diff of every phase in the plan
-  against the default branch, not the diff of the last phase alone.
-  Auditing one phase at a time would miss what the phases did to
-  each other -- the duplicated helper that only exists once phases
-  three and six have both landed, the doc page that phase two made
-  wrong and phase five never revisited.</li>
+<li>That phase audits what every phase of the plan landed, taken
+  together, not the last phase alone. Read it from the recorded
+  landings, either in one pass per landing with the findings pooled,
+  or as the union of the landings' diffs. Never read it as one span
+  from the first landing to the last, which also holds unrelated
+  work. Auditing one phase at a time without pooling would miss what
+  the phases did to each other -- the duplicated helper that only
+  exists once phases three and six have both landed, the doc page
+  that phase two made wrong and phase five never revisited.</li>
 <li>Once the plan's phases have merged, a diff against the default
   branch is empty and would read as a clean audit. The range is not
   reliably derivable after the fact either: unrelated work lands on
@@ -17095,7 +17135,7 @@ that are mechanical or follow well-established patterns can
 be planned at medium effort.</p>
 </div>
 <h3 id="step-level-guidance">Step-level guidance<a class="headerlink" href="#step-level-guidance" title="Permanent link">&para;</a></h3>
-<!-- shared-block: subagent-step-guidance v1 -->
+<!-- shared-block: subagent-step-guidance v2 -->
 <p>Sub-agent step guidance (shared block; do not edit -- the
 canonical copy lives in shakenfist/development at
 <code>templates/shared-blocks/subagent-step-guidance.md</code>):</p>
@@ -17154,6 +17194,13 @@ the implementing agent does not repeat it. Instead of "add storage
 functions for the new object", name the functions to add, the file
 they belong in, the existing equivalent to mirror (with line
 numbers), and any registration the change also needs.</p>
+<p>A brief written to prevent a failure can reintroduce it. Before
+writing a verification step, name each file it tests and say why
+that file is quiet when the work did nothing. A file whose bytes
+the run itself changes, because it carries a timestamp or the very
+data the run bumps, can never report "nothing moved" as a whole
+file, so it belongs in a did-anything-change test only if the
+brief says which part of it is excluded.</p>
 <p>The better the brief, the lower the effort level needed and the
 lighter the model that can succeed.</p>
 <!-- shared-block-end -->

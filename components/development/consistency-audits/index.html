@@ -2465,6 +2465,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/audit-range-template/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Audit range template
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/scope-coverage/" class="md-nav__link">
         
   
@@ -16388,7 +16416,9 @@ more than one module lives in <code>audit/text/</code>. That is also how a famil
 too long to review in one file is divided: the plan criteria are several
 modules, and share the index reader in <code>audit/text/plan_index.py</code> and
 the containment rules in <code>audit/plan_files.py</code> rather than importing
-from each other.</p>
+from each other. <code>audit/text/</code> also holds reading split out of a check
+module for size alone: <code>audit/text/fork_jobs.py</code> has the one consumer,
+<code>fork_lanes.py</code>.</p>
 <p><strong><code>scripts/audit-check.py</code> is a shim at its old path.</strong> The workflows,
 <code>README.md</code> and these documents name it by path, so it keeps the path,
 the arguments and the JSON. Its hyphen means it cannot be imported,

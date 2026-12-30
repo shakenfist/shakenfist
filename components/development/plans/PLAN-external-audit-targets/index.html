@@ -2296,6 +2296,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../audits/audit-range-template/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Audit range template
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../audits/scope-coverage/" class="md-nav__link">
         
   
@@ -16485,7 +16513,8 @@ re-derive before relying on one.</p>
   429-433), which is wrong for anyone else.</li>
 <li><strong>Fleet code that would misfire elsewhere is small but real.</strong>
   <code>AUDITED_CALLEE_PREFIXES</code> treats any <code>shakenfist/</code> reusable
-  workflow as audited (<code>scripts/audit/checks/ci_workflows.py:674</code>),
+  workflow as audited (<code>ci_workflows.py:674</code> when surveyed; now
+  <code>merge_queue.py</code>),
   and <code>ScopeCoverage.applies()</code> gates on the bare name <code>development</code>
   (<code>github_config.py:992-1003</code>) before listing <code>repo.org</code>
   (lines 1046-1049). Both belong to checks this plan classifies as
@@ -16556,8 +16585,8 @@ plan:</p>
 <code>BypassActorIdentity</code> once its environment is confirmed absent
 (588-589) and <code>MovingRefSourceProtection</code> (820), all four through
 <code>branch_rules()</code> (47-65), and a second copy of the same read in
-<code>merge_queue_is_serial()</code> (<code>ci_workflows.py:889-926</code>) for
-<code>merge-group-cancellation</code>. Each raises <code>ToolFailure</code> on the 403.
+<code>merge_queue_is_serial()</code> (<code>ci_workflows.py:889-926</code> when surveyed;
+now <code>merge_queue.py</code>) for <code>merge-group-cancellation</code>. Each raises <code>ToolFailure</code> on the 403.
 <code>GithubSecurity</code> raises one for the <code>null</code>
 (<code>github_config.py:233-236</code>). Of those, only <code>merge-queue-config</code> and
 <code>github-security</code> are generic under the classification below; the
@@ -17769,7 +17798,7 @@ chosen to defer to here, so that we do not forget them.</p>
   file against the adopting organisation's listing, in the runner
   repository, so a new repository there is decided rather than
   invisible.</li>
-<li><code>merge_queue_is_serial()</code> (<code>scripts/audit/checks/ci_workflows.py</code>)
+<li><code>merge_queue_is_serial()</code> (<code>scripts/audit/checks/merge_queue.py</code>)
   reads the branch rules a second way rather than through
   <code>branch_rules()</code>. Harmless while <code>merge-group-cancellation</code> is
   fleet-only; route it through the one helper if that ever changes.</li>
@@ -18091,7 +18120,7 @@ reasoning for each is in the row.</p>
 <td>measures the fleet's runner-label producers</td>
 </tr>
 <tr>
-<td>ci_workflows</td>
+<td>ci_review_automation</td>
 <td>ci-review-automation</td>
 <td>fleet-only</td>
 <td>requires <code>shakenfist/actions</code> review workflows</td>
@@ -18121,19 +18150,19 @@ reasoning for each is in the row.</p>
 <td>the fleet's devpi cache</td>
 </tr>
 <tr>
-<td>ci_workflows</td>
+<td>ci_lane_filters</td>
 <td>expensive-lane-path-filter</td>
 <td>fleet-only</td>
 <td>"expensive" is the fleet's <code>vm</code> runner pool</td>
 </tr>
 <tr>
-<td>ci_workflows</td>
+<td>ci_lane_filters</td>
 <td>review-scope-ci</td>
 <td>fleet-only</td>
 <td>this repository's review tracking</td>
 </tr>
 <tr>
-<td>ci_workflows</td>
+<td>merge_queue</td>
 <td>merge-group-cancellation</td>
 <td>fleet-only</td>
 <td><strong>boundary</strong>: its cost model is the fleet's shared runner pool, and it treats any <code>shakenfist/</code> callee as audited</td>
@@ -18145,7 +18174,7 @@ reasoning for each is in the row.</p>
 <td></td>
 </tr>
 <tr>
-<td>ci_workflows</td>
+<td>fuzz_nightly</td>
 <td>fuzz-nightly-reporting</td>
 <td>generic</td>
 <td></td>

@@ -2296,6 +2296,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../audits/audit-range-template/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Audit range template
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../audits/scope-coverage/" class="md-nav__link">
         
   
@@ -18349,15 +18377,17 @@ because the following statements will be true:</p>
 </li>
 <li>from <code>packaging.py</code>, the release-artifact exclusion model and the
     dependency criteria;</li>
-<li>from <code>ci_workflows.py</code>, fuzz reporting and review automation;</li>
+<li>~~from <code>ci_workflows.py</code>, fuzz reporting and review automation;~~
+    Done in December 2026, with path filters, the merge queue and fork
+    lanes given modules of their own as well.</li>
 <li>~~from <code>plans.py</code>, the plan-structure parser, into <code>audit/text/</code>.~~
     Done in December 2026, with the module itself divided by criterion.</li>
 </ul>
 <p>Each split moves reviewed lines and stales their marks for no change
-  in behaviour, so the two remaining bullets are worth doing only
-  alongside a change that touches the module anyway. <code>plans.py</code> was
-  done on its own because it had grown past what a review session can
-  read.</p>
+  in behaviour, so the remaining bullet is worth doing only alongside
+  a change that touches the module anyway. <code>plans.py</code> and
+  <code>ci_workflows.py</code> were done on their own because they had grown past
+  what a review session can read.</p>
 <ul>
 <li>
 <p>Automatic assignment or triage of audit issues.</p>
