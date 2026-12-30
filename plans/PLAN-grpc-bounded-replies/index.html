@@ -16202,14 +16202,8 @@ been corrected to say so.</p>
 - Phase 6 is the push audit. It runs <code>PUSH-AUDIT.md</code> once per recorded
   merge -- one pass per phase, taken from this plan's <code>Merged</code> column
   and diffed against that merge's first parent, with the findings
-  pooled. It is <strong>not</strong> one pass over the accumulated diff of every
-  phase against <code>develop</code>, which is what this row used to say and what
-  <code>PUSH-AUDIT.md</code>'s <em>What <code>$RANGE</code> means</em> section rules out in terms:
-  "a plan with four merges gets four passes, not one pass over a union
-  that git cannot express." The superseded wording comes from
-  <code>plan-push-audit-phase.md</code> in shakenfist/development, which still
-  carries it at v5; that is filed as <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/631" title="GitHub Issue: shakenfist/development #631">development#631</a> and
-  should not be re-derived a seventh time. Findings land as their own
+  pooled. It is never read as one span from the first landing to the
+  last, which also holds unrelated work. Findings land as their own
   pull request, and the plan is not complete until each is resolved or
   declined in writing here. If the audit finds nothing, that is
   recorded in one sentence.</p>

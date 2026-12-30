@@ -17200,13 +17200,11 @@ So the human login path gains its first real-provider
 coverage here and still has no merge-gating functional test,
 which phase 10 should record.</p>
 <p><strong>Phase 10 — push audit.</strong> Runs <code>PUSH-AUDIT.md</code> over every
-phase of this plan that landed. This section used to ask for
-"the accumulated diff of every phase in this plan against
-<code>develop</code>", which is superseded: <code>PUSH-AUDIT.md</code> gained a
-<em>What <code>$RANGE</code> means</em> section on 2026-09-13 (<code>f445a9d31e</code>)
-which rules that union out in terms, because by the time
-this phase runs every phase has merged, <code>develop...HEAD</code> is
-empty, and no single range is the union of eleven merges.
+phase of this plan that landed. No single range is the union
+of eleven merges, and by the time this phase runs every phase
+has merged, so <code>develop...HEAD</code> is empty. <code>PUSH-AUDIT.md</code>'s
+<code>audit-range-rule</code> block rules out one span from the first
+landing to the last, which would also hold unrelated work.
 The range comes from the Execution table's <code>Merged</code> column
 instead, one pass per recorded merge, findings pooled.
 Phase 10's own plan carries the resulting baseline as its
@@ -17222,7 +17220,7 @@ nothing, that is recorded in one sentence.</p>
 <h3 id="audit-of-phases-0-to-9">Audit of phases 0 to 9<a class="headerlink" href="#audit-of-phases-0-to-9" title="Permanent link">&para;</a></h3>
 <p>The audit read fourteen ranges from the <code>Merged</code> column -- eleven here,
 two in <code>client-python</code>, one in <code>shakenfist/actions</code> -- one pass per
-merge, pooled, per <code>PUSH-AUDIT.md</code>'s <em>What <code>$RANGE</code> means</em>. Wave 1 was
+merge, pooled, per <code>PUSH-AUDIT.md</code>'s range section. Wave 1 was
 clean at <code>689d1f6d01</code>. Fifty-nine findings: five blocking, one medium,
 the rest advisory. Nothing is fixed in the audit's own pull request; a
 follow-up fixes the findings, records the audit's merge commit and marks

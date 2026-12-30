@@ -15874,12 +15874,13 @@ the merge commit of its pull request, or an explicit
 <code>first..last</code> range where the phase landed directly. It is
 filled in as each phase lands, so <code>—</code> means the phase has not
 landed yet.</p>
-<p><strong>Phase 8 — push audit.</strong> Runs <code>PUSH-AUDIT.md</code> over the
-accumulated diff of every phase in this plan against
-<code>develop</code>, not the last phase's diff alone. Findings land as
-their own pull request, and the plan is not complete until
-each is resolved or declined in writing here. If the audit
-finds nothing, that is recorded in one sentence.</p>
+<p><strong>Phase 8 — push audit.</strong> Runs <code>PUSH-AUDIT.md</code> over what
+every phase of this plan landed, taken together rather than
+the last phase alone, read from the recorded landings.
+Findings land as their own pull request, and the plan is not
+complete until each is resolved or declined in writing here.
+If the audit finds nothing, that is recorded in one
+sentence.</p>
 <p>This plan is currently in stub form. It exists primarily
 to anchor a future-work reference in
 <a href="https://github.com/shakenfist/shakenfist/blob/7ef62db1f0f04bf2f9a9489376b785368917a8be/docs/plans/PLAN-network-facade.md"><code>PLAN-network-facade.md</code></a> (retired) and to capture

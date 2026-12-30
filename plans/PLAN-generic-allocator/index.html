@@ -15910,12 +15910,13 @@ the merge commit of its pull request, or an explicit
 <code>first..last</code> range where the phase landed directly. It is
 filled in as each phase lands, so <code>—</code> means the phase has not
 landed yet.</p>
-<p><strong>Phase 7 — push audit.</strong> Runs <code>PUSH-AUDIT.md</code> over the
-accumulated diff of every phase in this plan against
-<code>develop</code>, not the last phase's diff alone. Findings land as
-their own pull request, and the plan is not complete until
-each is resolved or declined in writing here. If the audit
-finds nothing, that is recorded in one sentence.</p>
+<p><strong>Phase 7 — push audit.</strong> Runs <code>PUSH-AUDIT.md</code> over what
+every phase of this plan landed, taken together rather than
+the last phase alone, read from the recorded landings.
+Findings land as their own pull request, and the plan is not
+complete until each is resolved or declined in writing here.
+If the audit finds nothing, that is recorded in one
+sentence.</p>
 <h2 id="dependencies-on-other-plans">Dependencies on other plans<a class="headerlink" href="#dependencies-on-other-plans" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>No hard dependencies</strong> on other plans. The allocator is
