@@ -85,6 +85,7 @@ CAPABILITY_TOKENS = ('claim-shape-holds', 'placement-query')
 WAITING_HELPERS = {
     '_create_claim': ['APIException'],
     '_book_holds': ['InsufficientResourcesException'],
+    '_check_placement_awaiting_headroom': [],
 }
 
 

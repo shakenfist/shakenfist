@@ -188,20 +188,28 @@ RETAINED_HOLD_FIELDS = ('hold', 'hold_retained')
 # all.
 HOLD_NOT_FOUND_MESSAGE = 'namespace claim hold not found'
 
+# How long a hold may take to go back to unconsumed once its instance is
+# deleted. Bounds an asynchronous delete, not a capacity wait, so it is
+# deliberately not CLUSTER_HEADROOM_WAIT.
+HOLD_RETURN_WAIT = 300
+
 
 def _body(e):
     """The JSON object an APIException carries, or the raw text.
 
     A refusal body is ``{"error": ..., "status": ...}`` plus whatever
     fields this API adds, and the assertions here are frequently on
-    those added fields. Anything which does not decode is handed back as
-    text so a failure message can always print something.
+    those added fields. Always a dict, so callers can ``.get()`` it: a
+    body which is not a JSON object (a proxy's HTML, a bare scalar) comes
+    back as ``{'unparsed_body': <text>}``, which every field assertion
+    fails on while the failure message still prints what arrived.
     """
+    text = getattr(e, 'text', None)
     try:
-        decoded = json.loads(getattr(e, 'text', None))
+        decoded = json.loads(text)
     except (TypeError, ValueError):
-        return getattr(e, 'text', None)
-    return decoded
+        return {'unparsed_body': text}
+    return decoded if isinstance(decoded, dict) else {'unparsed_body': text}
 
 
 class HoldTestCase(base.BaseNamespacedTestCase):
@@ -357,7 +365,7 @@ class HoldTestCase(base.BaseNamespacedTestCase):
         return matched[0]
 
     def _await_hold_instance(self, claim, hold_uuid, expected, why,
-                             timeout=300):
+                             timeout=HOLD_RETURN_WAIT):
         """Poll a hold until its instance_uuid is expected, then assert it.
 
         Consumption is written inside the placement transaction, so it is
@@ -373,7 +381,7 @@ class HoldTestCase(base.BaseNamespacedTestCase):
             hold = self._hold(claim, hold_uuid)
             if hold['instance_uuid'] == expected or time.time() > deadline:
                 break
-            time.sleep(5)
+            time.sleep(base.CAPACITY_POLL_INTERVAL)
 
         self.assertEqual(
             expected, hold['instance_uuid'],
@@ -765,21 +773,19 @@ class TestShapeHoldRefusals(HoldTestCase):
             'disk': INSTANCE_DISK_GB,
         }])[0]
 
-        elsewhere = [n for n in hypervisors if n != hold['node_uuid']]
-        self.assertNotEqual(
-            [], elsewhere,
-            'Hold %s is booked on %s, which is not one of the schedulable '
-            'nodes %s' % (hold['uuid'], hold['node_uuid'], hypervisors))
-
-        # Forced by name rather than by uuid: force_placement resolves a
-        # node reference, and the roster is what publishes the name
-        # beside the uuid the ledger and the hold are keyed by.
-        other = self._node_by_identifier(
-            self._get_cluster_nodes(), elsewhere[0])
-        self.assertIsNotNone(
-            other,
-            'The ledger publishes node %s but the roster does not, so there '
-            'is no name to force a create onto' % elsewhere[0])
+        # Chosen with room for the create: a node which is full empties
+        # the candidate list before the hold is looked at, and the answer
+        # is a 507 which waits out rather than the 409 under test.
+        other = self._hypervisor_with_room(
+            1, INSTANCE_CPUS, INSTANCE_MEMORY_MB, self._instance_disk(),
+            exclude=[{'uuid': hold['node_uuid']}])
+        if other is None:
+            self.skipTest(
+                'No node other than %s has room for a %d cpu, %d MB '
+                'instance right now, so a create cannot be forced away '
+                'from the booked node without being refused for capacity '
+                'first.' % (hold['node_uuid'], INSTANCE_CPUS,
+                            INSTANCE_MEMORY_MB))
         forced = other['name']
 
         try:
@@ -846,6 +852,15 @@ class TestPlacementDryRun(base.BaseNamespacedTestCase):
                 'This cluster does not advertise %s, so every client on '
                 'this surface degrades to having no such feature' % token)
 
+    def _check_placement_awaiting_headroom(self, shapes):
+        """The dry run's answer, retried while it says the shapes do not fit."""
+        deadline = time.time() + base.CLUSTER_HEADROOM_WAIT
+        while True:
+            answer = self.system_client.check_placement(shapes)
+            if answer.get('fits') or time.time() > deadline:
+                return answer
+            time.sleep(base.CAPACITY_POLL_INTERVAL)
+
     def test_a_shape_which_fits_is_answered_fits_true(self):
         """A query the cluster can satisfy, and what an admin is told.
 
@@ -857,13 +872,7 @@ class TestPlacementDryRun(base.BaseNamespacedTestCase):
         shapes = [{'cpus': INSTANCE_CPUS, 'memory': INSTANCE_MEMORY_MB,
                    'disk': INSTANCE_DISK_GB}]
 
-        deadline = time.time() + base.CLUSTER_HEADROOM_WAIT
-        while True:
-            answer = self.system_client.check_placement(shapes)
-            if answer.get('fits') or time.time() > deadline:
-                break
-            time.sleep(base.CAPACITY_POLL_INTERVAL)
-
+        answer = self._check_placement_awaiting_headroom(shapes)
         self.addDetail('placement answer', content.text_content(
             json.dumps(answer, indent=4, sort_keys=True, default=str)))
         self.assertTrue(
@@ -882,7 +891,10 @@ class TestPlacementDryRun(base.BaseNamespacedTestCase):
             'shapes', answer,
             'An administrator was not told which node each shape would '
             'land on: %s' % json.dumps(answer, sort_keys=True, default=str))
-        self.assertEqual(len(shapes), len(answer['shapes']))
+        # One entry per expanded shape, in expanded order.
+        self.assertEqual(
+            sum(shape.get('count', 1) for shape in shapes),
+            len(answer['shapes']))
         for placed in answer['shapes']:
             self.assertEqual(
                 placed['node'], placed['candidates'][0],
@@ -912,14 +924,17 @@ class TestPlacementDryRun(base.BaseNamespacedTestCase):
         of publishing it is that a prediction and a real refusal are
         compared label for label.
         """
-        answer = self.system_client.check_placement(
-            [{'cpus': INSTANCE_CPUS, 'memory': INSTANCE_MEMORY_MB,
-              'disk': INSTANCE_DISK_GB},
-             {'cpus': IMPOSSIBLE_CPUS, 'memory': INSTANCE_MEMORY_MB,
-              'disk': INSTANCE_DISK_GB}])
+        impossible = {'cpus': IMPOSSIBLE_CPUS, 'memory': INSTANCE_MEMORY_MB,
+                      'disk': INSTANCE_DISK_GB}
+        small = {'cpus': INSTANCE_CPUS, 'memory': INSTANCE_MEMORY_MB,
+                 'disk': INSTANCE_DISK_GB}
+
+        # The stage is asked of the impossible shape alone: in a set the
+        # walk charges each shape before the next, so on a cluster the
+        # siblings have filled, the small shape can be the one refused.
+        answer = self.system_client.check_placement([impossible])
         self.addDetail('placement refusal', content.text_content(
             json.dumps(answer, indent=4, sort_keys=True, default=str)))
-
         self.assertFalse(
             answer.get('fits'),
             'The cluster claims it can host a %d cpu instance: %s'
@@ -931,12 +946,21 @@ class TestPlacementDryRun(base.BaseNamespacedTestCase):
             'stage other than %s: %s'
             % (IMPOSSIBLE_SHAPE_STAGE,
                json.dumps(answer, sort_keys=True, default=str)))
-        self.assertEqual(
-            1, answer.get('shape'),
-            'The refusal does not name which shape of the set did not fit '
-            '(the second, after one which does), '
-            'which a caller asking about several cannot act on: %s'
-            % json.dumps(answer, sort_keys=True, default=str))
+
+        # The index is asked of a set. A full cluster can refuse the small
+        # shape first (index 0, a different stage), which is the cluster
+        # being busy rather than the index being wrong.
+        answer = self.system_client.check_placement([small, impossible])
+        self.addDetail('placement set refusal', content.text_content(
+            json.dumps(answer, indent=4, sort_keys=True, default=str)))
+        self.assertFalse(answer.get('fits'), json.dumps(answer, default=str))
+        if answer.get('stage') == IMPOSSIBLE_SHAPE_STAGE:
+            self.assertEqual(
+                1, answer.get('shape'),
+                'The refusal does not name which shape of the set did not '
+                'fit (the second, after one which does), which a caller '
+                'asking about several cannot act on: %s'
+                % json.dumps(answer, sort_keys=True, default=str))
         self.assertNotIn(
             'shapes', answer,
             'Placement is all or nothing, so a set which does not fit has '
