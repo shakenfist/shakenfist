@@ -449,8 +449,9 @@ which refusals are the exceptions.
 
 It is absent from every refusal carrying `consumed`, wherever on the path it is
 answered, because a consumed hold did not survive for this caller. `displaced`
-and `too_small` are answered before the instance exists and do not carry it
-today, although the booking is untouched by them.
+and `too_small` do not carry it today either, at either site that answers them
+(before the instance exists, and late, after it does), although the booking is
+untouched by them.
 
 The one exception to "every `507`" is the pair of `507`s the admission guard
 answers for a create pinned to a hold's node (`capacity_guard` and

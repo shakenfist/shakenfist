@@ -39,9 +39,9 @@ import os
 from shakenfist.tests import base
 
 
-CI_SUITE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    'deploy', 'shakenfist_ci')
+REPO_PACKAGE = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+CI_SUITE = os.path.join(REPO_PACKAGE, 'deploy', 'shakenfist_ci')
 
 HOLDS_TEST_PATH = os.path.join(
     CI_SUITE, 'cluster_ci_tests', 'test_shape_holds.py')
@@ -152,6 +152,23 @@ class HoldsSuiteDispatchTestCase(HoldsSuiteSourceTestCase):
                 verb, observed,
                 'Nothing in the shape holds suite calls %s, so that verb '
                 'has no functional coverage again.' % verb)
+
+    def test_creates_pass_the_hold_keyword(self):
+        """The create keyword is a contract name too, and invisible above.
+
+        Creates go through ``self.create_instance()``, not a client
+        attribute, so ``_client_attributes()`` never sees ``hold=``.
+        """
+        keywords = set()
+        for call in ast.walk(self._tree()):
+            if (isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == 'create_instance'):
+                keywords.update(k.arg for k in call.keywords)
+        self.assertIn(
+            'hold', keywords,
+            'No create in the shape holds suite passes hold=, so the '
+            'keyword the retained-hold contract rides on is unexercised.')
 
     def test_no_call_to_request_url_remains(self):
         """Every request goes through a verb, not past it.

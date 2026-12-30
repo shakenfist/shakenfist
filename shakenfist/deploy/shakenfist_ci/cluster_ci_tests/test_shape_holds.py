@@ -1,4 +1,4 @@
-# Copyright 2019 Michael Still and contributors
+# Copyright 2026 Michael Still and contributors
 """Shape holds and the placement dry run, against a real cluster.
 
 A claim is aggregate room somewhere in the cluster. A **hold** is room
@@ -314,7 +314,9 @@ class HoldTestCase(base.BaseNamespacedTestCase):
         claim's own limits and the booked node's ledger, so a set the
         cluster cannot take right now books none of it. On a shared CI
         cluster that is the sibling tests holding the room, so it is
-        waited out exactly as a claim create is.
+        waited out exactly as a claim create is. A refusal published as
+        capacity_held is not waited out: the suite's own bookings are
+        small, and a held-room refusal there is worth seeing.
         """
         deadline = time.time() + base.CLUSTER_HEADROOM_WAIT
         while True:

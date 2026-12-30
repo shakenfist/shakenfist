@@ -947,10 +947,10 @@ def _hold_refusal(reason, hold=None):
     ``hold`` names the booking the request asked for, where the refusal
     is one the caller can tie back to it, and a refusal which names it
     also says it was retained -- see _retained_hold_fields(). A consumed
-    refusal cannot honestly claim retention, so it omits the pair, as does
-    the late consumed refusal after the instance exists. The displaced and
-    too_small tokens are answered before the instance exists and simply do
-    not carry it today, though the booking is untouched.
+    refusal cannot honestly claim retention, so it omits the pair. So does
+    every refusal answered without a ``hold`` argument, wherever on the
+    path that is: today that is every token but node_not_a_candidate,
+    including displaced and too_small, whose booking is untouched.
 
     The body is a superset of sf_api.error()'s own shape -- 'error' and
     'status', plus the token in 'reason' -- for the reason
