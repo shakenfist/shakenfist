@@ -58,9 +58,9 @@ In this repository:
 - Running as a plan's push-audit phase, that default is empty because
   the phases have merged, and the ranges come from the plan's
   `Merged` column. Of the two forms the audit-range block allows, this
-  repository takes one pass per range, pooling the findings: a
-  pooled per-range pass keeps each finding attributable to the
-  landing that caused it, and the first-to-last span is wrong. A
+  repository takes one pass per range, pooling the findings, and
+  not the union of the diffs: a pass per range keeps each finding
+  attributable to the landing that caused it. A
   phase which names several merges has a range for each, and a plan
   with four merges gets four passes.
 - `<first>^..<last>` is a first-to-last span, so use it only for

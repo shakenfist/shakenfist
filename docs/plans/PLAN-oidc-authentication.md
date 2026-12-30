@@ -1739,7 +1739,8 @@ which phase 10 should record.
 phase of this plan that landed. No single range is the union
 of eleven merges, and by the time this phase runs every phase
 has merged, so `develop...HEAD` is empty. `PUSH-AUDIT.md`'s
-`audit-range-rule` block rules that union out in terms.
+`audit-range-rule` block rules out one span from the first
+landing to the last, which would also hold unrelated work.
 The range comes from the Execution table's `Merged` column
 instead, one pass per recorded merge, findings pooled.
 Phase 10's own plan carries the resulting baseline as its
