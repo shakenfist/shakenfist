@@ -375,6 +375,77 @@ Falsifiable items. Each is checkable by someone who was not here.
   runner's `$XDG_STATE_HOME/wayland-spike/console/` and copied off
   that account to survive the reboot.
 
+- **2026-12-29 AEDT. Gate 4 opened, on a second physical machine,
+  and step 2d ran again.** Mikal offered an otherwise idle desktop
+  (`workbench`, used for electronics work) and it turned out to be a
+  better instrument than the dogfood host for this gate: every
+  package in the stack is the same version, the head advertises the
+  same `3440x1440@59.973`, the machine can be rebooted on demand,
+  and `gdm3` autologin brings `seat0` back with nobody at the
+  screen. The GPU driver differs -- `nouveau` against `amdgpu` --
+  which is the one difference that paid.
+- **The token survived the reboot.** Fresh consent 29068 ms,
+  reboot, replay in **62 ms** with the screen-cast half restored and
+  the stored grant keeping its match string
+  `GSM:LG ULTRAWIDE:0x00013456`, only its timestamp advanced. So a
+  physical monitor's identity is stable across a reboot on this
+  stack.
+- **Read the gate's own warning against that result.** The note
+  above says a grant is keyed by monitor identity, so an answer
+  taken against a different display does not transfer. This answer
+  *was* taken against a different display, on purpose, and what it
+  establishes is therefore "a physical head's match string is stable
+  across a reboot" and not "the dogfood host's grant will survive
+  one". Both documents say so where they state the result. The
+  dogfood host's own confirmation is one reboot and one
+  `console.sh replay`, now with a known answer to compare against,
+  and it remains Mikal's gate.
+- **The reusable find is the anatomy of a grant.** The stored tuple
+  is `(timestamp, device mask, clipboard, streams by match string)`,
+  and a replay restores exactly what it records. One grant carrying
+  mask 3, the clipboard and the match string restored all three
+  silently and re-serialised intact, which means **one consent can
+  cover everything a backend needs**. Four grants existed on the
+  machine by the end, and the truth table they make is in
+  `docs/wayland.md`.
+- **Two mistakes of this session are recorded rather than tidied
+  away.** A grant's screen cast was destroyed by replaying its token
+  in a session built with no screen-cast half: the portal
+  re-serialised it with what the session held, which was nothing.
+  That is the hazard phase 1 documented, reproduced on hardware
+  whose monitor never moved -- so the warning is sharper than phase
+  1 could make it, and it is the client's session shape that does
+  the damage. And a claim that persistence and the clipboard were
+  mutually exclusive was wrong, made from a run that varied two
+  things at once; isolating them showed the clipboard composing
+  with everything else, and the correction is in the document rather
+  than the error.
+- **The inward clipboard half is a measured negative now, not an
+  unmeasured half.** Three windows (60 s, 90 s, 90 s) with a person
+  copying text throughout recorded no owner change at all, the last
+  on a session whose grant carried the clipboard and whose outward
+  half worked in the same run. Why is not diagnosed, and three
+  candidates are listed. Definition-of-done item 6 therefore has one
+  more limitation to find a home for than the 2026-12-25 note
+  expected: `InputSink::lock_state` **and** the clipboard's inward
+  half.
+- **Step 2e is now unavoidable.** Its condition is that 2b shows
+  whole-screen or unsound damage, and two physical heads on two GPU
+  drivers both report the whole frame. `workbench` is the better
+  machine to measure it on, being idle and at the same resolution.
+- **Provenance, stated plainly.** `console.sh`'s reports were kept
+  and pulled off the machine, and they carry `spike commit: unknown`
+  for the same reason as the console run -- the binary was staged
+  outside a checkout, so the revision (`1e1c4da`) is recorded in the
+  document instead. The last two clipboard runs were driven by hand
+  without `--json`, so they are evidenced by terminal output and by
+  the permission-store entry they left, which the document marks.
+- **Step 2d was written inline rather than by a sub-agent at the
+  plan's sonnet/medium.** The measurements existed only in the
+  measuring session's own context and scratchpad, so briefing an
+  agent would have meant restating all of them; said here rather
+  than left as a silent substitution.
+
 ## Back brief
 
 Before executing any step, back brief Mikal on the understanding of

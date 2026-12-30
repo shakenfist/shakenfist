@@ -236,10 +236,15 @@ the session's kind rather than the interface's capability. What a
 -- is unverified. GNOME's backend has supported
 this since `xdg-desktop-portal-gnome` MR !88, merged 2023-08-04,
 so 48.0 has it comfortably. Whether a token survives a systemd
-user unit restart and a reboot on *this* version is still the
-question that decides whether Wayland is a dogfood path or a
-demo, and it is unverified here: the only report found is one
-user's, on GNOME 45.2.
+user unit restart and a reboot on *this* version was the question
+that decides whether Wayland is a dogfood path or a demo. It is
+now answered on both halves and in the affirmative for a physical
+head -- a 62 ms silent replay after a reboot, with the stored
+grant keeping its monitor match string -- which is recorded in
+[`docs/wayland.md`](/components/andris/wayland/) rather than here. What that
+answer cost is a constraint of its own: the grant records exactly
+what the session asked for, and replaying it from a session that
+asks for less narrows it permanently.
 
 **Third, and this is the plan's central risk: Mutter may not
 report real damage.** The damage metadata andris needs is
@@ -435,10 +440,15 @@ failure.
    console Wayland login is arrangeable by being at the machine.
    Phase 2 opens that gate rather than deciding without it.
 4. **Does a restore token survive a user-unit restart and a
-   reboot, on this version?** `persist_mode = 2` on
-   `RemoteDesktop.SelectDevices`, the token stored and replayed.
-   Must be answered by restarting things, including the host, not
-   by reading the specification.
+   reboot, on this version? Answered.** `persist_mode = 2` on
+   `RemoteDesktop.SelectDevices`, the token stored and replayed:
+   restarts of the capturing process and of the compositor on
+   2026-12-23, and a reboot on 2026-12-29 against a physical head,
+   which replayed in 62 ms with its screen cast intact. The
+   answers, the anatomy of a stored grant and the two ways a grant
+   is lost are in [`docs/wayland.md`](/components/andris/wayland/). Still open:
+   the same reboot against the dogfood host's own head, since the
+   grant is keyed by monitor identity.
 5. **Does the Clipboard portal actually work on
    `xdg-desktop-portal-gnome` 48.0?** The interface is in the
    binary; that is not the same as it working. The documented flow
@@ -1249,16 +1259,14 @@ rather than to a repository. Each of these needs Mikal's go-ahead
 at the time, and none of them is implied by approval of the plan
 as a whole:
 
-1. **Starting a GNOME Wayland session at `seat0`.** The dogfood
-   desktop is an xrdp X11 session, and logging into a Wayland
-   session at the seat is not a thing a phase does on its own.
-   Phase 1 did not open this gate; phase 2 needs it, because it is
-   the only way to measure the physical-monitor case. It is
-   arrangeable rather than impossible: `lightdm` offers
-   `gnome-wayland.desktop`, and `card0-HDMI-A-1` is connected with
-   a valid EDID advertising 3440x1440. What it costs is Mikal
-   being at the machine, since XRDP and Kasm both serve the xrdp X
-   display and not the console.
+1. ~~**Starting a GNOME Wayland session at `seat0`.**~~
+   **Opened on 2026-12-25**, as a second user account logged in at
+   the dogfood host's own screen, which is what let it co-exist
+   with the X11 desktop andris is developed in. Opened a second
+   time on 2026-12-29 on another physical machine, where `gdm3`
+   autologin makes it repeatable with nobody at the screen. The
+   display manager detail this gate was written with is stale: the
+   dogfood host moved from `lightdm` to `gdm3` on 2026-12-25.
 2. **Enabling `gnome-remote-desktop-headless.service`**, or any
    of the three `gnome-remote-desktop` user units, all of which
    are currently `disabled`.
@@ -1266,8 +1274,12 @@ as a whole:
    out not to need: `gnome-shell --wayland --headless --no-x11
    --virtual-monitor` is served by the installed `gnome-shell`,
    so this gate was never opened and is now redundant.
-4. **Rebooting the host**, which is the only way to answer open
-   question 4 honestly.
+4. ~~**Rebooting the host**~~, which was the only way to answer
+   open question 4 honestly, and **was taken on 2026-12-29** -- on
+   a second physical machine rather than the dogfood host, which
+   answers the question for a physical head without rebooting the
+   machine this work is done on. Rebooting the dogfood host, to
+   confirm its own grant, is still a gate and still Mikal's.
 5. **The verdict itself**, in phase 2, including the product
    question of whether a parallel headless desktop is a thing
    andris should serve at all.

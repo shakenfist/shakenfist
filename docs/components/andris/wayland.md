@@ -388,8 +388,11 @@ compositor. An andris exporting a monitor that already exists gets
 one that lasts only as long as that monitor's identity does, and
 loses it permanently rather than failing loudly. Whether a *physical*
 monitor's match string is stable across a reboot cannot be answered
-from a headless session at all, and is the reboot test, which was not taken
-in this work and is tracked outside this repository.
+from a headless session at all; it was answered on 2026-12-29 on a
+physical head, and it is stable -- see [a second physical head, and
+the reboot](#what-the-spike-measured-a-second-physical-head-and-the-reboot),
+which also records the grant being narrowed by a client's own session
+shape rather than by a monitor going away.
 
 ### Damage: arrival, coarseness and soundness
 
@@ -419,10 +422,13 @@ reaches the soundness number. Both rules apply to anything that measures this.
 | Headless virtual monitor, `--source virtual` | `RecordVirtual` | 18/18 | mean 0.7247, min 0.0011, max 1.0000 | 0 outside, of 1998 changed | 32 of 32 |
 | Headless virtual monitor, `--source window` | `RecordWindow` | not tried | not tried | not tried | not tried |
 | Physical monitor at `seat0`, `--source monitor` | `RecordMonitor` | 60/60 | 1.0000, min and max alike | 0 outside, of 118 changed | 32 of 32 |
+| Physical monitor at `seat0`, second host, `nouveau`, `--source monitor` | `RecordMonitor` | 60/60 | 1.0000, min and max alike | 0 outside, of 12,567 changed | 32 of 32 |
 
-Both measured rows had the same stimulus on screen: `gnome-terminal`
-running `watch -n 0.2 date`, and nothing else. They differ in the
-session and the source:
+Every measured row had the same kind of stimulus on screen: a
+terminal running `watch -n 0.2 date`, and nothing else --
+`gnome-terminal` for the two headless rows, and the `xterm` that
+`console.sh` starts for the two physical ones. The headless rows
+differ in the session and the source:
 
 | Row | Session | Subcommand | Stream size |
 |---|---|---|---|
@@ -451,13 +457,18 @@ does (`meta-screen-cast-window-stream-src.c`), so it is predicted to
 be whole-frame and measuring it would have spent a consent to
 confirm what the monitor row already shows.
 
-The physical-monitor row is the one that matters, and it was filled
-on 2026-12-25, once a GNOME Wayland login at `seat0` was arranged as
-a second user -- see [a console GNOME session at
+The physical-monitor rows are the ones that matter. The first was
+filled on 2026-12-25, once a GNOME Wayland login at `seat0` was
+arranged as a second user -- see [a console GNOME session at
 `seat0`](#what-the-spike-measured-a-console-gnome-session-at-seat0)
-below. Mutter issue #4380 is specifically about physical monitors,
-so that row, and only that row, tests the case the issue describes.
-It reports the whole frame too.
+below. The second was filled on 2026-12-29 on a different machine
+with a different GPU driver, which is what rules out the driver as
+the variable -- see [a second physical head, and the
+reboot](#what-the-spike-measured-a-second-physical-head-and-the-reboot).
+Mutter issue #4380 is specifically about physical monitors, so those
+rows, and only those, test the case the issue describes. Both report
+the whole frame, and the second does so with no leakage across
+12,567 changed tiles rather than 118.
 
 **The prediction holds.** A monitor stream reported one whole-frame
 rectangle on every one of 64 frames across two runs: minimum and
@@ -703,10 +714,28 @@ reported `Clipboard v1, enabled on the session: true` and wrote 34
 bytes: `SetSelection` was sent and the transfer requested 5 ms
 later. So `Invalid state` was a property of the headless
 arrangement, not of the portal, and none of the three guards above
-is a standing obstacle. What is still unmeasured is the inward half:
-`console.sh` leaves `CLIPBOARD_INBOUND_SECONDS` at zero, because
-that half needs a person to copy text in another application while
-the spike waits.
+is a standing obstacle.
+
+**The inward half was then measured, three times, and never fired.**
+On 2026-12-29, with a person at the keyboard copying text in another
+application, `CLIPBOARD_INBOUND_SECONDS` set to 60 and then 90 and 90,
+the spike recorded no `SelectionOwnerChanged` naming another owner,
+no advertised MIME types and no bytes read -- the last time on a
+session whose grant carried the clipboard and whose outward half
+completed in the same run. That makes the inward half a **measured
+negative** rather than an unmeasured half, and it is a limitation the
+verdict has to name rather than a gap it can leave open. Why it does
+not fire is not diagnosed; the candidates are listed with the run.
+
+One thing a restored session gets, or does not, is the clipboard
+itself. The grant records clipboard membership in the fourth field of
+its stored tuple, and replaying a grant whose field is `false` --
+which is every grant `persist` creates, since it never calls
+`RequestClipboard` -- gets a session that refuses `SetSelection` with
+`org.freedesktop.DBus.Error.AccessDenied: Clipboard not enabled`.
+Replaying one whose field is `true` gets the clipboard back silently.
+Persistence and the clipboard compose; a grant made without the
+clipboard simply does not carry it.
 
 ### Cursor metadata
 
@@ -735,6 +764,14 @@ it, and the format is `RGBA` rather than the `BGRX` the screen
 stream negotiates -- so a backend converts the cursor, or declines
 it.
 
+A second head on 2026-12-29 repeated it with one number changed: 52
+of 52 buffers carried metadata, 52 updates carried data, 15 were
+cursor-only frames, 1 carried an image, and the hot spot was (3, 1)
+rather than (7, 5). The shape differed, so the hot spot did. **A
+backend must read the hot spot from each image rather than learn it
+once**, which is the only thing the second measurement adds and is
+worth the line.
+
 ### Persistence asked for on the wrong call
 
 `wayland-spike persist --wrong-call` puts `persist_mode` on
@@ -759,28 +796,40 @@ both interfaces, so asking on the wrong one compiles.
 | A GNOME Wayland session at `seat0` | **Opened on 2026-12-25**, as a second user logged in at the machine's own screen, which is what let it co-exist with the X11 desktop andris is developed in. The physical-monitor row of the damage table is measured. |
 | `apt install mutter` | Not opened, and now redundant: the installed `gnome-shell` 48.7 offers `--headless --virtual-monitor`, so a headless virtual-monitor session needs no package. |
 | Enable `gnome-remote-desktop-headless.service` | Deliberately skipped. It is a consumer of Mutter's private screen-cast API, not a session source. |
-| Reboot the host | Still not taken, but no longer a measurement trip. A restore token for the physical monitor is on disk from the console run, so the reboot half now needs a reboot of any cause, a console login, and one `console.sh replay`. |
+| Reboot the host | **Opened on 2026-12-29**, on a second physical machine rather than the dogfood host, since a machine that can be rebooted on demand and logged back in by `gdm3` autologin answers the question without a person at the screen. The token survived, the grant kept its match string, and the replay took 62 ms. The dogfood host's own head is still unconfirmed, which is one reboot and one `console.sh replay`. |
 | Run `gnome-remote-desktop` as a viewer | **Opened, then undone.** Stored RDP credentials (`grdctl rdp set-credentials`), a self-signed certificate and `/usr/libexec/gnome-remote-desktop-daemon` run by hand in the session, authorised by the operator so that they could answer the consent dialog. See [Answering the dialog on a headless session](#answering-the-dialog-on-a-headless-session) for the exposure and the undo steps. |
 | A fresh portal consent for a screen cast | **Opened.** The operator answered the dialog twice, through an RDP view onto the headless session, which is what unblocked every number above. |
 
 ### Still unverified
 
-- The inward half of the clipboard round trip. The outward half
-  works at `seat0`; reading text back needs a person to copy
-  something in another application while the spike waits, which is
-  why `console.sh` leaves that half off by default.
-- Whether a physical monitor's match string survives a reboot, which
-  decides whether a restore token is worth anything to a backend
-  exporting a real screen. A token for the physical monitor is now
-  stored, so this costs a reboot and one `console.sh replay` rather
-  than a measurement trip. It is the last gate the verdict in
-  [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) is still waiting on.
-- Soundness at scale. 1998 changed tiles over 17 comparisons found
-  no omission; an omission that depends on a race would not
-  necessarily appear in a sample that size.
-- How much of the reported coverage was a stale array tail.
-  `rectangles_repeated_from_buffer` postdates both measured rows, so
-  the figure exists only for a future run.
+- **Why** the inward half of the clipboard round trip never fires.
+  That it does not is now measured rather than unmeasured: three
+  windows, 60 s and 90 s twice, recorded no owner change at all, the
+  last of them on a session whose grant carried the clipboard and
+  whose outward half worked in the same run. The three candidate
+  explanations are in [a second physical head, and the
+  reboot](#what-the-spike-measured-a-second-physical-head-and-the-reboot)
+  and none is tested.
+- Whether the **dogfood host's own** head keeps its match string
+  across a reboot. A physical head does, measured on 2026-12-29, but
+  the grant is keyed by monitor identity, so that transfers as a
+  property of physical monitors rather than as a fact about this
+  one. One reboot and one `console.sh replay` settles it.
+- Soundness at scale. The largest sample is now 12,567 changed
+  tiles over 59 comparisons with nothing outside reported damage, on
+  top of 1,998 over 17 on the virtual source; an omission that
+  depends on a race still need not appear in a sample that size.
+- Whether an *identical* reported rectangle can be a stale slot.
+  `rectangles_repeated_from_buffer` reads 1 on 56 of the 60 frames of
+  the 2026-12-29 row and nothing on the other 4, which are the first
+  use of each allocated buffer and so cannot be stale -- and they
+  report the whole frame too, which is what rules out the stale tail
+  as an explanation for whole-frame coarseness. On the other 56 a
+  re-reported rectangle and a stale one are equal and the figure
+  cannot tell them apart.
+- `InputSink::lock_state`. No `ei_keyboard.modifiers` event has ever
+  arrived, and `input` has not been run since; a grant that restores
+  input silently now exists, so the run no longer costs a consent.
 - Mutter issue #4380 itself, which was read from search results
   rather than from `gitlab.gnome.org`; that site answers an
   automated fetch with HTTP 406.
@@ -924,16 +973,342 @@ thing, which is a human reading a dialog and clicking it.
   this session**, so the physical row covers the monitor source
   alone.
 
+## What the spike measured: a second physical head, and the reboot
+
+Gate 4 is the reboot, and it was taken on 2026-12-29 -- not on the
+dogfood host, but on a second physical machine. The reason is the
+constraint the console run established: a monitor session's grant is
+keyed by monitor identity, so the answer has to be taken against a
+real head, and the dogfood host's own head is behind a GNOME session
+that exists only while somebody is sitting at it. A machine that can
+be rebooted on demand and logged back in without a person answers the
+question at a much lower price.
+
+That machine is `workbench`, an otherwise idle desktop used for
+electronics work. It is not a weaker instrument for this. Every
+package checked -- those in the table below, and `glibc` -- is the
+same version as the dogfood host's, and
+the head advertises the same `3440x1440@59.973`, which makes its
+damage row directly comparable to the console row above. What differs
+is the GPU driver, and that turns out to be the useful part of the
+difference.
+
+| Property | `workbench` | Dogfood host |
+|---|---|---|
+| GPU and driver | GeForce GTX 1060, `nouveau` | Radeon 780M, `amdgpu` |
+| CPU | Ryzen 5 3600, 12 threads | Ryzen 7 8845HS, 16 threads |
+| `gnome-shell` | 48.7-0+deb13u2 | the same |
+| `xdg-desktop-portal`, `-gnome` | 1.20.3+ds-1, 48.0-2 | the same |
+| `pipewire`, `wireplumber`, `libei1` | 1.4.2-1, 0.5.8-2, 1.3.901-1 | the same |
+| Monitor | `HDMI-1`, `GSM`, "LG ULTRAWIDE", `3440x1440@59.973` | the same vendor and model strings, and the same mode |
+
+Whether that is literally the same panel moved between machines was
+not recorded, and it does not matter to any number here: what the
+grant stores is a match string, and `workbench`'s reads
+`GSM:LG ULTRAWIDE:0x00013456`.
+
+The runs were made between `2026-12-29T07:03:44Z` and
+`2026-12-29T09:12:07Z`, with the reboot in the middle, against the
+same spike binary as the console run (SHA-256 `17056e4b1283...`),
+built from commit `1e1c4da`. The same provenance weakness applies and
+for the same reason: `console.sh` reads its commit with `git -C
+"$SCRIPT_DIR" rev-parse HEAD`, and the binary was staged outside a
+checkout, so the reports say `spike commit: unknown` and the revision
+is recorded here instead of in them.
+
+Two of the runs below are weaker evidence than the rest, and the
+difference is marked where it matters. `console.sh` keeps a report
+per subcommand under `$XDG_STATE_HOME/wayland-spike/console/`, and
+those were pulled off the machine. The last two clipboard runs were
+driven by hand rather than through `console.sh` and were not given
+`--json`, so what survives of them is the terminal output quoted
+here, and the permission-store entry they left behind.
+
+### Logging in without a person, which is what made the reboot cheap
+
+The console run's open complaint was that `console.sh` proves `seat0`
+by trusting `$XDG_SESSION_ID` from its own environment, and that the
+id is minted afresh at each login -- so a reboot test driven over
+`ssh` has to be told the new id. Both halves of that were hit here,
+and the fix for the second is configuration rather than code.
+
+`gdm3` was set to log the test user in automatically, by adding
+`AutomaticLoginEnable=true` and `AutomaticLogin=<user>` to the
+`[daemon]` section of `/etc/gdm3/daemon.conf`, and the session was
+pinned to Wayland GNOME by creating
+`/var/lib/AccountsService/users/<user>` with `Session=gnome` and
+`SessionType=wayland`. Idle blanking and screen locking were turned
+off for that user (`org.gnome.desktop.session idle-delay 0`,
+`org.gnome.desktop.screensaver lock-enabled false` and
+`idle-activation-enabled false`), because a locked session is not one
+a capture can be driven against.
+
+Three notes for whoever repeats it. `/etc/gdm3/daemon.conf` is a dpkg
+conffile with no `.d` drop-in support, so this is an edit to a
+packaged file and wants a backup taken first; it is **not** managed by
+the fleet's Ansible, which touches gdm only for the no-suspend dconf
+keys. The file ships the keys commented out, so an idempotency guard
+that greps for `AutomaticLoginEnable = true` matches the template and
+silently does nothing -- anchor it to the line start instead. And the
+reverse of all of this is a file copy, a file deletion and three
+`gsettings reset` calls, which is worth doing on a machine that is not
+dedicated to the test.
+
+With that in place the sequence a reboot test needs is: reboot,
+wait, read the new session id out of `loginctl`, and run
+`console.sh replay` against it. Nobody has to be at the screen, which
+is the whole point -- the one thing that still needs a person is a
+fresh consent dialog.
+
+| Property | Value |
+|---|---|
+| `loginctl` after the reboot | `Seat=seat0`, `Remote=no`, `Type=wayland`, `Class=user`, `Service=gdm-autologin`, `Active=yes` |
+| Connector | `card0-HDMI-A-1` connected, `enabled`, 256-byte EDID; the other three heads disconnected |
+| Compositor | `gnome-shell` 48.7-0+deb13u2, owning `org.gnome.Mutter.ScreenCast` |
+| Portal | `ScreenCast` v5, `RemoteDesktop` v2, `Clipboard` v1, all exported without a restart |
+| Other screen-cast clients | None; `gnome-remote-desktop` was never started on this host |
+
+### Gate 4: the reboot, answered
+
+The token was taken with a fresh consent at `07:03:44Z`, the machine
+was rebooted, and the token was replayed afterwards. The numbers:
+
+| | Before the reboot | After |
+|---|---|---|
+| `start_elapsed_ms` | 29068 | **62** |
+| `token_replayed` | false | true |
+| `screen_cast_half_restored` | — | **true** |
+| `replaced_the_replayed_token` | — | false, so the token returned is the token replayed |
+| Streams | 1 | 1 |
+| Devices | `DeviceType(3)` | `DeviceType(3)` |
+
+The host's boot time moved from 06:21:06 to 18:39:29 local, the
+autologin brought `seat0` back with nobody at the keyboard,
+`card0-HDMI-A-1` reconnected, and the token file on disk was
+byte-identical across the reboot (SHA-256 `cb275d33...`, 37 bytes).
+62 ms leaves no room for a dialog, and none was raised.
+
+The permission-store entry survived intact rather than degrading:
+
+```
+before  ts=1798527949725811 mask=3 clip=false streams=[(0, 1, <'GSM:LG ULTRAWIDE:0x00013456'>)]
+after   ts=1798530006886316 mask=3 clip=false streams=[(0, 1, <'GSM:LG ULTRAWIDE:0x00013456'>)]
+```
+
+Only the timestamp moved. The match string is the same string, which
+is the thing the reboot was testing: `find_monitor_by_string()` found
+the monitor again, so **a physical monitor's identity is stable
+across a reboot on this stack**, and a restore token for a real head
+is worth something to a backend. That is the opposite of what a
+headless virtual monitor does, where the identity changes with each
+compositor and the grant is written back empty.
+
+One caveat, stated rather than buried: this is `workbench`'s head, not
+the dogfood host's. The keying is by monitor identity, so strictly
+the result transfers as "a physical head's match string is stable
+across a reboot" and not as "the dogfood host's grant will survive".
+Confirming it there costs one reboot and one `console.sh replay`, now
+with a known answer to compare against.
+
+### What a grant actually contains, which explains the rest
+
+Reading the permission store either side of several deliberate and one
+accidental variation made the stored tuple legible, and it is worth
+writing down because every other result on this page follows from it.
+Table `remote-desktop`, read with
+`org.freedesktop.impl.portal.PermissionStore.Lookup`:
+
+```
+('GNOME', uint32 1, <(int64 0, int64 <timestamp>, uint32 <device mask>,
+                      <clipboard>, <streams a(uuv)>)>)
+```
+
+Four grants existed on the machine at the end of the evening, and
+together they are a truth table for what a replay restores:
+
+| Grant | Device mask | Clipboard | Streams | What a replay of it gets |
+|---|---|---|---|---|
+| `e8de512b` | 3 | true | the match string | Keyboard, pointer, clipboard and screen cast, silently |
+| `d727d512` | 3 | false | the match string | Keyboard, pointer and screen cast; `SetSelection` refused |
+| `1d4f0e0a` | **0** | true | the match string | Clipboard and screen cast, and no input devices -- *predicted; this one was never replayed* |
+| `1a7ac88e` | 3 | false | **empty** | Keyboard and pointer, and no pixels, for ever |
+
+Three of those four rows were replayed and the last column records
+what came back. The `1d4f0e0a` row is read off the stored tuple
+alone, and is marked because it is the one prediction in the table.
+
+**A restored session gets exactly what its grant recorded, and
+nothing else.** That is the one-line reading, and it was arrived at
+by correcting a wrong one. The first attempt replayed a token created
+by `persist`, which never calls `RequestClipboard`, and
+`Clipboard.SetSelection` answered
+`org.freedesktop.DBus.Error.AccessDenied: Clipboard not enabled`;
+that was first written up here as persistence and the clipboard being
+mutually exclusive. It is not. The run had varied two things at once,
+and isolating them -- replaying the same grant with and without the
+screen-cast half, then replaying a grant whose fourth field was
+`true` -- showed the clipboard coming back enabled, outward round trip
+in 2 ms, no dialog, grant re-serialised unchanged. The fourth field
+of the tuple is clipboard membership, and it composes with everything
+else.
+
+`e8de512b` is the one that matters to a backend, because it is the
+complete set: device mask 3, clipboard `true`, and the monitor's match
+string. Replaying it restored all three at once, with no dialog, and
+re-serialised intact:
+
+```
+wayland-spike clipboard, 2026-12-29T09:12:07Z
+  portal        Clipboard v1, enabled on the session: true
+  outward       SetSelection sent; transfer requested after 2 ms, 34 byte(s)
+                written as text/plain;charset=utf-8
+
+ts=1798535527029137 mask=3 clip=true streams=[(0, 1, <'GSM:LG ULTRAWIDE:0x00013456'>)]
+```
+
+So **one consent can cover everything a Wayland backend needs**, and
+one token restores it after a reboot. A backend does not have to ask
+three times or keep three grants.
+
+### The trap in `xdg-desktop-portal-gnome`, reproduced on real hardware
+
+Grant `1a7ac88e` is the empty-stream row, and it was emptied by this
+work rather than found that way. Its token was replayed in a session
+built with no screen-cast half, the portal re-serialised the grant
+with what the session ended up holding -- `@a(uuv) []` -- and the
+grant's screen cast was gone permanently. No later replay recovers
+it.
+
+That is exactly the re-serialisation hazard recorded from the
+headless runs under [What consent costs, and how a grant is
+lost](#what-consent-costs-and-how-a-grant-is-lost), and it had only
+been seen there as a consequence of a monitor's identity changing.
+Here it was caused by the *client's own session shape*, on hardware
+whose monitor never went anywhere. For a backend that is a sharper
+warning than the headless one: it is not enough to close the session
+cleanly, because a clean close of a session that asked for less than
+the grant holds will narrow the grant to fit. A backend that
+sometimes runs without pixels must not replay the grant that carries
+them.
+
+Grant `1d4f0e0a` records a second version of the same lesson from the
+other direction. It has a stream and no devices because the consent
+dialog's remote-interaction element was missed while the operator was
+waking a sleeping keyboard -- the screen was shared, the input was
+not. A grant can be *incomplete* as well as narrowed, and nothing in
+the protocol tells the client which it is holding until a call fails.
+Reading the permission store is the only way to know, and a backend
+that cares should read it.
+
+### Damage, cursor and the clipboard on this head
+
+The damage row is in the table under [Damage: arrival, coarseness and
+soundness](#damage-arrival-coarseness-and-soundness) with the others.
+It is the console row's shape, two orders of magnitude further out:
+**arrival 60/60, coarseness a flat 1.0000, 0 changed tiles and 0
+changed pixels outside all reported damage, of 12,567 tiles changed
+over 59 comparisons, 32 of 32 slots negotiated.** The stream was node
+63, 3440x1440, `VideoFormat::BGRx`, `DataType::MemFd`, 4 buffers
+allocated and 60 of 60 measured with none corrupted or short.
+
+Two things that gives that the console row could not. The first is
+that **the driver is not the variable**: `nouveau` and `amdgpu`
+report damage identically, which removes the last benign explanation
+for whole-frame reporting that did not require reading Mutter's
+source. The second is scale: 118 changed tiles was a thin sample to
+rest "sound" on, and 12,567 with zero leakage is not thin.
+
+It also closes the stale-tail question this page had left open.
+`rectangles_repeated_from_buffer` compares each frame's damage array
+against the previous frame on the *same* buffer, and across the 60
+frames it reads 1 on 56 of them and nothing on 4 -- the four being the
+first use of each of the 4 allocated buffers, where there is no
+earlier array to compare with. Those four frames cannot be stale by
+construction, and they report the whole frame too. **So whole-frame
+coarseness is what the compositor writes, not an artifact of reading
+a stale slot.** What the figure cannot do is discriminate on the other
+56: a genuinely re-reported identical rectangle and a stale one are
+equal, so they are indistinguishable by equality alone. What it does
+rule out is a stale *tail*, since `reported_rectangles` is 1 on all 60
+frames and an array that never shrinks leaves nothing behind it.
+
+The cursor behaved as it did on the console run, with one new number.
+`CursorMode(4)` was negotiated out of `CursorMode(7)`; metadata
+arrived on 52 of 52 buffers, all 52 carried an update, 15 of them were
+cursor-only frames, and **1 carried an image**: `RGBA` 24x24, stride
+96, rows packed, hot spot (3, 1) inside the image, of 576 pixels 304
+transparent, 182 translucent and 90 opaque. The hot spot differs from
+the console run's (7, 5) because the shape does, which is the point --
+the hot spot is per-image and a backend must read it per-image rather
+than assume one.
+
+The clipboard's outward half worked on every session tried here, cold
+or restored: `SetSelection` sent, the transfer requested 2 to 6 ms
+later, 34 bytes written as `text/plain;charset=utf-8`.
+
+**The inward half did not work, across three attempts, and is now a
+measured negative rather than an unmeasured half.** The spike waits
+for `SelectionOwnerChanged` to name an owner other than itself and
+then reads what is advertised. Across a 60-second window and two
+90-second windows, with text copied in a GNOME text editor while the
+spike waited, it recorded:
+
+```
+inward.owner_changes         []
+inward.owner_changed         false
+inward.mime_types_advertised []
+inward.bytes_read            0
+```
+
+The third of those ran on a session whose grant carried the clipboard
+and full device mask, and which reported `enabled on the session:
+true` and completed its outward half in the same run, so the session
+was not the problem. What this does not settle is *why*. Three
+candidates are open and none is tested: that the portal announces an
+owner change only to a session holding something stronger than this
+one does, that `SelectionOwnerChanged` is not emitted for a selection
+a non-portal application took, or that the copies landed outside the
+window despite being made inside it -- of the three attempts, the
+first had copies that were certainly mistimed, and in the third the
+copies are the operator's report rather than something the spike can
+confirm. It is a negative worth recording and not a diagnosis.
+
+### What this run does not establish
+
+- **`input` was not run**, so `InputSink::lock_state` and the missing
+  `ei_keyboard.modifiers` event are no better understood than before.
+  Grant `e8de512b` would now let that run happen with no dialog at
+  all, which makes it cheaper than it has ever been.
+- **The cost of a frame was not measured.** Whole-frame damage on a
+  second physical head makes the master plan's open question 2
+  unavoidable, and nothing here answers it.
+- **Nothing was measured against the dogfood host's own head after a
+  reboot**, as above.
+- **`--source window` and `--source virtual` were not run** against
+  this session either, so the physical rows still cover the monitor
+  source alone.
+- **One run failed at close** with
+  `org.freedesktop.DBus.Error.UnknownMethod: Object does not exist at
+  path ".../session/1_160/ashpd_JDOiecukjw"`, the session object
+  having already gone. The grant survived it anyway, which is mildly
+  surprising next to the rule that an unclean stop loses the token,
+  and suggests the portal had already processed the close before the
+  client's own call reached it. Not investigated.
+
 ## The master plan's open questions
 
-Every number below was taken between `2026-12-22T20:02Z` and
-`2026-12-22T20:50Z` (the morning of 2026-12-23 in Australian Eastern
-Daylight Time). They ran against
+The headless numbers below were taken between `2026-12-22T20:02Z`
+and `2026-12-22T20:50Z` (the morning of 2026-12-23 in Australian
+Eastern Daylight Time); the console numbers on 2026-12-25 and the
+second physical head's on 2026-12-29, each dated where it is cited.
+All of them ran against
 `gnome-shell` 48.7-0+deb13u2, `libmutter-16-0` 48.7-0+deb13u1,
 `xdg-desktop-portal` 1.20.3+ds-1, `xdg-desktop-portal-gnome` 48.0-2,
-`pipewire` 1.4.2-1, `gnome-remote-desktop` 48.1-4 and `libei1`
-1.3.901-1, with the spike built on `ashpd` 0.14.3, `pipewire` 0.10.1
-and `reis` 0.7.1.
+`pipewire` 1.4.2-1 and `libei1` 1.3.901-1, with the spike built on
+`ashpd` 0.14.3, `pipewire` 0.10.1 and `reis` 0.7.1. The dogfood host
+also carries `gnome-remote-desktop` 48.1-4, which the headless runs
+used as a viewer; on the second physical host it was never started,
+and whether it is installed there was not recorded.
 
 **1. Does Mutter report real damage, and does it differ between a
 physical monitor and a virtual one? Answered, and the axis was the
@@ -946,12 +1321,15 @@ by source **kind**, not by physical against virtual, which is a
 sharper reading than #4380 invites.
 
 What a physical monitor does report is **sound**: 0 changed tiles
-outside all reported damage, of 118 changed, over 59 comparisons.
-The damage is not wrong, it is uninformative. Two benign
-explanations are also excluded -- 32 damage slots were requested and
-32 negotiated, and the compositor logged no `Not enough buffers` for
-the run -- so whole-frame reporting is the monitor source's own
-behaviour and not slot starvation.
+outside all reported damage, of 118 changed over 59 comparisons on
+the dogfood host, and of 12,567 changed over 59 comparisons on a
+second physical head on 2026-12-29. The damage is not wrong, it is
+uninformative. Three benign explanations are excluded -- 32 damage
+slots were requested and 32 negotiated, the compositor logged no
+`Not enough buffers`, and the two physical heads run different GPU
+drivers (`amdgpu` and `nouveau`) and report identically -- so
+whole-frame reporting is the monitor source's own behaviour, and not
+slot starvation or a driver.
 
 **2. If damage is whole-screen, is andris still worth running? Not
 answered here; [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) owns it.** It needs the per-frame
@@ -976,23 +1354,43 @@ candidate closest to "attach, do not own", and it is now the only
 one of the three still standing.
 
 **4. Does a restore token survive a user-unit restart and a reboot?
-Restarts answered, reboot not.** `wayland-spike persist` restored in
-10 ms against the 13978 ms a human consent took, survived a restart
-of the capturing process, and survived a compositor restart. It does
-not rotate: the token returned is the token replayed, where the
+Answered, both halves.** `wayland-spike persist` restored in 10 ms
+against the 13978 ms a human consent took, survived a restart of the
+capturing process, and survived a compositor restart. It does not
+rotate: the token returned is the token replayed, where the
 specification calls it nominally single-use. What a restart reveals
 is that the answer depends on the source -- a virtual session's
 stream is stored as a type tag and comes back every time, a monitor
 session's is stored by monitor identity and was watched degrading to
-input-only once the compositor restarted. The reboot half was not
-taken, and it is the last thing the verdict is waiting on. It is now
-cheap to take: the console run stored a token for the physical
-monitor, so the test is a reboot of any cause, a console login and
-`console.sh replay`, which reports whether the file survived and
-whether a dialog appeared. Note what the restart finding implies for
-it -- a monitor session's grant is keyed by monitor identity, so an
-answer taken against any *other* display, in a virtual machine for
-instance, would not transfer to this one.
+input-only once the compositor restarted.
+
+**The reboot half was taken on 2026-12-29, on a physical head, and
+the token survived it.** A fresh consent cost 29068 ms; after the
+reboot the same token replayed in **62 ms** with the screen-cast half
+restored, and the stored grant kept its match string
+`GSM:LG ULTRAWIDE:0x00013456` with only its timestamp advanced. So a
+physical monitor's identity is stable across a reboot on this stack,
+and a restore token is worth something to a backend exporting a real
+screen -- which is the opposite of the headless virtual case, where
+the identity changes and the grant is written back empty.
+
+Two qualifications, neither of them small. The run was made on a
+second machine rather than the dogfood host, and the keying is by
+monitor identity, so what transfers is "a physical head's match
+string is stable", not "this host's grant will survive"; confirming
+it here is one reboot and one `console.sh replay`. And the same
+evening showed the other way a grant dies: replaying a grant in a
+session that asks for *less* than the grant holds makes the portal
+re-serialise it narrower, permanently. A backend that sometimes runs
+without pixels must not replay the grant that carries them.
+
+What the grant holds is now legible, which is the reusable part. The
+stored tuple is `(timestamp, device mask, clipboard, streams by match
+string)`, and a replay restores exactly what it records and nothing
+else. One grant carrying device mask 3, the clipboard and the
+monitor's match string restored all three silently and re-serialised
+intact, so **one consent can cover everything a Wayland backend
+needs**.
 
 **5. Does the Clipboard portal work? Outward yes, inward
 unmeasured.** On the headless session `RequestClipboard` was refused
@@ -1002,9 +1400,21 @@ session at `seat0` the same binary reported the clipboard `enabled on
 the session: true` and wrote 34 bytes, with the transfer requested 5
 ms later. The refusal therefore belonged to the headless
 arrangement, and none of the three guards read out of 1.20.3's source
-is a standing obstacle. Reading text back is the half still
-unmeasured, and it needs a person at the keyboard rather than a
-gate.
+is a standing obstacle.
+
+**Inward is now measured, and it is a negative.** Three windows on
+2026-12-29 -- 60 s, 90 s, 90 s -- with a person copying text in
+another application throughout, recorded no owner change, no
+advertised MIME types and no bytes read, the last of them on a
+session whose grant carried the clipboard and whose outward half
+worked in the same run. Why is not diagnosed. So the clipboard is
+half a feature on this stack as measured: a backend can put text on
+the desktop's clipboard and cannot yet read text off it, and that is
+a limitation to name rather than a gap to leave open. The grant also
+has to be made with the clipboard in it -- a token from a session
+that never called `RequestClipboard` restores without it, and
+`SetSelection` is then refused `AccessDenied: Clipboard not
+enabled`.
 
 **6. Does libei inject everything andris needs? Mostly, with one
 real gap.** `wayland-spike input` resumed three libei devices through
