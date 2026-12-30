@@ -95,6 +95,7 @@ In this repository:
 Run the following, stopping on the first failure:
 
 ```
+git fetch origin develop
 pre-commit run --all-files
 tox
 ```
@@ -150,8 +151,10 @@ git diff "${AUDIT_RANGE:-origin/develop...HEAD}" -- '*.py' ':(exclude)shakenfist
 
 Exit condition: wave 1 passes when pre-commit, tox, the
 mermaid render and proto regeneration (each if applicable),
-and the style greps all come back clean. If anything fails,
-fix the cause and re-run before spending on wave 2.
+and the style greps all come back clean, and
+`git diff --shortstat` reported a non-zero total that matches
+the range being audited. If anything fails, fix the cause and
+re-run before spending on wave 2.
 
 ### Style conformance — judgment portion
 
@@ -979,6 +982,8 @@ After all agents complete, the management session should:
 
 - [ ] Wave 1 passed (pre-commit, tox, proto stubs fresh,
       style greps clean).
+- [ ] Every reviewer reported insertions and deletions, and
+      the totals match the audited range(s).
 - [ ] Wave 2 findings reviewed.
 - [ ] Any blocking findings from 2a/2b/2c have been fixed
       and re-verified.
