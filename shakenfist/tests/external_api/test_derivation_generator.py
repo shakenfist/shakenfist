@@ -95,9 +95,9 @@ WEBARGS = [
      "    get_args = {'alpha': None}\n",
      "    @use_kwargs(get_args, location='json')\n",
      None, None),
-    # D6's fallback location. A query schema too -- reading it as "not
-    # query" would send the fixer to rewrite the very declarations
-    # issue 3629's fix made true.
+    # The query-string fallback location. A query schema too --
+    # reading it as "not query" would send the fixer to rewrite the
+    # very declarations issue 3629's fix made true.
     ('schema bound at json_or_query',
      "    get_args = {'alpha': None}\n",
      "    @use_kwargs(get_args, location='json_or_query')\n",

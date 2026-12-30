@@ -302,9 +302,9 @@ class InstanceCreateBooleanSpellingTestCase(AuthenticatedStackTestCase):
     `uefi` and `secure_boot` are published as booleans, and
     marshmallow's Boolean accepts a set of *string* spellings --
     'false', 'no', 'off' and '0' are all valid and all mean False. The
-    compiled path is check-only (decision D14), so the handler is
-    handed the raw body, and until issue 4253's fix it read both keys
-    with a bare truthiness test. The stored value happened to survive
+    compiled path is check-only, so the handler is handed the raw
+    body, and until issue 4253's fix it read both keys with a bare
+    truthiness test. The stored value happened to survive
     that -- InstanceData's `uefi: bool` is a lax pydantic field which
     coerces the same spellings -- but the guard between the handler
     and that rescue did not: {"secure_boot": "false"} was refused with
@@ -435,8 +435,8 @@ class InstanceCreateBooleanSpellingRollbackTestCase(
     declared_boolean() is a handler read, not a validation-layer
     refusal, so the rollback must change nothing here -- these
     spellings pass the compiled boolean field at enforce anyway, which
-    is exactly why the handler has to do its own reading (decision D42:
-    warn and off must not hand back a newly unguarded API).
+    is exactly why the handler has to do its own reading: warn and off
+    must not hand back a newly unguarded API.
     """
 
     mode = 'warn'

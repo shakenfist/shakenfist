@@ -69,9 +69,10 @@ class ServerErrorLoggingTestCase(base.ShakenFistTestCase):
 
         self.assertEqual(500, resp.status_code)
 
-        # Decision D31: the response body is deliberately opaque. The
-        # attribution this test is about lives on the log record
-        # asserted below, not in anything the caller can read.
+        # The response body is deliberately opaque -- a 500 names no
+        # exception. The attribution this test is about lives on the
+        # log record asserted below, not in anything the caller can
+        # read.
         self.assertNotIn('ValueError', resp.get_data(as_text=True))
 
         records = self._server_error_records()
@@ -149,9 +150,9 @@ class ServerErrorLoggingTestCase(base.ShakenFistTestCase):
         # If the on-disk exception recorder itself fails (for example
         # /srv/shakenfist/exceptions is unwritable), the 'Server error'
         # record must still attribute the original exception, not the
-        # recorder's failure. The client response carries neither name
-        # (decision D31): it stays the same bare 'server error' whether
-        # or not the recorder worked, which is what is checked below.
+        # recorder's failure. The client response carries neither
+        # name: it stays the same bare 'server error' whether or not
+        # the recorder worked, which is what is checked below.
         self.mock_record_exception_patcher.stop()
         try:
             with mock.patch(

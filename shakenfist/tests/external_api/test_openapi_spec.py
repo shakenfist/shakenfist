@@ -113,7 +113,7 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
         # Unstructured on purpose, and the only object in this table
         # which is: _validate_instance_metadata() is key dependent and
         # accepts any non-empty JSON value under a key of the caller's
-        # choosing, so there is no properties block to write (D47).
+        # choosing, so there is no properties block to write.
         ('/instances', 'post', 'metadata', {'type': 'object'}),
         # A videospec. Nothing is required, because the handler
         # defaults the whole spec when it is absent
@@ -146,10 +146,11 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
         # while a negative one corrupts the capacity ledger. bus
         # publishes the keys of the bases dictionary in
         # instance._get_disk_device(), which is a refusal the handler
-        # already makes; type publishes the deliberate narrowing of
-        # D50, since only 'cdrom' is special cased and every other
-        # value is handed to libvirt as a device name. base carries no
-        # format because it is prefix dispatched and may be a URL, an
+        # already makes; type publishes a deliberate narrowing to
+        # disk and cdrom, since only 'cdrom' is special cased and every
+        # other value is handed to libvirt as a device name. base
+        # carries no format because it is prefix dispatched and may be
+        # a URL, an
         # sf:// reference, a label: reference or a bare artifact name.
         ('/instances', 'post', 'disk',
          {'type': 'array',
@@ -557,7 +558,7 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
          {'type': 'integer', 'minimum': 1, 'maximum': 1000}),
         ('/auth/namespaces/{namespace}/claims/{claim_ref}/events', 'get',
          'limit', {'type': 'integer', 'minimum': 1, 'maximum': 1000}),
-        # The fourteen metadata `value` declarations (D15): 'any'
+        # The fourteen metadata `value` declarations: 'any'
         # renders with no 'type' key at all, so a typeless schema is
         # exactly as much this table's business as an object or an
         # array -- see the typeless branch of
@@ -597,7 +598,7 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
     # A published parameter is this table's business if it carries a
     # structure or a bound. Everything else is a plain scalar whose
     # type token says all there is to say. A schema with no 'type' key
-    # at all counts too: 'any' (D15) is the one token that renders
+    # at all counts too: 'any' is the one token that renders
     # this way, and it constrains nothing, so a declaration changing to
     # it must be exactly as visible here as one gaining an object or an
     # array -- see the typeless check in
@@ -738,8 +739,8 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
                     continue
                 published, _ = self._published_parameters(operation)
                 for (name, schema) in published.items():
-                    # A schema with no 'type' key at all is 'any'
-                    # (D15): unconstrained rather than structured in
+                    # A schema with no 'type' key at all is 'any':
+                    # unconstrained rather than structured in
                     # the object/array sense, but exactly as wide, so
                     # it must register here too -- otherwise the
                     # widest token in the vocabulary is the one type

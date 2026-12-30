@@ -357,7 +357,7 @@ class ValidationCompilerTestCase(base.ShakenFistTestCase):
 
         # Still a bare Dict, and now the only object in this body which
         # is: metadata publishes no properties because its keys belong
-        # to the caller (D47), and the object branch of _field() is
+        # to the caller, and the object branch of _field() is
         # keyed on the presence of `properties` precisely so that this
         # one keeps compiling the way it always did.
         self.assertIsInstance(instance_create.fields['metadata'], fields.Dict)
@@ -384,16 +384,17 @@ class ValidationCompilerTestCase(base.ShakenFistTestCase):
         self.assertIsInstance(instance_create.fields['cpus'], fields.Integer)
 
     def test_every_compiled_integer_refuses_a_fractional_number(self):
-        """Decision D46, over the whole registry rather than one field.
+        """No compiled integer accepts a fractional number, over the
+        whole registry rather than one field.
 
         _SCALARS is the only place an integer field is constructed, so
         this is close to tautological today -- which is the point, the
         same argument the test above makes about the structured
-        parameters. It is asserted anyway because D46 is a property of
-        the published API ("no compiled integer claims 1.5 is an
-        integer") rather than of one line of the compiler, so a future
-        branch of _field() which built an integer some other way has to
-        fail here.
+        parameters. It is asserted anyway because the rule is a
+        property of the published API ("no compiled integer claims 1.5
+        is an integer") rather than of one line of the compiler, so a
+        future branch of _field() which built an integer some other way
+        has to fail here.
 
         The population is pinned as non-empty for the usual reason: the
         rule is vacuous if nothing compiles to an integer at all.
@@ -411,7 +412,7 @@ class ValidationCompilerTestCase(base.ShakenFistTestCase):
         self.assertNotEqual([], integers)
         # Asserted by asking the field rather than by checking its
         # class: the class is how it is done today, the refusal is what
-        # D46 actually promises.
+        # the rule actually promises.
         accepted = []
         for where, name, field in integers:
             try:
@@ -565,7 +566,8 @@ class NestedMessageFlatteningTestCase(base.ShakenFistTestCase):
              self._findings({'disk': ['x'] * 12})])
 
     def test_a_nested_failure_names_an_indexed_dotted_path(self):
-        """Decision D48, and definition-of-done item 6.
+        """A nested failure names its path, and definition-of-done
+        item 6.
 
         marshmallow reports a failure inside a nested schema as a
         nested dict -- {'spec': {1: {'size': ['Not a valid
@@ -590,7 +592,8 @@ class NestedMessageFlatteningTestCase(base.ShakenFistTestCase):
     def test_a_nested_finding_carries_the_nested_value_type(self):
         # The path _flatten_messages carries is what lets a finding
         # report the type of the value that actually failed rather than
-        # the type of the array around it (decision D5).
+        # the type of the array around it, a finding carrying the type
+        # and never the value.
         findings = validation._schema_findings(
             self._Schema(unknown=marshmallow.EXCLUDE),
             {'spec': [{'size': 8}, {'size': ['a', 'list']}]})
@@ -625,8 +628,8 @@ class NestedMessageFlatteningTestCase(base.ShakenFistTestCase):
             [parameter for parameter, _ in findings[:-1]])
 
     def test_a_finding_carries_the_element_type_not_the_containers(self):
-        """Decision D5 makes the type the only thing a finding says
-        about a value, so it must be the type of the value that failed.
+        """The type is the only thing a finding says about a value, so
+        it must be the type of the value that failed.
         `disk[0]` reported as a list describes the array around it."""
         schema = self._Schema(unknown=marshmallow.EXCLUDE)
         findings = validation._schema_findings(
@@ -741,8 +744,8 @@ class ObjectFragmentCompilationTestCase(base.ShakenFistTestCase):
             self._findings(field, {'disk': {'size': 8, 'base': 5}}))
 
     def test_a_fragment_without_properties_is_still_a_mapping(self):
-        """Decision D47, and the reason the branch is keyed on
-        `properties` rather than on the type being `object`.
+        """Why the object branch is keyed on `properties` rather than
+        on the type being `object`.
 
         ARGTYPES['dict'] renders a bare {'type': 'object'}, and two live
         parameters need that to keep meaning "any mapping at all":
@@ -776,7 +779,7 @@ class ObjectFragmentCompilationTestCase(base.ShakenFistTestCase):
                     [], self._findings(field, {'disk': {'k3s': value}}))
 
     def test_unknown_keys_are_refused_only_where_the_fragment_says_so(self):
-        """additionalProperties: false compiles to unknown=RAISE (D41).
+        """additionalProperties: false compiles to unknown=RAISE.
 
         The EXCLUDE arm is the one worth testing: marshmallow's own
         default for a schema is RAISE, so without writing EXCLUDE out
@@ -904,9 +907,9 @@ class ObjectFragmentCompilationTestCase(base.ShakenFistTestCase):
 
 
 class ExactIntegerTestCase(base.ShakenFistTestCase):
-    """1.5 is not an integer (decision D46).
+    """1.5 is not an integer.
 
-    The compiled path is check-only (decision D14): validate_request()
+    The compiled path is check-only: validate_request()
     runs schema.validate() for its findings and discards the
     deserialised result, so the handler receives the body the caller
     sent. marshmallow's fields.Integer accepts anything int() will take,
@@ -1053,7 +1056,7 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
         self.assertEqual([], self._findings('diskspec', {
             'base': 'sf://upload/system/123', 'type': 'cdrom'}))
         self.assertEqual([], self._findings('diskspec', {}))
-        # And zero, which is why D45's bound is minimum 0 rather than
+        # And zero, which is why the bound is minimum 0 rather than
         # the tidier looking 1: every consumer of a disk size skips a
         # falsy one, so 0 means what the documented null means.
         self.assertEqual([], self._findings('diskspec', {
@@ -1066,8 +1069,9 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
                 # recorded 500 today.
                 ({'size': 'banana'}, ('spec.size', 'Not a valid integer.')),
                 ({'size': 8.5}, ('spec.size', 'Not a valid integer.')),
-                # D45's bound. A negative size corrupts the capacity
-                # ledger rather than failing anything.
+                # The reason for that bound: a negative size
+                # corrupts the capacity ledger rather than failing
+                # anything.
                 ({'size': -5},
                  ('spec.size', 'Must be greater than or equal to 0.')),
                 # A non-string base is an AttributeError in
@@ -1082,9 +1086,9 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
                 ({'bus': 'ide'},
                  ('spec.bus',
                   'Must be one of: sata, scsi, usb, virtio, nvme.')),
-                # D50's first narrowing. floppy is a real libvirt device
-                # name and is treated as a plain disk by every code path
-                # we own.
+                # A deliberate narrowing: floppy is a real libvirt
+                # device name and is treated as a plain disk by every
+                # code path we own.
                 ({'type': 'floppy'},
                  ('spec.type', 'Must be one of: disk, cdrom.')),
                 ({'type': 5}, ('spec.type', 'Not a valid string.'))]:
@@ -1093,15 +1097,17 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
                     [expected], self._findings('diskspec', supplied))
 
     def test_an_unknown_diskspec_key_is_refused(self):
-        """D41, and the original complaint of issue #936: `-D siz=20`
-        produced a default sized disk and told the caller nothing."""
+        """An unknown key is refused, which is the original complaint
+        of issue #936: `-D siz=20` produced a default sized disk and
+        told the caller nothing."""
         self.assertEqual(
             [('spec.siz', 'Unknown field.')],
             self._findings('diskspec', {'siz': 20}))
 
     def test_a_bad_diskspec_names_its_index(self):
-        """D48. A list of six diskspecs with one bad size is unusable to
-        debug if the finding names only `disk`."""
+        """A nested failure names its path. A list of six diskspecs
+        with one bad size is unusable to debug if the finding names
+        only `disk`."""
         field = validation._field(_rendered('arrayofdiskspec'))
         schema = marshmallow.Schema.from_dict({'disk': field})()
 
@@ -1148,7 +1154,7 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
             'model': 'virtio', 'float': True}))
 
     def test_a_network_may_be_named_rather_than_uuided(self):
-        """D44's reason for publishing no `uuid` format.
+        """Why the fragment publishes no `uuid` format.
 
         usage.md:255 documents naming a network and
         cluster_ci_tests/test_networking.py sends 'barry_net'; the value
@@ -1178,7 +1184,8 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
             'network_uuid': 'barry_net', 'address': 'none'}))
 
     def test_any_nic_model_is_accepted(self):
-        """D43, as the census amended it.
+        """No enum, which the census corrected: one is published only
+        where the server refuses a value outside it.
 
         network[].model is rendered into the domain XML at
         libvirt.tmpl:139, so the set which works is the hypervisor's
@@ -1253,16 +1260,18 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
     def test_a_netdesc_without_a_network_is_refused(self):
         """_netdesc_safety_checks already refuses this, so the fragment
         publishes a refusal the server makes rather than inventing
-        one -- and D42 keeps the handler's check as well."""
+        one -- and the handler's own check stays, because warn and off
+        must not hand back a newly unguarded API."""
         self.assertEqual(
             [('spec.network_uuid', 'Missing data for required field.')],
             self._findings('networkspec', {'macaddress': None}))
 
     def test_a_null_network_uuid_is_refused_by_the_schema(self):
-        """D44's second half, which step 3 found unbuilt and pinned here
-        as a gap: `required` inside a fragment means present *and not an
-        explicit null*, so `{"network_uuid": null}` is refused with the
-        same message an omitted `network_uuid` gets.
+        """The half of the netdesc rule step 3 found unbuilt and
+        pinned here as a gap: `required` inside a fragment means
+        present *and not an explicit null*, so `{"network_uuid": null}`
+        is refused with the same message an omitted `network_uuid`
+        gets.
 
         That closes the arbitrary-network path. The value was reaching
         Network.from_db_by_ref(None, namespace), which builds an
@@ -1281,8 +1290,8 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
             [('spec.network_uuid', 'Missing data for required field.')],
             self._findings('networkspec', {'network_uuid': None}))
         # The same answer an omission gets, which is the whole point:
-        # one fact, one message (D44, and check()'s comment about
-        # compiled.required_names at the top level).
+        # one fact, one message (check()'s comment about
+        # compiled.required_names says the same at the top level).
         self.assertEqual(
             self._findings('networkspec', {'macaddress': None}),
             self._findings('networkspec', {'network_uuid': None}))
@@ -1328,7 +1337,7 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
                 [], self._findings('videospec', {'vdi': vdi}), vdi)
 
     def test_any_video_model_is_accepted(self):
-        """D43 again. instance.py:2153 passes the value to
+        """No enum here either. instance.py:2153 passes the value to
         libvirt.tmpl:206, which renders it as the video model type, so
         the vocabulary is the hypervisor's."""
         self.assertNotIn(
@@ -1342,16 +1351,15 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
         """The documented CLI invocation keeps working, and that is
         worth pinning because the plan twice said it would not.
 
-        D49 as originally written said typing `memory` as an integer
-        "breaks the shipped CLI until client-python#398 ships":
+        The plan as originally written said typing `memory` as an
+        integer "breaks the shipped CLI until client-python#398 ships":
         consoles.md:94 documents `--videospec memory=65536` and the
         CLI's parser does `video[s[0]] = s[1]` with no coercion
         (commandline/instance.py:499), putting the *string* "65536" on
-        the wire. That was reasoning from D46's *original* text, which
-        asked for marshmallow's strict=True. D46 was rewritten away
-        from strict=True precisely so that a numeric string still
-        reaches a handler which coerces it, and _ExactInteger keeps
-        that width at every depth, so D49 was corrected too and the
+        the wire. That was reasoning from an earlier intention to use
+        marshmallow's strict=True, which was abandoned precisely so
+        that a numeric string still reaches a handler which coerces it,
+        and _ExactInteger keeps that width at every depth -- so the
         ordering obligation it named never existed. The documented
         invocation is accepted; what the typing refuses is a value
         int() cannot convert faithfully.
@@ -1424,7 +1432,7 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
 
         A networkspec is declared twice -- as a list on POST /instances
         and as a single object on the interface hotplug endpoint -- and
-        the two describing different shapes is the defect D40's shared
+        the two describing different shapes is the defect the shared
         constant exists to make impossible. Asserted twice over: the
         array token nests the very same Python object, and the two
         render identically through the deep copy swagger_helper() makes.
@@ -1437,9 +1445,9 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
                 self.assertEqual(_rendered(single), _rendered(array)['items'])
 
     def test_the_disk_bus_enum_is_the_set_the_server_accepts(self):
-        """D43's rule is that an enum is published only where the server
-        already refuses a value outside it, so the enum is checked
-        against the refusal rather than against the documentation.
+        """An enum is published only where the server already refuses
+        a value outside it, so the enum is checked against the refusal
+        rather than against the documentation.
 
         instance._get_disk_device() raises
         InstanceBadDiskSpecification for a bus which is not a key of its
@@ -1473,7 +1481,7 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
 
     def test_a_structured_token_declares_no_default(self):
         """A risk the plan names explicitly. The compiled path is check
-        only (D14): validate_request() discards the deserialised result
+        only: validate_request() discards the deserialised result
         and the handler sees the body the caller sent, so a nested
         load_default would look like it filled in a bus or a vdi and
         would fill in nothing at all. The defaulting at
@@ -1496,9 +1504,10 @@ class StructuredTokenCompilationTestCase(base.ShakenFistTestCase):
                 self.assertEqual(minimal, field.deserialize(minimal))
 
     def test_every_structured_token_refuses_unknown_keys(self):
-        """D41, which the census made unconditional: it found no first
-        party caller -- client, collection, CI or documentation --
-        sending an undocumented key into any of the three specs."""
+        """Unknown keys are refused, which the census made
+        unconditional: it found no first party caller -- client,
+        collection, CI or documentation -- sending an undocumented key
+        into any of the three specs."""
         for token in ('diskspec', 'networkspec', 'videospec'):
             with self.subTest(token=token):
                 self.assertIs(
@@ -1529,7 +1538,7 @@ class EnumCompilationTestCase(base.ShakenFistTestCase):
             ['Must be one of: vnc, spice.'], caught.exception.messages)
 
     def test_an_enum_does_not_fire_on_a_null(self):
-        """The property which lets D43 publish an enum on a key whose
+        """The property which lets an enum be published on a key whose
         dominant value is an explicit null: the shipped CLI sends
         `'bus': None` and `'type': None` on every create. Every
         compiled field is allow_none=True and marshmallow returns
@@ -1540,7 +1549,7 @@ class EnumCompilationTestCase(base.ShakenFistTestCase):
         self.assertIsNone(field.deserialize(None))
 
     def test_a_fragment_with_no_enum_is_unconstrained(self):
-        """The two `model` keys' case (D43): an absent enum must leave
+        """The two `model` keys' case: an absent enum must leave
         the field taking anything of its type, not silently acquire an
         empty one."""
         field = validation._field({'type': 'string'})

@@ -1047,9 +1047,11 @@ class RequiredSweepTestCase(SweepFixtureTestCase):
     def test_the_census_still_finds_seventy_seven(self):
         """The census's premise, re-asked here.
 
-        D32 and D35 both rest on the shape of this census rather than
-        on its exact total, but a number that has moved means the table
-        below is describing a different API than the one in the tree.
+        Correcting the declarations before enforcing them, and
+        declining a warn window for required-ness, both rest on the
+        shape of this census rather than on its exact total -- but a
+        number that has moved means the table below is describing a
+        different API than the one in the tree.
 
         Counted over the declarations step 1 measured, which is the
         declarations now saying ``required=True`` plus the ones step 2

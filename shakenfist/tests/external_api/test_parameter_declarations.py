@@ -74,7 +74,7 @@ UNDOCUMENTED_BY_DESIGN = {
     ('Readyz', 'get'),
 }
 
-# Every declaration allowed to use the 'any' type token (D15). 'any'
+# Every declaration allowed to use the 'any' type token. 'any'
 # turns validation off for a parameter, so once it exists it is the
 # easy answer to any inconvenient type error; a fifteenth use must be
 # a deliberate, visible edit to this set rather than a quiet one. All
@@ -388,7 +388,7 @@ class ParameterDeclarationTestCase(base.ShakenFistTestCase):
         self.assertEqual([], problems)
 
     def test_any_token_use_is_pinned(self):
-        """'any' (D15) turns validation off for a parameter. Once it
+        """'any' turns validation off for a parameter. Once it
         exists it is the easy answer to any inconvenient type error, so
         pin the exact set of declarations using it -- the metadata
         `value` family and nothing else -- so a fifteenth use is a
@@ -1084,8 +1084,8 @@ class Thing:
         'query' is a query binding.
 
         No site uses this today. It is the shape a fix for issue 3629,
-        and decision D6's fallback, would introduce -- and reading it
-        as "not query" would send the fixer to rewrite the very
+        and the query-string fallback, would introduce -- and reading
+        it as "not query" would send the fixer to rewrite the very
         declarations that fix had just made true. An unreadable
         location is a third answer and must not wear the same face as
         an absent one, which means webargs' json default.
@@ -2492,7 +2492,7 @@ class SwaggerHelperValidationTestCase(base.ShakenFistTestCase):
         test_openapi_spec.py to find after sf-api has started serving
         it.
 
-        'any' (D15) is included for the same reason even though it
+        'any' is included for the same reason even though it
         renders no 'type' key at all: it is body-only like 'dict' and
         the array tokens, refused outside a body by name rather than
         by inspecting the rendered schema."""
@@ -2523,10 +2523,10 @@ class SwaggerHelperValidationTestCase(base.ShakenFistTestCase):
         self.assertNotIn('items', props['metadata'])
 
     def test_arrays_render_as_arrays(self):
-        # These were prose-formatted strings before the D9 work; now
-        # that body parameters render through schema objects, a real
-        # array type is legal and generators produce list-typed
-        # bindings from it.
+        # These were prose-formatted strings before the type
+        # vocabulary gained real tokens; now that body parameters
+        # render through schema objects, a real array type is legal and
+        # generators produce list-typed bindings from it.
         out = self._helper([
             ('scopes', 'body', 'arrayofstring', 'Scopes.', False),
             ('disk', 'body', 'arrayofdict', 'Disks.', False)])

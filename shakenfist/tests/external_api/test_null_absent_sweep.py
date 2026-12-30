@@ -420,9 +420,9 @@ class _NullAbsentMixin:
         a property vocabulary -- directly or as the element type of an
         array -- and requires the schema to be one this sweep routes.
         Identity rather than equality, because the array tokens nest
-        the very same constant as their single forms (D40), and a
-        copied-but-equal schema would be exactly the drift D40 exists
-        to prevent.
+        the very same constant as their single forms, and a
+        copied-but-equal schema would be exactly the drift that shared
+        constant exists to prevent.
         """
         swept = [api_base.ARGTYPES[spec] for spec, _, _, _ in ROUTES]
         for token, rendered in sorted(api_base.ARGTYPES.items()):
