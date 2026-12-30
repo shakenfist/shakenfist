@@ -14512,6 +14512,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading the code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../release_process/" class="md-nav__link">
         
   
@@ -15720,7 +15748,9 @@ View at <a href="http://localhost:8000">http://localhost:8000</a></p>
 </code></pre></div>
 This will push to the <code>gh-pages</code> branch of the current git remote.</p>
 <h2 id="navigation-bar">Navigation Bar<a class="headerlink" href="#navigation-bar" title="Permanent link">&para;</a></h2>
-<p>The navigation bar is configured via the <code>mkdocs.yml</code> file in the repository root.</p>
+<p>The navigation bar is configured via the <code>mkdocs.yml</code> file in the repository root. <code>mkdocs.yml</code> is regenerated from
+<code>mkdocs.yml.tmpl</code> by the docs sync, so a page added to the navigation must be added to both files or the next
+sync drops it.</p>
 <h2 id="link-checking">Link Checking<a class="headerlink" href="#link-checking" title="Permanent link">&para;</a></h2>
 <p><code>tools/check-doc-anchors.py</code> resolves every markdown link in <code>docs/</code> and in
 the root markdown files (<code>AGENTS.md</code>, <code>ARCHITECTURE.md</code>,
