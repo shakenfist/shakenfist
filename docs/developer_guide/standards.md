@@ -493,6 +493,26 @@ including the ansible collection and the shipped examples. So is any test
 which holds product code and its documentation together. No test outside
 `shakenfist/tests/tools/` imports from inside it.
 
+`shakenfist/tests/tools/test_tooling_test_separation.py` fails the pull
+request which misfiles one, using the same parse-level rule as the
+[test and tooling separation](../components/development/audits/test-tooling-separation.md)
+audit: a module outside that directory whose *code* names a path into
+`tools/`, `.github/` or the functional suite, and which imports nothing
+of the product, is a tooling test among the product tests. Prose naming
+a tool is not a path into one, so a docstring may say what the module
+reads. The rule cannot see the rest of the judgement -- chiefly a
+tooling test which also imports product code -- which is why the
+convention above is written out rather than left to the check.
+
+A product test which legitimately reads the tooling says so in a
+comment, `# audit-ok: test-tooling-separation -- <reason>`, and the
+reason is part of the marker: an unexplained exemption cannot be told
+from a silenced finding. `shakenfist/tests/test_supported_platforms.py`
+is the one in the tree -- the support matrix is shipped package data and
+the pages it checks promise it to an operator, so the module reads
+`functional-lanes.yml` only to ask whether that promise is tested. The
+marker does not excuse an import from the tooling tests.
+
 The ansible collection's modules are loaded from source by
 `shakenfist/tests/ansible_module_loader.py`, which also owns the two
 exceptions a stubbed `exit_json()` and `fail_json()` raise:

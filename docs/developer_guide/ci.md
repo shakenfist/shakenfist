@@ -1993,9 +1993,13 @@ harmless. The source is `publish-pr-review.sh` under `tools/` in
 `shakenfist/development/templates/ci-review-automation/`.
 The one line to keep in step is `workflows:`, which names `Functional
 tests` literally: `workflow_run` accepts no expression there, so
-renaming that workflow stops the publisher firing, silently. A run that
-staged no bundle is a green no-op, which is what every one of our own
-pull requests produces.
+renaming that workflow stops the publisher firing, silently.
+`shakenfist/tests/tools/test_review_publish_workflow_seams.py` reads
+that name out of `functional-tests.yml` and fails the rename which
+leaves it behind, along with the stub's permissions, its serialisation
+and the conditions under which it publishes. A run that staged no
+bundle is a green no-op, which is what every one of our own pull
+requests produces.
 
 The `@shakenfist-bot please re-review` command in `pr-re-review.yml`
 still uses the `shakenfist/actions/review-pr-with-claude@main` action
