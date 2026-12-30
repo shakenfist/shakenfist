@@ -17658,9 +17658,13 @@ harmless. The source is <code>publish-pr-review.sh</code> under <code>tools/</co
 <code>shakenfist/development/templates/ci-review-automation/</code>.
 The one line to keep in step is <code>workflows:</code>, which names <code>Functional
 tests</code> literally: <code>workflow_run</code> accepts no expression there, so
-renaming that workflow stops the publisher firing, silently. A run that
-staged no bundle is a green no-op, which is what every one of our own
-pull requests produces.</p>
+renaming that workflow stops the publisher firing, silently.
+<code>shakenfist/tests/tools/test_review_publish_workflow_seams.py</code> reads
+that name out of <code>functional-tests.yml</code> and fails the rename which
+leaves it behind, along with the stub's permissions, its serialisation
+and the conditions under which it publishes. A run that staged no
+bundle is a green no-op, which is what every one of our own pull
+requests produces.</p>
 <p>The <code>@shakenfist-bot please re-review</code> command in <code>pr-re-review.yml</code>
 still uses the <code>shakenfist/actions/review-pr-with-claude@main</code> action
 directly, because it deliberately passes <code>force</code> to review a PR the bot

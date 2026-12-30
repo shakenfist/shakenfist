@@ -15979,6 +15979,24 @@ alone. Anything an operator runs is tested outside that directory,
 including the ansible collection and the shipped examples. So is any test
 which holds product code and its documentation together. No test outside
 <code>shakenfist/tests/tools/</code> imports from inside it.</p>
+<p><code>shakenfist/tests/tools/test_tooling_test_separation.py</code> fails the pull
+request which misfiles one, using the same parse-level rule as the
+<a href="../../components/development/audits/test-tooling-separation/">test and tooling separation</a>
+audit: a module outside that directory whose <em>code</em> names a path into
+<code>tools/</code>, <code>.github/</code> or the functional suite, and which imports nothing
+of the product, is a tooling test among the product tests. Prose naming
+a tool is not a path into one, so a docstring may say what the module
+reads. The rule cannot see the rest of the judgement -- chiefly a
+tooling test which also imports product code -- which is why the
+convention above is written out rather than left to the check.</p>
+<p>A product test which legitimately reads the tooling says so in a
+comment, <code># audit-ok: test-tooling-separation -- &lt;reason&gt;</code>, and the
+reason is part of the marker: an unexplained exemption cannot be told
+from a silenced finding. <code>shakenfist/tests/test_supported_platforms.py</code>
+is the one in the tree -- the support matrix is shipped package data and
+the pages it checks promise it to an operator, so the module reads
+<code>functional-lanes.yml</code> only to ask whether that promise is tested. The
+marker does not excuse an import from the tooling tests.</p>
 <p>The ansible collection's modules are loaded from source by
 <code>shakenfist/tests/ansible_module_loader.py</code>, which also owns the two
 exceptions a stubbed <code>exit_json()</code> and <code>fail_json()</code> raise:
