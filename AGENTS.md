@@ -39,7 +39,7 @@ pages, in reading order, is the `nav:` section of
 of build, lint and test checks followed by parallel code-quality, test,
 documentation and security review — and it runs as the last phase of every
 master plan, once per merge recorded in that plan's `Merged` column. Each
-pass sets `AUDIT_RANGE` from that column, because the default,
+pass takes its range from that column, because the default,
 `origin/develop...HEAD`, is empty once the phases have merged.
 [MERGE-TEMPLATE.md](MERGE-TEMPLATE.md) is the runbook for merging an external
 contribution.

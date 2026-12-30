@@ -78,7 +78,7 @@ In this repository:
   the shell expands the command's own words before applying it, so
   the empty default is still read. Do not rely on an earlier
   `export`.
-- Run `git fetch origin develop` before wave 1, so the
+- Wave 1's first command is `git fetch origin develop`, so the
   remote-tracking ref the default range names is current.
 - A phase whose cell names another repository is audited there, as
   part of the pull request that lands it, and this audit cites that
@@ -158,7 +158,11 @@ Exit condition: wave 1 passes when pre-commit, tox, the
 mermaid render and proto regeneration (each if applicable),
 and the style greps all come back clean, and
 `git diff --shortstat` reported a non-zero total that matches
-the range being audited. If anything fails, fix the cause and
+the range being audited. A landing which is empty by construction
+(an empty `ci: trigger checks` commit, say) is recorded as empty,
+with its sha, rather than as a pass or a failure. A pass scoped to
+paths takes its shortstat with the same pathspec:
+`git diff --shortstat <range> -- <paths>`. If anything fails, fix the cause and
 re-run before spending on wave 2.
 
 ### Style conformance — judgment portion

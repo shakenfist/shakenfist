@@ -405,8 +405,10 @@ sub-agent's shell inherits nothing. Fetch `develop` again, resolve
 the range -- `origin/develop...pr<NN>-review` here, where the base
 is the remote-tracking ref and `pr<NN>-review` is the ref Step 2
 fetched from `pull/<NN>/head`, not an older local branch -- and write it
-into each brief before handing it over, in place of
-`"${AUDIT_RANGE:-origin/develop...HEAD}"` where the brief shows that.
+into each brief before handing it over, in place of the
+`<range from Step 3>` placeholder where the brief shows that. The
+default `HEAD` is the maintainer's own checkout in a merge review,
+so a brief which keeps the placeholder must be refused, not run.
 This applies equally to a brief which follows one in
 `PUSH-AUDIT.md` by name, and to one which shows no command. Each
 reviewer reports the insertions and deletions it read; an empty
@@ -534,7 +536,7 @@ what the feature needs.
 **Brief for sub-agent:**
 
 Security review of the diff (`git diff
-"${AUDIT_RANGE:-origin/develop...HEAD}"`).
+<range from Step 3>`).
 This is the same brief as `PUSH-AUDIT.md`'s "2d. Security
 review", with the added lens of "this code came from an
 external contributor, so assume less context than our own
