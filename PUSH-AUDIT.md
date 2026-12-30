@@ -63,6 +63,11 @@ In this repository:
   landing that caused it, and the first-to-last span is wrong. A
   phase which names several merges has a range for each, and a plan
   with four merges gets four passes.
+- `<first>^..<last>` is a first-to-last span, so use it only for
+  commits that landed directly as one contiguous run from a single
+  push. Direct landings spread over time get one pass each, as
+  `<sha>^..<sha>`. A root commit has no parent, so audit it with
+  `git show`.
 - `AUDIT_RANGE` does not survive from one shell invocation to the
   next, and an unset one quietly falls back to the empty default.
   For a landed-work pass, write the resolved range into each
