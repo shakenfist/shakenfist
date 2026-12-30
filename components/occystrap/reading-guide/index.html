@@ -11632,6 +11632,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plans/PLAN-pr274-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Follow-up to PR #274: progress.py test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plans/PLAN-compatibility/" class="md-nav__link">
         
   
@@ -12367,6 +12395,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../ryll/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading ryll
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../ryll/releasing/" class="md-nav__link">
         
   
@@ -12627,10 +12683,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_28" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_29" >
         
           
-          <label class="md-nav__link" for="__nav_3_11_28" id="__nav_3_11_28_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_11_29" id="__nav_3_11_29_label" tabindex="0">
             
   
   
@@ -12648,8 +12704,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_28_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11_28">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_29_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11_29">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15825,9 +15881,15 @@ at the end:</p>
   check</code>. It validates one platform of a multi-arch image
   (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/256" title="GitHub Issue: shakenfist/occystrap #256">occystrap#256</a>) and does not compare a blob against its declared
   mediaType (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/257" title="GitHub Issue: shakenfist/occystrap #257">occystrap#257</a>).</li>
-<li><strong><code>occystrap/progress.py</code></strong>, <strong><code>occystrap/common.py</code></strong>,
-  <strong><code>occystrap/constants.py</code></strong> -- small and self-explanatory;
-  <code>progress.py</code> has no unit tests yet (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/261" title="GitHub Issue: shakenfist/occystrap #261">occystrap#261</a>).</li>
+<li><strong><code>occystrap/common.py</code></strong>, <strong><code>occystrap/constants.py</code></strong> -- small and
+  self-explanatory.</li>
+<li><strong><code>occystrap/progress.py</code></strong> -- branches on <code>sys.stderr.isatty()</code> at
+  construction and behaves differently on each side of that branch, so
+  read <code>occystrap/tests/test_progress.py</code> beside it: the tests are where
+  the throttled non-TTY fallback and the tqdm path are pinned. Two known
+  defects are open: manual use without <code>with</code> never creates a bar
+  (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/276" title="GitHub Issue: shakenfist/occystrap #276">occystrap#276</a>), and the non-TTY path never logs a completion line
+  (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/277" title="GitHub Issue: shakenfist/occystrap #277">occystrap#277</a>).</li>
 </ul>
 <h3 id="8-the-tests">8. The tests<a class="headerlink" href="#8-the-tests" title="Permanent link">&para;</a></h3>
 <ul>

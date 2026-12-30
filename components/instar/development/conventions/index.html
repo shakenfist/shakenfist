@@ -11595,6 +11595,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-pr274-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Follow-up to PR #274: progress.py test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-compatibility/" class="md-nav__link">
         
   
@@ -12330,6 +12358,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../ryll/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading ryll
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../ryll/releasing/" class="md-nav__link">
         
   
@@ -12590,10 +12646,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_28" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_29" >
         
           
-          <label class="md-nav__link" for="__nav_3_11_28" id="__nav_3_11_28_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_11_29" id="__nav_3_11_29_label" tabindex="0">
             
   
   
@@ -12611,8 +12667,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_28_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11_28">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_29_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11_29">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16178,7 +16234,7 @@ review through <code>import</code>.</p>
 <li><code>tools/ci/test_check_runner_labels.py</code> - Tests for that guard, one broken fixture per rule; they run in <code>ci-tooling</code> via <code>python3 -m unittest discover -s tools/ci</code></li>
 <li><code>tools/ci/check-vcpu-cpuid.py</code> - The sibling guard, over the same files. Fails if a function that creates a vCPU does not itself call <code>setup_cpuid</code> and then <code>set_sregs</code> on it, if <code>setup_cpuid</code> is not defined exactly once or no longer calls <code>set_cpuid2</code>, or if it finds no vCPU. See "vCPU setup and what the guest can see" in <a href="/components/instar/guest-architecture/#vcpu-setup-and-what-the-guest-can-see">guest-architecture.md</a></li>
 <li><code>tools/ci/vmm_source.py</code> - Reads the VMM crate as text for those two guards and says which function each call is in; it relies on <code>rustfmt</code>'s layout. Its tests, <code>tools/ci/test_vmm_source.py</code>, run in <code>ci-tooling</code></li>
-<li><code>tools/ci/check-moved-items.py</code> - Compares the VMM crate item by item at two revisions, to show that a change moved code without altering it. Run it by hand on a pull request that moves code in the crate, as <code>python3 -I tools/ci/check-moved-items.py [--base REV] [--head REV] [--expect-changed NAME]...</code>; by default it compares the merge base with <code>origin/develop</code> against the working tree. CI does not run it. It exits 1 on anything it refuses. A pass still leaves the reviewer to judge what it prints (where items and comments moved, changed visibility and paths, new module docs, deliberate changes) and what its docstring says it cannot see. A new Rust construct in the crate may fail its ci-tooling tests until <code>moved_items_rust.py</code> learns it; phase 9 of the main.rs split deletes the tool.</li>
+<li><code>tools/ci/check-moved-items.py</code> - Compares the VMM crate item by item at two revisions, to show that a change moved code without altering it. Run it by hand on a pull request that moves code in the crate, as <code>python3 -I tools/ci/check-moved-items.py [--base REV] [--head REV] [--expect-changed NAME]...</code>; by default it compares the merge base with <code>origin/develop</code> against the working tree. CI does not run it. It exits 1 on anything it refuses. A pass still leaves the reviewer to judge what it prints (where items and comments moved, changed visibility and paths, new module docs, deliberate changes) and what its docstring says it cannot see. A new Rust construct in the crate may fail its ci-tooling tests until <code>moved_items_rust.py</code> learns it. The tool is deleted when the <a href="/components/instar/plans/PLAN-vmm-main-split/">main.rs split</a> is finished.</li>
 <li><code>tools/ci/moved_items_rust.py</code>, <code>tools/ci/test_check_moved_items.py</code> - The checker's Rust tokeniser and item reader, and its tests, which run in <code>ci-tooling</code></li>
 <li><code>tools/ci/check-workflow-shell.sh</code> - Fails when the shell inside a workflow's <code>run:</code> blocks is not really being linted: when <code>.github/actionlint.yaml</code> has a <code>paths:</code> suppression of any kind, when a workflow file mentions a <code>shellcheck disable</code> directive anywhere, when there are no workflow files to read, or when PATH holds no shellcheck that reports SC2086 on a script with an unquoted expansion. actionlint is the only thing that reads those blocks as shell and it reports nothing at all when it cannot find shellcheck, so both halves have to hold for its hook to mean anything. <code>--config-only</code> is the half that needs nothing installed and runs in <code>check_paths</code>; the full check is the <code>workflow-shell-lint</code> pre-commit hook, beside the actionlint that needs it. See "Linting the workflows' inline shell" in <a href="/components/instar/development/ci/#linting-the-workflows-inline-shell">ci.md</a></li>
 <li><code>tools/ci/test-check-workflow-shell.sh</code> - Tests for that guard: a re-added suppression with and without <code>--config-only</code>, one that names no rule id, an inline directive, an empty workflows directory, an absent shellcheck, a shellcheck of the right name that reports nothing, and <code>--config-only</code> needing no shellcheck. It stubs both a working and a silent shellcheck, so it needs neither; the <code>ci-tooling</code> CI job runs it</li>

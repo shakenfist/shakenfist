@@ -7362,10 +7362,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#status-not-started" class="md-nav__link">
+  <a href="#status-in-progress" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status: Not started
+        Status: In progress
       
     </span>
   </a>
@@ -11878,6 +11878,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-pr274-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Follow-up to PR #274: progress.py test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-compatibility/" class="md-nav__link">
         
   
@@ -12613,6 +12641,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../ryll/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading ryll
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../ryll/releasing/" class="md-nav__link">
         
   
@@ -12873,10 +12929,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_28" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_29" >
         
           
-          <label class="md-nav__link" for="__nav_3_11_28" id="__nav_3_11_28_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_11_29" id="__nav_3_11_29_label" tabindex="0">
             
   
   
@@ -12894,8 +12950,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_28_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11_28">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_29_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11_29">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15769,10 +15825,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#status-not-started" class="md-nav__link">
+  <a href="#status-in-progress" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status: Not started
+        Status: In progress
       
     </span>
   </a>
@@ -16161,7 +16217,7 @@
 
 
 <h1 id="splitting-the-vmms-mainrs">Splitting the VMM's main.rs<a class="headerlink" href="#splitting-the-vmms-mainrs" title="Permanent link">&para;</a></h1>
-<h2 id="status-not-started">Status: Not started<a class="headerlink" href="#status-not-started" title="Permanent link">&para;</a></h2>
+<h2 id="status-in-progress">Status: In progress<a class="headerlink" href="#status-in-progress" title="Permanent link">&para;</a></h2>
 <h2 id="prompt">Prompt<a class="headerlink" href="#prompt" title="Permanent link">&para;</a></h2>
 <p>Before responding to questions or discussion points in this
 document, explore the instar codebase thoroughly. Read relevant
@@ -16446,7 +16502,15 @@ touching the rest. Nothing a user can observe changes.</p>
 </tr>
 <tr>
 <td><code>serial.rs</code></td>
-<td><code>SerialDecoder</code>, <code>SerialTransmitter</code>, <code>DebugBuffer</code>, <code>format_message</code>, guest exception and I/O failure reporting</td>
+<td>The serial ports, <code>SerialDecoder</code>, <code>SerialTransmitter</code>, <code>DebugBuffer</code>, <code>format_message</code></td>
+</tr>
+<tr>
+<td><code>serial/failure.rs</code></td>
+<td>Why a guest failed, in words: exceptions, refused images and I/O failures</td>
+</tr>
+<tr>
+<td><code>image_format.rs</code></td>
+<td>The <code>IMAGE_FORMAT_*</code> codes and <code>image_format_name</code></td>
 </tr>
 <tr>
 <td><code>chain_discovery.rs</code></td>
@@ -16526,13 +16590,13 @@ and <code>bench</code>, whose tests are about as long as their code.</p>
 <tr>
 <td>1. Guards and move checker</td>
 <td><a href="/components/instar/plans/PLAN-vmm-main-split-phase-01-guards/">PLAN-vmm-main-split-phase-01-guards.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td><code>1b1e8353</code> (#1227)</td>
 </tr>
 <tr>
 <td>2. Guest VM and serial</td>
-<td>PLAN-vmm-main-split-phase-02-guest-vm.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-vmm-main-split-phase-02-guest-vm/">PLAN-vmm-main-split-phase-02-guest-vm.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16605,15 +16669,18 @@ changes.</p>
   by hand on each move, and phase 9 deletes it.</li>
 </ul>
 <h3 id="phase-2-guest-vm-and-serial">Phase 2: Guest VM and serial<a class="headerlink" href="#phase-2-guest-vm-and-serial" title="Permanent link">&para;</a></h3>
-<p>Plan at high effort. <code>guest_vm.rs</code> and <code>serial.rs</code>, with the guest
-exception, input length and debug buffer tests. <code>ACTIVE_MMIO_BASE</code>
-becomes private to <code>guest_vm.rs</code> behind its accessor; the direct reads
-change to calls, which is the one deliberate code edit here and has its
-own commit. At least five mutation cases sit in <code>SerialDecoder</code>.</p>
+<p>Plan at high effort. <code>guest_vm.rs</code>, <code>serial.rs</code> and
+<code>serial/failure.rs</code>, with the guest exception and debug buffer tests.
+<code>ACTIVE_MMIO_BASE</code> becomes private to <code>guest_vm.rs</code>, read only through
+<code>device_mmio_base</code>; the direct reads change to calls, which is the one
+deliberate code edit here and has its own commit. Five mutation cases sit
+in <code>SerialDecoder</code>, three in one new file and two in the other.</p>
 <h3 id="phase-3-sizes-and-outputs">Phase 3: Sizes and outputs<a class="headerlink" href="#phase-3-sizes-and-outputs" title="Permanent link">&para;</a></h3>
-<p>Plan at medium effort. <code>size.rs</code>, <code>output_extents.rs</code> and
-<code>output_file.rs</code>. Updates the imports in <code>vmdk_create</code>, <code>vmdk_convert</code>,
-<code>backing</code>, <code>created_files</code> and <code>fetch</code>.</p>
+<p>Plan at medium effort. <code>size.rs</code>, <code>image_format.rs</code>, <code>output_extents.rs</code>
+and <code>output_file.rs</code>. Updates the imports in <code>vmdk_create</code>,
+<code>vmdk_convert</code>, <code>backing</code>, <code>created_files</code>, <code>output_finish</code>, <code>fetch</code> and
+<code>serial/failure.rs</code>. Phase 1's plan lists what its rehearsal of <code>size.rs</code>
+showed.</p>
 <h3 id="phase-4-chain-info-probe-and-inputs">Phase 4: Chain, info probe and inputs<a class="headerlink" href="#phase-4-chain-info-probe-and-inputs" title="Permanent link">&para;</a></h3>
 <p>Plan at high effort. <code>chain_discovery.rs</code>, <code>chain_devices.rs</code>,
 <code>image_input.rs</code>, and the answer to open question 3. This is the
@@ -16621,6 +16688,12 @@ security-sensitive phase: the code decides which host paths an image
 may cause to be opened. <code>PathOrigin</code> arguments must arrive unchanged,
 and <code>layout_descriptor_extents</code> alone carries at least ten mutation
 cases.</p>
+<p>It also places what phase 2 left behind: <code>input_byte_length</code> and its
+tests, <code>reclaim_probed_input</code> and its tests, <code>get_binary_dir</code> and
+<code>get_binary_path</code>, and <code>DifferencingComposition</code>. The last is used by
+<code>serial/failure.rs</code>, which discovery reaches through the info probe, so
+it cannot live in <code>chain_discovery.rs</code> without the two importing each
+other.</p>
 <h3 id="phase-5-cli-and-in-place-subcommands">Phase 5: CLI and in-place subcommands<a class="headerlink" href="#phase-5-cli-and-in-place-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at medium effort. <code>cli.rs</code> and the <code>commands/</code> directory, then
 <code>config</code>, <code>resize</code>, <code>rebase</code>, <code>commit</code>, <code>amend</code>, <code>bitmap</code> and
@@ -17190,7 +17263,9 @@ intend to do aligns with that plan.</p>
 <ul>
 <li>The seventeen guest launch sequences look alike, and a shared
   launcher might remove much of <code>commands/</code>. It changes
-  behaviour-bearing code, so it follows the split.</li>
+  behaviour-bearing code, so it follows the split. The vCPU guards
+  check each function on its own, so a launcher that creates the
+  vCPU in one function and runs it in another must change them.</li>
 <li><code>execute_convert</code> is 1,400 lines in one function. Moving it does
   not make it readable.</li>
 <li><code>src/vmm/src/chain.rs</code> (4,064 lines) and <code>backing.rs</code> (3,314) are

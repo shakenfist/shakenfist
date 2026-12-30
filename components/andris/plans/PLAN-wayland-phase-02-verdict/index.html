@@ -11450,6 +11450,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-pr274-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Follow-up to PR #274: progress.py test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-compatibility/" class="md-nav__link">
         
   
@@ -12185,6 +12213,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../ryll/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading ryll
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../ryll/releasing/" class="md-nav__link">
         
   
@@ -12445,10 +12501,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_28" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_29" >
         
           
-          <label class="md-nav__link" for="__nav_3_11_28" id="__nav_3_11_28_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_11_29" id="__nav_3_11_29_label" tabindex="0">
             
   
   
@@ -12466,8 +12522,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_28_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11_28">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_29_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11_29">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15900,9 +15956,83 @@ corrections rather than rediscover the faults.</p>
   identity</strong>, so taking the answer against a different display -- a
   virtual machine's emulated head, for instance -- would not transfer
   to this one.</li>
-<li><strong>Reports are kept this time</strong>, unlike phase 1's, under the
+<li>
+<p><strong>Reports are kept this time</strong>, unlike phase 1's, under the
   runner's <code>$XDG_STATE_HOME/wayland-spike/console/</code> and copied off
-  that account to survive the reboot.</li>
+  that account to survive the reboot.</p>
+</li>
+<li>
+<p><strong>2026-12-29 AEDT. Gate 4 opened, on a second physical machine,
+  and step 2d ran again.</strong> Mikal offered an otherwise idle desktop
+  (<code>workbench</code>, used for electronics work) and it turned out to be a
+  better instrument than the dogfood host for this gate: every
+  package in the stack is the same version, the head advertises the
+  same <code>3440x1440@59.973</code>, the machine can be rebooted on demand,
+  and <code>gdm3</code> autologin brings <code>seat0</code> back with nobody at the
+  screen. The GPU driver differs -- <code>nouveau</code> against <code>amdgpu</code> --
+  which is the one difference that paid.</p>
+</li>
+<li><strong>The token survived the reboot.</strong> Fresh consent 29068 ms,
+  reboot, replay in <strong>62 ms</strong> with the screen-cast half restored and
+  the stored grant keeping its match string
+  <code>GSM:LG ULTRAWIDE:0x00013456</code>, only its timestamp advanced. So a
+  physical monitor's identity is stable across a reboot on this
+  stack.</li>
+<li><strong>Read the gate's own warning against that result.</strong> The note
+  above says a grant is keyed by monitor identity, so an answer
+  taken against a different display does not transfer. This answer
+  <em>was</em> taken against a different display, on purpose, and what it
+  establishes is therefore "a physical head's match string is stable
+  across a reboot" and not "the dogfood host's grant will survive
+  one". Both documents say so where they state the result. The
+  dogfood host's own confirmation is one reboot and one
+  <code>console.sh replay</code>, now with a known answer to compare against,
+  and it remains Mikal's gate.</li>
+<li><strong>The reusable find is the anatomy of a grant.</strong> The stored tuple
+  is <code>(timestamp, device mask, clipboard, streams by match string)</code>,
+  and a replay restores exactly what it records. One grant carrying
+  mask 3, the clipboard and the match string restored all three
+  silently and re-serialised intact, which means <strong>one consent can
+  cover everything a backend needs</strong>. Four grants existed on the
+  machine by the end, and the truth table they make is in
+  <code>docs/wayland.md</code>.</li>
+<li><strong>Two mistakes of this session are recorded rather than tidied
+  away.</strong> A grant's screen cast was destroyed by replaying its token
+  in a session built with no screen-cast half: the portal
+  re-serialised it with what the session held, which was nothing.
+  That is the hazard phase 1 documented, reproduced on hardware
+  whose monitor never moved -- so the warning is sharper than phase
+  1 could make it, and it is the client's session shape that does
+  the damage. And a claim that persistence and the clipboard were
+  mutually exclusive was wrong, made from a run that varied two
+  things at once; isolating them showed the clipboard composing
+  with everything else, and the correction is in the document rather
+  than the error.</li>
+<li><strong>The inward clipboard half is a measured negative now, not an
+  unmeasured half.</strong> Three windows (60 s, 90 s, 90 s) with a person
+  copying text throughout recorded no owner change at all, the last
+  on a session whose grant carried the clipboard and whose outward
+  half worked in the same run. Why is not diagnosed, and three
+  candidates are listed. Definition-of-done item 6 therefore has one
+  more limitation to find a home for than the 2026-12-25 note
+  expected: <code>InputSink::lock_state</code> <strong>and</strong> the clipboard's inward
+  half.</li>
+<li><strong>Step 2e is now unavoidable.</strong> Its condition is that 2b shows
+  whole-screen or unsound damage, and two physical heads on two GPU
+  drivers both report the whole frame. <code>workbench</code> is the better
+  machine to measure it on, being idle and at the same resolution.</li>
+<li><strong>Provenance, stated plainly.</strong> <code>console.sh</code>'s reports were kept
+  and pulled off the machine, and they carry <code>spike commit: unknown</code>
+  for the same reason as the console run -- the binary was staged
+  outside a checkout, so the revision (<code>1e1c4da</code>) is recorded in the
+  document instead. The last two clipboard runs were driven by hand
+  without <code>--json</code>, so they are evidenced by terminal output and by
+  the permission-store entry they left, which the document marks.</li>
+<li><strong>Step 2d was written inline rather than by a sub-agent at the
+  plan's sonnet/medium.</strong> The measurements existed only in the
+  measuring session's own context and scratchpad, so briefing an
+  agent would have meant restating all of them; said here rather
+  than left as a silent substitution.</li>
 </ul>
 <h2 id="back-brief">Back brief<a class="headerlink" href="#back-brief" title="Permanent link">&para;</a></h2>
 <p>Before executing any step, back brief Mikal on the understanding of

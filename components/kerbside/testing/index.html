@@ -11943,6 +11943,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-pr274-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Follow-up to PR #274: progress.py test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-compatibility/" class="md-nav__link">
         
   
@@ -12678,6 +12706,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../ryll/reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading ryll
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../ryll/releasing/" class="md-nav__link">
         
   
@@ -12938,10 +12994,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_28" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_29" >
         
           
-          <label class="md-nav__link" for="__nav_3_11_28" id="__nav_3_11_28_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_11_29" id="__nav_3_11_29_label" tabindex="0">
             
   
   
@@ -12959,8 +13015,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_28_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11_28">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_29_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11_29">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16332,6 +16388,10 @@ is enough to run it locally.</p>
   <code>consoletoken.generate_token()</code> and is a product test for that reason.
   <code>tox -e py3</code> runs both; <code>tox -e py3 -- tests.unit.tools</code> runs one (the
   argument is a regex matched against test ids, not a path).
+- <code>tools/audit/test-audit-range.sh</code> — the script that decides which
+  commits a push audit reads. It is a shell script copied from
+  shakenfist/development with its subject, so <code>tox</code> does not run it:
+  <code>sanity_checks</code> does, and it runs by hand with no arguments.
 - Functional tests: <code>kerbside/tests/functional/</code>
 - Tempest plugin: <code>tempest-plugin/kerbside_tempest_plugin/</code> (a separate
   releasable, driven via <code>tools/kolla-e2e/run-tempest-tests</code> and the

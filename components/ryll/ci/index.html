@@ -11456,6 +11456,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-pr274-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Follow-up to PR #274: progress.py test coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-compatibility/" class="md-nav__link">
         
   
@@ -12545,6 +12573,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reading-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading ryll
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releasing/" class="md-nav__link">
         
   
@@ -12805,10 +12861,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_28" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11_29" >
         
           
-          <label class="md-nav__link" for="__nav_3_11_28" id="__nav_3_11_28_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_11_29" id="__nav_3_11_29_label" tabindex="0">
             
   
   
@@ -12826,8 +12882,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_28_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_11_28">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_11_29_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11_29">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16288,6 +16344,37 @@ the repository's Actions settings. It should print
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/ryll/actions/permissions/fork-pr-contributor-approval<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--jq<span class="w"> </span>.approval_policy
 </code></pre></div>
+<p>Both halves of that arrangement — a guard on each lane and an approval
+gate in front of all of them — are declared to the fleet audit in
+<code>.github/fork-posture.json</code> as posture <code>both</code>, pointing back at this
+section. Beside it, <code>.github/fork-exposure.json</code> carries one entry per
+self-hosted job a pull request reaches, saying what each does with the
+checkout: <code>RUNS_PR_CODE</code> for the lanes that build or test the branch,
+<code>READS_PR_CODE</code> for <code>gitleaks</code> and the mermaid lint, <code>NO_CHECKOUT</code> for
+<code>check_paths</code> and the gates. <code>automated_reviewer</code> is <code>RUNS_PR_CODE</code>: it
+checks out the merge ref and runs an agent over it, in a called
+workflow. What a maintainer approves is a fork's code starting on a
+runner holding the mesh key, and the approval screen names none of the
+jobs it is about to start; the inventory is where that is written
+down. Its scope is the <code>pull_request</code> workflows, the same as
+<code>tools/check-fork-guards.py</code>; the <code>issue_comment</code> lanes
+(<code>pr-re-review.yml</code>, <code>pr-retest.yml</code>) are outside it, and are gated by
+<code>pr-bot-trigger</code> as described above. It is a statement, not a check:
+nothing compares an entry against its job, so adding a job means
+writing its entry, and changing what a job does means rewriting one.
+The five fork-reachable jobs that carry no guard — <code>check_paths</code> in
+both workflows, <code>gitleaks</code>, and <code>Can see status</code> and <code>Can enqueue</code> —
+carry an <code>audit-ok: fork-guards</code> comment immediately above their
+<code>runs-on:</code> instead, with the same reason
+<code>tools/check-fork-guards.py</code>'s own allowlist records.
+<code>Can merge</code> is in that allowlist too and needs no comment: it runs
+only on <code>merge_group</code>, which no fork reaches. The seventh entry,
+<code>automated_reviewer</code>, is guarded in <code>shakenfist/actions</code>'
+<code>pr-auto-review.yml</code> and has no local <code>runs-on:</code> to comment. The
+<code>audit-ok</code> comment on <code>check_paths</code> in <code>codeql-analysis.yml</code> is the
+file's one deviation from its template, so a re-sync of that template
+must re-apply it; the note in the file's header is only a pointer to
+this paragraph.</p>
 <h3 id="linting-the-workflow-files">Linting the workflow files<a class="headerlink" href="#linting-the-workflow-files" title="Permanent link">&para;</a></h3>
 <p><code>actionlint</code> lints <code>.github/workflows/*.yml</code> from the
 <code>actionlint</code> pre-commit hook, and <code>ci.yml</code>'s <code>shellcheck</code> job runs
