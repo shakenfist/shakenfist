@@ -22,7 +22,7 @@
 3204 shakenfist/daemons/sidechannel/main.py
 1930 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2460 shakenfist/deploy/shakenfist_ci/base.py
-4133 shakenfist/external_api/auth.py
+4120 shakenfist/external_api/auth.py
 3909 shakenfist/external_api/base.py
 3401 shakenfist/external_api/instance.py
 4392 shakenfist/instance.py

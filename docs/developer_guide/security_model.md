@@ -356,6 +356,56 @@ hold the invariant up (issue 4829):
   than an empty cluster, because the alternative is revoking every
   trust in the cluster when the database tier hiccups.
 
+## A namespace name is rendered into a dnsmasq configuration
+
+A namespace name is not only a lookup key. Every network in the
+namespace renders it into that network's dnsmasq conf-file on the
+network node, as the value of `domain=`, `local=` and
+`dhcp-option=15` (`deploy/collection/roles/network/files/dhcp.tmpl`),
+through a `jinja2.Template` with autoescape off. A name carrying a
+newline would therefore end one directive and start another of its own
+— and dnsmasq runs as root inside the network's namespace, so the
+directives it would gain are not cosmetic. Comma, slash and hash all
+carry meaning in that file too.
+
+Three things hold that closed, and it takes all three:
+
+- **`POST /auth/namespaces` refuses a name outside
+  `constants.NAMESPACE_NAME_PATTERN`.** The pattern is published in the
+  OpenAPI specification *and* re-checked with `re.fullmatch()` in the
+  handler, because a schema check is rolled back by
+  `API_VALIDATION_MODE=warn`/`off` and this refusal must not be
+  (issue #4250). It is checked on create alone: every other namespace
+  route resolves the name against the database and answers 404, which
+  is a stronger check than a format one.
+- **`Namespace.new()` refuses the same names**, so the guard covers the
+  writer rather than one route. Deliberately after its own existence
+  lookup, so a namespace which already carries such a name can still be
+  read, and therefore still be deleted.
+- **The render substitutes anything left.** A name created before the
+  create guard landed was never migrated nor re-checked, so
+  `managedexecutable.namespace_safe_for_config()` replaces every
+  character outside the set with a hyphen at the point the name enters a
+  template (issue 5481). Substituted rather than refused because
+  refusing leaves the network with no DHCP server, which is worse than a
+  domain suffix that reads oddly; a hyphen rather than a deletion so
+  that two names cannot collapse into one rendered domain.
+
+What none of that does is rename the namespaces an upgraded cluster
+already holds. The name is the key every object the namespace owns is
+filed under, so a rename is not something the cluster can safely do to
+itself. `sf-ctl namespace-name-health` reports which active namespaces
+have one, and the remedy is an operator's: move the workload into a
+conformant namespace and delete the old one.
+
+An instance name reaches the same node by a different file — the DHCP
+hosts file and the DNS addn-hosts file, as a record rather than a
+directive — and has no published pattern at all. The render drops
+commas and line breaks from it (`dnsmasq.CONFIG_RECORD_BREAK`) and
+narrows it no further: it is a DNS hostname where a dot is meaningful,
+and narrowing it would rename hosts in deployments which already have
+such names.
+
 ## VDI console token trust model
 
 The Kerbside VDI console proxy integration uses **offline signature

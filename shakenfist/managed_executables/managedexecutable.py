@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import signal
 import time
@@ -12,6 +13,7 @@ import psutil
 from pydantic import BaseModel
 from shakenfist_utilities import logs  # noreorder
 
+from shakenfist import constants
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.config import config
 from shakenfist.constants import EVENT_TYPE_AUDIT
@@ -32,6 +34,46 @@ KILL_WAIT_TIMEOUT = 5
 # How often _wait_for_exit()'s fallback rechecks a pid when psutil's own wait
 # could not be used.
 KILL_POLL_INTERVAL = 0.1
+
+# Everything a namespace name may not contain, as the negation of the one
+# declared character set.
+UNSAFE_NAMESPACE_CHARACTERS = re.compile(
+    '[^%s]' % constants.NAMESPACE_NAME_CHARACTERS)
+
+
+def namespace_safe_for_config(namespace: str) -> str:
+    """Render a namespace name which cannot alter a configuration file.
+
+    A namespace name reaches dnsmasq's conf-file as the value of three
+    directives (dhcp.tmpl's domain=, local= and dhcp-option=15), where a
+    newline would start a directive of the caller's choosing and comma,
+    slash and hash all carry meaning. The create handler refuses such a
+    name (issue #4250), and that is a guard on the route rather than on
+    the render: it says nothing about a namespace created before it
+    landed, which was never migrated nor re-checked (issue 5481). So the
+    substitution happens here too, which is the only place the name
+    enters a template, and holds for every name however it was written.
+
+    Substituted rather than refused because the failure this would
+    otherwise cause is a network with no DHCP server, which is a worse
+    outcome than a domain suffix that reads oddly -- and the name is a
+    DNS label here, not an identity. Every disallowed character becomes
+    a hyphen rather than being dropped, so two names cannot collapse
+    into one by deletion, and a non-empty name always stays non-empty.
+    """
+    safe = UNSAFE_NAMESPACE_CHARACTERS.sub(
+        '-', namespace)[:constants.NAMESPACE_NAME_MAX_LENGTH]
+    if safe != namespace:
+        # The substituted form and a length, never the name itself: a
+        # name which can inject a dnsmasq directive can inject a log
+        # line too, and this is the one place which has such a name in
+        # its hand. sf-ctl namespace-name-health names them safely.
+        LOG.with_fields({
+            'namespace': safe,
+            'namespace_length': len(namespace)
+        }).warning('Namespace name is not safe to render into a '
+                   'configuration file and was substituted')
+    return safe
 
 
 class ManagedExecutable(dbo):
@@ -198,9 +240,12 @@ class ManagedExecutable(dbo):
         log.warning(still_running)
 
     def subst_dict(self) -> dict[str, Any]:
+        # The namespace is rendered through the substitution rather than
+        # stored substituted: the property is an identity used to look
+        # the namespace up, and only a template needs it inert.
         return {
             'config_dir': self.config_directory,
-            'namespace': self.namespace
+            'namespace': namespace_safe_for_config(self.namespace)
         }
 
     def get_pid(self) -> Optional[int]:

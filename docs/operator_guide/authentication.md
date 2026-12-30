@@ -127,6 +127,23 @@ surface to reach for once the condition has arrived, because by then the
 API cannot be asked anything; recover with `sf-ctl bootstrap-system-key`,
 which also heals a key whose state row has gone missing.
 
+`sf-ctl namespace-name-health` answers a different question about the same
+objects: which active namespaces have a name outside the character set the
+create handler has published since Shaken Fist v0.8 (at most 63 characters
+of `a-z`, `A-Z`, `0-9`, hyphen and underscore). A name is restricted
+because every network in the namespace renders it into that network's
+dnsmasq configuration on the network node, and names created before that
+guard landed were never re-checked.
+
+Such a name is no longer able to inject configuration — the renderer
+substitutes every disallowed character with a hyphen, which changes the DNS
+domain the namespace's guests are handed but nothing else — so this is a
+report rather than an alarm, and it exits non-zero so it can gate an
+upgrade. The remedy is yours rather than the cluster's: the name is the key
+every object in the namespace is filed under, so nothing can safely rename
+it, and the fix is to move the workload into a namespace with a conformant
+name and delete the old one.
+
 Rotating a single-key namespace by deleting before creating can be caught
 mid-rotation. That is a true reading rather than a false alarm, but it is
 avoidable: create the new key first, then delete the old one.

@@ -29,7 +29,6 @@ from sqlalchemy.exc import OperationalError
 
 from shakenfist import constants
 from shakenfist import mariadb
-from shakenfist.external_api import auth
 from shakenfist.schema.cluster_operation_target import (
     ClusterOperationTargetData)
 from shakenfist.schema.object_state import ObjectState
@@ -155,11 +154,11 @@ class ObjectKeyWidthTestCase(base.ShakenFistTestCase):
         # published in the OpenAPI specification and enforced by the
         # create handler, so a ceiling above the column width is an
         # advertised 500.
-        match = re.search(r'\{1,(\d+)\}', auth.NAMESPACE_NAME_PATTERN)
+        match = re.search(r'\{1,(\d+)\}', constants.NAMESPACE_NAME_PATTERN)
         self.assertIsNotNone(
             match,
             'cannot read a ceiling out of NAMESPACE_NAME_PATTERN %r'
-            % auth.NAMESPACE_NAME_PATTERN)
+            % constants.NAMESPACE_NAME_PATTERN)
 
         self.assertEqual(
             constants.NAMESPACE_NAME_MAX_LENGTH, int(match.group(1)))
@@ -172,11 +171,11 @@ class ObjectKeyWidthTestCase(base.ShakenFistTestCase):
         # where the constant says it is.
         ceiling = constants.NAMESPACE_NAME_MAX_LENGTH
         self.assertTrue(
-            re.fullmatch(auth.NAMESPACE_NAME_PATTERN, 'n' * ceiling))
+            re.fullmatch(constants.NAMESPACE_NAME_PATTERN, 'n' * ceiling))
         self.assertTrue(
-            re.fullmatch(auth.NAMESPACE_NAME_PATTERN, 'n' * (ceiling - 1)))
+            re.fullmatch(constants.NAMESPACE_NAME_PATTERN, 'n' * (ceiling - 1)))
         self.assertIsNone(
-            re.fullmatch(auth.NAMESPACE_NAME_PATTERN, 'n' * (ceiling + 1)))
+            re.fullmatch(constants.NAMESPACE_NAME_PATTERN, 'n' * (ceiling + 1)))
 
 
 class WidenObjectKeyColumnTestCase(base.ShakenFistTestCase):

@@ -106,7 +106,12 @@ named for:
 
 - the documented `API_VALIDATION_MODE` rollback, which flips a
   cluster-wide config value and restarts sf-api
-  (`apivalidationrollbacktests.py`);
+  (`apivalidationrollbacktests.py`). Both rolled-back modes are driven:
+  `enforce`, then `warn`, then `off`, then a roll forward back to
+  `enforce`. `off` is asserted separately rather than aliased to `warn`
+  because it returns from `validate_request()` before the compiled
+  schema is consulted, so the two modes reach the same promises by
+  different code;
 - node resource health, which makes a hypervisor's storage really fail —
   a read-only bind mount over `STORAGE_PATH/uploads` — and asserts the
   node reaches `error` with a diagnosis naming the path, leaves the

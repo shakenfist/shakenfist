@@ -28,6 +28,17 @@ a caller sees afterwards:
   guards are kept even where enforcement makes them unreachable so
   that the rollback does not hand back a newly unguarded API; this
   proves that on a real cluster.
+* at `off`: the same two promises, asserted separately because `off`
+  reaches them by a different route -- `warn` still compiles the
+  request and records what it would have refused, while `off` returns
+  before the registry is consulted at all, so a defect in the compiled
+  schema can be visible at one mode and not the other. The guards
+  asserted here are the cheap ones, plus the namespace name guard,
+  which is the one whose rollback exposure is a configuration injection
+  on a network node rather than a bad object (issues #4250 and 5481).
+  The hotplug guard is not re-asserted: it costs an instance create,
+  and nothing between `warn` and `off` can reach a handler guard, which
+  is what the warn pass already showed.
 
 Issue 4253's sketch asked for the *undeclared key* to be shown
 succeeding at warn, and that is not what warn does: an undeclared key
@@ -75,6 +86,20 @@ INTERPRETER_TEXT_MARKERS = (
 # enforce: see the module docstring for why warn answers it with a
 # recorded 500 rather than success.
 UNDECLARED_BODY = {'all': False, 'no_such_parameter': 'zzz'}
+
+# A namespace name which would write dnsmasq directives of its own into
+# a network node's conf-file if it were ever created. The handler
+# refuses it in every mode, which is the whole point of that guard
+# living in the handler rather than in the schema; at enforce the schema
+# pattern refuses it first, with a different message, so this is only
+# ever sent at warn and off. Nothing is created when it is refused.
+INJECTING_NAMESPACE_BODY = {
+    'namespace': 'rollback-ns\nlog-queries\nlog-dhcp'
+}
+NAMESPACE_NAME_REFUSAL = (
+    'namespace name %s is invalid. Names are at most 63 characters from '
+    'the set: a-z, A-Z, 0-9, hyphen (-), or underscore (_).'
+    % INJECTING_NAMESPACE_BODY['namespace'])
 
 # The same endpoint's one declared parameter with a value no boolean
 # reading accepts. Enforce refuses it as a type mismatch; the handler
@@ -243,6 +268,8 @@ def assert_warn(client):
         'video specification requires "model"')
     log('OK: the null video model guard holds at warn')
 
+    assert_namespace_name_guard(client, 'warn')
+
     # The null network_uuid guard, at the endpoint issue 4223's symptom
     # was reachable on: interface hotplug, which has no scheduler in
     # front of it and used to answer 200 and create an interface on a
@@ -277,11 +304,68 @@ def assert_warn(client):
          % inst['uuid'])
 
 
+def assert_off(client):
+    """What off promises: the same as warn, by a shorter path.
+
+    `off` returns from validate_request() before the compiled schema is
+    looked up, so it exercises a different branch of the same decorator
+    and deserves its own assertions rather than an argparse alias for
+    the warn ones.
+    """
+    r = client._request_url('GET', '/instances', data=BAD_BOOLEAN_BODY)
+    body = r.json()
+    if not isinstance(body, list):
+        fail('GET /instances with a wrong-typed declared parameter did not '
+             'answer an instance list at off: %s' % body)
+    log('OK: off accepts the wrong-typed parameter enforce refuses')
+
+    expect_400(
+        client, 'POST', '/instances',
+        {'name': 'rollback-disk', 'cpus': 1, 'memory': 128, 'disk': [{}]},
+        'disk specification must specify at least one of size or base')
+    log('OK: the size-or-base diskspec guard holds at off')
+
+    expect_400(
+        client, 'POST', '/instances',
+        {'name': 'rollback-video', 'cpus': 1, 'memory': 128,
+         'disk': [{'size': 1, 'type': 'disk'}], 'video': {'model': None}},
+        'video specification requires "model"')
+    log('OK: the null video model guard holds at off')
+
+    assert_namespace_name_guard(client, 'off')
+
+
+def assert_namespace_name_guard(client, mode):
+    """A namespace name which injects dnsmasq configuration is refused.
+
+    The guard the API input validation plan left as create-time only:
+    the name reaches dnsmasq's conf-file on a network node, so the
+    declared pattern alone would hand the injection back the moment an
+    operator rolled validation off. Asserted at warn and off for that
+    reason, and the listing afterwards proves the refusal created
+    nothing rather than merely answering 400.
+    """
+    expect_400(
+        client, 'POST', '/auth/namespaces', INJECTING_NAMESPACE_BODY,
+        NAMESPACE_NAME_REFUSAL)
+    log('OK: the namespace name guard holds at %s' % mode)
+
+    # get_namespaces() answers external_view() dicts rather than names,
+    # so the names come out first -- asking whether a name is `in` the
+    # result itself is always false, which is the mistake
+    # shakenfist_ci.base.namespace_names() exists to stop.
+    names = [ns['name'] for ns in client.get_namespaces()]
+    if INJECTING_NAMESPACE_BODY['namespace'] in names:
+        fail('the refused namespace create made a namespace anyway: %s'
+             % names)
+    log('OK: the refused namespace create made no namespace')
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Assert the API validation mode a cluster is in.')
     parser.add_argument(
-        '--mode', choices=['enforce', 'warn'], required=True,
+        '--mode', choices=['enforce', 'warn', 'off'], required=True,
         help='The API_VALIDATION_MODE sf-api was restarted into.')
     args = parser.parse_args()
 
@@ -290,6 +374,8 @@ def main():
 
     if args.mode == 'enforce':
         assert_enforce(client)
+    elif args.mode == 'off':
+        assert_off(client)
     else:
         assert_warn(client)
     log('API validation %s assertions passed' % args.mode)

@@ -1,4 +1,5 @@
 import os
+import re
 import shlex
 import signal
 import sys
@@ -23,6 +24,11 @@ from shakenfist.util import callstack as util_callstack
 from shakenfist.util import concurrency as util_concurrency
 from shakenfist.util import dhcp_probe
 from shakenfist.util import network as util_network
+
+
+# What an instance name may not contain when it is rendered into one of
+# dnsmasq's two hosts files.
+CONFIG_RECORD_BREAK = re.compile('[,\r\n]')
 
 
 class DnsMasq(managedexecutable.ManagedExecutable):
@@ -294,12 +300,20 @@ class DnsMasq(managedexecutable.ManagedExecutable):
             if not inst:
                 continue
 
+            # The comma is the field separator in the DHCP hosts file
+            # and a line break starts a record of the instance owner's
+            # choosing in either hosts file, so neither survives the
+            # render. An instance name is narrowed no further than that:
+            # unlike a namespace name it has no published pattern, it is
+            # a DNS hostname where a dot is meaningful, and narrowing it
+            # here would rename hosts in deployments which already have
+            # such names.
             instances.append(
                 {
                     'uuid': ni.instance_uuid,
                     'macaddr': ni.macaddr,
                     'ipv4': ni.ipv4,
-                    'name': inst.name.replace(',', '')
+                    'name': CONFIG_RECORD_BREAK.sub('', inst.name)
                 })
             allowed_leases[ni.macaddr] = ni.ipv4
 

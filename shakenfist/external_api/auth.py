@@ -66,25 +66,6 @@ LOG, HANDLER = logs.setup(__name__)
 daemon.set_log_level(LOG, 'api')
 
 
-# What a namespace name may look like, published in the OpenAPI
-# specification and enforced by a handler guard on create (issue
-# #4250). The name is rendered verbatim into dnsmasq's conf-file on
-# network nodes (domain=<namespace>.<zone> and local=/<namespace>.<zone>/
-# in deploy/collection/roles/network/files/dhcp.tmpl), so the character
-# set has to keep it inert there: a newline injects arbitrary dnsmasq
-# directives, and comma, slash, hash and whitespace all carry meaning
-# in that file. 63 is the DNS label length limit, the same ceiling
-# instance names carry for the same reason. Underscore is permitted
-# because existing deployments (and this repository's own CI) already
-# use it; dot is not, because it would silently add DNS domain levels,
-# and widening later is compatible where narrowing is not. This is
-# deliberately checked only on create: every other namespace route
-# resolves the name against the database and answers 404, which is a
-# stronger check than a format one (see validation.py's module
-# docstring), but on create there is nothing to resolve.
-NAMESPACE_NAME_PATTERN = '^[a-zA-Z0-9_-]{1,%d}$' % (
-    constants.NAMESPACE_NAME_MAX_LENGTH)
-
 # The two refusals a namespace delete can answer, each defined once and
 # read by both the handler which returns it and the declaration which
 # publishes it. They stay two messages because they are answered by
@@ -353,7 +334,7 @@ class AuthNamespacesEndpoint(api_base.Resource):
         'auth', 'Create a namespace.',
         [
             ('namespace', 'body', 'string', 'The namespace to create.', True,
-             {'pattern': NAMESPACE_NAME_PATTERN}),
+             {'pattern': constants.NAMESPACE_NAME_PATTERN}),
             ('key_name', 'body', 'string',
              'Name of an optional first key created at the same time.', False),
             ('key', 'body', 'string',
@@ -375,9 +356,15 @@ class AuthNamespacesEndpoint(api_base.Resource):
         # holds in every mode. The isinstance arm is unreachable while
         # the mode is 'enforce', where a non-string is refused as a
         # type mismatch before the handler is entered.
+        #
+        # This is the earliest of three checks, not the only one: a name
+        # which predates this guard was never re-checked, so the
+        # renderer substitutes anything outside the set as well, and
+        # Namespace.new() refuses it for any writer which is not this
+        # route (issue 5481).
         if not isinstance(namespace, str):
             return sf_api.error(400, 'namespace name must be a string')
-        if not re.fullmatch(NAMESPACE_NAME_PATTERN, namespace):
+        if not re.fullmatch(constants.NAMESPACE_NAME_PATTERN, namespace):
             return sf_api.error(
                 400, ('namespace name %s is invalid. Names are at most 63 '
                       'characters from the set: a-z, A-Z, 0-9, hyphen (-), '

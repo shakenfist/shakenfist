@@ -4,6 +4,7 @@ import json
 
 from openapi_spec_validator import OpenAPIV2SpecValidator
 
+from shakenfist import constants
 from shakenfist.config import config
 from shakenfist.external_api import admin as api_admin
 from shakenfist.external_api import app as external_api
@@ -400,9 +401,10 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
         # and the name is rendered verbatim into dnsmasq's conf-file on
         # the network node (issue #4250). The pattern is backed at
         # every validation mode by the handler guard in
-        # AuthNamespacesEndpoint.post().
+        # AuthNamespacesEndpoint.post(), and by a substitution where the
+        # name is rendered (issue 5481).
         ('/auth/namespaces', 'post', 'namespace',
-         {'type': 'string', 'pattern': api_auth.NAMESPACE_NAME_PATTERN}),
+         {'type': 'string', 'pattern': constants.NAMESPACE_NAME_PATTERN}),
         # The two coverage states a claim can be in. The handler guard
         # in AdminClaimsEndpoint.get() backs it at every validation mode,
         # because the database layer raises on anything else.

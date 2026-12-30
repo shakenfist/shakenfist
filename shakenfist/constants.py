@@ -31,6 +31,25 @@ NAMESPACE_NAME_MAX_LENGTH = 63
 OBJECT_KEY_MAX_LENGTH = NAMESPACE_NAME_MAX_LENGTH
 
 
+# What a namespace name may look like. The name is rendered into
+# dnsmasq's conf-file on a network node (dhcp.tmpl's domain=, local= and
+# dhcp-option=15), so the character set is what keeps it inert there: a
+# newline starts a dnsmasq directive of the caller's choosing, and comma,
+# slash, hash and whitespace all carry meaning in that file. 63 is the
+# DNS label length limit. Underscore is permitted because existing
+# deployments and this repository's own CI use it; dot is not, because it
+# would silently add DNS domain levels, and widening later is compatible
+# where narrowing is not.
+#
+# The create handler (issue #4250), Namespace.new() and the render which
+# must survive a name predating both (issue 5481) all read this. The set
+# is declared apart from the pattern because the render substitutes
+# everything outside it.
+NAMESPACE_NAME_CHARACTERS = 'a-zA-Z0-9_-'
+NAMESPACE_NAME_PATTERN = '^[%s]{1,%d}$' % (
+    NAMESPACE_NAME_CHARACTERS, NAMESPACE_NAME_MAX_LENGTH)
+
+
 # How long a blob entry's name may be. The name is the last component
 # of a primary key whose others are a CHAR(32) uuid and a namespace, and
 # at utf8mb4 a character costs four index key bytes, so the three spend
