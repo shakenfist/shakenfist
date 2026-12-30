@@ -114,18 +114,18 @@ use them rather than argue with the block.
 
 ## Situation
 
-Thirty metrics exist in the three repositories read (andris,
-kerbside and ryll), counted from their trees on 2026-12-23. Every
-one is Rust and they live in exactly two files. The other
-in-scope repositories were not searched for this plan; phase 3
-states the fleet-wide count from a real run.
+Thirty-four metrics exist in the three repositories read (andris,
+kerbside and ryll), counted from their trees on 2026-12-23. Every one
+is Rust and they live in exactly two files. The other in-scope
+repositories were not searched for this plan; phase 3 states the
+fleet-wide count from a real run, which may revise this figure.
 
 * `andris/andris/src/server/metrics.rs` -- eighteen, all `andris_*`,
-  registered through four local helpers (`counter`,
-  `seconds_counter`, `gauge`, `register`) and a labelled-vector
-  helper over `IntCounterVec::new(Opts::new(name, help), &[label])`.
-* `kerbside/rust/kerbside-proxy/src/metrics.rs` -- twelve in
-  source and eleven in a default build, all
+  registered through four name-carrying local helpers (`counter`,
+  `seconds_counter`, `gauge`, `labelled`; `register` takes a built
+  collector, not a name), the last over `IntCounterVec::new(Opts::new(name, help), &[label])`.
+* `kerbside/rust/kerbside-proxy/src/metrics.rs` -- sixteen in
+  source and fifteen in a default build, all
   `kerbside_proxy_*`, registered through `IntCounter::new`,
   `IntCounterVec::new(Opts::new(...))` and a local
   `int_counter_vec(...)`, into a process-wide `Registry` held in a
@@ -133,8 +133,12 @@ states the fleet-wide count from a real run.
 
 Two things that `PLAN-telemetry` assumed are false.
 
-**Ryll has no metrics at all.** No `ryll_*` literal, no `prometheus`
-dependency, nothing in its documentation. Its instrumentation is
+**Ryll has no Prometheus metrics.** No `ryll_*` literal, no `prometheus`
+dependency, nothing in its documentation. It does track a
+`shakenfist-spice-renderer/src/metrics.rs` (`ThreadMetrics`,
+`ProcessMetrics`, `sample()`), runtime sampling with no constructor,
+which is why applicability cannot rest on a filename. Its other
+instrumentation is
 cadence probes, the flight recorder and the control socket's `stats`,
 none of which is a Prometheus exposition. Ryll is out of scope, and
 the criterion has to report that rather than fail it.
@@ -175,15 +179,18 @@ job: `scripts/audit/text/python_source.py` is parameterised
 wrappers `mask_comments_and_strings` and `mask_strings`), and the
 Python checks mostly match code, so they mask both. This check
 matches string literals and so needs comments masked and strings
-kept, and reads its exemption marker from the opposite view. There
-is no Rust masker in `scripts/audit/text/` at all -- the
-directory holds markdown, patterns, pre-commit, Python source,
-release jobs, shared blocks and workflows.
+kept, and reads its exemption marker from the opposite view. The
+Rust masker that view needs is
+`scripts/audit/text/rust_source.py`, which phase 2 extracted from
+`source_size.py`; before that phase the directory held markdown,
+patterns, pre-commit, Python source, release jobs, shared blocks
+and workflows, and no Rust at all.
 
-This repository has nothing about metrics today: no criterion in
-`scripts/audit/registry.py`, no page in `docs/audits/`, no helper
-anywhere under `scripts/`. Grep for `metric` across `scripts/audit/`
-returns nothing.
+This repository has no metrics criterion today: none in
+`scripts/audit/registry.py`, no page in `docs/audits/`, and no
+check reads a metric name. Grep for `metric` across `scripts/audit/`
+finds only phase 2's masker, which names the job it was extracted for
+rather than doing any of it.
 
 Andris has already reasoned out one rule the contract would otherwise
 have to invent. `andris/docs/running.md` records that no metric is
@@ -258,8 +265,8 @@ leaving it to be discovered.
    vocabulary, and the point of this plan is that there is one.
    *Decided (2026-12-23): the default, confirmed in the back brief.*
 
-4. **Is a weekly fleet criterion proportionate to thirty metrics in
-   two files?** Honestly, not yet. *Default: build it anyway*, on
+4. **Is a weekly fleet criterion proportionate to thirty-four
+   metrics in two files?** Honestly, not yet. *Default: build it anyway*, on
    two grounds: it holds as ryll and later components gain exports,
    and the audit is where the fleet's conventions are already kept,
    so a convention kept anywhere else is one with no home. Phase 3
@@ -296,8 +303,8 @@ repositories and is driven by the issues phase 3's first run files.
 | Phase | Status | Merged |
 |-------|--------|--------|
 | 1. The naming contract | Complete | `52866eb` |
-| 2. A Rust comment masker | In progress | |
-| 3. The `metric-naming` criterion | Not started | |
+| 2. A Rust comment masker | Complete | `c8fc3ac` |
+| 3. The `metric-naming` criterion | In progress | |
 | 4. Adoption in andris and kerbside | Not started | |
 | 5. Push audit | Not started | |
 
@@ -332,7 +339,9 @@ renames the contract implies are counted in phase 4's list.
   a differently-spelled variant of a reserved stem, and reads this
   list to do it; left implicit here, phase 3 invents it. Phase 3
   parses the table out of the canonical block rather than
-  re-spelling it, so there is one copy of the 29 stems; the parse
+  re-spelling it, so there is one copy of the reserved stems --
+  twenty-nine rows as phase 1 wrote it, thirty-three once step 3e
+  adds the four; the parse
   uses a named constant for the table's heading and a guard that
   raises where the table is missing, as `ScopeParseError` and
   `UNMEASURED_ANCHOR` do, not a bare `split()`.
@@ -448,8 +457,8 @@ rather than bytes relayed from the backend.
   and `kerbside_proxy_` today.
 * The unit suffixes. The legal set is `_total`, `_seconds_total`,
   `_bytes`, `_bytes_total`, and no suffix on a gauge of a count.
-  `_bytes_total` has to be in the set: four of the fleet's thirty
-  names already end that way, and it is the Prometheus convention
+  `_bytes_total` has to be in the set: four of the fleet's
+  thirty-four names already end that way, and it is the Prometheus convention
   for a counter of bytes. Without it the bytes decision above would
   be unspellable.
 * The stem-boundary rule, because phase 3's variant check needs one:
@@ -457,15 +466,16 @@ rather than bytes relayed from the backend.
   suffix set, with the stem kept whole and neither singularised nor
   reordered. The suffix carries the unit, so the stem of
   `andris_channel_bytes_total` is `channel`. Under that rule the
-  thirty metrics reserve twenty-seven stems: two reserve nothing
+  thirty-four metrics reserve thirty-one stems: two reserve nothing
   under a component prefix, being the ones that move to the
   standard `process_*` namespace, and one predates the rule and is
-  renamed onto a stem already reserved. No stem is spelled by both
+  renamed onto a stem already reserved. Step 3e adds the four
+  kerbside stems the block does not yet hold. No stem is spelled by both
   components today, so every overlap in this section is conceptual
   rather than literal.
-* The reserved-stem list, which is those twenty-seven plus the two
-  andris waits, reserved though nothing defines them yet: twenty-nine
-  rows. Several pairs in it are near-variants by construction and the
+* The reserved-stem list, which is those stems plus the two andris
+  waits, reserved though nothing defines them yet: twenty-nine rows
+  as phase 1 wrote it, thirty-three once step 3e adds the four. Several pairs in it are near-variants by construction and the
   contract has to say they are deliberate, or a later reader will
   tidy one away: `ack_window_stalls` against `ack_window_stalled`,
   which are a count and a duration of one thing, andris's plural
@@ -532,8 +542,8 @@ first step rather than the last.
 - 1b disproved the first draft's bytes decision: `_bytes_total` was
   not in the suffix set the same paragraph relied on. The set now
   carries it.
-- The twelve kerbside metrics are twelve in source and eleven in a
-  default build: `kerbside_proxy_transcode_unsupported_total` is
+- The kerbside metrics, twelve of them when this was written, are
+  twelve in source and eleven in a default build: `kerbside_proxy_transcode_unsupported_total` is
   behind the `transcode` feature. Phase 3 has to decide whether the
   criterion reads a feature-gated definition, which it will, since it
   reads source rather than a live exposition.
@@ -770,97 +780,550 @@ depends on, which is why 2c is a step rather than a nicety.
 
 ### 3. The `metric-naming` criterion
 
+Planned at **high effort**; the step table below carries each step's
+implementation effort. The repository's own rule
+(*Planning effort*, above) makes that mandatory twice over: this phase
+decides what a criterion means, and it reaches
+`audit-manage-issues.py`, so it decides what lands in two other
+people's issue trackers. The carve-out for "adding a criterion that
+follows the shape of an existing one" does not apply, because the
+survey found the shape this section named does not do what the section
+claimed.
+
 A new family, `scripts/audit/checks/metrics.py`, and all six of a
-criterion's files, the sixth being its lines in `FROZEN_METADATA`,
-`FROZEN_ISSUE_TITLES` and `FROZEN_CHECK_ORDER` in
-`scripts/tests/test_metadata.py`. `ConsoleLogging` in
-`scripts/audit/checks/packaging.py` is the model to copy, and
-not only for structure: it distinguishes "no entry points declared"
-from "declared, none found in this checkout" and skips with the
-accurate one. The equivalent here is "no metrics module" against "a
-metrics module that could not be read", and reporting the second as
-the first is a clean bill of health for a file nobody opened.
+criterion's files. `docs/consistency-audits.md:631` is the one list of
+them and this is a restatement: the `Check` subclass, its instance in
+`CHECKS` in `scripts/audit/registry.py`, `scripts/tests/test_metrics.py`
+following `CheckTestCase`, the specification `docs/audits/metric-naming.md`
+with a `## Projects` section linking `compliance.md#metric-naming`, its
+index line in `docs/audits/README.md`, and its lines in
+`FROZEN_METADATA`, `FROZEN_ISSUE_TITLES` and `FROZEN_CHECK_ORDER` in
+`scripts/tests/test_metadata.py`. Six and not seven: the spec page
+carries one check, so the criterion declares no `column` and owes no
+`FROZEN_COLUMN_NAMES` line.
 
-Four decisions the phase plan takes:
+**What the survey found.** Six claims were checked and five were false
+or stale, and three of them would have shipped a broken criterion. They
+are corrected at source above and here rather than carried.
 
-* **How the metrics module is found.** By the index rather than by a
-  declaration: `require_tracked_paths(repo.path, '*metrics.rs')`
-  and `'*/metrics/mod.rs'`, filtered to a basename of `metrics.rs`
-  or a path ending `metrics/mod.rs`, so `no_metrics.rs` and
-  fixtures do not match. The listing raises `ToolFailure` -- and so
-  reports `error` -- where git
-  cannot answer, rather than reporting a pass for a repository
-  nobody listed. A repository with no match and no constructor use
-  anywhere is `not_applicable`, which is how ryll is skipped rather
-  than failed. One with constructors and no module is a finding
-  naming those files, never `not_applicable`.
-* **What a name is matched in.** String literals, in the metrics
-  module, at the `prometheus` constructors: `IntCounter::new`,
-  `IntCounterVec::new`, `IntGauge::new`, `Counter::new` and
-  `Opts::new`, plus each repository's local wrappers (andris's
-  `counter`, `seconds_counter`, `gauge`; kerbside's
-  `int_counter_vec`). Not by a prefix regex over the tree, for the
-  reason Situation gives.
-* **What a definition outside the module costs.** A constructor
-  called from any other tracked `*.rs` is a finding in its own
-  right, because the whole check rests on the module being the one
-  place names are defined. This is the check's weakest assumption
-  and the one worth measuring directly.
-* **Which text view each match reads.** Names are read from the
-  masked-comments view the previous phase provides; the
-  `audit-ok: metric-naming` exemption marker is read from the
-  comments, so the two views are both needed and must not be
-  confused. The Python checks make the same distinction in the
-  opposite direction.
+* **The discovery rule did not skip ryll, which was its whole
+  purpose.** This section said a repository with no `*metrics.rs` match
+  and no constructor use is `not_applicable`, "which is how ryll is
+  skipped". Ryll has `shakenfist-spice-renderer/src/metrics.rs`,
+  tracked, matching the basename filter exactly. It holds
+  `ThreadMetrics`, `ProcessMetrics` and `sample()` -- bug-report
+  runtime sampling, with no `prometheus` dependency and zero
+  constructors. Filename discovery finds it. Applicability moves to
+  constructor use, which is decision 1.
+* **Kerbside has sixteen metrics in source and fifteen in a default
+  build, not twelve and eleven.** Four landed on 2026-12-23 (6e665d2,
+  632d573, 25057af) and are absent from the reserved table:
+  `kerbside_proxy_control_stream_up`
+  (`kerbside/rust/kerbside-proxy/src/metrics.rs:223`),
+  `..._control_stream_opens_total` (`:239`), `..._rpc_timeouts_total`
+  (`:256`) and `..._preauth_refused_total` (`:269`). The fleet total is
+  thirty-four, not the thirty this plan states in Situation and in open
+  question 4. Both are corrected.
+* **The wrapper list omitted `labelled`**, which carries three of the
+  reserved stems. `andris/andris/src/server/metrics.rs:160` defines it,
+  and `:257-277` passes it the literals for `andris_draws_total`,
+  `andris_draw_bytes_total` and `andris_channel_bytes_total`. Omit it
+  and three rows marked defined today read as not found -- a failure
+  the criterion inflicts on itself. The survey also established what no
+  text here recorded: the name is the **second** argument to andris's
+  `counter`, `seconds_counter`, `gauge` and `labelled`, the **first**
+  to kerbside's `int_counter_vec`, and `register` (`:148`) takes no
+  name at all.
+* **`ConsoleLogging` is the wrong model for the half this section
+  wanted it for.** It does distinguish "declared, resolved to no file
+  in this checkout" from "none declared"
+  (`scripts/audit/checks/packaging.py:1940-1949`), which is the part
+  the section praised. It does not handle "found but unreadable":
+  `:1955-1957` is `content = repo.read(relative)` then
+  `if content is None: continue`, so an unreadable entry point falls
+  through to a pass. The model for that is `Check.unreadable(repo, path)`
+  at `scripts/audit/check.py:167`, which returns **fail** rather than
+  skip, deliberately, because `not_applicable` closes open issues. That
+  is decision 2.
+* **`CounterVec::new` was missing from the constructor list**
+  (`kerbside/.../metrics.rs:187`), and `ByteCounter::new()` at
+  `kerbside/rust/kerbside-proxy/src/transcode/decode.rs:97` is a false
+  positive for any `Counter::new` pattern without a word boundary.
+* **The doc-comment trap is still at `transcode/mod.rs:337`**, so the
+  citation has not rotted; the fixture copies its text rather than its
+  line number. Five further mentions outside the module exist in
+  comments and test strings (`limits.rs:49`, `rpc.rs:138`, `:413`,
+  `:913-914`, `transcode/decode.rs:26`, `:296`), which widen the
+  fixture set.
 
-The specification page says what the criterion cannot assert. It can
-assert that a name sits under the agreed prefix, carries a legal
-unit suffix, matches the grammar, is defined in the metrics module,
-and is not a differently-spelled variant of a reserved stem. The
-suffix check catches a suffix outside the legal set, and a missing
-suffix where the constructor names the type (`IntCounter::new`,
-`IntGauge::new`); an unsuffixed name reached through `Opts::new`,
-which both types use, or a local wrapper is unverifiable and left to
-review, alongside the two limits below. Names
-matching `process_*` are exempt from the prefix, suffix and stem
-checks and reserve no stem. It cannot assert that two repositories mean the
-same thing by the same name, nor that a label's value set is a
-bounded enumeration, which is a property of the code that sets the
-label rather than of a string literal; only review can. The stem
-must also be non-empty, and the check compares the table both ways:
-every stem found defined must be in it, and every row marked
-defined today must be found, the reverse direction scoped to the
-rows naming the component under audit. The table is read with
-`load_canonical_block('metric-naming')` in
-`scripts/audit/text/shared_blocks.py`, the one allowlisted reader of
-this repository's own templates, so no allowlist entry is needed. A
-stem beginning `process_` under a component prefix is reported as a
-breach of the process-namespace rule, naming the fix, rather than as an
-absent stem; a suffix outside the legal set is reported as either a
-mistake or an amendment to the canonical block, naming its file. The
-repository-to-prefix
-mapping is a constant in `scripts/audit/checks/metrics.py`, pinned
-by a test against the registered prefixes. A page implying coverage it lacks is worse
-than no page.
+What the survey confirmed, briefly, because each was load-bearing:
+`require_tracked_paths(repo_path, *pathspec)` at
+`scripts/audit/files.py:378` takes both pathspecs in one call and
+raises `ToolFailure(LS_FILES_FAILED)` where `tracked_paths()` returns
+None, which `registry.py:145` turns into `error`;
+`load_canonical_block(name, blocks_dir=None)` at
+`scripts/audit/text/shared_blocks.py:99` is allowlisted in `OPEN_ALLOWED`
+(`scripts/tests/test_containment.py:397-403`) so no new entry is needed,
+and it returns `(version, block_text)` **or None**, which the table
+guard must handle; the two masker wrappers are the right way round,
+`mask_comments` keeping strings for names and `mask_strings` keeping
+comments for the marker (`rust_source.py:179`, `:168`); and no
+constructor is called outside the metrics module in either repository
+today, so that finding does not fire on day one.
 
-The phase states, before it lands, how many repositories it newly
-fails and which, and -- per open question 4 -- argues on the page
-why a weekly fleet criterion is proportionate to two files, and
-that a new component's first metric fails until its prefix is
-registered in the canonical block, which is intended.
+**Decisions.**
 
-Phase 3 also rewrites the paragraph in
-`templates/shared-blocks/README.md` that calls `metric-naming`
-required by no criterion and edited in place, into an entry in "How
-the audit uses these" naming the host file per component. No test
-fails when it goes stale, because this criterion requires the block
-itself rather than joining `PUSH_AUDIT_BLOCKS` or
-`PLAN_TEMPLATE_BLOCKS`. The variant check's tests run over the real
-reserved table, enumerating every pair it flags, the `process_*`
-exemption has its own case beside the doc-comment fixture, and the
-masker's fixtures include a nested block comment and a raw string
-containing
-`*/` or `//`.
+1. **Applicability rests on constructor use, not on a filename.** The
+   run proceeds in three stages. No tracked `*.rs` at all is
+   `not_applicable` ("no Rust"). Tracked Rust whose every file is free
+   of a matched `prometheus` constructor is `not_applicable` ("no
+   Prometheus metrics"), whatever it calls its modules -- this is how
+   ryll is skipped, and it is skipped for the true reason rather than
+   by a name it happens not to have. "Matched" means decision 4's
+   word-boundary table, never 3a's raw-text pre-filter: the pre-filter
+   is a substring superset that exists only to decide what to mask, and
+   reading it as the applicability test would make `register_handler`
+   alone enough to pull a repository in. Two matched names are not
+   prometheus's alone -- `Opts::new` and the `register_*!` family -- so
+   those two count toward applicability only where a tracked
+   `Cargo.toml` names `prometheus`, or the same file carries a
+   `prometheus::` path; the unambiguous names (`IntCounter::new`,
+   `IntCounterVec::new`, `IntGauge::new` and the rest) count on their
+   own. Without that gate a repository calling an unrelated crate's
+   `Opts::new` leaves `not_applicable` and, by decision 7, fails
+   naming a constant to extend -- which files an issue on another
+   team's tracker under the bot's identity, the one outcome here we
+   cannot take back. Only then are the metrics modules located by
+   index, and a repository with constructors but no module is a finding
+   naming the files, never `not_applicable`. Discovery by index stays
+   (`require_tracked_paths(repo.path, '*metrics.rs', '*/metrics/mod.rs')`,
+   filtered to a basename of `metrics.rs` or a path ending
+   `metrics/mod.rs`) because it is what makes the outside-the-module
+   finding meaningful; it is no longer what decides applicability. Note
+   that the filter excludes `no_metrics.rs` but not a fixture *named*
+   `metrics.rs`, which is accepted: a fixture defining a real
+   constructor call is indistinguishable from production code by path
+   alone, and the exemption marker is the escape hatch.
+2. **Unreadable is a failure, not a skip.** `Check.unreadable(repo, path)`
+   is used for a metrics module that exists and cannot be read, so the
+   verdict is `fail` and any open issue stays open. Reporting it as
+   `not_applicable` would close the fleet's open issues for a file
+   nobody managed to open, which is the clean bill of health this
+   section was written to avoid. The split is by role, not by pre-filter outcome: a located metrics
+   module that cannot be read fails through `Check.unreadable`, as
+   does a host file that exists and cannot be read. `Check.unreadable`
+   treats an absent path as an audit bug, and nothing gates on the
+   host file's presence, so an absent host file is a plain
+   `self.fail()` naming the file and the block it should hold -- the
+   same finding as 'the block is absent from the host file'. Any other
+   tracked file that `repo.read()` returns None for -- a `Cargo.toml`
+   or a candidate `.rs` over the size cap, a directory, a link out of
+   the clone -- is skipped as `rust-function-length-lint` skips it, so
+   a generated binding cannot turn a repository with no metrics into a
+   fleet issue; every such skip is named in the verdict's reason,
+   including in a `not_applicable` one. `error` is
+   reserved for git failing to list the index, where the repository
+   itself told us nothing.
+3. **The four unreserved kerbside stems are added to the block in
+   place, at v1, in this phase.** No copy of `metric-naming` exists in
+   any repository -- verified against andris and kerbside both -- so
+   `templates/shared-blocks/README.md`'s "Updating a block" step 2
+   applies: edit in place rather than bumping the version, because no
+   copy exists to go stale. They are added rather than reported because
+   all four conform to every rule the block states, argued per stem:
+   `control_stream_opens`, `rpc_timeouts` and `preauth_refused` are
+   counters ending `_total`; `control_stream_up` is the one needing an
+   argument, since it has no suffix and the block permits that only for
+   a gauge of a count. It is one: its value is the number of live
+   control streams, which is zero or one. It is not the block's
+   `<stem>_live` construction, which would spell it
+   `control_stream_opens_live`, so the row carries the annotation
+   `(deliberate variant of control_stream_opens)`, which also gives
+   decision 5's parser a real example alongside its synthetic fixture.
+   The annotation is for names that predate the rule; a name written
+   after it takes the `<stem>_live` construction instead, and review
+   cites this line when the next request arrives. The drift is in our
+   registry, not in kerbside's code, and filing an issue against
+   somebody for a stem we neglected to write down would be the
+   criterion's first act in the fleet. Phase 4's bump to v2 for the
+   `channel` row is unaffected and still lands after adopters exist.
+4. **The matched constructors are enumerated here, and local wrappers are
+   configured.** Each is
+   matched on a word boundary, so `ByteCounter::new` cannot match
+   `Counter::new`. The name is argument 0 of the call the table names,
+   which for the `*Vec` constructors is the nested `Opts::new` rather
+   than the constructor itself -- `IntCounterVec::new`'s own first
+   argument is the `Opts`. The type is known from the constructor for
+   every row but a bare `Opts::new`; `HistogramOpts::new` gives
+   histogram.
+
+   | Constructor | Name argument | Type known |
+   |---|---|---|
+   | `IntCounter::new`, `Counter::new` | 0 | counter |
+   | `IntCounterVec::new`, `CounterVec::new` | 0, inside `Opts::new` | counter |
+   | `IntGauge::new`, `Gauge::new` | 0 | gauge |
+   | `IntGaugeVec::new`, `GaugeVec::new` | 0, inside `Opts::new` | gauge |
+   | `Opts::new`, `HistogramOpts::new` | 0 | no (histogram for the latter) |
+   | `register_*!` (`register_int_counter!`, `register_counter_vec!`, `register_gauge!` and the family) | 0 | by macro name |
+
+   The macro family and the float constructors are in the set because a
+   repository defining its metrics by macro would otherwise be found
+   free of a constructor and reported `not_applicable`, the false
+   answer this phase exists to prevent. 3f records the grep showing
+   which forms the fleet uses today. 3a's pre-filter is the matched token set --
+   `Counter::new`, `CounterVec::new`, `Gauge::new`, `GaugeVec::new`,
+   `Opts::new`, `HistogramOpts::new`, `register_` or a configured
+   wrapper name -- since bare `::new` appears in nearly every Rust
+   file and would reject almost nothing.
+   Local wrappers are configured, and an unconfigured one is a
+   finding. A per-repository table in `scripts/audit/checks/metrics.py`
+   maps each wrapper to the argument index carrying the name and the
+   type it constructs -- andris's `counter` and `seconds_counter`
+   (counters), `gauge` (gauge) and `labelled` (`IntCounterVec`) at
+   index 1, kerbside's `int_counter_vec` at index 0 -- pinned by a test,
+   as the repository-to-prefix mapping is. A literal at a configured
+   wrapper call is attributed to that call, for the marker's scope and
+   the (file, offset) key, so the suffix check covers andris's
+   eighteen names too. Configuration goes stale
+   silently, which is this check's weakest point, so staleness is made
+   loud: a constructor call in a metrics module whose name argument is
+   not a string literal is reported, with file and line, as an
+   unregistered local wrapper unless it sits lexically inside the body
+   of a function named in the wrapper table (found by scanning back to
+   the nearest `fn <name>` in the masked view). The issue title and the
+   finding's identity carry no line number, because the files are other
+   repositories' source; the finding body names file and line, as
+   `rust-function-length-lint` does, and 3c's fixtures assert both. A new
+   helper then shows up as a finding rather than as a name nobody
+   counted. Five such calls exist today, inside the configured
+   wrappers, and are not findings; the literal is at the call site.
+5. **The reserved table stays in the shared block and is parsed out of
+   it.** This discharges a Future work item declined three times in
+   phase 1, and it is declined a fourth time deliberately rather than
+   left unstated. Splitting the registry into a data file the check
+   parses would create a second artifact that the block's own prose
+   must agree with, with nothing holding the two in step -- which is
+   the two-vocabularies problem this entire plan exists to prevent.
+   The parse reads `load_canonical_block('metric-naming')`, finds the
+   table by a named constant for its heading row rather than a bare
+   `split()`, and raises where the table is missing, malformed or the
+   block is absent, in the manner of `ScopeParseError`
+   (`scripts/audit/scope.py:38`). The grammar is pinned by its own test
+   -- column count and cell shape -- which discharges the second
+   declined item. The parser must handle `load_canonical_block`
+   returning None, and must read the annotations the table
+   actually carries, each in its own cell. The Defined by cell is a
+   comma-separated component list with one optional trailing
+   parenthetical: `(reserved, undefined)` (on `window_wait` and
+   `budget_wait`) is read before it is stripped and exempts the row
+   from the found-today direction, while `(`transcode` feature)`
+   (`kerbside_proxy (`transcode` feature)` on `transcode_unsupported`)
+   is simply stripped before component matching. The Stem cell carries
+   `(deliberate variant of <stem>)`, which is not part of the stem.
+   The raise is deliberately not caught: the block is this
+   repository's own file, read for every audited repository, so a
+   missing or malformed block reports `error` fleet-wide rather than
+   `fail`, unlike `scope-coverage`, whose parse reads the repository
+   under audit.
+6. **The day-one failure set is stated here, before it lands.** With
+   decision 3 taken, of the repositories surveyed, the
+   criterion newly fails two. **andris** fails on two breaches of the
+   process-namespace rule, `andris_process_cpu_seconds_total`
+   (`metrics.rs:184`) and `andris_process_resident_memory_bytes`
+   (`:254`), and on the absent shared block in `docs/running.md`.
+   **kerbside** fails on `kerbside_proxy_bytes_relayed_total`, which
+   phase 4 renames to the stem andris already spells, and on the absent
+   block in `docs/configuration.md`. The surveyed others are `not_applicable`;
+   instar carries Rust and is not known to have been searched, so 3f
+   decides it. If 3f finds a third failing repository, the execution
+   notes record it and the back brief is re-opened before
+   `audit-manage-issues.py` runs against it. This is open question 1's decided answer working as
+   intended, and phase 4 is driven by the two issues it files.
+7. **The block requirement and the exemption marker are specified,
+   not implied.** A constant in `scripts/audit/checks/metrics.py` maps
+   each repository to its host file (andris `docs/running.md`,
+   kerbside `docs/configuration.md`), and the block is validated
+   through `validate_shared_blocks` as the `push-audit` check does. A
+   repository with metrics whose host file is absent or unreadable
+   fails, never `not_applicable`, per decision 2 (absent is a plain
+   finding, unreadable goes through `Check.unreadable`). A literal is
+   attributed to the innermost enclosing typed constructor, so
+   `IntCounterVec::new(Opts::new("..."), ..)` yields one definition
+   with the type known, a bare `Opts::new` yields one with the type
+   unknown, and definitions are keyed by (file, offset of the literal)
+   so no name is collected twice. The `audit-ok: metric-naming` marker
+   exempts a definition when it is on, or immediately above, any line
+   of the constructor call the literal is attributed to. That lets the
+   nested form split over three lines be marked, and one bad name not
+   silence the rest of a module. A repository with constructors and no
+   entry in the prefix, host-file or wrapper constants is a `fail`
+   naming the constant to extend, never a `KeyError` and never a pass;
+   3c fixtures it.
+
+8. **The variant algorithm is token-multiset equality after
+   normalisation, not an edit distance.** Phase 1 left this one
+   decision to this phase by name (the phase 1 review note on the variant
+algorithm) and ruled out
+   enumerating the flagged pairs as a substitute for taking it, so it
+   is taken here rather than invented by 3b. A stem normalises to a
+   list of tokens: casefold, split on `_`, strip one trailing suffix
+   from each token, trying `es`, then `ed`, then `s` (longest match
+   first, at most one strip per token, so `refreshes` is `refresh`
+   and `denies` and `denied` both reach `deni`), and stop there -- no stemmer, which is the
+   next thing a reader will reach for and which would make the rule
+   unexplainable in a finding. Two stems are near-variants when their
+   normalised token *multisets* are equal. That is exactly the three
+   differences phase 1 named as candidates -- case, plural and word
+   order -- with `frames_dropped` against `dropped_frames` the case the
+   multiset catches and a prefix comparison would not. Edit distance is
+   the fourth candidate and it is declined: its threshold is a number
+   nobody can derive, one tuned against thirty-three rows misbehaves at
+   sixty, and a criterion that fails somebody's repository has to name
+   the rule that was broken rather than report that two strings scored
+   close.
+
+   The block's three sanctioned constructions become rules rather than
+   fixtures. Two of them exempt a pair this predicate would otherwise
+   flag: a count against a duration differing by `s`/`ed`
+   (`ack_window_stalls` against `ack_window_stalled`, which normalise
+   alike), and a plural count against the singular carrying bytes
+   (`draws` against `draw`, the `stream` family with it). The `_live`
+   construction is not an exemption, because `sessions` and
+   `sessions_live` differ by a whole token and so never collide; it is
+   a rule in its own right, and it is the rule that makes decision 3's
+   annotation load-bearing. An unsuffixed gauge stem is a gauge of a
+   count, and where the table reserves a counter stem differing from it
+   in exactly the last token, the block requires the `<stem>_live`
+   spelling, or kerbside's existing `active_<stem>`. Under that rule
+   `control_stream_up` **is** flagged against `control_stream_opens` --
+   the verdict decision 3 assumed without stating, and which this
+   decision now supplies. So the annotation is what admits the row, 3b
+   has a real pair to assert over beside its synthetic one, and the row
+   the block carries into two other repositories earns its place. Had
+   this gone the other way the annotation would have had to come out,
+   which is why it could not be left to the implementer. The algorithm
+   lives in `scripts/audit/checks/metrics.py` beside the parser, and
+   its own test pins each construction separately.
+
+**What the specification page says, and says it cannot do.** It can
+assert that a name sits under the agreed prefix, carries a legal unit
+suffix, matches the grammar, is defined in the metrics module, and is
+not a differently-spelled variant of a reserved stem. The suffix check
+catches a suffix outside the legal set, and a missing suffix only
+where the name is attributed to a counter type (`IntCounter`,
+`Counter`, `IntCounterVec`, `CounterVec` and the counter macros). An
+unsuffixed name attributed to a gauge constructor conforms as a gauge
+of a count, as `kerbside_proxy_active_connections` does; 3c pins that
+with a passing `IntGauge::new` fixture. A bare `Opts::new` leaves the
+type unknown, and an unsuffixed name there is left to review. A name
+attributed to `HistogramOpts::new` is a histogram, and the block puts
+histograms out of scope at v1
+(`templates/shared-blocks/metric-naming.md:19-22`): its prefix, grammar
+and stem are checked as any other name's are, its suffix is not, and a
+`_seconds` base name is reported as an amendment to the canonical block
+naming that file rather than as a breach. `_bucket`, `_sum` and
+`_count` are generated by the client library rather than written in
+source, so no literal ever carries them. Names
+matching `process_*` are exempt from the prefix, suffix and stem checks
+and reserve no stem. It cannot assert that two repositories mean the
+same thing by the same name, nor that a label's value set is a bounded
+enumeration, which is a property of the code that sets the label rather
+than of a string literal; only review can. The stem must be non-empty,
+and the table is compared both ways: every stem found defined must be
+in it, and every row marked defined today must be found, the reverse
+direction scoped to the rows naming the component under audit and
+skipping rows annotated `(reserved, undefined)`. A stem beginning
+`process_` under a component prefix is reported as a breach of the
+process-namespace rule, naming the fix, rather than as an absent stem;
+a suffix outside the legal set is reported as either a mistake or an
+amendment to the canonical block, naming its file. The
+repository-to-prefix mapping is a constant in
+`scripts/audit/checks/metrics.py`, pinned by a test against the
+registered prefixes. The block must be present in the repository's host file (decision 7),
+and `docs/audits/metric-naming.md` documents the marker's spelling and
+scope. A page implying coverage it lacks is worse than no
+page.
+
+Per open question 4, the page argues its own proportionality rather
+than leaving it implied: thirty-four metrics in two files is not much
+to hold a weekly fleet criterion for, and the argument for it is that
+the audit is where this fleet's conventions are already kept, so a
+convention kept anywhere else is one with no home, and that a new
+component's first metric fails until its prefix is registered in the
+canonical block, which is intended rather than a defect. The page also
+records that this repository defines no metric and so is not measured
+by its own criterion.
+
+Phase 3 rewrites the paragraph in `templates/shared-blocks/README.md`
+(`:72-77`) that calls `metric-naming` required by no criterion and
+edited in place. The rewrite is larger than that paragraph: "How the
+audit uses these" (`:32`) groups block names by host file in a single
+bullet whose lead sentence names only the push-audit, plan-template and
+merge-process checks, so the lead sentence changes too. The host file
+is named per component -- andris's `docs/running.md`, kerbside's
+`docs/configuration.md` -- which phase 1 picked and open question 5
+recorded. No test fails when that paragraph goes stale, which is itself
+a Future work item and stays one: this criterion requires the block
+directly rather than joining `PUSH_AUDIT_BLOCKS`
+(`scripts/audit/checks/plans.py:268`) or `PLAN_TEMPLATE_BLOCKS`
+(`:1250`).
+
+| Step | Order | Effort | Model | Isolation | Brief for sub-agent |
+|------|-------|--------|-------|-----------|---------------------|
+| 3a | 2 | high | opus | none | Write `scripts/audit/checks/metrics.py`: the `Check` subclass, the three-stage applicability of decision 1, the prefix and wrapper constants, and the scan that collects name literals at the constructors and configured wrappers. Names come from `mask_comments`, the `audit-ok: metric-naming` marker from `mask_strings` -- confusing the two is this phase's worst failure. Match constructors on a word boundary so `ByteCounter::new` at `kerbside/.../transcode/decode.rs:97` does not fire; include `CounterVec::new`. The name is argument 1 in andris's four wrappers and argument 0 in kerbside's `int_counter_vec`, and literals usually sit on the line after the opening paren. Per decision 2, use `Check.unreadable` for a located metrics module and for a host file that exists but cannot be read, and a plain `self.fail()` naming the file and the block for an absent host file; a `continue` only for a tracked `.rs` outside them, recorded in the verdict's reason. Implement decision 7: the host-file constant and block validation, innermost-constructor attribution with (file, offset) keys, the per-line marker, decision 4's non-literal-argument finding, and the out-of-module finding: a matched constructor in a tracked `.rs` that is not a located metrics module is a `fail` naming that file and the constructor (what justifies index discovery in decision 1). Pre-filter on raw text: masking never introduces a token, so a file containing none of decision 4's tokens cannot hold a constructor call and need not be masked |
+| 3b | 3 | high | opus | none | Write the reserved-table parser per decision 5 and the variant rule per decision 8: a named constant for the heading row, a guard that raises where the table or block is missing or malformed in the manner of `ScopeParseError`, handling of `load_canonical_block` returning None, and all three annotation forms. Then the both-ways table comparison and the `process_*` exemption. The variant rule's test asserts each sanctioned construction separately as a rule, pins the suffix order with `refreshes` as `refresh`, and asserts that the `control_stream_up` pair appears as a finding once its annotation is removed from the fixture |
+| 3c | 4 | medium | sonnet | none | Write `scripts/tests/test_metrics.py` following `CheckTestCase`. Fixtures: the doc comment at `kerbside/.../transcode/mod.rs:337` as copied text not a line citation, the five further out-of-module mentions, a `process_*` name, a synthetic `(deliberate variant of <stem>)` row in addition to the real `control_stream_up` row, a `(`transcode` feature)` Defined by cell, an unreadable `.rs` met during the applicability scan, the nested form split over three lines with the marker above the outer constructor, a repository with a `metrics.rs` and no constructors (ryll's shape), one with constructors and no module, an unreadable module, a module-conforming repository whose host file lacks the block, the nested `IntCounterVec::new(Opts::new(..))` form and a bare `Opts::new`, a new unregistered helper passing a non-literal, a repository with a matched constructor in a non-metrics `.rs` (the out-of-module finding), and, for every discovery fixture, `init_git()` and a commit (`scripts/tests/base.py`) or the check reports `error` rather than the verdict under test; and a per-line marker exempting one name but not its neighbour, an unsuffixed `IntGauge::new` name that passes, and an unsuffixed counter name that fails. Assert that the fifteen `kerbside_*` false positives in kerbside's Python are not reported |
+| 3d | 5 | medium | sonnet | none | The remaining four files: registration in `CHECKS`, the three frozen lines, `docs/audits/metric-naming.md` with its `## Projects` section and no hand-written marker block, and the `docs/audits/README.md` index line. Copy the shape of `console-logging`'s entries (`test_metadata.py:193`, `:436`, `:511`). `FROZEN_CHECK_ORDER` position must match the `CHECKS` order. The issue title is the fleet-wide idempotency key and is frozen once, as `Prometheus metric naming` (copy it, do not invent it). The spec page names symbols, not line numbers, and cites no phase numbers: `docs-line-references` and `plan-phase-references` read `docs/` outside `plans/` |
+| 3e | 1 | medium | sonnet | none | Add the four kerbside stems to the reserved table in place at v1 per decision 3, with `control_stream_up` annotated `(deliberate variant of control_stream_opens)`, and rewrite `templates/shared-blocks/README.md`'s `:72-77` paragraph and the `:32` lead sentence. Also record in the block's sanctioned-constructions paragraph that the `(deliberate variant of <stem>)` row admits a name that predates the rule, and that a name written after it takes the `<stem>_live` construction, so the limit lives in the embedded block and `docs/audits/metric-naming.md` cites the block. Judge the block as the code it becomes in two other repositories |
+| 3f | 6 | medium | sonnet | none | Run the criterion against fresh clones of every repository `scope.matrix_repos(root)` returns, and record the real fleet-wide count and the day-one failure set in the execution notes. The survey's figures came from stale local clones and three repositories have none, so this is the first real run. Do not file issues; `--dry-run` only. A conforming stem the table does not hold is recorded in the execution notes and re-opens the back brief, never added here: by decision 3 adding a stem is a gate, not a step's discretion |
+| 3g | 7 | medium | sonnet | none | Mutation-check the table parser, the variant rule, the wrapper table and decision 4's non-literal-argument finding with the `mutation-check` helper, under `timeout`, one mutant per run. Report every survivor with why it survived |
+
+3e runs first, because 3b and 3c assert over the real block and 3e
+rewrites its table. 3a and 3b both write `metrics.py` and run in
+sequence; 3c follows them; 3d is independent of 3b and 3c; 3f and 3g
+run last.
+
+**Back brief gate.** Three questions are cheap to ask and expensive to
+undo, and are asked before any step runs, 3e being first. First, decision 3: adding four
+stems to the canonical block in this phase, rather than letting the
+criterion report them, changes what the fleet is held to without an
+issue being filed about it. Answer it together with decision 8, which
+supplies the verdict decision 3 rests on: with decision 8's `_live`
+rule `control_stream_up` is a flagged near-variant and its annotation
+is what admits it, and without that rule the annotation is a row two
+other repositories would carry for nothing. Second, decision 5: the reserved table
+stays in the block, which is the fourth time that split has been
+declined, and the phase plan is the last place it can be taken
+cheaply -- 3b writes the parser either way, and writing it against a
+data file is not more work *now*, only later. Third, the
+issue title `Prometheus metric naming`, which cannot be renamed
+without orphaning every open issue for the check.
+
+**Specification questions left to the implementing steps.** The
+review of `eb8526a9` raised four, all of them refinements to how a
+rule is spelled rather than to which rule applies, and all four are
+cheaper to settle with the module in front of you than in prose here.
+3a settles the first two: whether the out-of-module finding is gated
+by the same `prometheus`-dependency disambiguation decision 1 applies
+to `Opts::new` and `register_*!` (it should be, for the same reason),
+and whether a repository with constructors but no file named
+`metrics.rs` is failed for a filename the contract never required --
+which it must not be, so the finding has to name the constructor sites
+rather than the missing filename. 3a also enumerates the `register_*!`
+family explicitly instead of "and the family", with each macro's name
+argument, since their arities differ. 3b settles the fourth: "scan back
+to the nearest `fn`" needs to say what it does at a nested or trait
+`fn`, and the honest answer is likely a brace-depth walk rather than a
+backward search. None of the four changes a decision above; each is a
+brief-level detail, and the back brief is the gate that catches a step
+settling one of them wrongly.
+
+**Risks and mitigations.**
+
+* **The two masked views get confused**, and the criterion reads names
+  out of comments or the marker out of code. The plan's own text calls
+  this the worst failure. Mitigated by the wrapper names, which say
+  what they mask, and by the doc-comment fixture in 3c: if the views
+  are swapped, `kerbside_proxy_bytes_relayed_total` at
+  `transcode/mod.rs:337` is counted as a definition and that test
+  fails. The management session checks the two call sites by reading
+  them, not the summary.
+* **The wrapper table goes stale and the criterion silently stops
+  counting.** Mitigated by decision 4's unregistered-wrapper finding,
+  which converts silence into a finding. Checked by 3g mutating the
+  wrapper table.
+* **The criterion files its first fleet issues against two
+  repositories on a contract they have not adopted.** This is the
+  decided answer to open question 1 rather than a risk to avoid, but it
+  is only acceptable because the issue bodies are accurate. Mitigated
+  by 3f running against real clones before anything merges, and by
+  `--dry-run` only.
+* **The block is required but not checked.** Mitigated by decision 7
+  and the host-file fixture in 3c.
+* **The issue title is frozen wrong.** It is the fleet-wide
+  idempotency key, so renaming it later orphans every open issue for
+  this check across the fleet. Mitigated by 3d pinning it once, and by
+  the management session reviewing it as a one-way door.
+
+**Definition of done.**
+
+* `python3 -m unittest discover -s scripts/tests -t scripts` passes
+  from the repository root. The parser's three raises (block absent,
+  table missing, table malformed) are asserted to produce `error`, not
+  a verdict.
+* `python3 scripts/audit-check.py --repo-path . --repo-name development`
+  reports `not_applicable` for `metric-naming` with the reason "no
+  Rust", and 84 checks, up from 83 on 2026-12-28, the new one being
+  `metric-naming`.
+* A repository with constructors and no entry in the per-repository
+  constants fails naming the constant, asserted by a fixture; a
+  `register_*!`-only repository is not `not_applicable`.
+* A repository with a tracked `metrics.rs` and no `prometheus`
+  constructor reports `not_applicable`, asserted with ryll's shape as
+  a fixture. Ryll is not failed and no issue is filed against it.
+* A metric named in a doc comment is not counted as a definition,
+  asserted with the text at `kerbside/.../transcode/mod.rs:337` rather
+  than a synthetic fixture.
+* A matched constructor in a tracked `.rs` outside the located metrics
+  modules is a `fail` naming that file, asserted by a fixture; it does
+  not fire on andris or kerbside today.
+* An absent host file is a plain finding and not an audit-bug report,
+  asserted directly.
+* An unreadable metrics module reports `fail` and not
+  `not_applicable`, asserted directly.
+* Git failing to list the index reports `error` and not a pass.
+* The fifteen `kerbside_*` false positives in kerbside's Python are not
+  reported, asserted by a test.
+* A repository with metrics whose host file lacks the shared block
+  fails, asserted for a module-conforming fixture.
+* `docs/audits/metric-naming.md` documents the marker's spelling and
+  per-line scope.
+* The reserved table is read from the canonical block, and a missing,
+  malformed or absent block raises rather than returning a partial
+  list, asserted for all three.
+* A pair differing only in word order (`frames_dropped` against
+  `dropped_frames`) is reported, asserted by a fixture, while
+  `ack_window_stalls` against `ack_window_stalled` and `draws` against
+  `draw` are not: each sanctioned construction is asserted as a rule,
+  not as an enumerated pair.
+* `control_stream_up` is reported against `control_stream_opens` once
+  its `(deliberate variant of ...)` annotation is removed from the
+  fixture table, and not reported with it present. This is the
+  assertion that decision 3's annotation is load-bearing.
+* A repository whose only prometheus-shaped token is an unrelated
+  `Opts::new` or `register_*` with no `prometheus` dependency in a
+  tracked `Cargo.toml` reports `not_applicable`, asserted by a
+  fixture. No issue is filed against it.
+* A name attributed to `HistogramOpts::new` has its prefix and stem
+  checked and its suffix left alone, asserted by a fixture carrying a
+  `_seconds` base name reported as a block amendment rather than a
+  breach.
+* Every stem the block marks defined today is found in the component
+  that defines it, and every stem found is in the block -- run against
+  andris and kerbside, with the four added stems present.
+* All six files are in step, in the order *Adding a criterion* in
+  `docs/consistency-audits.md` lists them, and `test_metadata.py`
+  passes.
+* `templates/shared-blocks/README.md` no longer says `metric-naming`
+  is required by no criterion, and its "How the audit uses these" lead
+  sentence names this check.
+* Every mutant of the table parser, the variant rule, the wrapper table
+  and the non-literal-argument finding is killed by a
+  named test, or the survivor is recorded with the reason.
+* `pre-commit run --all-files` passes, the source-size ratchet
+  included.
+* The execution notes record the real fleet-wide count from 3f's run
+  and the repositories the criterion newly fails.
+
+**The risk.** The way this phase fails is by shipping a criterion that
+passes everything, because applicability swallowed the repositories it
+was meant to measure. The survey already caught one instance of
+exactly that -- a discovery rule that would have found ryll and whose
+author believed it skipped it -- and a check reporting
+`not_applicable` looks identical on the compliance page whether it is
+right or wrong. Decision 1's three stages exist so that each
+`not_applicable` carries the reason it was reached, and 3f's real run
+is how the phase learns whether those reasons describe the fleet.
 
 ### 4. Adoption in andris and kerbside
 
@@ -899,6 +1362,8 @@ component's host file, and the table edit and version bump below.
   the means. They are a count and a total, so the reason they are
   absent from the exposition is that nothing mirrors them to the
   registry, not that they would want a histogram.
+* kerbside: document the four metrics that landed on 2026-12-23 in
+  `docs/configuration.md`, unless 3f finds they already are.
 * kerbside: the help string on `kerbside_proxy_active_connections`,
   which says sessions and relayed and means channel connections from
   TLS accept through teardown. The value it counts does not change.
@@ -920,10 +1385,11 @@ is how the next reader gets it wrong.
 
 ### 5. Push audit
 
-`PUSH-AUDIT.md` over the accumulated diff of every phase, with
-`AUDIT_RANGE` set from the `Merged` column, as the shared block
-above requires. Phase 4's landings in andris and kerbside cite those
-repositories' own audits rather than being re-audited here.
+`PUSH-AUDIT.md` over what every phase landed, taken together: one
+pass per landing with the findings pooled, `AUDIT_RANGE` set from the
+`Merged` column, as the shared block below requires. Phase 4's landings
+in andris and kerbside cite those repositories' own audits rather than
+being re-audited here.
 
 <!-- shared-block: plan-status-vocabulary v1 -->
 Plan status vocabulary (shared block; do not edit -- the canonical
@@ -964,7 +1430,7 @@ reads that table, and this repository is inside its own audit
 matrix, so a status that drifts out of the vocabulary fails our
 own tooling before it fails anybody else's.
 
-<!-- shared-block: plan-push-audit-phase v5 -->
+<!-- shared-block: plan-push-audit-phase v6 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -977,12 +1443,15 @@ copy lives in shakenfist/development at
   `Superseded` and does not carry the phase is not reopened to
   acquire one, and a plan that has the phase runs it even if it
   reaches `Complete` before the phase does.
-- That phase audits the accumulated diff of every phase in the plan
-  against the default branch, not the diff of the last phase alone.
-  Auditing one phase at a time would miss what the phases did to
-  each other -- the duplicated helper that only exists once phases
-  three and six have both landed, the doc page that phase two made
-  wrong and phase five never revisited.
+- That phase audits what every phase of the plan landed, taken
+  together, not the last phase alone. Read it from the recorded
+  landings, either in one pass per landing with the findings pooled,
+  or as the union of the landings' diffs. Never read it as one span
+  from the first landing to the last, which also holds unrelated
+  work. Auditing one phase at a time without pooling would miss what
+  the phases did to each other -- the duplicated helper that only
+  exists once phases three and six have both landed, the doc page
+  that phase two made wrong and phase five never revisited.
 - Once the plan's phases have merged, a diff against the default
   branch is empty and would read as a clean audit. The range is not
   reliably derivable after the fact either: unrelated work lands on
@@ -1535,9 +2004,26 @@ message, which is not a place anybody reads:
   failure looks like a regression to whoever runs the suite the other
   way, which is how it cost a review round here.
 
-**Bugs found, not yet fixed.** `CHAR_LITERAL_RE`
-(`scripts/audit/checks/source_size.py:348`) does not match `'\''`,
-because its escape branch cannot contain the quote being escaped.
-`rust-function-length-lint` has never been wrong because of it -- an
-unmatched quote is stepped over as a lifetime is -- so this is phase
-2's to fix as it extracts the scanner, not a bug to fix first.
+**Bugs fixed during this work.** Both in phase 2, and both found
+by extracting a scanner rather than by using it:
+
+- `CHAR_LITERAL_RE` did not match `'\''`, because its escape branch
+  `\\[^']+` could not contain the quote being escaped. Harmless in
+  `rust_attributes`, where an unmatched quote is stepped over as a
+  lifetime is, and not harmless in a masker that keeps char
+  literals, because the literal's closing quote then reads as an
+  opening one. Now `'(?:\\.[^']*|[^\\'])'` at
+  `scripts/audit/text/rust_source.py:32`, with `'\''` as a fixture.
+  The widened pattern leaves `rust_attributes` returning identical
+  results over 614 tracked `.rs` files in andris, kerbside, ryll and
+  instar.
+- `scripts/tests/test_audit_snapshot.py`'s network-reachability scan
+  keyed symbol bodies by bare name across every module under
+  `scripts/audit/`, so the new module's `mask_source` and its
+  wrappers collided with `python_source.py`'s and the last module
+  walked won -- while the test carried an assertion against exactly
+  that collision. The table was fixed rather than the names: a name
+  now maps to every definition of it, and any one of them reaching
+  the network is enough.
+
+**Bugs found, not yet fixed.** None outstanding.

@@ -261,7 +261,7 @@ def query_parameters(fn: ast.FunctionDef, scopes: list[Scope],
 
     A schema bound at ``'json_or_query'`` -- the custom location
     base.py registers so a query parameter may also arrive in the JSON
-    body (issue 3629, decision D6's fallback) -- is a query schema too,
+    body (issue 3629) -- is a query schema too,
     as is one bound at a tuple of locations naming ``'query'``. The
     outstanding-operations endpoints bind their ``all`` parameter at
     ``'json_or_query'``; reading it as "not query" would send the fixer

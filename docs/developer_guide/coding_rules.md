@@ -685,6 +685,43 @@ the set of silent handlers from the servicer source. A new one fails the
 build until it is converted or registered with its reasoning; a converted one
 fails the build until its entry is deleted.
 
+## A failure reported with the wrong code is a failure nobody retries
+
+The rule above is satisfied by *any* status. This one is about choosing it.
+`_grpc_call` retries `UNAVAILABLE`, `DEADLINE_EXCEEDED` and `CANCELLED`, and
+fails the call on its first attempt for everything else. A handler which
+answers `INTERNAL` for a transient MariaDB error has therefore told the truth
+and still broken the caller: it has opted out of the retry budget, and out of
+the `round_robin` balancing that would have asked a gateway whose own MariaDB
+connection still worked.
+
+`GetInstance` read with `strict=True` so a MariaDB error could not present as
+`found=False` -- the cleaner deletes an unknown domain's disks on a miss -- and
+then answered `INTERNAL`, which is equally not-a-miss and additionally not
+retried. A two minute loss of the database network on a six node cluster failed
+423 instance reads outright, each of which had five surviving gateways to ask
+(#5452). The guarantee was never the problem; `UNAVAILABLE` keeps it and
+restores the retry.
+
+Two things follow from the same issue. The first is that the fix does not
+belong in `_grpc_call`: its non-retryable handling is deliberate, because a
+non-retryable code must not reach a wrapper which would translate it into
+`None`, `False` or `[]` (#3373). The second is "move the accessor in the same
+change" once more, in its sharpest form.
+`_direct_get_network_floating_gateways()` deliberately did not swallow errors,
+but it let SQLAlchemy's `OperationalError` out unwrapped, so the handler's
+bare `except Exception` was the only arm it could land in -- an arm naming
+`exceptions.DatabaseUnavailable` would have been dead code. A handler can only
+classify an exception it can name.
+
+`TRANSIENT_AS_INTERNAL` in
+`shakenfist/tests/test_database_servicer_transient_status.py` is the inventory,
+derived from the source: a handler which calls a `mariadb.py` function that
+raises `DatabaseUnavailable`, without an arm naming it, fails the build until
+it is converted or registered. A registered entry is `deliberate` -- the
+failure is reported in the reply body on purpose, as `GetClusterConfig` does
+with `read_failed` -- or `unconverted`, which is the remaining worklist.
+
 ## Cluster CI tests only run in the merge queue
 
 The functional cluster lanes in `Functional tests` -- everything under
@@ -1914,3 +1951,79 @@ what to say about it. That is what makes it safe to act on a read which
 cannot tell an absent blob from an unreadable one -- both arms remove the
 same row -- and it is the only shape in which that is true. See
 [A key which is present is not a value which is there](#a-key-which-is-present-is-not-a-value-which-is-there).
+
+## A copy on its way is a copy
+
+`Blob.request_replication()` asks for
+`BLOB_REPLICATION_FACTOR + allow_excess` copies, less the copies the blob
+already has, less the copies which are being transferred to it right now.
+For four years it *added* the transfers in flight instead:
+`targets = BLOB_REPLICATION_FACTOR + current_transfers + allow_excess -
+replica_count`, which asks for two extra copies of the blob per transfer
+already running. The comment immediately above it said the transfers were
+counted "to avoid over replicating very large blobs", and the log line
+immediately below it printed the contradiction in full — "we have 1, and 1
+inflight ... target is therefore 2 new copies" (issue 5416).
+
+Two things kept it invisible for four years. The give-up guard beneath it
+returns when the completed copies plus the transfers in flight account for
+every node in the cluster, so on any cluster with no more nodes than the
+replication factor — a single node deployment, and every CI lane — the
+arithmetic is never reached with a transfer outstanding. And an
+over-replicated blob is not a visible fault: the extra copies are
+deliberately tolerated, and are reclaimed later from whichever node runs
+low on disk, so the symptom is disk and inter-node bandwidth rather than
+an error.
+
+So a pending copy is subtracted from what is needed, never added to it,
+and the subtraction has a second half which is easy to omit: the node
+receiving that copy is not a candidate for another one. Counting a
+transfer against the target and then handing its destination the request
+anyway spends the request and leaves the blob genuinely short. For the
+same reason the pending copies are counted by destination node and
+against the completed copies — two transfer rows naming one node, or a
+transfer to a node which already holds a copy, are one copy of the blob
+and not two. See
+[A node's name is not a node, and the collection of them is not a set](#a-nodes-name-is-not-a-node-and-the-collection-of-them-is-not-a-set),
+which is the same function's previous defect, and
+`docs/user_guide/artifacts.md`, which has promised a user the correct
+arithmetic throughout.
+
+## A credential is minted from the CSPRNG
+
+`sf_random.random_id()` is `''.join(random.choices(...))` over the
+`random` module's global Mersenne Twister. That generator is the right
+one for an identifier — a queue entry's name, a lock id, an event uuid
+— and the wrong one for anything a holder can present as proof. Its
+state is recoverable from enough of its output, and from then on every
+draw is predictable.
+
+The blob transfer token was minted from it. The token is a bearer
+credential: the transfers daemon compares it against the first 64 bytes
+an inbound connection sends and then streams the blob, so holding it is
+reading the blob. Worse, the draw immediately before it was
+`transfer_name`, which the `created transfer request` audit events
+publish to anybody who can read the blob's events. So an observer was
+handed output from the same stream that minted the credential, one draw
+away from it (issue 5413). The namespace key nonce was minted the same
+way; a nonce is inside a signed JWT, so predicting one forges nothing,
+but it is secret material and revokes a token, and the two had no reason
+to differ.
+
+So a secret comes from `shakenfist.util.credentials`:
+`generate_internal_secret()` for the cluster's own machinery, or
+`generate()` for a key secret an operator will see, both of which draw
+on `secrets` and therefore on the operating system's CSPRNG. The
+distinction a reviewer has to make is not about the value's name but
+about what holding it does, and the tree answers it the same way the
+rest of the secret-handling rules do: `SecretStr` is how this project
+marks a value as secret-carrying, so
+`shakenfist/tests/tools/test_secret_generators.py` fails any
+`SecretStr` in the tree wrapped around a draw from the predictable
+stream.
+
+What this is not about is choice among equals. `random.shuffle()`
+picking which of a blob's locations to fetch from stays exactly as it
+is: every candidate passed the same filter and is equally authorised,
+so predicting the choice reveals nothing the caller cannot already read
+from the blob's locations.

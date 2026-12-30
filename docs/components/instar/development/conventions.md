@@ -34,6 +34,11 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   the `Agent context` check.
 - `actionlint` over `.github/workflows/`, and `shellcheck` over
   `scripts/` and `tools/`.
+- `flake8` over every tracked Python file, wrapped at 120 columns by
+  `.flake8`. The hook is pinned by `rev` in `.pre-commit-config.yaml`,
+  and the `ci-tooling` CI job runs the same hook. It reads only `.py`
+  files, which is one reason for the rule in
+  [Embedded languages](#embedded-languages).
 - `workflow-shell-lint`, which runs `tools/ci/check-workflow-shell.sh`
   and fails when the shell inside a workflow's `run:` blocks is not
   really being linted: when `.github/actionlint.yaml` suppresses a
@@ -110,9 +115,10 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   paths` runs it in CI, and its tests are `tools/ci/test_check_doc_order.py`.
 - `test-module-list`, which runs `tools/ci/check-test-modules.py` and
   fails when the "Test modules" section of
-  [the test harness](/components/instar/testing/harness/) and the `tests/test_*.py`
-  files on disk disagree: a module with no bullet, a bullet for a module
-  that does not exist, or a module listed twice. It is `always_run`
+  [the test harness](/components/instar/testing/harness/) and the test modules on
+  disk disagree: a module with no bullet, a bullet for a module that
+  does not exist, or a module listed twice. It also fails on a badly
+  formed test package (see [Scripts](#scripts)). It is `always_run`
   because deleting a module breaks it too. `Check paths` runs it in CI,
   and its tests run in `ci-tooling`.
 - `binary-sizes`, which checks the built binaries against the guest
@@ -162,12 +168,6 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   failing guard cannot report the other forty as skipped. It runs on a
   change to `functional-tests.yml` or to the check; see "CI tooling
   guards" below.
-- `artifact-cleanup`, which runs
-  `tools/ci/check-artifact-cleanup.py`: every path
-  `test-drift-fix.yml` uploads must also be removed by the step that
-  clears the previous run's, because that workflow's runner keeps its
-  workspace between jobs and the upload is unconditional. It runs on a
-  change to `test-drift-fix.yml` or to the check.
 - `container-limits`, which runs
   `tools/ci/check-container-limits.sh`: `make test-rust` and
   `make test-rust-one` must still render `--memory`, an equal
@@ -176,9 +176,10 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   and a runaway test takes the host instead. It runs on a change to the
   `Makefile` or to the check.
 - `source-size-ratchet`, which fails when a source file over 1,500
-  lines has grown past its entry in `tools/source-size-baseline`, or
-  has crossed 1,500 without one, or a comment block over fifteen lines
-  has grown past its file's entry in `tools/comment-block-baseline`.
+  lines has grown more than 5% past its entry in
+  `tools/source-size-baseline`, or has crossed 1,500 without one, or a
+  comment block over fifteen lines has grown past its file's entry in
+  `tools/comment-block-baseline`.
   See "Source file size" below.
 
 To auto-fix formatting issues:
@@ -254,28 +255,27 @@ shorter comment. A header block that doubles as `--help` text
 extending that help text is a legitimate raised entry.
 
 `tools/comment-block-exclude` is the comment pass's own exclude file,
-in the same format as `tools/source-size-exclude` below. It holds
-`prototypes/`, for the same reason the length pass skips it, and the
-byte-identical copies of shakenfist/development templates, whose
-comments can only change in the template. A path belongs there only
-when a change reviewed here cannot alter its comments (a template
-copy) or its comments are not reviewed here at all (`prototypes/`). A
-merely long comment belongs in the baseline, where its length is
-visible. Files only partly synced from a template (`release.yml`,
+one glob per line. It holds the byte-identical copies of
+shakenfist/development templates, whose comments can only change in the
+template. A path belongs there only when a change reviewed here cannot
+alter its comments. A merely long comment belongs in the baseline, where
+its length is visible. Files only partly synced from a template (`release.yml`,
 `propose-release.sh`, `release-version.sh`) stay baselined, and a
 re-sync that lengthens their shared comments is a hand edit naming the
 re-sync as the reason.
 
 There is no cap and nothing is ever forced to split. Every tracked
 source file over 1,500 lines is listed in `tools/source-size-baseline`
-with its length. A listed file may stay exactly that long for ever; it
-may not grow, and no new file may cross 1,500, unless the change that
-does it also edits the baseline -- a one-line diff a reviewer cannot
-scroll past -- and says in the pull request description why the file
-should grow rather than split. Raising an entry is allowed: it *is* the
-stated reason the block asks for.
+with a floor at or under its length. An entry is a floor with 5% of headroom above it: a
+listed file may stay that long for ever and may grow up to 5% past its
+entry without any edit, which also stops two pull requests that both
+grow one file conflicting over that line. Growing further, or a new file
+crossing 1,500, needs the same change to edit the baseline -- a one-line
+diff a reviewer cannot scroll past -- and say in the pull request
+description why the file should grow rather than split. Raising an entry
+is allowed: it *is* the stated reason the block asks for.
 
-Three things follow that are easy to get wrong:
+Four things follow that are easy to get wrong:
 
 - **Shrinking needs nothing.** An entry higher than its file is not a
   failure. `python3 -I tools/source-size-ratchet.py --update` lowers
@@ -284,6 +284,11 @@ Three things follow that are easy to get wrong:
   because that edit is the reviewable decision. `--init` is for
   adoption only: run it later and it silently accepts whatever has
   grown.
+- **Headroom is noted, not failed, and `--update` never spends it.**
+  Growth inside the 5% band prints a note rather than failing, which is
+  why the hook is `verbose`. The note clears when the file is back at or under its
+  entry, or the entry is raised to at least the file's length. The comment-block
+  baseline has no headroom.
 - **Never buy lines back by deleting comments or docstrings.** The
   tool counts lines and cannot tell the difference; the block counts
   that trade as a finding rather than a win.
@@ -294,9 +299,9 @@ Three things follow that are easy to get wrong:
   `tools/audit/source-size.sh`; the "In this project" note under
   `source-file-size` in `PUSH-AUDIT.md` is the full division of labour.
 
-`tools/source-size-exclude` holds the trees the count skips: one glob
-per line, each with a comment saying why. Only `prototypes/` is there,
-as reference material rather than shipped code. Generated and vendored
+The count skips nothing today. To leave a tree out, create
+`tools/source-size-exclude`, which the ratchet reads if it exists: one
+glob per line, each with a comment saying why. Generated and vendored
 code belongs there; a hand-written file that is merely long belongs in
 the baseline, where its length is visible.
 
@@ -311,12 +316,12 @@ is enabled as a warning in `src/Cargo.toml`'s
 The threshold is 320 lines, set in `src/clippy.toml` beside the
 measurement it came from. Counting the code lines of every function
 body the way clippy counts them -- blank and comment-only lines
-excluded -- over everything the clippy run reaches, which is the src
-crates it lints plus each prototype's VMM crate, gives 2,197
-functions, of which 68 are over 100 lines, 37 over 200, 13 over 300
-and 11 over 320. Those eleven are the eleven exemptions the lint
-opened with, nine of them in the src crates -- eight in the VMM and
-the qcow2 chain reader -- and two in the prototypes.
+excluded -- over everything the clippy run reached on 2026-12-02 gave 2,197
+functions, of which 68 were over 100 lines, 37 over 200, 13 over 300
+and 11 over 320. Those eleven were the exemptions the lint
+opened with: eight in the VMM, the qcow2 chain reader, and two in the
+[prototypes](/components/instar/commentary/prototypes/), which were still in the tree
+and linted then.
 Clippy's default of 100 would have opened with
 sixty-eight exemptions, and a lint that opens with sixty-eight
 exemptions is switched off in practice. The knee of the distribution
@@ -357,8 +362,8 @@ own reach suggests.
 library and binaries and nothing else: a `#[cfg(test)]` module is not
 built, an integration test under `tests/` is not built, and no test
 function is flagged however long it is. This is the biggest of the
-four by volume -- `src/crates/create/tests/round_trip.rs` is 3,301
-lines in `tools/source-size-baseline`. It is the absence of a flag
+four by volume -- `src/crates/create/tests/round_trip.rs` is over 3,300
+lines. It is the absence of a flag
 rather than an exclusion, so adding `--all-targets` is what closes it,
 at the cost of a longer clippy run and a fresh set of exemptions. The
 measurement in `src/clippy.toml` was taken on the same footing, over
@@ -378,12 +383,11 @@ directory looking for one -- so the threshold is not what is missing.)
 **The threshold is copied.** Clippy reads the configuration of the
 directory it runs in, walking up to the filesystem root, so a
 workspace that is not under `src/` cannot share `src/clippy.toml`.
-Each of the eleven prototype workspaces carries its own copy of
-`too-many-lines-threshold`, and so does `crates/guest-protocol`, which
-is standalone until the micropb TODO in `scripts/check-rust.sh` is
-resolved: thirteen files hold the number. Clippy cannot compare them,
-since each run reads exactly one and is content with whatever it says,
-so `tools/ci/check-function-length-lint.py` compares them instead and
+`crates/guest-protocol`, which is standalone until the micropb TODO in
+`scripts/check-rust.sh` is resolved, therefore carries its own copy of
+`too-many-lines-threshold`. Clippy cannot compare the two, since each
+run reads exactly one and is content with whatever it says, so
+`tools/ci/check-function-length-lint.py` compares them instead and
 refuses a commit where one has drifted. It also runs clippy's own
 lookup over every manifest that declares the lint rather than
 inheriting it, so the next standalone crate added the way
@@ -396,12 +400,6 @@ does not read `expect` at all, so an exemption with an empty reason is
 this repository's to catch. It runs from the pre-commit hooks and from
 the `ci-tooling` job, and its own tests are in
 `tools/ci/test_check_function_length_lint.py`.
-
-The prototypes are frozen experiments, so the two exemptions in them
-record what the experiment was rather than a decision about shipping
-code. `scripts/check-rust.sh` says beside the prototype clippy
-invocations why function length gates them where `unwrap_used`,
-suppressed there with `-A`, does not.
 
 ## Diagrams
 
@@ -468,6 +466,27 @@ The container runs with `--network none`, so a diagram that reaches for a
 remote font or icon pack fails here rather than rendering differently
 depending on the runner.
 
+## Embedded languages
+
+A program in one language does not live inside a file of another: no
+Python in a shell heredoc or a `python3 -c` string. `flake8` reads only
+`.py` files and shellcheck sees the embedded program as a string, so
+nothing checks it. `PUSH-AUDIT.md`'s `embedded-languages` block is the
+policy, including what is not a finding (a short `awk`, `sed` or `jq`
+filter, a workflow's `run:` step, a fixture fed to the guard under test)
+and the `audit-ok: embedded-languages -- <reason>` comment an exception
+needs. There are no exceptions in the tree today.
+
+Before writing a helper, check whether one of these already does the job:
+
+- `tools/replace-once.py` replaces one literal in a file, or counts it
+  with `--count`.
+- `scripts/write-pattern.py` fills a fixture file with a byte pattern.
+- `tools/snapshot-qcow2-helper.py` patches and inspects qcow2 metadata
+  for the snapshot harnesses.
+- `tools/ci/stestr-repository.py` reads a stestr repository for the
+  timing tests.
+
 ## CI tooling guards
 
 The `ci-tooling` CI job runs the cheap guards over CI's own tooling:
@@ -524,23 +543,84 @@ new integration test module or a new integration job, the guard
 validates that the new partition still covers everything; an orphan is
 a hard CI failure. Deliberate exclusions live in an allowlist in
 `tools/ci/check-test-partition.py` (currently just the malicious
-suite). See [running the tests](/components/instar/testing/running/).
+suite). The guard also fails on a job or matrix leg that selects no
+tests, a selector naming a missing test, a repeated test id, and a mutation
+harness naming a test that does not exist. See
+[running the tests](/components/instar/testing/running/).
+
+## Review tracking
+
+Every file in review scope is read end to end by a human periodically,
+which is a different thing from reviewing the diffs that changed it:
+the inconsistencies in style, architecture and approach that creep in
+over years of incremental change are invisible in any single diff.
+That state lives in `REVIEWS.md` and `.vscode/*.weaudit*`, and is
+maintained with `tools/review-tracking.sh`, a wrapper around the
+shared helper in
+[shakenfist/development](https://github.com/shakenfist/development/blob/main/docs/code-review-tracking.md).
+Each review is recorded by a signed commit binding the reviewer, the
+date and the exact content reviewed, so a review is discarded
+automatically once the file changes.
+
+In a clone the wrapper is run by hand, never from a git hook: `prune`
+after a pull to discard reviews of files that have since changed,
+`stamp` before committing new marks, `regen` to rebuild `REVIEWS.md`,
+`next` to pick the next unreviewed file, `status` to report coverage at
+HEAD, and `scope-orphans` to list tracked files in neither `include`
+nor `exclude`. On `develop` itself, `prune-reviews.yml` runs `prune`
+and then `import` after every push and once a day, committing the
+result back as shakenfist-bot, and the daily consistency audit in
+shakenfist/development files an issue when five or more in-scope files
+need review.
+
+`REVIEWS.md` is generated. Never edit it by hand: `stamp`, `prune` and
+`regen` all rewrite it from the marks in `.vscode/*.weaudit` and the
+stamped blob SHAs beside them, so a hand edit is discarded by the next
+run of any of the three -- silently, because what replaces it looks
+like an ordinary regeneration. Change the review state and let the
+tooling render it.
+
+`.vscode/review-scope.toml` decides what is in scope, and its comments
+carry the reasoning for each entry. The shape of it: the Rust, shell,
+Python, awk and protobuf sources, the linker scripts that fix the
+guest's memory layout, the workflow and `order.yml` YAML, the TOML,
+JSON and `.conf` configuration that decides what gets built and what is
+allowed into it, the Dockerfiles and requirements manifests, and the
+Markdown. Out of scope: `docs/plans/`; the recorded output under
+`tests/golden/` and the measured `tests/stestr-timing.txt`; the two ratchet baselines, which
+the tool rewrites wholesale; `.github/exported-config/`, a snapshot of
+settings configured in the GitHub UI; and `LICENSE`. Every tracked file
+must be in one list or the other -- a file that is out of scope only
+because no `include` pattern happens to name it fails the
+`review-scope-completeness` audit, which is what `scope-orphans`
+reports locally.
+
+The three files copied from shakenfist/development --
+`tools/review-tracking.sh`, `tools/ci-prune-reviews.sh` and
+`.github/workflows/prune-reviews.yml` -- are byte-identical to that
+repository's `templates/review-tracking/`, and the
+`review-tracking-templates` audit holds them that way. Change them
+there and re-copy, never in place: a copy that differs by a character
+has to be reviewed again here instead of inheriting the template's own
+review through `import`.
 
 ## Scripts
 
 - `tools/ci/check-doc-order.py` - Holds each `docs/` directory's `order.yml` to the pages beside it (the `doc-order` hook); its tests, `tools/ci/test_check_doc_order.py`, run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
-- `tools/ci/check-test-modules.py` - Holds the "Test modules" list in `docs/testing/harness.md` to the `tests/test_*.py` files on disk (the `test-module-list` hook); its tests, `tools/ci/test_check_test_modules.py`, run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
-- `tools/ci/check-artifact-cleanup.py` - Holds the drift-fix workflow's artifact-cleanup list to its upload list, and the cleanup to being the first step with `if: always()` (the `artifact-cleanup` hook); its tests, `tools/ci/test_check_artifact_cleanup.py`, run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
+- `tools/ci/check-test-modules.py` - Holds the "Test modules" list in `docs/testing/harness.md` to the `tests/test_*.py` and `tests/test_*/test_*.py` modules on disk (the `test-module-list` hook). A package `tests/test_<name>/` needs an `__init__.py` holding no code, no `tests/test_<name>.py` beside it, only `test_*.py` files besides `__init__.py`, and no Python files in subdirectories; its tests, `tools/ci/test_check_test_modules.py`, run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
+- `tools/ci/check-mutation-test-ids.py` - Fails if a mutation harness names an integration test that does not exist; `tools/ci/check-test-partition.sh` runs it (see [the differencing mutation harness](/components/instar/testing/differencing/#mutation-harness-for-the-differencing-tests)); its tests, `tools/ci/test_check_mutation_test_ids.py`, run in `ci-tooling`
+- `tools/ci/check-moved-tests.sh [--base REV] [--head REV] [--expect-changed NAME] [--expect-dropped REGEX]` - Compares two committed revisions and fails unless code in `tests/` only moved between files. `--base` defaults to the merge base with `origin/develop` and `--head` to `HEAD`. Run it by hand on a pull request that moves tests, and paste the command and its output into the description. It is not a CI step, because it refuses ordinary changes to tests. `--expect-changed` names a change to allow, `--expect-dropped` matches test ids that may go missing, and each fails if it matches nothing. The docstring of `tools/ci/check-moved-tests.py` lists what it cannot see. The tests of that script, `tools/ci/test_check_moved_tests.py`, run in `ci-tooling`
 - `tools/ci/check-container-limits.sh` - Asserts `make -n` renders `--memory`, an equal `--memory-swap` and `--pids-limit` on the containerised Rust test targets (see [running the tests](/components/instar/testing/running/)); `ci-tooling` runs it
 - `tools/ci/test-check-container-limits.sh` - Tests that guard against throwaway Makefiles that lose each flag; the `ci-tooling` CI job runs it
 - `scripts/differential-fuzz.py` - Differential fuzzing script (instar vs qemu-img + libyal)
 - `scripts/extract-fuzz-corpus.py` - Seeds + restores the coverage-fuzz corpus from instar-testdata
-- `tools/ci/apt-get.sh` - Runs `apt-get`, waiting for apt's locks and retrying a distro mirror that is mid-push rather than failing on either; every `apt-get` in CI goes through it, host-side and in the container legs (see [apt and its locks](/components/instar/development/ci/#apt-and-its-locks) and [Distro mirrors, apt and dnf](/components/instar/development/ci/#distro-mirrors-apt-and-dnf))
-- `tools/ci/test-apt-get.sh` - Tests for that wrapper against a fake `apt-get`; the `ci-tooling` CI job runs it
-- `tools/ci/dnf.sh` - Runs `dnf`, retrying a repository-metadata failure rather than failing the job on it; every dnf that resolves against a distro repository goes through it (see [Distro mirrors, apt and dnf](/components/instar/development/ci/#distro-mirrors-apt-and-dnf))
-- `tools/ci/test-dnf.sh` - Tests for that wrapper against a fake `dnf`, and that nothing in `tools/` or the workflows calls dnf around it; the `ci-tooling` CI job runs it
-- `tools/ci/install-docker.sh` - Installs the Docker client and daemon on a self-hosted runner, plus any extra packages passed as arguments (see [Self-hosted runners and Docker](/components/instar/development/ci/#self-hosted-runners-and-docker))
-- `tools/ci/install-gh-cli.sh` - Installs the GitHub CLI on a self-hosted runner if absent (see [Self-hosted runners and the GitHub CLI](/components/instar/development/ci/#self-hosted-runners-and-the-github-cli))
+- `tools/ci/apt-wrapper.sh` - Sourced by the scripts that need `apt-get`: finds the shared wrapper from `shakenfist/actions/apt-install` through `APT_GET_SH`, and falls back to plain `apt-get` outside CI (see [apt and its locks](/components/instar/development/ci/#apt-and-its-locks))
+- `tools/ci/test-apt-wrapper.sh` - Tests that shim's three branches, including the hard failure under Actions without `APT_GET_SH`; the `ci-tooling` CI job runs it
+- `tools/ci/check-direct-installs.sh` - Fails on an `apt-get` or `dnf` in `tools/`, the workflows or `.github/actions/` that does not go through the shared wrappers; the `ci-tooling` CI job runs it
+- `tools/ci/dnf-wrapper.sh` - Sourced by the scripts that run `dnf` in a container: finds the shared wrapper from `shakenfist/actions/dnf-wrapper` through `DNF_SH`, and falls back to plain `dnf` outside CI (see [Distro mirrors, apt and dnf](/components/instar/development/ci/#distro-mirrors-apt-and-dnf))
+- `tools/ci/test-dnf-wrapper.sh` - Tests that shim, including the hard failure under Actions without `DNF_SH`; the `ci-tooling` CI job runs it
+- `tools/ci/install-docker.sh` - Installs the Docker client and daemon on a self-hosted runner, plus any extra packages passed as arguments; workflows run it through `.github/actions/install-docker` (see [Self-hosted runners and Docker](/components/instar/development/ci/#self-hosted-runners-and-docker))
+- `tools/ci/install-gh-cli.sh` - Installs the GitHub CLI on a self-hosted runner if absent; workflows run it through `.github/actions/install-gh-cli` (see [Self-hosted runners and the GitHub CLI](/components/instar/development/ci/#self-hosted-runners-and-the-github-cli))
 - `tools/propose-release.sh`, `tools/tag-release.sh` - The two release steps: open the version-bump pull request, then tag the commit that merged it (see [Releases](/components/instar/development/releases/))
 - `tools/release-version.sh` - Reads and checks the release version in `src/vmm/Cargo.toml`; `check-version` in `release.yml` and `make check-version` run it
 - `tools/sign-release-tag.sh` - Re-signs the release tag with gitsign and force-pushes it; `sign-tag` in `release.yml` runs it on a throwaway runner
@@ -556,7 +636,7 @@ suite). See [running the tests](/components/instar/testing/running/).
   - `coverage-fuzz.yml`'s `FUZZ_DEADLINE` is computed from a different number of minutes than the job's `timeout-minutes`, which GitHub cannot read back at runtime
 - `tools/ci/test-check-fuzz-targets.sh` - Tests for the registration guard, against a synthetic four-target tree with the three docs pages; the `ci-tooling` CI job runs it
 - `tools/ci/check-run-guest.py` - Fails if a VMM run loop in `src/vmm/src/main.rs` enters the guest other than through `run_guest`, if `run_guest` no longer mentions the I/O thread's recorded failure, or if it finds no run loop at all (a refactor that moved them would otherwise pass). See "A request the host cannot answer" in [guest-architecture.md](/components/instar/guest-architecture/)
-- `tools/ci/test-check-run-guest.sh` - Mutation tests for that guard; the `ci-tooling` CI job runs both it and the guard
+- `tools/ci/test_check_run_guest.py`, `tools/ci/test_check_vcpu_cpuid.py` - Mutation tests for that guard and for `check-vcpu-cpuid.py`, sharing `tools/ci/vmm_source_guard.py`; they run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
 - `tools/ci/check-runner-labels.py` - Fails if a job that consumes the testdata disk lacks the `instar` runner label (unless it runs on `claude-code`), if a labelled job does not consume it or lacks `debian-13` and `TESTDATA_REQUIRE_CACHE`, or if a `claude-code` job asks for it; it exits 2 when it finds no consumer or no labelled job, since every rule is vacuous then. Runs in `ci-tooling`. See [the `instar` runner label](/components/instar/testing/test-images/#the-instar-runner-label)
 - `tools/ci/test_check_runner_labels.py` - Tests for that guard, one broken fixture per rule; they run in `ci-tooling` via `python3 -m unittest discover -s tools/ci`
 - `tools/ci/check-vcpu-cpuid.py` - The sibling source-reading guard for vCPU CPUID setup
@@ -570,7 +650,7 @@ suite). See [running the tests](/components/instar/testing/running/).
 - `tools/ci/test-check-no-changelog.sh` - Tests for that guard: the root file, a nested one, no extension, another case, and names that only contain the word; the `ci-tooling` CI job runs it
 - `tools/ci/check-no-named-temporary-file.sh` - Fails if a Python file under `tests/` names `NamedTemporaryFile`: a failed `convert`, `dd` or `copy` removes the empty output it created (#849), and on Python 3.10 and 3.11 the stdlib's cleanup then raises, which only the merge queue's older-Python legs see (#959). Tests use `ScratchFile` from `tests/helpers/scratch.py`, the one exempt file. Runs as the `no-named-temporary-file` pre-commit hook and in the `ci-tooling` CI job
 - `tools/ci/test-check-no-named-temporary-file.sh` - Tests for that guard: the refused-convert shape #959 was about, an import by name, a helper module, every hit counted, the exemption holding only for its named file, code outside `tests/` not read, and a git failure exiting 2 rather than reading as clean; the `ci-tooling` CI job runs it
-- `tools/source-size-ratchet.py` - Fails when a tracked source file over 1,500 lines has grown past its entry in `tools/source-size-baseline`, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's `templates/source-size-ratchet/` and not to be edited here; `tools/source-size-exclude` is this repository's own, and holds `prototypes/`. Its comment-block pass fails when a comment block over fifteen lines has grown past its file's entry in `tools/comment-block-baseline`, or a file gains one with no entry; `tools/comment-block-exclude` holds `prototypes/` and the byte-identical template copies for that pass. Runs as the `source-size-ratchet` pre-commit hook and, because instar does not run `pre-commit run --all-files` in CI, also as a step of `functional-tests.yml`'s `Check paths` job, which every pull request and merge group runs. See "Source file size" above
+- `tools/source-size-ratchet.py` - Fails when a tracked source file over 1,500 lines has grown more than 5% past its entry in `tools/source-size-baseline`, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's `templates/source-size-ratchet/` and not to be edited here; `tools/source-size-exclude`, which this repository does not have, would leave a tree out of the count. Its comment-block pass fails when a comment block over fifteen lines has grown past its file's entry in `tools/comment-block-baseline`, or a file gains one with no entry; `tools/comment-block-exclude` holds the byte-identical template copies for that pass. Runs as the `source-size-ratchet` pre-commit hook and, because instar does not run `pre-commit run --all-files` in CI, also as a step of `functional-tests.yml`'s `Check paths` job, which every pull request and merge group runs. See "Source file size" above
 - `tools/check-no-capability-claims.py` - Fails, naming the line, if anything in the tree claims instar cannot read or compose a differencing image; five operations compose one, so the claim is false wherever it is made. It reads flattened paragraphs across `src/**/*.rs`, `tests/**/*.py`, `docs/**/*.md`, `tools/**/*.py` and `scripts/**/*.py`, so a sentence wrapped mid-phrase and one inside an assertion message are both caught. `docs/plans/` is exempt: it records what was true when each phase was planned. `--self-test` checks the pattern against the nine forms it must and must not catch, plus that the globs still read the tree from any working directory; the `ci-tooling` CI job runs both
 - `tools/ci/check-stestr-run.sh` - Decides whether a stestr run is a result at all: a worker lost to the subunit >4MB packet-size limit, a worker reported with `N/A` elapsed, a test left at `inprogress` with no elapsed time (a failing `subTest`, which stestr reports in the subunit stream but not in its totals -- named here so the diagnosis does not cost a second run), a missing totals block, a run shorter than its own discovery count, and a selection in which every test skipped all exit 0 with a totals block that reads like a pass. Takes the output file and the discovery count, the count either as a number or as `in-output` to read the `selection contains N tests` line the run printed; the count is mandatory, because the one caller that could omit it did, and a count of zero is refused in either spelling, because a selection that matched nothing clears every floor there is. It expects one run per file and refuses a file holding two totals blocks, because every number it reads is the last one in the file. The `integration-core` and two `integration-convert-*` CI jobs and `tools/test-package-functional.sh` all call it, so every job that runs a stestr selection shares one implementation
 - `tools/ci/test-check-stestr-run.sh` - Tests for that guard against totals blocks in the shape stestr really prints, including that a legitimate run with many skips still passes; the `ci-tooling` CI job runs it
@@ -582,15 +662,11 @@ suite). See [running the tests](/components/instar/testing/running/).
 - `tools/ci/test_extract_fuzz_corpus.py` - Tests the corpus seed builders in `scripts/extract-fuzz-corpus.py`: that a fixture carrying a hostile locator offset cannot abort the nightly seeding run, that the defect it carries survives the reshape, and that a fixture refused for being over the seed cap is reported rather than counted as an absent file. Run with `python3 -m unittest`; the `ci-tooling` CI job does
 - `tools/ci/check-glibc-floor.sh` - Fails if a built binary needs a glibc above the published floor (`GLIBC_2.31`, Debian 11; see `docs/installation.md`). Takes the binary as its first argument and defaults to `instar`, so each shipped binary needs its own invocation: both call sites check `instar` and then `src/target/release/instar-fetch`, which the packages and the release tarball also carry. Runs immediately after `make instar` in both `build-and-test` and the release workflow. Do not raise the ceiling to make it pass: it means the release image's base moved, and `src/.devcontainer/build/Dockerfile` must stay on `debian:bullseye`
 - `tools/ci/test-check-glibc-floor.sh` - Tests for that check; the `ci-tooling` CI job runs it
-- `tools/ci/collect-prior-ci-failures.sh` - Collects the failure lines from a pull request's already-failed check runs, for `test-drift-fix.yml`'s prompt. The fetch and the filter are separate so that a log that could not be read is distinguishable from a log with nothing in it; otherwise the workflow would post "All tests pass! No fixes needed." on a pull request whose own CI had failed. It reports three states rather than two, adding `prior_failures_unknown` for a head with failed check runs, no failure line found, and a log that could not be read; check runs are fetched with `--paginate`, only genuine failure markers (not the `Passed:` totals line) make a run count as failed, and it emits the counts (`failed_check_runs`, `log_fetch_failures`) so the step log says what the verdict rests on. The workflow's early-exit comment is gated on the unknown state being false; a separate step says what is not known instead
-- `tools/ci/test-collect-prior-ci-failures.sh` - Tests for the collector, with the GitHub API stubbed: failures found, logs read clean, every log unreadable, one of two unreadable (beside a clean log, which is unknown; beside one with failures, which is not), and a head with no failed check run at all. The third case is the one the inline version reported as an all-clear; the `ci-tooling` CI job runs it
-- `tools/ci/claude-result.sh` - Reads the JSONL stream a `claude -p --output-format stream-json --verbose` run leaves behind; `--text` reconstructs the assistant text (plus a diagnostic block when the run reported an error or the stream was truncated), `--trailer` emits the `Assisted-By:`/`Co-Authored-By:` pair naming the model the run actually resolved to. Called from `test-drift-fix.yml`. Why the stream format and not `--output-format text` or plain `json`, and why the model id is emitted verbatim, are under "Capturing a Claude Code run's output" above
-- `tools/ci/test-claude-result.sh` - Tests for that helper; the `ci-tooling` CI job runs it
 - `tools/ci/resparsify-testdata.sh` - Restores the sparse holes git and git-lfs fill with zeros, over `downloaded/` and the five whole-disk image extensions only. Reached through `resparsify-prepared-testdata.sh` after `prepare-testdata.sh` in every job that runs the Python suite over the tree (not `coverage-fuzz.yml`, which compares no allocated sizes), and is also fetched over HTTPS and run by private-ci's testdata image build, which makes its one-argument-whole-tree call a cross-repository interface (see "Test Data Location" in `docs/testing/test-images.md`). Further optional arguments narrow it to named files or to a `--files-from` list, for a tree that is a copy-on-write overlay of an already-sparse image; `--list-extensions` publishes the extension list so a caller filtering its own list cannot carry a second copy
 - `tools/ci/test-resparsify-testdata.sh` - Tests for that script in private-ci's calling convention, measuring allocated blocks rather than trusting the exit status -- on the files a narrow run did *not* name as well as the ones it did; the `ci-tooling` CI job runs it
 - `tools/ci/test-prepare-testdata.sh` - Tests for `prepare-testdata.sh`'s branches, the `TESTDATA_SOURCE` and `TESTDATA_CHANGED_FILES` it exports, and all three states of the `TESTDATA_REQUIRE_CACHE` guard -- the refusal with the cache absent, the ordinary job proceeding with the cache present, and an unrecognised value being an error rather than a silent "off". git is stubbed and `TESTDATA_CONTRACT_CACHE` relocates the contractual path, so it needs no token, network, testdata or testdata disk, and no case in it is skippable; the `ci-tooling` CI job runs it
 - `tools/ci/test-testdata-changed-files.sh` - The other half of that one, against a real git over local bare repositories: proves the changed-file list names every path the update's `reset --hard` rewrote, including the entries that were already stat-dirty because the disk build resparsified them and that no diff of the two trees reports. The stub cannot show which paths git picks, and that choice is what the narrow resparsify rests on; the `ci-tooling` CI job runs it
-- `tools/ci/resparsify-prepared-testdata.sh` - The workflow step between `prepare-testdata.sh` and `resparsify-testdata.sh`: reads `TESTDATA_SOURCE` and `TESTDATA_CHANGED_FILES` and calls `resparsify-testdata.sh` in whichever form the prepared tree needs -- the whole tree for a fresh clone or a cache the job did not vouch for, only the paths the update changed for the fleet's testdata disk updated in place. `test-prepare-testdata.sh` feeds it what each of `prepare-testdata.sh`'s branches exports, so a rename on either side fails there. An unset or unrecognised source is an error, never a fall back to the whole tree, because the fallback is the expensive branch. The decision cannot live in `resparsify-testdata.sh`, which reads no environment variable by cross-repository contract, and seven copies of it in YAML would drift with no symptom. `test-and-fix` in `test-drift-fix.yml` is the eighth job that resparsifies and does not use this wrapper: its workflow comes from the default branch while its scripts come from the pull request's checkout, so it stays on the one-argument form that exists on every branch
+- `tools/ci/resparsify-prepared-testdata.sh` - The workflow step between `prepare-testdata.sh` and `resparsify-testdata.sh`: reads `TESTDATA_SOURCE` and `TESTDATA_CHANGED_FILES` and calls `resparsify-testdata.sh` in whichever form the prepared tree needs -- the whole tree for a fresh clone or a cache the job did not vouch for, only the paths the update changed for the fleet's testdata disk updated in place. `test-prepare-testdata.sh` feeds it what each of `prepare-testdata.sh`'s branches exports, so a rename on either side fails there. An unset or unrecognised source is an error, never a fall back to the whole tree, because the fallback is the expensive branch. The decision cannot live in `resparsify-testdata.sh`, which reads no environment variable by cross-repository contract, and seven copies of it in YAML would drift with no symptom.
 - `tools/ci/test-resparsify-prepared-testdata.sh` - Tests for that step, measuring allocated blocks on the files a run was *not* supposed to touch as well as the ones it was; the `ci-tooling` CI job runs it
 - `tools/ci/seed-stestr-timing.sh` - Loads the committed `tests/stestr-timing.txt` into a fresh stestr repository before `stestr run`, so the scheduler bin-packs its workers by measured duration instead of splitting the suite round-robin. A missing or unusable file is not an error (see "The nightly matrix's timing refresh and failure reporting" in `docs/testing/running.md`)
 - `tools/ci/generate-stestr-timing.py` - Derives that file from a stestr repository's recorded durations; it must never be hand-maintained
@@ -599,4 +675,6 @@ suite). See [running the tests](/components/instar/testing/running/).
 - `tools/ci/publish-stestr-timing.sh` - Opens or updates the one long-lived timing-refresh pull request when a material move has also persisted: with `--previous`, the measurement must be immaterial against the previous night's, and both must be material against the committed file, which holds back a single contended night (its header records the three-night oscillation that made this necessary). Never pushes to `develop`, assigns nobody unless `TIMING_PR_ASSIGNEE` says so, and the same header records why the pull request it opens needs a maintainer to approve its checks
 - `tools/ci/report-nightly-matrix-failure.sh` - Files or updates the `test-failure` issue for a failed nightly leg, naming the distro and the failing tests, with separate deduplication keys for a failed timing refresh and for timings that could not be refreshed at all
 - `tools/ci/test-seed-stestr-timing.sh`, `tools/ci/test-generate-stestr-timing.sh`, `tools/ci/test_compare_stestr_timing.py`, `tools/ci/test-fetch-previous-stestr-timing.sh`, `tools/ci/test-publish-stestr-timing.sh`, `tools/ci/test-report-nightly-matrix-failure.sh` - Tests for those six; the `ci-tooling` CI job runs them all
+- `tools/review-tracking.sh` - Wrapper that finds a `shakenfist/development` clone and passes its arguments to that repository's `scripts/review-tracking.py` (see "Review tracking" above); byte-identical to the template there
+- `tools/ci-prune-reviews.sh` - The CI half: `prune-reviews.yml` runs it on `develop` to prune stale marks, import byte-identical reviews from shakenfist/development and commit the result; byte-identical to the template there, and not run by hand
 - `tools/mermaid-lint.sh` - Wrapper that finds a `shakenfist/actions` clone and runs its checker, which renders every tracked markdown file containing a mermaid fence in the upstream mermaid-cli container (see "Diagrams" above); the push audit's wave 1 runs it, and `mermaid-lint.yml` reaches the same checker through the `mermaid-lint` composite action

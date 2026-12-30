@@ -48,8 +48,8 @@ UNDECLARED_BY_DESIGN: set[tuple[str, str, str]] = set()
 # unset. The official client has always transmitted the key
 # (`--thin/--flatten` defaults to False and apiclient sends it
 # unconditionally), so honouring false today would make
-# SNAPSHOTS_DEFAULT_TO_THIN inert for every shipped client. No phase of
-# PLAN-api-input-validation unblocks that: the validation layer is
+# SNAPSHOTS_DEFAULT_TO_THIN inert for every shipped client. Request
+# validation does not unblock that either: the layer is
 # check-only and never injects, so the handler sees thin=False
 # regardless, and the distinction is drawable today without it. It
 # needs a client release which omits the key, and a capability token to

@@ -63,7 +63,7 @@ When `--ignore-quirks` is specified:
 | Page | What it covers |
 |------|----------------|
 | [Sizes and output](/components/instar/quirks/output/) | Extra detail mode, disk size and file length calculations, block rounding, the size grammar on the command line, human-readable sizes, VHD virtual size, `check` JSON, a raw source's virtual size, and the durability of a finished output |
-| [Format detection](/components/instar/quirks/detection/) | Raw as a fallback format, ISO 9660, format handling in `check`, Parallels, Bochs, cloop and DMG detection, and QED read refusal |
+| [Format detection](/components/instar/quirks/detection/) | Raw as a fallback format, ISO 9660, format handling in `check`, fixed VHD footer probing, Parallels, Bochs, cloop and DMG detection, and QED read refusal |
 | [Block tables and copy-on-write](/components/instar/quirks/image-structure/) | The VHDX partial last block, the scope of `check --repair=leaks`, copy-on-write for snapshot-bearing qcow2 images, and invalid qcow2 subcluster entries |
 | [VDI](/components/instar/quirks/vdi/) | The VDI read path |
 | [Parallels](/components/instar/quirks/parallels/) | The Parallels read path |

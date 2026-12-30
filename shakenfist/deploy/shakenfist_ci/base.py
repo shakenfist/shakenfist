@@ -812,6 +812,47 @@ class BaseTestCase(testtools.TestCase):
                  % force_placement)
         return None, False
 
+    def _hypervisor_with_room(self, count, cpus, memory, disk,
+                              exclude=None):
+        """A hypervisor with room for ``count`` creates of this shape.
+
+        Returns a node dict, or None when no hypervisor in the roster
+        has room for all of them.
+
+        A test which puts more than one instance on a node it pins has
+        to choose that node for the whole set, before the first create.
+        Letting the scheduler place the first instance and then pinning
+        the rest onto ``inst['node']`` hands the choice to a decision
+        which was made for one instance and knew nothing of the others:
+        on `slim-primary` that is very often the network node, whose
+        whole ledger is three vCPU, and the wrapper's wait cannot clear
+        the refusal which follows because the test's own first instance
+        is part of what fills the node (issue 5385).
+
+        ``disk`` is the create's disk spec rather than a gigabyte count,
+        so a caller passes the same list it passes to create_instance().
+        ``exclude`` is node dicts this caller has already chosen, for a
+        test which needs two different hypervisors.
+
+        The ranking is retries.nodes_with_room()'s, which reads both of
+        the CPU ledgers /admin/resources publishes exactly as the pinned
+        wait does. A node whose capacity row is full still *measures* as
+        idle until its domains start, so a target chosen from the live
+        figure alone is chosen against a ledger admission does not use.
+        """
+        excluded = {n.get('uuid') for n in (exclude or [])}
+        by_uuid = {n['uuid']: n for n in self._hypervisor_nodes()}
+        resources = self.system_client.get_cluster_resources()
+        per_node = {
+            key: entry
+            for key, entry in (resources.get('per_node') or {}).items()
+            if key in by_uuid and key not in excluded}
+
+        ranked = retries.nodes_with_room(
+            per_node, cpus, memory, retries.requested_disk_gb(disk),
+            count=count)
+        return by_uuid[ranked[0]] if ranked else None
+
     def _network_node(self):
         """Return the node dict for the cluster's network node, or None."""
         for n in self._get_cluster_nodes():

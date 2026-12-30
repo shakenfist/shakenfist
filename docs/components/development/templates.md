@@ -47,17 +47,18 @@ legitimate, and they are not interchangeable.
   checker script travels with the action.
 
 The composite shape has a cost worth stating plainly. A composite
-action runs inside the caller's job, with that job's environment and
-its secrets, which is wider exposure than a reusable workflow's own
-job. That is acceptable here because `shakenfist/actions` main
+action runs inside the caller's job, which is wider exposure than a
+reusable workflow's own job. That is acceptable here because `shakenfist/actions` main
 requires a pull request and passing CI, which is what makes a moving
 `@main` reference safe to depend on at all; see
 [`audits/moving-ref-source-protection.md`](/components/development/audits/moving-ref-source-protection/).
 
 First-party references are taken at `@main` deliberately, rather than
-pinned to a sha. Pinning them would mean a pull request in every
-repository for every change to a shared workflow. Third-party actions
-are the opposite case and are pinned to a sha under Renovate.
+pinned to a sha. Pinning them would mean a bump to review in every
+consuming repository; what that would cost, and how it is counted, is
+in [`audits/moving-ref-source-protection.md`](/components/development/audits/moving-ref-source-protection/).
+Third-party actions are the opposite case and are pinned to a sha
+under Renovate.
 
 ## When a template stays a template
 

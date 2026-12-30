@@ -712,6 +712,17 @@ reason. Run it locally with:
 tools/ci/check-test-partition.sh
 ```
 
+It also fails on:
+
+- a pull-request job or matrix leg that selects no tests;
+- a selector, include or exclude, naming a test that does not exist.
+  Only a `module.Class.test` id written out in full is checked. A
+  wildcard, a prefix or ids sharing a factored-out group are not;
+- a test id listed twice, which usually means one module imports a
+  test class from another, so its tests run twice;
+- a mutation harness naming a test that does not exist (see
+  [the differencing mutation harness](/components/instar/testing/differencing/#mutation-harness-for-the-differencing-tests)).
+
 The same guard checks a **second partition**: the merge-queue distro
 matrix and the nightly matrix, which between them must run everything
 an unselected matrix entry used to run. It asserts the two halves cover

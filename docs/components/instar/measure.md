@@ -262,6 +262,13 @@ instar's parser scanners are simpler than qemu-img's:
   entries are `FULLY_PRESENT` and the two agree. (This is about measuring
   a fixed VHDX as the *source*; measuring one as the *target*,
   `-O vhdx -o subformat=fixed` above, is unaffected by `block_state_zero`.)
+- **DMG sources are refused**: a source whose final 512-byte window holds a
+  koly trailer is refused host-side before the guest starts, with
+  `measure: DMG source images are not supported (use qemu-img measure
+  instead)`. `qemu-img measure` reads a DMG, so it is the workaround.
+  Only a local path is probed: an `http(s)://` source still reaches the
+  guest and is measured as raw. See
+  [quirks/detection.md#dmg-in-the-in-place-ops-refused-on-content-1001](/components/instar/quirks/detection/#dmg-in-the-in-place-ops-refused-on-content-1001).
 - **VMDK descriptor sources are refused**: a source whose VMDK is a text
   descriptor — `monolithicFlat`, or either `twoGbMaxExtent` subformat —
   is refused in a host-side pre-check before the guest starts, with

@@ -822,9 +822,9 @@ class NetworkDNSAddressValueGuardTestCase(NetworkDNSAddressEndpointTestCase):
     network's dnsmasq serves, through a jinja2.Template with autoescape
     off -- so a value carrying a newline injects extra host entries into
     that file. The schema's ipv4 declaration refuses it at enforce, but
-    API_VALIDATION_MODE=warn and off are the operator's rollback
-    (decision D42 of PLAN-api-input-validation), and until issue 4248
-    the rollback was the only thing between this value and dnsmasq.
+    API_VALIDATION_MODE=warn and off are the operator's rollback, and
+    until issue 4248 the rollback was the only thing between this value
+    and dnsmasq.
     These tests run at warn, where only the handler guard can refuse,
     and the subclass below re-runs them at off, where check() does not
     run at all.

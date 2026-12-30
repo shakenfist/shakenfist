@@ -64,6 +64,8 @@ metrics. The headlines:
 - Credential-carrying routes are not logged, not redacted.
 - A failed RPC names itself, and says nothing else.
 - A reply with nowhere to say it failed is not an answer.
+- A failure reported with the wrong code is a failure nobody
+  retries.
 - Cluster CI tests only run in the merge queue.
 - A signal handler only sets flags.
 - A backfill cannot finish while the old writers are still running.
@@ -82,6 +84,8 @@ metrics. The headlines:
   set.
 - A reference is written where the value is resolved.
 - A hard delete removes the references which name the object.
+- A copy on its way is a copy.
+- A credential is minted from the CSPRNG.
 
 ## Things that will bite you
 
@@ -113,6 +117,8 @@ and it says what each one is and which page owns it. The headlines:
 - Node error never clears automatically, and nor does node deleted
 - A raw `create_instance()` in the CI suite needs a `# raw-create:
   <reason>` comment
+- A pinned create in the CI suite names a node chosen for every
+  instance it will hold
 - A CI suite request body names declared parameters only
 - A unit test's log output is captured, and a test must not add a second
   log handler to an already-handled logger

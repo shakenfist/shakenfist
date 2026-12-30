@@ -844,10 +844,10 @@ class AuthenticatedValidationTestCase(AuthenticatedStackTestCase):
 
 
 # Text which can only have come from the Python interpreter rather than
-# from this API's own vocabulary. The motivating defect of
-# PLAN-api-input-validation is
-# `{"error": "InstancesEndpoint.get() got an unexpected keyword argument
-# 'banana'", "status": 400}` -- a caller learning a class name, a method
+# from this API's own vocabulary. The motivating defect of this whole
+# layer is `{"error": "InstancesEndpoint.get() got an unexpected
+# keyword argument 'banana'", "status": 400}`
+# -- a caller learning a class name, a method
 # name and the fact that kwargs are merged into a call. Asserted as an
 # explicit list rather than by reading the message, because "I looked at
 # it and it seemed fine" is not a check that survives a refactor, and

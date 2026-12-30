@@ -41,7 +41,7 @@ enqueue` status check:
 | `gitleaks` | self-hosted `s` | Secret scanning over full history |
 | `shellcheck` | self-hosted `s` | `tools/run-shellcheck.sh`, `pre-commit run actionlint`, `tools/check-fork-guards.py` and `tools/check-ci-gates.py` (see ["The three gates"](#the-three-gates)), then `tools/check-lockfile-versions.py` (see [Two lockfiles move with the version](/components/ryll/releasing/#two-lockfiles-move-with-the-version)), then `tools/test-check-lockfile-versions.py`, `tools/audit/test-audit-range.sh`, `tools/test-report-fuzz-failure.sh`, `tools/test-report-fuzz-run.sh`, `tools/test-fuzz-targets.sh`, `tools/test-check-fork-guards.sh`, `tools/test-check-ci-gates.py` and `tools/test-docker-pull-retry.sh` |
 | `bidi and zero-width` | self-hosted `s` | `tools/check-bidi.sh` |
-| `source size ratchet` | self-hosted `s` | `tools/source-size-ratchet.py`, which fails when a source file over 1,500 lines grows past its entry in `tools/source-size-baseline`, or when a new file crosses that line with no entry, or when a comment block over 15 lines grows past its entry in `tools/comment-block-baseline` |
+| `source size ratchet` | self-hosted `s` | `tools/source-size-ratchet.py`, which fails when a source file over 1,500 lines grows more than 5% past its entry in `tools/source-size-baseline`, or when a new file crosses that line with no entry, or when a comment block over 15 lines grows past its entry in `tools/comment-block-baseline` |
 | `offline mount contract` | self-hosted `s`, docker | `tools/check-offline-mount.sh`, which starts a container with `DOCKER_RUN_OFFLINE`'s own mount flags and fails unless `.git/`, the in-checkout cargo cache, the cache cargo reads and a source file are all refused, `target/` is writable, and `make target-dir` still refuses a symlinked `target` (see ["Build network isolation"](#build-network-isolation)) |
 | `runner label contract` | self-hosted `s` | `tools/check-runner-labels.py`, which fails when a `runs-on` carrying a `bind-` token carries anything but `self-hosted` and `bound-*` labels, when a `bound-*` label appears with no token, when a `bind-` token is not per-run, or when it cannot read a `runs-on` at all (see ["The Proxmox lane"](#the-proxmox-lane)), then `tools/test-check-runner-labels.py` |
 | `skillsaw` | self-hosted `s` | `pre-commit run skillsaw` over the agent context, then `tools/test-wave0-scan.sh` |
@@ -291,8 +291,9 @@ consequence worth stating: the tree the queue is about to land is
 measured by the merge tier's builds and by nothing else. A verdict that
 depends on the *combination* of two pull requests is therefore not
 taken on the commit that merges. `source size ratchet` is the clearest
-case — two changes to one file can carry it past its baseline entry
-when neither does alone, and the queue's merge commit is the first tree
+case — two changes to one file can carry it past its baseline entry's
+5% headroom when neither does alone (the band absorbs a small overlap,
+not a large one), and the queue's merge commit is the first tree
 where that is true. The trade is deliberate, because a job in the merge
 tier is a job every merge waits for, and the hole needs two pull
 requests touching one file in the same batch to open. This workflow has

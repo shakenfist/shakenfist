@@ -524,11 +524,38 @@ either way, so it has no wrong answer to give regardless of which of
 those applies, and it is what a user reaches for when an operation that
 does refuse declines to read the image. See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the full per-op record.
 
-`backing-filename-format` reports `vpc` or `vhdx` to match the child,
-not the `qcow2` that field defaults to when no backing format is
+A VMDK whose descriptor carries a `parentFileNameHint` is reported the
+same way, in both subformats: a monolithicSparse image's descriptor is
+embedded in its binary header, a monolithicFlat image's descriptor is the
+file, and either names its parent with that line. `create` writes it and
+`rebase` rewrites it, so reading it back is what lets every subcommand
+answer "what is this image's parent" the same way. `commit` is the
+caller that depends on it: with no recorded parent to compare against, it
+refused every vmdk commit that did not name the parent with `-b`.
+
+Reporting the parent also composes it. A sparse vmdk overlay's unallocated
+grains now read through the parent, as `qemu-img` does, where they used to
+read as zeros, for every caller that reads the chain. And an unresolvable
+recorded parent (missing, outside the backing allowlist, or in Windows
+convention) is a hard error for a vmdk hop as it is for a qcow2 one, so
+`info --chain` on such an overlay exits 1 with `error discovering backing
+chain` where it used to list the one image.
+
+`backing-filename-format` reports `vpc`, `vhdx` or `vmdk` to match the
+child, not the `qcow2` that field defaults to when no backing format is
 recorded. A differencing image records no backing-format field of its
-own, but SPEC(VHD) and SPEC(VHDX) both require a parent to be the same
-format as its child, so the format is known without one.
+own, but SPEC(VHD), SPEC(VHDX) and SPEC(VMDK) all require a parent to be
+the same format as its child, so the format is known without one; qemu's
+own vmdk driver fills the field in the same way.
+
+instar's human output for a reported parent carries the resolved path
+(`backing file: base.vmdk (actual path: /images/base.vmdk)`) and no
+`backing file format:` line, for all three of these formats. qemu-img
+prints a format line for a vmdk parent and prints nothing at all for a
+VHD or VHDX one, because its drivers for those formats do not expose the
+parent as a backing file. Reporting a parent instar can see is the
+deliberate choice described above; the rendering follows the VHD arm that
+established it rather than qemu-img.
 
 **A reported parent is not a resolved parent.** `info` on its own
 decodes a parent reference from the image's own header and prints what it

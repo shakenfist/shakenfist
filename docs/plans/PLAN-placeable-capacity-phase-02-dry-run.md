@@ -204,7 +204,7 @@ necessary.
 
 **`F9`. Phase 1's deferred bug had no live home.** Phase 1 recorded
 the `POST /instances` string-`cpus` 500 as belonging to
-`PLAN-api-input-validation`'s scope. That plan is `Complete` (9 of
+[PLAN-api-input-validation](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md)'s scope. That plan is `Complete` (9 of
 9) and never covered the site. Verified still broken on this tree:
 the handler passes the body value to `Instance.new()` untyped,
 `_capacity_claim()` returns it unchanged, and

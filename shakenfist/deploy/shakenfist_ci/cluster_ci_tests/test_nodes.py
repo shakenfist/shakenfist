@@ -471,23 +471,20 @@ class TestNodes(base.BaseNamespacedTestCase):
         # must be charged immediately, which /admin/resources exposes as
         # cpu_committed -- read from the scheduler_node_capacity counters
         # the placement drew down inside its admission transaction.
-        resources = self.system_client.get_cluster_resources()
-        candidates = [
-            n for n in self._hypervisor_nodes()
-            if resources['per_node'].get(n['uuid'], {}).get(
-                'cpu_available', 0) >= 2]
-        if not candidates:
+        disk = [{'size': 1, 'type': 'disk'}]
+
+        # Room for two of these is asked for rather than one, so that the
+        # committed figure read below has somewhere to rise to.
+        node = self._hypervisor_with_room(2, 1, 128, disk)
+        if node is None:
             self.skipTest('No hypervisor with two vCPUs of headroom')
-        node = max(
-            candidates,
-            key=lambda n: resources['per_node'][n['uuid']]['cpu_available'])
 
         # A one vCPU instance with an empty disk and no base image: nothing
         # is downloaded, so this costs the cluster almost nothing, and we
         # deliberately do not wait for it -- the whole point is to read the
         # cluster's view of the node before any domain exists.
         inst = self.create_instance(
-            'unbooted', 1, 128, None, [{'size': 1, 'type': 'disk'}],
+            'unbooted', 1, 128, None, disk,
             None, None, force_placement=node['name'])
         self.addDetail('instance', content.text_content(json.dumps(
             inst, indent=4, sort_keys=True)))
@@ -693,26 +690,21 @@ class TestNodes(base.BaseNamespacedTestCase):
         # price of a test siblings cannot fail; the decision to publish on
         # a domain-set change is pinned deterministically by the
         # _should_publish_metrics unit tests in test_daemon_resources.py.
-        resources = self.system_client.get_cluster_resources()
-        candidates = [
-            n for n in self._hypervisor_nodes()
-            if resources['per_node'].get(n['uuid'], {}).get(
-                'cpu_available', 0) >= 1]
-        if not candidates:
-            self.skipTest('No hypervisor with a vCPU of headroom')
+        disk = [{'size': 1, 'type': 'disk'}]
+
         # Any node with room would do now that siblings on it cannot fail
         # the assertion; the emptiest is kept so that the create below is
         # the least likely to be refused.
-        node = max(
-            candidates,
-            key=lambda n: resources['per_node'][n['uuid']]['cpu_available'])
+        node = self._hypervisor_with_room(1, 1, 128, disk)
+        if node is None:
+            self.skipTest('No hypervisor with a vCPU of headroom')
 
         # The instance is pinned so the node this test watches is known
         # in advance -- the pin is the assertion's subject (which node's
         # measurement to read), not a workaround for capacity.
         cpus = 1
         inst = self.create_instance(
-            'metrics-drop', cpus, 128, None, [{'size': 1, 'type': 'disk'}],
+            'metrics-drop', cpus, 128, None, disk,
             None, None, force_placement=node['name'])
         self.addCleanup(self._safe_delete_instance, inst['uuid'])
         self.addDetail('instance', content.text_content(json.dumps(
@@ -945,19 +937,13 @@ class TestNodes(base.BaseNamespacedTestCase):
         resources = self.system_client.get_cluster_resources()
         self.addDetail('resources before', content.text_content(json.dumps(
             resources, indent=4, sort_keys=True)))
-        candidates = [
-            n for n in hypervisors
-            if resources['per_node'].get(n['uuid'], {}).get(
-                'cpu_available', 0) >= 2
-            and resources['per_node'][n['uuid']].get(
-                'ram_available', 0) >= 2 * ACCOUNTING_INSTANCE_MEMORY_MB]
-        if not candidates:
+        disk = [{'size': 1, 'type': 'disk'}]
+        node = self._hypervisor_with_room(
+            2, 1, ACCOUNTING_INSTANCE_MEMORY_MB, disk)
+        if node is None:
             self.skipTest(
                 'No hypervisor with room for two %d MB instances'
                 % ACCOUNTING_INSTANCE_MEMORY_MB)
-        node = max(
-            candidates,
-            key=lambda n: resources['per_node'][n['uuid']]['cpu_available'])
 
         # Two one vCPU instances with an empty disk and no base image:
         # nothing is downloaded, so this costs the cluster almost
@@ -968,13 +954,11 @@ class TestNodes(base.BaseNamespacedTestCase):
         # anything is compared.
         kept = self.create_instance(
             'accounting-kept', 1, ACCOUNTING_INSTANCE_MEMORY_MB, None,
-            [{'size': 1, 'type': 'disk'}], None, None,
-            force_placement=node['name'])
+            disk, None, None, force_placement=node['name'])
         self.addCleanup(self._safe_delete_instance, kept['uuid'])
         churned = self.create_instance(
             'accounting-churned', 1, ACCOUNTING_INSTANCE_MEMORY_MB, None,
-            [{'size': 1, 'type': 'disk'}], None, None,
-            force_placement=node['name'])
+            disk, None, None, force_placement=node['name'])
         self.addCleanup(self._safe_delete_instance, churned['uuid'])
         for inst in (kept, churned):
             self.addDetail('instance %s' % inst['name'], content.text_content(

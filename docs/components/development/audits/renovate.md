@@ -502,7 +502,9 @@ string and does not look at what the preset carries. That holds only
 while the preset keeps its promises, so the tests load the real
 `renovate-fleet.json` and assert that it enables the `pre-commit`
 manager, extends the preset that reads version comments, and carries
-the `shellcheck-py/shellcheck-py` versioning rule. Each assertion uses
+the `shellcheck-py/shellcheck-py` versioning rule, whose scope as well
+as its existence is held: the test asserts its exact key set, so a
+`matchManagers` or `enabled` added to it fails. Each assertion uses
 a predicate that reads the parsed configuration and knows nothing
 about the preset's name, so the preset passes on its contents rather
 than on a string. A commit that removed one of the three from the

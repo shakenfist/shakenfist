@@ -219,6 +219,7 @@ nav:
                 - "Comment discipline": components/development/plans/PLAN-comment-discipline.md
                 - "Consistency audits v2": components/development/plans/PLAN-consistency-audits-v2.md
                 - "Contributor review posture": components/development/plans/PLAN-contributor-review-posture.md
+                - "Every managed repository carries a pre-push audit runbook": components/development/plans/PLAN-push-audit-everywhere.md
                 - "External audit targets": components/development/plans/PLAN-external-audit-targets.md
                 - "Fork guards across the audited fleet": components/development/plans/PLAN-fork-guards.md
                 - "Metric naming: a contract, and a criterion that enforces it": components/development/plans/PLAN-metric-naming.md
@@ -272,6 +273,7 @@ nav:
             - "Security audits": components/instar/security-audits.md
             - "How platforms use qemu-img": components/instar/platform-usage.md
             - "Technology primer": components/instar/technology-primer.md
+            - "Reading guide": components/instar/reading-guide.md
             - "Development": components/instar/development.md
             - "Testing": components/instar/testing.md
             - "Guest and VMM architecture": components/instar/guest-architecture.md
@@ -281,6 +283,7 @@ nav:
                 - "Introduction to the commentary": components/instar/commentary/index.md
                 - "Reading order": components/instar/commentary/reading-order.md
                 - "Architectural decisions": components/instar/commentary/architectural-decisions.md
+                - "How the design was reached": components/instar/commentary/prototypes.md
             - "Crates":
                 - "guest-protocol": components/instar/crates/guest-protocol.md
                 - "fetch-protocol": components/instar/crates/fetch-protocol.md
@@ -303,6 +306,8 @@ nav:
                 - "Cutting the merge queue's critical path": components/instar/plans/PLAN-543-merge-queue-path.md
                 - "Backing-path resolution oracle": components/instar/plans/PLAN-611-backing-path-oracle.md
                 - "One subcluster classification for qcow2": components/instar/plans/PLAN-654-subcluster-classification.md
+                - "Splitting the VMM's main.rs": components/instar/plans/PLAN-vmm-main-split.md
+                - "Splitting the largest test modules": components/instar/plans/PLAN-test-module-split.md
             - "qcow2 format":
                 - "Format specification": components/instar/qcow2/qcow2-format.md
                 - "L1 and L2 tables": components/instar/qcow2/qcow2-l1l2-tables.md
@@ -432,39 +437,20 @@ nav:
             - "Command Reference": components/occystrap/command-reference.md
             - "Development": components/occystrap/development.md
             - "Docker Tarball Format Reference": components/occystrap/docker-tarball-formats.md
+            - "Extending occystrap": components/occystrap/extending.md
             - "Implementation internals": components/occystrap/internals.md
             - "Installation": components/occystrap/installation.md
             - "Performance Tuning": components/occystrap/performance.md
             - "Pipeline Architecture": components/occystrap/pipeline.md
+            - "Reading guide": components/occystrap/reading-guide.md
             - "Tar Format Selection": components/occystrap/tar-format-selection.md
             - "Use Cases": components/occystrap/use-cases.md
             - Plans:
                 - "LLM planning documents": components/occystrap/plans/index.md
-                - "A more structured and less verbose approach to logging": components/occystrap/plans/PLAN-structured-logging.md
-                - "Implementing `info` and `check` subcommands for occystrap": components/occystrap/plans/PLAN-info-check.md
-                - "Make the speed: occystrap performance overhaul": components/occystrap/plans/PLAN-make-the-speed.md
                 - "Occystrap Compatibility Enhancement Plan": components/occystrap/plans/PLAN-compatibility.md
-                - "Phase 1: Quay.io API client": components/occystrap/plans/PLAN-quay-label-search-phase-01-api-client.md
-                - "Phase 1: Replace requests with httpx": components/occystrap/plans/PLAN-make-the-speed-phase-01-httpx.md
                 - "Phase 1: Upstream freshness checking and layer cache proxy tests": components/occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness.md
-                - "Phase 1: Verification framework and DirWriter verifier": components/occystrap/plans/PLAN-post-write-verification-phase-01-framework.md
-                - "Phase 2: Parallel Quay API resolution": components/occystrap/plans/PLAN-make-the-speed-phase-02-parallel-resolution.md
                 - "Phase 2: Pull-through functional tests": components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests.md
-                - "Phase 2: quay:// URI parsing and multi-image resolution": components/occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input.md
-                - "Phase 2: TarWriter and DockerWriter verifiers": components/occystrap/plans/PLAN-post-write-verification-phase-02-tar-docker.md
-                - "Phase 3: Concurrent multi-image processing": components/occystrap/plans/PLAN-make-the-speed-phase-03-multi-image-concurrency.md
-                - "Phase 3: info and process multi-image support": components/occystrap/plans/PLAN-quay-label-search-phase-03-commands.md
                 - "Phase 3: Push audit": components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit.md
-                - "Phase 3: RegistryWriter verifier": components/occystrap/plans/PLAN-post-write-verification-phase-03-registry.md
-                - "Phase 4: Documentation and functional tests": components/occystrap/plans/PLAN-post-write-verification-phase-04-docs-tests.md
-                - "Phase 4: Functional tests and documentation": components/occystrap/plans/PLAN-quay-label-search-phase-04-tests-docs.md
-                - "Phase 4: Parallel and async output I/O": components/occystrap/plans/PLAN-make-the-speed-phase-04-parallel-output-io.md
-                - "Phase 5: Benchmarking and tuning": components/occystrap/plans/PLAN-make-the-speed-phase-05-benchmarking.md
-                - "Phase 5: Filter by tag age (`since` parameter)": components/occystrap/plans/PLAN-quay-label-search-phase-05-since-filter.md
-                - "Plan: Refactor Developer Automation Workflows to Shared Actions": components/occystrap/plans/PLAN-workflow-refactor.md
-                - "Post-write verification for output integrity": components/occystrap/plans/PLAN-post-write-verification.md
-                - "Quay.io tag-based bulk image discovery and download": components/occystrap/plans/PLAN-quay-label-search.md
-                - "Registry Proxy Mode (dockerpush as persistent registry)": components/occystrap/plans/PLAN-registry-proxy.md
                 - "Registry Proxy: Future Work and Known Issues": components/occystrap/plans/PLAN-registry-proxy-future.md
                 - "Static Registry Output Plan": components/occystrap/plans/PLAN-static-registry.md
         - Ryll:

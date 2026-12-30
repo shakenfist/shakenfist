@@ -283,7 +283,7 @@ It does **not** extend the tuple format. That format is validated at
 import time and a malformed declaration stops `sf-api` from starting
 (`CLAUDE.md`, "Parameter declarations are enforced"); changing its
 arity touches every endpoint in the API and is a plan of its own, most
-naturally a phase of `PLAN-api-input-validation`. An issue is filed
+naturally a phase of [PLAN-api-input-validation](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md). An issue is filed
 against that plan instead.
 
 This is the decision a reviewer is most likely to argue with, because
@@ -294,8 +294,8 @@ import-time-fatal change to every endpoint's declaration, made as a
 side quest inside a phase about capacity refusals, and that is a worse
 trade than one prose sentence and a filed issue.
 
-Note for the implementer: `PLAN-api-input-validation`'s D4
-(`PLAN-api-input-validation-phase-00-decisions.md:221-233`) decided to
+Note for the implementer: [PLAN-api-input-validation](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md)'s D4
+([PLAN-api-input-validation-phase-00-decisions.md](https://github.com/shakenfist/shakenfist/blob/9a4e401c2095789057319ef3437b11778ce9bcab/docs/plans/PLAN-api-input-validation-phase-00-decisions.md), lines 221-233) decided to
 keep the `{'error': ..., 'status': ...}` shape and add "no structured
 field-keyed body". That decision is about *validation* failures and
 about keying a body by request field; it does not forbid a status-
@@ -406,7 +406,7 @@ denials must be split out of the transient set at that point.
 
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
-| 4a | medium | sonnet | none | The server-side helper, per D28 and D31. In `shakenfist/external_api/base.py`, add `TRANSIENT_RETRY_AFTER_SECONDS = 15` with a comment citing `BaseClusterOperation.defer()`'s 15.0 default (`shakenfist/operations/baseoperation.py:674-678`) and phase 3's measured 5.3-5.6 s drop, and a `transient_capacity_error(message, stage)` helper. It calls `sf_api.error(507, message, suppress_traceback=True)` -- note `sf_api` is `shakenfist_utilities.api`, a third-party package pinned at `pyproject.toml:38`, so do not try to edit it -- then sets `Retry-After` on the returned `flask.Response` and replaces its data with `json.dumps({'error': message, 'status': 507, 'stage': stage, 'transient': True})`. Docstring records D28's reasoning and cross-references `PLAN-api-input-validation`'s D4 per D32. Unit test asserts the *whole* decoded body and the header, so a `shakenfist-utilities` upgrade that changes the body shape fails here. No callers wired yet. Commit subject: `Add a 507 which says it is transient.` (D35 later renamed this helper `capacity_error()` and made `transient` depend on the stage.) |
+| 4a | medium | sonnet | none | The server-side helper, per D28 and D31. In `shakenfist/external_api/base.py`, add `TRANSIENT_RETRY_AFTER_SECONDS = 15` with a comment citing `BaseClusterOperation.defer()`'s 15.0 default (`shakenfist/operations/baseoperation.py:674-678`) and phase 3's measured 5.3-5.6 s drop, and a `transient_capacity_error(message, stage)` helper. It calls `sf_api.error(507, message, suppress_traceback=True)` -- note `sf_api` is `shakenfist_utilities.api`, a third-party package pinned at `pyproject.toml:38`, so do not try to edit it -- then sets `Retry-After` on the returned `flask.Response` and replaces its data with `json.dumps({'error': message, 'status': 507, 'stage': stage, 'transient': True})`. Docstring records D28's reasoning and cross-references [PLAN-api-input-validation](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md)'s D4 per D32. Unit test asserts the *whole* decoded body and the header, so a `shakenfist-utilities` upgrade that changes the body shape fails here. No callers wired yet. Commit subject: `Add a 507 which says it is transient.` (D35 later renamed this helper `capacity_error()` and made `transient` depend on the stage.) |
 | 4b | medium | opus | none | The stage, per D30. Give `SchedulerException` in `shakenfist/exceptions.py` a `stage` attribute (default `''`), set it at the two raise sites: `Scheduler._log_and_raise_on_error()` (`shakenfist/scheduler.py:525-558`, where `stage` is already a local) and `shakenfist/operations/node_inst_netdesc_op.py:281`. Do not change any message text -- `assertRefusedAtStage()` and its four callers in `cluster_ci_tests/test_saturation.py` depend on the current wording, and this phase changes the body, not the prose. `AffinityConstraintUnsatisfiable` is a *subclass* of `LowResourceException` (`exceptions.py:101`) and inherits the attribute; that is fine and must not change the ordering of the except clauses at `external_api/instance.py:927-937`. Unit tests assert the attribute survives the raise for each filter stage name. Commit subject: `Carry the scheduler stage on the exception.` |
 | 4c | medium | sonnet | none | Wire both scheduling branches, per D29. In `shakenfist/external_api/instance.py`, replace `sf_api.error(507, str(e), suppress_traceback=True)` at `:944` with the 4a helper passing `getattr(e, 'stage', '') or 'unknown'`, and the `sf_api.error(507, ...)` at `:1017` passing the constant `'capacity_guard'`. Leave the `CongestedNetwork` 507s at `:428` and `:451` alone, the `409` at `:937` alone, and the `404` alone. Then update the `507` response declaration at `:574`: description names the `Retry-After` header and the `stage`/`transient` fields, and the third tuple element becomes a real sample body. Do not change the tuple arity (D32). Run `tox -epy3 -- shakenfist.tests.external_api` and confirm `test_openapi_spec.py` still passes. Commit subject: `Say that a capacity refusal is transient.` |
 | 4d | medium | sonnet | none | Client headers, in the `client-python` repository (`/srv/kasm_profiles/mikal/vscode/src/shakenfist/client-python`), on its own branch and PR. Add `headers=None` as a keyword argument to `APIException.__init__` (`shakenfist_client/apiclient.py:64-70`), storing `self.headers = headers or {}`. It must be keyword-with-default: the five positional arguments are constructed at three sites (`apiclient.py:385-387`, `:393-394`, `:408`) and by downstream callers. Pass `r.headers` at the two `_actual_request_url` raise sites; `_authenticate()`'s raise may pass it too. Unit test constructs the exception both ways and asserts the old five-positional form still works. Commit subject: `Carry response headers on APIException.` |
@@ -537,7 +537,7 @@ Falsifiable, in order:
     therefore matches; read the sentence rather than the grep.
 14. An issue exists for the OpenAPI response-declaration format's
     inability to express a response header (D32), referenced from this
-    file and from `PLAN-api-input-validation.md`'s Future work. Filed
+    file and from [PLAN-api-input-validation.md](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md)'s Future work. Filed
     as [#4240](https://github.com/shakenfist/shakenfist/issues/4240).
 15. `python3 tools/check-plan-status.py` reports agreement.
 16. `docs/operator_guide/capacity_refusals.md` says which stages are
@@ -576,7 +576,7 @@ Falsifiable, in order:
   namespace quota refusal that no wait clears.
 - **A header-capable OpenAPI response declaration** (D32), filed as
   [#4240](https://github.com/shakenfist/shakenfist/issues/4240)
-  against `PLAN-api-input-validation`.
+  against [PLAN-api-input-validation](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md).
 - **Name the client release in `assertRefusedAtStage()`'s header
   guard.** 4f could not name one: `client-python` has no version
   assigned to the release which will carry `APIException.headers`

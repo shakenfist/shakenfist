@@ -419,12 +419,14 @@ the generated specification itself in CI. Full reference in
 `docs/developer_guide/writing_an_endpoint.md`.
 
 **A published numeric bound is backed by a refusal, not a clamp.** The
-compiled-schema validation layer is warn-only, so the handler guard is
-the only thing that makes a declared `minimum` or `maximum` true of the
-server. Two precedents exist and only one of them is the pattern to
-copy: the events `limit` parameter publishes a range and is clamped
-inside the accessor, where a value outside the range still has a
-defensible target, while `_timing_seconds()` in
+compiled-schema validation layer enforces a declared `minimum` or
+`maximum` by default, but `API_VALIDATION_MODE=warn` and `off` are the
+operator's rollback and a schema check rolls back with them, so a
+handler guard is still the only thing that makes the bound true of the
+server in every mode. Two precedents exist and only one of them is
+the pattern to copy: the events `limit` parameter publishes a range
+and is clamped inside the accessor, where a value outside the range
+still has a defensible target, while `_timing_seconds()` in
 `shakenfist/external_api/base.py` answers 400. Prefer the refusal
 wherever quietly substituting a different value changes what the caller
 asked for -- a duration is the clear case, because the nearest legal
@@ -743,11 +745,12 @@ directory behind for any of them.
   decorator
 - `check-api-parameter-locations` - Every `swagger_helper()` parameter is
   declared at the location it actually arrives at
-- `source-size-ratchet` - No source file over 1,500 lines grows, and no
-  new file crosses that line, unless the same change edits
-  `tools/source-size-baseline`. The same hook ratchets comment blocks
-  over fifteen lines against `tools/comment-block-baseline`, with
-  exclusions in `tools/comment-block-exclude`.
+- `source-size-ratchet` - No source file over 1,500 lines grows more
+  than 5% past its baseline entry, and no new file crosses that line,
+  unless the same change edits `tools/source-size-baseline`. The same
+  hook ratchets comment blocks over fifteen lines, with no headroom,
+  against `tools/comment-block-baseline`, with exclusions in
+  `tools/comment-block-exclude`.
   `tools/source-size-ratchet.py` is a byte-for-byte copy of the
   template in `shakenfist/development`, so fix it there and re-sync
   rather than editing this copy. The

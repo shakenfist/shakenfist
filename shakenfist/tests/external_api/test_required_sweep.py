@@ -6,9 +6,8 @@ Every parameter declared ``required=True`` outside a route segment was
 optional in fact -- the handler gives it a default, so Python has never
 raised for a single omission. Enforcing required-ness is therefore a
 contract change for all of them, so the declarations were corrected
-before enforcement was turned on rather than after. The resulting table
-is published in
-``docs/plans/PLAN-api-input-validation-phase-06-required.md``.
+before enforcement was turned on rather than after. ``SWEEP`` below is
+the resulting table.
 
 That correction needs to know, per declaration, what the server does
 today when the parameter is not supplied. This file asks by sending
@@ -488,11 +487,10 @@ RECIPES = {
 # The answer. One entry per declaration the census finds, mapping to
 # ``(status, recorded_exception, verdict)``.
 #
-# This is the table published under *Sweep results* in
-# docs/plans/PLAN-api-input-validation-phase-06-required.md, and steps
-# 2 and 3 act on it. It is pinned here rather than merely printed so
-# that a handler which starts answering an omission differently fails a
-# test instead of silently invalidating the plan's evidence.
+# This is the audit's published verdict for every declaration. It is
+# pinned here rather than merely printed so that a handler which starts
+# answering an omission differently fails a test instead of silently
+# invalidating the evidence the corrections were made on.
 #
 # No row here records an unfixed defect, and none needs a "known bug"
 # label. Step 1 measured seven ``faults``, two of which were bugs
@@ -1132,8 +1130,7 @@ class RequiredSweepTestCase(SweepFixtureTestCase):
 
         self.assertEqual(
             [], mismatches,
-            'the sweep no longer agrees with the table published in '
-            'docs/plans/PLAN-api-input-validation-phase-06-required.md:\n'
+            'the sweep no longer agrees with the SWEEP table above:\n'
             + '\n'.join(mismatches))
         self.assertEqual(
             set(SWEEP), set(actual),

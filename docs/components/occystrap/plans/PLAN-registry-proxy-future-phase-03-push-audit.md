@@ -2,7 +2,7 @@
 
 The last phase of
 [PLAN-registry-proxy-future.md](/components/occystrap/plans/PLAN-registry-proxy-future/). It runs
-this repository's [PUSH-AUDIT.md](/components/occystrap/PUSH-AUDIT/) over the
+this repository's [PUSH-AUDIT.md](https://github.com/shakenfist/occystrap/blob/develop/PUSH-AUDIT.md) over the
 accumulated work of phases 1 and 2, and closes the plan out.
 
 ## Planning effort

@@ -1,8 +1,11 @@
-"""The format of key secrets the cluster generates for itself."""
+"""The secrets the cluster generates for itself, in both shapes."""
 
 import os
+import random
 import re
 import tomllib
+
+from shakenfist_utilities import random as sf_random
 
 from shakenfist.tests import base
 from shakenfist.util import credentials
@@ -57,6 +60,67 @@ class FormatTestCase(base.ShakenFistTestCase):
         for value in (None, 42, b'sfk_bytes', ['sfk_']):
             self.assertFalse(credentials.has_prefix(value))
             self.assertFalse(credentials.looks_valid(value))
+
+
+class InternalSecretTestCase(base.ShakenFistTestCase):
+    """The secrets the cluster mints for its own machinery.
+
+    A blob transfer token and a namespace key nonce are bearer
+    credentials with no operator anywhere near them, so they have no
+    prefix and no checksum. What they must have is a generator the
+    reader of some other output of the same stream cannot follow.
+    """
+
+    def test_generated_secrets_are_the_declared_shape(self):
+        secret = credentials.generate_internal_secret()
+        self.assertEqual(credentials.INTERNAL_SECRET_LENGTH, len(secret))
+        self.assertTrue(all(c in credentials.ALPHABET for c in secret))
+
+    def test_a_length_can_be_asked_for(self):
+        self.assertEqual(40, len(credentials.generate_internal_secret(40)))
+
+    def test_they_do_not_claim_the_key_secret_prefix(self):
+        # The prefix is a reservation on key secrets and the one thing
+        # /auth may reject on shape alone, so an internal secret which
+        # carried it would be a lookalike for the credential the early
+        # rejection is about.
+        for _ in range(100):
+            self.assertFalse(
+                credentials.has_prefix(
+                    credentials.generate_internal_secret()))
+
+    def test_they_fit_the_transfer_token_column(self):
+        # BlobTransfer.token is max_length=64, and the transfers daemon
+        # reads the handshake with a single recv(64).
+        self.assertLessEqual(credentials.INTERNAL_SECRET_LENGTH, 64)
+
+    def test_secrets_are_unique(self):
+        self.assertEqual(
+            100, len({credentials.generate_internal_secret()
+                      for _ in range(100)}))
+
+    def test_a_seeded_global_random_stream_does_not_predict_one(self):
+        """The defect itself, as a test.
+
+        random_id() draws on the `random` module's global Mersenne
+        Twister, so seeding it reproduces every subsequent draw --
+        which is what made a token minted that way predictable to a
+        reader of the published transfer name beside it (issue 5413).
+        Seeding proves the generator here is a different stream
+        entirely, which no assertion about uniqueness alone can.
+        """
+        random.seed(5413)
+        first = [credentials.generate_internal_secret() for _ in range(5)]
+        reproducible = sf_random.random_id()
+
+        random.seed(5413)
+        second = [credentials.generate_internal_secret() for _ in range(5)]
+
+        self.assertEqual(reproducible, sf_random.random_id(),
+                         'The seed did not reproduce random_id(), so this '
+                         'test is not comparing against the stream it '
+                         'claims to.')
+        self.assertNotEqual(first, second)
 
 
 class ScannerAgreementTestCase(base.ShakenFistTestCase):

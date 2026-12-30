@@ -204,7 +204,8 @@ Both were answered with the paragraph open, in phase 1.
    Networks conclusion is replaced by a link to it, what is left divides
    cleanly into the rule and who carries it out, which is the split item 3
    asked for. Done in the same commit as items 1 and 6.
-2. ~~Item 4 may belong to `PLAN-api-input-validation.md`'s error-contract
+2. ~~Item 4 may belong to
+   [PLAN-api-input-validation.md](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md)'s error-contract
    work rather than here.~~ **It belongs here.** That plan is Complete, 9
    of 9, and never touched `docs/developer_guide/api_reference/` at all:
    its error contract is about parameter validation, where a malformed

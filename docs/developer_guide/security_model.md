@@ -33,6 +33,24 @@ up in [coding_rules.md](coding_rules.md).
   [`authentication.md`](authentication.md), which also explains why
   assertions about secrets must compare `.get_secret_value()`: both
   obvious alternatives make a leak guard pass while checking nothing
+- Every secret the cluster mints for itself comes from
+  `shakenfist.util.credentials`, and so from the operating system's
+  CSPRNG: `generate()` for a key secret, `generate_internal_secret()`
+  for the machinery's own credentials — the blob transfer token and the
+  namespace key nonce. Nothing a holder can present as proof is drawn
+  from `random_id()`, whose stream is predictable to a reader of enough
+  of its other draws, and that is a tree-wide guard rather than a
+  convention (see [`coding_rules.md`](coding_rules.md#a-credential-is-minted-from-the-csprng))
+- The blob transfer socket is a mesh service, and the mesh is trusted.
+  A transfer server binds `NODE_MESH_IP` on an ephemeral port, refuses a
+  connection from any address but the requesting node's and then checks
+  the bearer token, so reaching it at all means being on the mesh with
+  the ability to spoof or occupy a node's mesh address. That is the same
+  posture the `sf-database` tier is deployed under (see the [database
+  operator guide](../operator_guide/database.md)), and the token is a
+  second factor on a private network rather than the only thing between
+  a stranger and a blob. It is still a credential, which is why it is
+  minted and handled as one
 - Some cached static values are secret-bearing and are not `SecretStr`: an
   `instance`'s `ssh_key` and `user_data`, which the API publishes to the
   owning namespace and cloud-init user data routinely fills with
@@ -260,6 +278,27 @@ filter pins it to `TYPE_SNAPSHOT` — but it resolves by ownership anyway, so
 the next artifact type minted against an instance URL does not have to
 rediscover the rule. When looking for write paths, grep for the sink
 (`add_index`) rather than for callers of the resolver.
+
+## Namespace names are validated on create only
+
+`NAMESPACE_NAME_PATTERN` (`shakenfist/external_api/auth.py`, issue
+#4250) is published in the OpenAPI specification and re-checked by a
+handler guard, so it holds at every `API_VALIDATION_MODE`. It exists
+because the name is rendered verbatim into dnsmasq's configuration
+(`dhcp.tmpl` under `shakenfist/deploy/collection/roles/network/files/`),
+where a newline injects directives. The guard is create-time only:
+the template does not escape the name at render time, and a namespace
+created before the guard landed was neither migrated nor re-checked on
+use. A deployment which already has a namespace whose name contains a
+newline or other dnsmasq-significant character keeps the injection
+until that namespace is deleted. Closing this properly means escaping
+or re-validating at render time, not widening the create guard. Issue
+#4250 is closed; the residual gap is tracked in #5481.
+
+Related: `shakenfist/deploy/apivalidationrollbacktests.py` exercises the
+`warn` rollback against a real cluster from the node-lifecycle job,
+but not `off`, so `off` mode has no functional coverage (#4253 is closed; the gap is
+tracked in #5481).
 
 ## Trusts do not outlive the namespace they name
 

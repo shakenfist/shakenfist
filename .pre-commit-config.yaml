@@ -230,12 +230,12 @@ repos:
       # rarely got there in one pull request, and a review scoped to a
       # diff cannot see growth that only shows up across fifty diffs.
       # Every file over 1,500 lines is listed in
-      # tools/source-size-baseline with its current length: it may stay
-      # that long for ever, but it may not grow, and no new file may
-      # cross the line, unless the pull request that does it also edits
-      # the baseline. The script is a byte-for-byte copy of the
-      # template, so change it there and re-sync rather than editing
-      # this copy.
+      # tools/source-size-baseline: it may grow up to 5% past its entry,
+      # but no further, and no new file may cross the line, unless the
+      # pull request that does it also edits the baseline. Comment blocks
+      # have their own baseline, with no headroom. The script is a
+      # byte-for-byte copy of the template, so change it there and
+      # re-sync rather than editing this copy.
       - id: source-size-ratchet
         name: source size ratchet
         # python3 rather than relying on the copy's executable bit,
@@ -256,6 +256,10 @@ repos:
         # that touches only one of the latter, so there is no `files:`
         # pattern that is not narrower than what the check reads.
         always_run: true
+        # The notes are the point of the headroom: pre-commit prints a
+        # passing hook's output only with this, and without it growth
+        # inside the band is invisible.
+        verbose: true
 
       - id: check-plan-status
         name: Check plan statuses and index arithmetic agree

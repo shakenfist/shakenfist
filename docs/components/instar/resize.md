@@ -109,6 +109,14 @@ beyond the new EOF.
 | vpc    | ✓    | reject         | off, falloc, full                | dynamic + fixed grow               |
 | vhdx   | ✓    | reject         | off, falloc, full                | dynamic only; two-header dance     |
 
+A VMDK grow records the size asked for, rounded up to a whole 512-byte
+sector and no further, in both the header and the descriptor's extent
+line. Until issue #904 it rounded on to the next grain, so a grow to a
+size that is not a whole grain declared more address space than was
+requested; the grain directory is still sized to cover whole grains,
+because a final grain that is only partly addressed still needs its
+entry.
+
 For raw and qcow2, the post-resize `qemu-img info --output=json`
 matches `qemu-img resize` byte-for-byte across every shipped
 qemu-img version (verified by the cross-version baseline matrix in
@@ -360,6 +368,12 @@ compat=0.10` is the way to get a v2 image out of instar today.
 ## Known divergences from `qemu-img resize`
 
 This section records the measured parity findings and migration notes alongside the divergences.
+
+- **A DMG is refused**, grow and shrink alike, with `resize: format Dmg is
+  not supported for in-place resize`, and the file is left byte-identical.
+  The koly trailer must be the final 512 bytes, so a rewrite used to move
+  it and destroy the image. This is parity: `qemu-img resize` refuses a
+  `.dmg` too. See [quirks/detection.md#dmg-in-the-in-place-ops-refused-on-content-1001](/components/instar/quirks/detection/#dmg-in-the-in-place-ops-refused-on-content-1001).
 
 - **A qcow2 encrypted other than with LUKS is refused**, grow and
  shrink alike, with `refusing to resize a qcow2 encrypted other than
@@ -620,6 +634,34 @@ only the refcount blocks containing those clusters; tracked as
 Raw / vmdk / vpc / vhdx grow and shrink have no analogous
 metadata-staging step and are bounded only by filesystem
 capacity.
+
+### A qcow2 whose L1 table is larger than its virtual size needs is refused
+
+An `l1_size` may describe more entries than the virtual size
+requires. qemu bounds the field only by its absolute
+`QCOW_MAX_L1_SIZE` and refuses a table that is too *small*, never one
+that is too large, so such an image is valid: a 512 MiB + 32 KiB image
+at 512-byte clusters carries 16385 L1 entries, and re-declaring its
+`size` as 1 MiB leaves a refcount-consistent image that
+`qemu-img check` 10.0.13 passes with no errors. `qemu-img resize` then
+grows it to 512 MiB, keeps the 16385-entry table and still reports no
+errors.
+
+instar refuses it. The grow planner sizes the rebuilt L1 region for
+the *target* table, so when the refcount tables grow and the L1 does
+not — the one flavour that copies the old table into a region sized for
+the new one — the staged table can have more entries than the rebuilt
+header declares. The planner refuses on the entry count, with a header
+mismatch, rather than copying past the region or dropping the extra
+entries. Supporting the image instead would
+mean sizing that region from whichever table is larger and refcounting
+the result, which is why it is a refusal and not a carry.
+
+The operator sees "the image's metadata is internally inconsistent or
+changed between the host's pre-probe and the guest's read ... retry the
+operation, or run `instar check` if the image may be corrupt". For this
+image neither helps: it is consistent, so a retry refuses again and
+`instar check` reports nothing.
 
 ## Future work
 

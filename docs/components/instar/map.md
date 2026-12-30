@@ -296,6 +296,15 @@ The divergences from `qemu-img map` are below (with the parity findings measured
 and future-work pointer. The canonical list of integration-test cases
 skipped due to them is `KNOWN_MAP_DIVERGENCES` in `tests/test_map.py`.
 
+### DMG sources are refused
+
+A source whose final 512-byte window holds a koly trailer is refused
+host-side before the guest starts, with `map: DMG source images are not
+supported (use qemu-img map instead)`. `qemu-img map` also declines a DMG,
+so this is a divergent refusal in message only. Only a local path is
+probed; an `http(s)://` source still reaches the guest and is mapped as
+raw. See [quirks/detection.md#dmg-in-the-in-place-ops-refused-on-content-1001](/components/instar/quirks/detection/#dmg-in-the-in-place-ops-refused-on-content-1001).
+
 ### Raw source sparseness is not detected
 
 `qemu-img map` calls `lseek(SEEK_HOLE)` / `lseek(SEEK_DATA)`

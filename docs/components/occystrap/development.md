@@ -25,8 +25,9 @@ The hooks run:
 - `actionlint` - GitHub Actions workflow validation
 - `shellcheck` - Shell script linting
 - `source-size-ratchet` - Stops a source file that is already over
-  1,500 lines, or a run of comment lines over 15, from growing silently
-  (see below)
+  1,500 lines from growing more than 5% past its baseline entry, and a
+  run of comment lines over 15 from growing at all, without a reviewed
+  baseline edit (see below)
 - `check-log-levels` - Enforces max LOG.info() calls per file
 - `tox -eflake8` - Python code style checks
 - `tox -epy3` - Unit tests
@@ -40,20 +41,21 @@ pre-commit run --all-files
 ## Source size ratchet
 
 `tools/source-size-ratchet.py` lists every tracked source file longer
-than 1,500 lines in `tools/source-size-baseline`, with its current
-length, and fails when one of those files grows past its entry or when
-a new file crosses the threshold with no entry. It never asks for a
-file to be split: a listed file may stay exactly as long as it is for
-ever.
+than 1,500 lines in `tools/source-size-baseline`. An entry is a floor
+with 5% headroom (truncated) above it: growth inside that needs no edit
+and prints a note, while growth past it, or a new file crossing the
+threshold with no entry, fails. It never asks for a file to be split: a
+listed file may stay as long as it is for ever.
 
 The point is growth a review cannot see. A file that is too long rarely
 got there in one pull request; it grows a few dozen lines at a time,
 each change reasonable on its own, and no single diff is the one that
-made it large. The baseline turns that into a one-line diff a reviewer
-cannot scroll past.
+made it large. The baseline turns growth past the headroom into a
+one-line diff a reviewer cannot scroll past.
 
 So raising an entry is a deliberate hand edit, made in the pull request
-that grows the file, with the reason in the pull request description.
+that takes the file past its headroom, with the reason in the pull
+request description.
 Shrinking needs no edit by hand:
 
 ```
@@ -85,8 +87,7 @@ edit: `--update` lowers entries. `python3 -I tools/source-size-ratchet.py
 --report` lists the oversize blocks. Like the length half, `--init` is
 for adoption only. `tools/comment-block-exclude` holds the template
 copies whose oversize comments would otherwise need a baseline edit on
-every re-sync; `test-drift-fix.yml`, which is deliberately not identical
-to its template, is in the baseline instead.
+every re-sync.
 
 The hook gates commits made by somebody who has pre-commit installed.
 The `Source size ratchet` job in `python-unit-tests.yml` is what gates
@@ -96,6 +97,35 @@ the checkout on self-hosted runners, so a pull request from a fork
 reports no ratchet verdict and `Can enqueue: unit` counts the skipped
 job as passed; the ratchet is enforced on the push to `develop`
 instead.
+
+## Log level check
+
+`tools/check-log-levels.sh` fails any file under `occystrap/` with more
+than ten `LOG.info()` calls. The level policy it defends is in
+[AGENTS.md](https://github.com/shakenfist/occystrap/blob/develop/AGENTS.md#logging-conventions):
+INFO is milestones, and per-layer, per-request and per-blob detail is
+DEBUG.
+
+It counts call sites rather than judging levels, which is the only part
+of the policy a script can check. What it actually catches is verbosity
+creep -- a change that adds a dozen `info` calls without anyone asking
+whether they should have been `debug` -- rather than a single call at
+the wrong level, and the threshold is set for that: after the audit
+which set the policy, no file had more than seven.
+
+Three stricter options were considered and rejected when the check was
+written. `black` would have fixed the line wrapping the audit was also
+about, but it imposes a whole formatting style to get there. Asserting
+an exact log line count in the tests is too fragile to survive ordinary
+changes. A grep for a `with_fields()` call preceding each new log call
+would nudge towards structured context, but it cannot tell a function
+that needs fields from one that does not, and the level check already
+catches the regression that matters.
+
+Counting call sites does leave one hole: a single `LOG.info()` inside a
+per-layer loop passes the hook and still floods an ordinary run. Nothing
+measures how many lines a run actually emits
+([occystrap#260](https://github.com/shakenfist/occystrap/issues/260)).
 
 ## Running tests
 
@@ -129,7 +159,9 @@ downstream the pull-through tests point the proxy at.
 test to the upstream registry. Each such test needs its own tag, because
 the suite runs concurrently and two tests sharing a downstream `repo:tag`
 would see each other's cache state. Someone adding a pull-through test
-therefore adds a tag to the script, rather than reusing an existing one.
+therefore adds a tag in both `tools/push-pull-through-tags.sh` and
+`deploy/occystrap_ci/pull_through_tags.py`, rather than reusing an existing
+one; `deploy/occystrap_ci/tests/tools/test_pull_through_tags.py` asserts the two agree.
 
 The suite can be run on any machine with Docker, not just in CI:
 
@@ -187,24 +219,52 @@ markdown skips them, because nothing they run reads those files: a
 `Check paths` job in each workflow decides, and the lane's jobs skip on
 its output. A push to `develop` (and a merge queue entry, when the
 queue is enabled) always runs both in full. To test a documentation-only
-branch anyway, run the functional workflow by hand
-(`workflow_dispatch`, which the filter does not apply to) or comment
-`@shakenfist-bot please retest` on the pull request. The `Supply chain`
+branch anyway, run the functional workflow by hand, since the filter
+does not apply to `workflow_dispatch`:
+`gh workflow run functional-tests.yml --ref <branch>`. The `Supply chain`
 lane is deliberately not filtered.
+
+### Fork pull requests
+
+This repository's posture is **approval**: every run from an external
+contributor waits for a maintainer to release it, and that one gate
+stands in front of all of the jobs rather than a guard sitting inside
+each. The setting is GitHub's `fork-pr-contributor-approval`, set to
+`all_external_contributors`, which is a repository setting rather than
+something these workflow files can assert. `.github/fork-posture.json`
+declares it so that the fleet's `fork-guards` audit can read it, and
+points back at this section.
 
 Every lane that runs on a pull request checks out the pull request's own
 tree and runs scripts from it, so a pull request can change what CI
-executes -- `tools/gitleaks-scan.sh` and `tools/mermaid-lint.sh` as much
-as the test suite. That is contained by the runner rather than by the
-workflow: the `vm` label means an ephemeral virtual machine which is
-discarded after the job, and the `debian-13-docker` image the mermaid
-lane needs has its docker daemon inside that VM. Fork pull requests
-additionally need a maintainer to approve the run before any of it
-starts, which is a repository setting rather than something these files
-can assert. The mermaid lane also refuses a fork's pull request outright,
-as defence in depth, because its script runs on the VM outside the
-container it starts. A lane which needed more than that would have to run from
-the base branch's copy of the script instead.
+executes -- `tools/gitleaks-scan.sh` as much as the test suite. For the
+`vm` lanes that is contained by the runner rather than by the workflow:
+the `vm` label means an ephemeral virtual machine which is discarded after
+the job. The two jobs which run the pull request's own code on the
+persistent `[self-hosted, static]` pool, CodeQL's `analyze` and
+`source-size-ratchet`, have no such container, so their fork guard is
+what keeps a stranger's code off that pool. The `check_paths` jobs
+check the tree out there without running it. The
+`debian-13-docker` image the mermaid lane needs has its docker daemon
+inside that VM. For a fork's pull request the approval gate above
+stands in front of all of that. The mermaid lane also refuses a fork's
+pull request outright, as defence in depth: its checker comes from
+`shakenfist/actions` and runs on the VM outside the container it
+starts, and a fork can edit the workflow which calls it. A lane which
+needed more than that would have to run from the base branch's copy
+instead.
+
+What each job reachable from a `pull_request` event does with the
+checkout, job by job, is `.github/fork-exposure.json`; the
+`merge_group`-only aggregators `can-merge` and `can-merge-unit` are out
+of its scope. It is a declaration for a reader rather than a verdict:
+nothing checks an entry against its job, so a lane described wrongly and
+one described rightly look the same. The three values mean: `NO_CHECKOUT`,
+the job never checks out this repository; `READS_PR_CODE`, it checks the
+tree out, or reads files from it as data, but executes nothing the pull
+request supplies; `RUNS_PR_CODE`, it executes something from the pull
+request's tree. The fleet's `fork-guards` audit, which reads
+`fork-posture.json`, is the wider context.
 
 ## Supply chain checks
 
@@ -263,8 +323,11 @@ meaning.
 Mermaid fails at render time rather than at commit time, so a broken
 diagram commits cleanly and then shows an error box on the rendered
 page. The `Mermaid lint` workflow renders every tracked markdown file
-that contains a diagram and fails if any of them does not parse. To run
-it locally, with a docker daemon available:
+that contains a diagram and fails if any of them does not parse, using
+the shared `shakenfist/actions/mermaid-lint` action. To run the same
+checker locally you need a docker daemon and a clone of
+[shakenfist/actions](https://github.com/shakenfist/actions), either next
+to this repository or named by `SHAKENFIST_ACTIONS`:
 
 ```
 tools/mermaid-lint.sh              # every tracked markdown file
@@ -325,8 +388,8 @@ Pushing a `v*` tag triggers `release.yml`. Its jobs, in order:
 1. `ci-gate` checks that `python-unit-tests.yml` and
    `functional-tests.yml` both succeeded on the tagged commit, in their
    runs from the push to `develop` (or their merge queue runs, when the
-   queue is enabled). A run started by hand, as `pr-retest.yml` does
-   with `workflow_dispatch`, does not count. A failed push run can be
+   queue is enabled). A run started by hand with `workflow_dispatch`
+   does not count. A failed push run can be
    re-run with "Re-run jobs", and then `ci-gate` with it. With the
    queue enabled, a queue run that fails, flaky or not, ejects its
    entry, so the commit it built never reaches `develop` and
@@ -363,49 +426,130 @@ for one-time configuration steps.
 
 ## Developer automation
 
-This project supports automated CI helpers via PR comments. To use these
-commands, comment on a pull request with one of the following:
+Comment `@shakenfist-bot please re-review` on a pull request to request
+another automated code review. The command is only available to
+repository collaborators with write access, on pull requests from this
+repository rather than from a fork.
 
-- `@shakenfist-bot please retest` - Re-run the functional test suite
-- `@shakenfist-bot please attempt to fix` - Have Claude Code attempt to
-  fix unit test failures
-- `@shakenfist-bot please re-review` - Request another automated code review
+To run the tests again on a pull request whose checks failed, use
+"Rerun CI" on the fleet's CI dashboard, or "Re-run jobs" in the Actions
+tab. Otherwise -- the checks are green, or never ran -- start the suite
+by hand:
 
-These commands are only available to repository collaborators with write
-access, on pull requests from this repository rather than from a fork.
+```bash
+gh workflow run functional-tests.yml --ref <branch>
+```
 
-`please attempt to fix` runs `tox -epy3`, and only that. It lands on
-the shared `claude-code` runner pool, which has docker but no root, so
-the functional suite in `deploy/occystrap_ci/` -- which mounts overlays
-and drives runc against a local registry -- cannot run there at all. A
-functional failure needs a person, or `please retest` if it looked like
-a flake.
+## Human review tracking
 
-There used to be a `please address comments` command, which had Claude
-Code push fixes for the review's findings onto the branch. It is retired
-across the fleet: it held write access to the pull request branch for a
-feature nobody used, and applying a review is work for whoever wrote the
-change.
+Whole-file human review state records which files a person has
+actually read, as distinct from which ones a tool has checked. It is
+complementary to pull request review, which only ever sees a delta,
+and to the consistency audits, which only catch mechanical drift.
+The design, the attestation model and the adoption procedure are in
+shakenfist/development's
+[code-review-tracking](https://github.com/shakenfist/development/blob/main/docs/code-review-tracking.md);
+what follows is only what is specific to this repository.
+
+`tools/review-tracking.sh` is the by-hand wrapper. It finds a clone of
+shakenfist/development -- `$SHAKENFIST_DEVELOPMENT`, then a sibling
+`../development`, then `~/src/shakenfist/development` -- and passes its
+arguments through:
+
+```bash
+./tools/review-tracking.sh next            # pick an unreviewed file
+./tools/review-tracking.sh stamp           # record what was just read
+./tools/review-tracking.sh regen           # rebuild REVIEWS.md
+./tools/review-tracking.sh status          # coverage at HEAD
+./tools/review-tracking.sh scope-orphans   # files in neither list
+```
+
+`REVIEWS.md` is generated. Never edit it by hand: `stamp`, `prune` and
+`regen` all rewrite it from the marks in `.vscode/*.weaudit` and the
+stamped blob SHAs beside them, so a hand edit is discarded by the next
+run of any of the three -- silently, because what replaces it looks
+like a normal regeneration.
+
+`.vscode/review-scope.toml` is the exception, and the one file here
+that is a decision rather than a record: it says which files are
+subject to review, and every tracked file has to be either in scope or
+named by an `exclude` entry with a reason. Run `scope-orphans` after
+editing it.
+
+`.gitignore` ignores `.vscode/*` with exceptions for the review state,
+rather than ignoring `.vscode/` wholesale -- git cannot re-include a
+file whose parent directory is excluded, so the exceptions under a bare
+`.vscode/` would do nothing. Everything else weAudit writes there,
+including its per-session day log, stays ignored.
+
+### What review-only changes do to CI
+
+A review session's commit, and the daily `prune-reviews` run, change
+`REVIEWS.md` and the weAudit files and nothing else. Those paths are
+excluded from the `code` filter in `functional-tests.yml` and
+`python-unit-tests.yml` and from CodeQL's, so the functional suite,
+lint, the unit tests and the analysis all skip such a pull request;
+`Can enqueue` and `Can enqueue: unit` count the skips as passes, so the
+merge is not wedged. The source size ratchet skips them too, but on
+`check_paths`' second output, `non_review_changed`, because it measures
+the whole tree and a source file under `docs/` -- which the `code`
+filter drops -- does change its verdict.
+
+The supply-chain scanners deliberately do not skip. Review notes are
+prose, and prose is where a secret or a smuggled Unicode character
+would land, so gitleaks and the agent context lint read every change.
+
+On a push to `develop` -- which is what the prune run makes -- the two
+test workflows drop the same three paths at the trigger instead, so the
+lane never starts. Nothing required hangs on a push, and `release.yml`'s
+CI gate steps across a commit that changed nothing but those paths, so a
+tag landing on a prune commit still finds the CI run on its parent. That
+is why `docs/**` is dropped from the pull request filter but not from
+the push one: the gate does not step across a docs-only commit, so a tag
+on one would have nothing to count.
+
+`.vscode/review-scope.toml` is in no pull request filter but CodeQL's.
+It decides what is reviewed at all, so a pull request narrowing it gets
+lint, the tests and the automated reviewer like any other change.
+
+### The GitHub side
+
+`prune-reviews.yml` needs configuration that is not in the tree: a
+`review-marks` environment whose deployment-branch policy is what keeps
+the push credential unreadable from any other branch, and -- because
+this repository's `develop` ruleset requires a pull request -- the
+`shakenfist-review-marks` App, its key in that environment, and a
+bypass for it on the ruleset. Without them the workflow mints nothing,
+pushes with `GITHUB_TOKEN`, and the ruleset refuses the push; the
+failed run is the only signal. The commands are in
+[code-review-tracking](https://github.com/shakenfist/development/blob/main/docs/code-review-tracking.md#adopting-a-repository).
 
 ## Workflows taken from the fleet templates
 
-Seven files here are byte-identical copies of templates in
+`SECURITY.md` is a copy of the fleet security-policy template with one
+local section, between its `per-repository section` markers; it is not in
+the table below because it is not byte-identical. Eight files here are
+byte-identical copies of templates in
 [shakenfist/development](https://github.com/shakenfist/development),
 kept that way so that drift is a `diff` rather than a judgement:
 
 | This repository | Template | Taken at |
 |-----------------|----------|----------|
 | `.github/workflows/pr-re-review.yml` | `templates/ci-review-automation/pr-re-review.yml` | `3b5142c` |
-| `.github/workflows/pr-retest.yml` | `templates/ci-review-automation/pr-retest.yml` | `5e9a4b3` |
-| `.github/workflows/pr-fix-tests.yml` | `templates/test-drift-fix/pr-fix-tests.yml` | `aec16db` |
-| `.github/workflows/mermaid-lint.yml` | `templates/mermaid-lint/mermaid-lint.yml` | `a0dcf84` |
-| `tools/mermaid-lint.sh` | `templates/mermaid-lint/mermaid-lint.sh` | `5279ac3` |
-| `tools/source-size-ratchet.py` | `templates/source-size-ratchet/source-size-ratchet.py` | `fdff717` |
+| `.github/workflows/mermaid-lint.yml` | `templates/mermaid-lint/mermaid-lint.yml` | `4859ea9` |
+| `tools/mermaid-lint.sh` | `templates/mermaid-lint/mermaid-lint.sh` | `4859ea9` |
+| `tools/source-size-ratchet.py` | `templates/source-size-ratchet/source-size-ratchet.py` | `a75d760` |
 | `.github/workflows/codeql-analysis.yml` | `templates/codeql/codeql-analysis.yml` | `37bd666` |
+| `.github/workflows/prune-reviews.yml` | `templates/review-tracking/prune-reviews.yml` | `8eed24b` |
+| `tools/ci-prune-reviews.sh` | `templates/review-tracking/ci-prune-reviews.sh` | `b9fc3af` |
+| `tools/review-tracking.sh` | `templates/review-tracking/review-tracking.sh` | `3d50a6b` |
 
-The same seven paths are listed in `tools/comment-block-exclude`, so
+The same eight paths are listed in `tools/comment-block-exclude`, so
 adding a copy here means adding it there too, and a copy that stops
 being byte-identical moves to `tools/comment-block-baseline` instead.
+The `review-tracking-templates` consistency audit fails this repository
+if any of the last three drifts, so a template change upstream is
+re-synced here rather than carried.
 
 Fix them upstream and re-copy, rather than editing them here: the
 comments they carry are the template's, and the reason the bot trigger
@@ -413,20 +557,6 @@ was rewritten was that the previous hand-rolled copy had quietly
 diverged from the shared action's fork handling. Anything genuinely
 occystrap-specific belongs in this file instead, which is why the note
 about runner containment above is here and not in a workflow header.
-
-`pr-retest.yml` dispatches the workflow named by the `RETEST_WORKFLOW`
-repository variable, or `functional-tests.yml` when it is unset.
-occystrap leaves it unset: `functional-tests.yml` is the suite a retest
-is for, and it carries the `workflow_dispatch` trigger the dispatch
-needs.
-
-`test-drift-fix.yml` is the one copy that cannot be byte-identical:
-the template ships `{{PLACEHOLDER}}` markers for the dependency
-install, the test command and the Claude prompt, because those are the
-project's to write. It tracks
-`templates/test-drift-fix/test-drift-fix.yml` at `4cb0c43` and differs
-only at those three points, each marked in the file, so a diff against
-the template still reads cleanly.
 
 ## Dependency updates
 

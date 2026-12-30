@@ -21,6 +21,14 @@ from a quay.io organization by tag. Unlike all other input sources (which
 produce exactly one image), `quay://` is a **multi-image** input that
 resolves to zero or many images.
 
+It has to use quay.io's proprietary API rather than the Docker Registry
+V2 one because V2 has no organization-level enumeration at all, and the
+`/v2/_catalog` endpoint that comes closest is disabled on quay.io. Tag
+existence is likewise asked of the API, with `specificTag`, rather than
+discovered by attempting a pull and handling the 404: that way the
+number of matching images is known before anything is fetched, and a
+repository without the tag is not an error in the log.
+
 ### Resolver architecture
 
 The `quay://` scheme is not implemented as an `ImageInput` subclass.
@@ -54,6 +62,22 @@ flowchart TD
 - `_check_one_repo()` - Per-repo tag check helper, designed to run in
   the thread pool. Handles tag existence and since-date filtering.
 
+### Why `since` filters twice
+
+`?since=` is applied at two stages, and both are needed. The repository
+listing asks for `last_modified=true` and drops any repository whose
+timestamp is older than the date, so the per-repository tag checks are
+never made for most of them. Then `_check_one_repo()` compares the
+tag's own `start_ts` against the same date.
+
+The second check is not redundant: a repository's `last_modified` means
+*some* tag in it was updated recently, not the tag that was asked for,
+so the listing filter can only ever be a cheap over-approximation. The
+first is not redundant either -- it was added after the tag-level filter
+alone proved too slow against an organization of 1,876 repositories,
+where it still made 1,876 tag calls before filtering anything. Repository
+level for speed, tag level for precision.
+
 ### Command integration
 
 The `info` and `process` commands in `main.py` detect the `quay` scheme
@@ -68,7 +92,13 @@ of `quay://`.
 Thread safety for concurrent multi-image processing:
 - `DirWriter` with `unique_names=true`: each image writes to its own
   manifest file. `catalog.json` updates are serialized via a module-level
-  `threading.Lock`.
+  `threading.Lock`, because `finalize()` reads it, adds this image's
+  entry and writes it back, so two images finalizing at once would lose
+  one entry. The layer files need no lock: `fetch_callback()` skips a
+  layer whose digest-named file is already there, and two images that
+  race past that check write identical bytes to the same path -- by
+  `os.rename()` on the same filesystem, which is atomic, and otherwise
+  by a copy whose every offset holds the same byte either way.
 - `RegistryWriter`: each image has its own instance with independent
   `httpx.Client` and thread pool.
 - `LayerCache`: already thread-safe via `threading.Lock`.
@@ -80,6 +110,37 @@ builds an output writer, and in `--fast` mode neither downloads a layer.
 Both rely on `get_manifest()` and `get_config()` returning `None` when a
 source cannot answer, rather than raising — see the input contract in
 [pipeline.md](/components/occystrap/pipeline/#input-sources).
+
+### Why these commands exist
+
+`skopeo inspect`, `crane manifest` and `regctl image inspect` all dump
+image metadata, and `crane validate` checks compressed layer digests
+against the manifest, diff_ids against the config, and the config blob's
+own digest. `check` exists because none of them look at the things
+occystrap's layer manipulation can break:
+
+- **History against layer count.** Filtering layers means filtering the
+  config's `history` array too, and no external validator checks that
+  the non-empty history entries still equal the layer count.
+- **Declared mediaType against the blob's actual compression.** A
+  manifest that says gzip over a zstd blob is an interoperability trap
+  that nothing else reports.
+- **Whiteout preservation.** An `exclude` filter that removes a `.wh.*`
+  entry silently corrupts the filesystem view rather than producing an
+  invalid image.
+- **Docker versus Podman compatibility.** Media type differences,
+  deprecated `ArgsEscaped` and the zstd support floor are warnings no
+  validator emits.
+
+The first of those is not hypothetical: `check` found that `process`
+was forwarding the original `diff_ids` after a content-modifying filter
+had rewritten the layers, which is the bug the commands were built to
+catch and the reason `ImageFilter` buffers the config (see the
+[diff_id contract](/components/occystrap/pipeline/#the-diff_id-contract)).
+
+`info` is the summary half of the same argument. The external tools
+present raw data well, and none of them answer "how many layers, how
+many compressed with zstd, how large uncompressed".
 
 ### The info command
 
@@ -112,6 +173,23 @@ diff_id by decompressing the layer, and scans tar entries via
 `check_cmd` always runs `check_metadata()` and adds `check_layers()` only
 when `--fast` is absent. It exits non-zero when `results.has_errors` is
 true, which is what makes the command usable as a CI gate.
+
+`check` validates one platform. `get_manifest()` resolves a manifest
+list to the platform selected by `--architecture` and `--variant`, so a
+multi-architecture image is checked for that platform alone and the
+others are not reported on at all
+([occystrap#256](https://github.com/shakenfist/occystrap/issues/256);
+the proxy pull path has the same gap, as
+[occystrap#215](https://github.com/shakenfist/occystrap/issues/215)).
+
+Two checks are deliberately absent. `check` does not recompute
+`sha256(compressed_blob)` against `manifest.layers[i].digest`, because
+the input sources verify that as they download; a reader should not
+take `check` for a standalone validator of an image occystrap did not
+fetch. It also does not compare each blob's compression magic bytes
+against its declared mediaType, which needs raw blob access the
+`fetch()` interface does not offer since it yields decompressed data
+([occystrap#257](https://github.com/shakenfist/occystrap/issues/257)).
 
 ## Docker Daemon Hybrid Streaming
 
@@ -435,6 +513,24 @@ would remove the assumption rather than document it. That is the change
 to make if mixed populations are ever wanted; the position recorded
 here is the one the code implements today.
 
+Nothing enforces that trust in the proxy itself. There is no
+authentication on any endpoint and no TLS on the listener: the whole
+access control is the `127.0.0.1:5050` default for `--listen`, which
+Docker trusts without certificate configuration. `--listen` takes any
+address `socket.bind()` will accept, and binding a routable one serves
+an unauthenticated registry that writes to the downstream registry with
+the operator's credentials. Nothing warns
+([occystrap#262](https://github.com/shakenfist/occystrap/issues/262)).
+Token authentication was ruled out when the proxy was designed, on the
+grounds that localhost binding was the deployment, and the answer to a
+wider one is still a reverse proxy in front rather than auth in here.
+
+Two capabilities are absent on purpose. The proxy implements no catalog
+or tag-listing endpoint, because `docker push` queries neither, and it
+has no resumability: if it dies mid-image the push is re-run, and
+`kolla-build` can be configured to retry. Neither is a gap to be
+filled by anyone who has not first found a client that needs it.
+
 **Request path validation:**
 
 Which request paths the proxy will act on at all is decided in one
@@ -697,6 +793,54 @@ Key design considerations:
 - Cross-invocation layer cache (`--layer-cache`) skips layers that were
   previously processed with the same filter configuration and whose
   compressed blobs still exist in the target registry
+
+## Where parallelism was deliberately not added
+
+The parallelism above is on the input side and inside the registry
+output. The output writers themselves write synchronously, and that was
+measured rather than overlooked: an attempt to parallelise them was
+analysed and scoped down to one change, `os.rename()` in `DirWriter`
+(see *`dir://` output* in [performance.md](/components/occystrap/performance/)).
+
+- **Parallel `DirWriter` writes.** The input's thread pool is not
+  blocked by the write; only the *yield* of the next completed download
+  is. So a synchronous write costs something only when several layers
+  finish downloading at once *and* the disk is slower than the download
+  rate, which is the reverse of the usual case. Writing layers from a
+  pool would add a copy, not remove one, because the data is already in
+  a temp file and `os.rename()` already places it in O(1).
+- **Batching `RegistryWriter`'s blob-exists checks.** The HEAD check
+  runs inside the thread pool already, so the pool does not stall on
+  it; there is nothing to batch.
+- **Input buffer-ahead for `tar://` and `docker://`.** Both write a
+  single stream and cannot be parallelised internally. Buffering the
+  input ahead of them does not help either: the input already downloads
+  in parallel, and what waits is the yield of an element the writer has
+  not consumed yet. A producer-consumer queue between input and output
+  moves that wait without removing it.
+- **Writing layers through in their compressed form** when no
+  content-modifying filter is configured would save the decompress and
+  recompress. It is not done, and is not simply deferred: `--compression`
+  means the output's bytes are chosen rather than copied, and post-write
+  verification checks `diff_id`s, which are digests of the
+  *uncompressed* bytes. Nothing has measured CPU as the bottleneck --
+  every measurement so far has pointed at the network -- so the
+  complexity has no evidence behind it yet.
+
+The concurrency primitive throughout is `ThreadPoolExecutor` rather
+than asyncio or multiprocessing. Every stage is I/O-bound on a socket
+or a disk, so the GIL is not what limits throughput, and threads keep
+one model across layer downloads, multi-image processing, compression
+and uploads. Moving to `httpx.AsyncClient` is the change to reach for
+if a measurement ever shows thread contention capping throughput at
+high `-j`; none has.
+
+`tools/benchmark.sh` is deliberately not a CI job and deliberately not
+a `--benchmark` flag on the CLI. CI runners here are shared and
+ephemeral, so a timing job would measure the runner at least as much as
+the code, and regression detection would need a dedicated stable
+machine. Keeping it a script in `tools/` also keeps a testing concern
+out of the command surface and lets it change outside the release cycle.
 
 ## Out-of-Order Layer Delivery
 

@@ -1034,12 +1034,13 @@ intend to do aligns with that plan.
 
 **In this repository.** Future work, as of writing:
 
-* Split `scripts/audit/checks/plans.py` (1778 lines after this
+* ~~Split `scripts/audit/checks/plans.py` (1778 lines after this
   plan) along its seam: the plan-reference checks and their
   `plan_source_*` helpers, and the plan-structure checks
   (`plan-index`, `plan-audit-phase`, `push-audit`) with the
-  phase-table parsing. `test_plans.py` would split the same way.
-  Raised by this plan's push audit.
+  phase-table parsing. `test_plans.py` would split the same way.~~
+  Raised by this plan's push audit. Done in December 2026; the
+  reference checks are in `scripts/audit/checks/plan_references.py`.
 * `plan-phase-references` still joins up to ten documentation
   paths into `details`, so a repository-chosen path with an `@` in
   it renders as a live mention, as the two plan-reference checks
@@ -1053,15 +1054,13 @@ intend to do aligns with that plan.
   push-audit grep turns out not to be enough on its own.
 * shakenfist/actions#148 removes five references in `actions`; the
   criterion will measure whatever remains there.
-* `scripts/audit/checks/plans.py` defines `PLAN_SOURCE_FILE_OK` as
+* `scripts/audit/checks/plan_references.py` defines `PLAN_SOURCE_FILE_OK` as
   a literal, so the module carries the file marker and exempts
   itself from `plan-source-references`. Build it from a token, as
   `PHASE_REFERENCE_FILE_OK` is built from `PHASE_REFERENCE_TOKEN`,
-  and deal with what that then flags: tried in a scratch copy, the
-  check fails on exactly one reference, `plans.py:426`, which cites
-  divergulent's `PLAN-release-1.0.md` as a bare filename that does
-  not resolve here -- an absolute URL, or the constraint written
-  out without the citation.
+  and deal with what that then flags. Tried when the module was
+  split, the check fails on one reference, the shape quoted in the
+  comment above `PLAN_SOURCE_REF_RE`, which wants the line marker.
 
 Bugs fixed during this work: #239, nothing enforced
 `plan-references-in-code`.

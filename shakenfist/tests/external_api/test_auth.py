@@ -1196,9 +1196,9 @@ class ExternalApiTestCase(base.ShakenFistTestCase):
     @mock.patch('shakenfist.locks.ClusterLock')
     def test_put_namespace_metadata(self, mock_get_lock):
         # The key rides in the URL. Sending it in the body as well is
-        # a body-path collision, which decision D18 of
-        # PLAN-api-input-validation refuses; shakenfist_client's
-        # _set_metadata sends {'value': ...} and nothing else.
+        # a body-path collision, which request validation refuses;
+        # shakenfist_client's _set_metadata sends {'value': ...} and
+        # nothing else.
         resp = self.client.put('/auth/namespaces/system/metadata/foo',
                                headers={'Authorization': self.auth_token},
                                data=json.dumps({

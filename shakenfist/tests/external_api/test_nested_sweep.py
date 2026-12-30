@@ -8,9 +8,7 @@ The four structured declarations -- ``disk``, ``network`` and
 networkspec and a videospec are described to the validation layer
 rather than handed to the handler unexamined. That moved the contract
 for twenty nested values: eleven which were a recorded 500, and nine
-which were accepted in silence. This file pins the result. The D codes
-in the row notes are the decisions of the plan which moved them,
-``docs/plans/PLAN-api-input-validation-phase-07-structured.md``.
+which were accepted in silence. This file pins the result.
 
 Three things make a row here worth having, and each is a habit learned
 the hard way:
@@ -28,7 +26,7 @@ the hard way:
   rather than trusting it). A sweep which only proves things are
   refused would pass just as well against a schema which refused
   everything, and "the schema is no narrower than the handler" is the
-  width rule the table's two deliberate narrowings (D50) are measured
+  width rule the table's two deliberate narrowings are measured
   against.
 * **Both endpoints are swept.** A netdesc is declared twice, and the
   interface hotplug route has no scheduler in front of it: where
@@ -40,7 +38,7 @@ the hard way:
   interface on an arbitrary network rather than a bad status.
 
 The table carries two answers per row, and the difference between them
-is decision D42. The ``enforce`` column is what a caller sees today.
+is the rollback guarantee. The ``enforce`` column is what a caller sees today.
 The ``warn`` column is what the same request answered *before* this
 phase, and an operator who
 sets ``API_VALIDATION_MODE=warn`` because this phase broke their fleet
@@ -50,7 +48,7 @@ where ``check()`` does not run at all.
 
 Ten rows deliberately answer 400 at ``warn`` where they used to
 answer 507 or 200, and they are the phase's three new *handler* guards
-rather than schema checks -- D42 keeps every existing guard, and the
+rather than schema checks -- every existing guard is kept, and the
 phase added three more because a rollback must not hand back the bug
 the phase just closed. They are marked ``moves at warn`` in the notes,
 in three classes:
@@ -192,7 +190,7 @@ Case = namedtuple(
 # The notes say what each row closes. "A recorded 500" is one of the
 # eleven nested values which faulted before the nested schemas existed;
 # "accepted in silence" is one of the nine which reached placement
-# unexamined; D4x names a decision the row is the measurement of. A row
+# unexamined. A row
 # whose note says `width` is one the schema deliberately still accepts,
 # and the reason is on the row: a schema narrower than its handler is a
 # breaking change wearing the clothes of a correctness fix.
@@ -302,7 +300,7 @@ CASES = [
          {'disk': [{'size': -5}]},
          refused('disk[0].size: Must be greater than or equal to 0.'),
          refused('disk size must not be negative'),
-         "accepted in silence, and the whole argument for D45's minimum: a "
+         "accepted in silence, and the whole argument for the minimum: a "
          'negative size corrupts the capacity ledger at scheduler.py:473. '
          'Accepted at warn until issue 4248 added the handler guard -- the '
          'ledger corruption is cross-namespace, so the rollback must not hand '
@@ -318,29 +316,29 @@ CASES = [
     Case('disk.size.fractional', CREATE, 'diskspec', 'size',
          {'disk': [{'size': 8.5}]},
          refused('disk[0].size: Not a valid integer.'), ACCEPTED,
-         'accepted in silence and D46: under a check-only layer a field which '
+         'accepted in silence: under a check-only layer a field which '
          'accepts 8.5 as an integer hands the handler 8.5 and has validated '
          'nothing'),
     Case('disk.size.integral_float', CREATE, 'diskspec', 'size',
          {'disk': [{'size': 8.0}]},
          ACCEPTED, ACCEPTED,
-         'width, D46: JSON has one numeric type, so 8.0 and 8 are the same '
+         'width: JSON has one numeric type, so 8.0 and 8 are the same '
          'number and reading one as the integer 8 invents nothing'),
     Case('disk.size.bool', CREATE, 'diskspec', 'size',
          {'disk': [{'size': True}]},
          refused('disk[0].size: Not a valid integer.'), ACCEPTED,
          'accepted in silence, the bool arm -- int(True) is 1, which is '
-         'exactly the silent coercion D46 refuses'),
+         'exactly the silent coercion the layer refuses'),
     Case('disk.size.numeric_string', CREATE, 'diskspec', 'size',
          {'disk': [{'size': '20'}]},
          ACCEPTED, ACCEPTED,
-         'width, and D46: "20" reaches int("20") and works end to '
+         'width: "20" reaches int("20") and works end to '
          'end today, so refusing it would be a validator narrower than its '
          'handler. Definition-of-done item 5 is wrong about this row'),
     Case('disk.size.zero_with_base', CREATE, 'diskspec', 'size',
          {'disk': [{'size': 0, 'base': 'http://example.com/i.qcow2'}]},
          ACCEPTED, ACCEPTED,
-         'width, D45: the bound is minimum 0, not 1 -- a zero size means '
+         'width: the bound is minimum 0, not 1 -- a zero size means '
          '"the size of the base image", which four code paths skip '
          'explicitly and test_ci_capacity_wait.py relies on'),
     Case('disk.size.int', CREATE, 'diskspec', 'size',
@@ -369,10 +367,10 @@ CASES = [
          refused('disk[0].bus: Must be one of: sata, scsi, usb, virtio, '
                  'nvme.'),
          refused('invalid disk bus banana'),
-         'D42 and D43: the enum publishes a refusal instance._get_disk_device '
+         'the enum publishes a refusal instance._get_disk_device '
          'already makes, so the guard answers at warn and the schema answers '
-         'first at enforce. Two messages for one fact, which the plan\'s '
-         '"duplicated checking drifts" risk asks be pinned'),
+         'first at enforce. Two messages for one fact, so the '
+         'duplicated checking is pinned against drifting'),
     Case('disk.bus.ide', CREATE, 'diskspec', 'bus',
          {'disk': [{'size': 8, 'bus': 'ide'}]},
          refused('disk[0].bus: Must be one of: sata, scsi, usb, virtio, '
@@ -408,7 +406,7 @@ CASES = [
     Case('disk.type.nonsense', CREATE, 'diskspec', 'type',
          {'disk': [{'size': 8, 'type': 'nonsense'}]},
          refused('disk[0].type: Must be one of: disk, cdrom.'), ACCEPTED,
-         'accepted in silence, and D50\'s first deliberate narrowing: '
+         'accepted in silence, and the first deliberate narrowing: '
          'only cdrom is special cased, so libvirt\'s floppy and lun were '
          'accepted and behaved as plain disks -- a silently wrong result, '
          'not a working one'),
@@ -425,13 +423,13 @@ CASES = [
     Case('disk.unknown_key', CREATE, 'diskspec', None,
          {'disk': [{'size': 8, 'wombat': 1}]},
          refused('disk[0].wombat: Unknown field.'), ACCEPTED,
-         'accepted in silence and D41: the original complaint of issue #936, '
+         'accepted in silence: the original complaint of issue #936, '
          'filed in 2020 -- a caller who typed siz instead of size got a '
          'default sized disk and no indication anything was wrong'),
     Case('disk.schema_key', CREATE, 'diskspec', None,
          {'disk': [{'size': 8, '_schema': 1}]},
          refused('disk[0]._schema: Unknown field.'), ACCEPTED,
-         'D41 and the flattener: _schema is marshmallow\'s sentinel for an '
+         'the flattener: _schema is marshmallow\'s sentinel for an '
          'error about an object rather than about one of its properties, '
          'and it is also a legal JSON key. The finding must name the '
          'caller\'s key here and must *not* name it in '
@@ -443,7 +441,7 @@ CASES = [
          refused('disk specification must specify at least one of size or '
                  'base'),
          'moves at warn: the typo\'d key leaves the diskspec with neither a '
-         'size nor a base, so D45\'s handler guard answers at warn where '
+         'size nor a base, so the handler guard answers at warn where '
          'this used to be a 507. Deliberate, and the reason this row and '
          'disk.unknown_key are both in the table'),
     Case('disk.empty', CREATE, 'diskspec', None,
@@ -452,7 +450,7 @@ CASES = [
                  'base'),
          refused('disk specification must specify at least one of size or '
                  'base'),
-         'accepted in silence and D45, moves at warn: a diskspec asking for '
+         'accepted in silence, moves at warn: a diskspec asking for '
          'nothing is refused. Swagger 2.0 has no anyOf, so this is a handler '
          'guard and therefore holds at every mode -- which is the point'),
     Case('disk.size_null_only', CREATE, 'diskspec', None,
@@ -461,14 +459,14 @@ CASES = [
                  'base'),
          refused('disk specification must specify at least one of size or '
                  'base'),
-         'D45, moves at warn: a null size and an absent one are one fact'),
+         'moves at warn: a null size and an absent one are one fact'),
     Case('disk.size_zero_only', CREATE, 'diskspec', None,
          {'disk': [{'size': 0}]},
          refused('disk specification must specify at least one of size or '
                  'base'),
          refused('disk specification must specify at least one of size or '
                  'base'),
-         'D45, moves at warn. Note the interaction with disk.size.'
+         'moves at warn. Note the interaction with disk.size.'
          'zero_with_base above: minimum 0 keeps a zero size *legal*, and '
          'the guard then refuses it only when there is no base to take a '
          'size from, which is the same fact as a sizeless disk with no base'),
@@ -478,10 +476,10 @@ CASES = [
                  'base'),
          refused('disk specification must specify at least one of size or '
                  'base'),
-         'D45, moves at warn: usage.md documents the literal string "none" '
+         'moves at warn: usage.md documents the literal string "none" '
          'as "no base", and _diskspec_value_absent reads it through '
          'util_general.noneish, so this diskspec asks for nothing in exactly '
-         'the way an empty one does. Swept because a reader of D45 would not '
+         'the way an empty one does. Swept because a reader of the size guard would not '
          'guess that a spec with a key in it is refused'),
     Case('disk.size_and_base_null', CREATE, 'diskspec', None,
          {'disk': [{'size': None, 'base': None}]},
@@ -489,7 +487,7 @@ CASES = [
                  'base'),
          refused('disk specification must specify at least one of size or '
                  'base'),
-         'D45, moves at warn: both keys present, both effectively absent'),
+         'moves at warn: both keys present, both effectively absent'),
     Case('disk.bus_and_type_null', CREATE, 'diskspec', None,
          {'disk': [{'size': 8, 'bus': None, 'type': None}]},
          ACCEPTED, ACCEPTED,
@@ -498,7 +496,7 @@ CASES = [
     Case('disk.second_element', CREATE, 'diskspec', None,
          {'disk': [{'size': 8}, {'size': 'banana'}]},
          refused('disk[1].size: Not a valid integer.'), FAULTED,
-         'D48 and definition-of-done item 6: a finding inside an array names '
+         'a finding inside an array names '
          'its index, or a diskspec list of six is undebuggable'),
     Case('disk.element_not_a_mapping', CREATE, 'diskspec', None,
          {'disk': ['wombat']},
@@ -542,7 +540,7 @@ CASES = [
          refused('network[0].network_uuid: Missing data for required '
                  'field.'),
          refused('network specification is missing network_uuid'),
-         'D44, moves at warn: before the phase this was a 507, having '
+         'moves at warn: before the phase this was a 507, having '
          'resolved an arbitrary network in the namespace. Issue #4223 stays '
          'open -- the lookup is still wrong for the next caller who reaches '
          'it another way -- so step 4 added a value test to the handler '
@@ -552,7 +550,7 @@ CASES = [
          refused('network[0].network_uuid: Missing data for required '
                  'field.'),
          refused('network specification is missing network_uuid'),
-         'D44: an omitted network_uuid and a null one are one fact from the '
+         'an omitted network_uuid and a null one are one fact from the '
          'handler\'s side, so a caller gets one answer for them'),
     Case('net.uuid.valid', CREATE, 'networkspec', 'network_uuid',
          {'network': [{'network_uuid': NETWORK}]},
@@ -561,7 +559,7 @@ CASES = [
     Case('net.uuid.by_name', CREATE, 'networkspec', 'network_uuid',
          {'network': [{'network_uuid': 'sweepfixturenet'}]},
          ACCEPTED, ACCEPTED,
-         'width, D44: no uuid format, despite the name -- usage.md documents '
+         'width: no uuid format, despite the name -- usage.md documents '
          'naming a network and cluster_ci_tests/test_networking.py sends '
          "'barry_net'"),
 
@@ -603,7 +601,7 @@ CASES = [
                  'range of the network'),
          refused('network specification requests an address outside the '
                  'range of the network'),
-         'D42: a guard a schema cannot express, because whether an address '
+         'a guard a schema cannot express, because whether an address '
          'is in range is a property of the network rather than of the '
          'request. Unchanged at every mode'),
     Case('net.model.int', CREATE, 'networkspec', 'model',
@@ -613,7 +611,7 @@ CASES = [
     Case('net.model.nonsense', CREATE, 'networkspec', 'model',
          {'network': [{'network_uuid': NETWORK, 'model': 'nonsense'}]},
          ACCEPTED, ACCEPTED,
-         'width, D43 and the key that decision exists for: the value is '
+         'width, and the key which most needs no enum: the value is '
          'rendered into libvirt.tmpl:139, so the vocabulary is the '
          "hypervisor's qemu build. Our own two documentation pages disagree "
          'about it, which is proof neither is a specification'),
@@ -638,7 +636,7 @@ CASES = [
          refused('network[0].macaddress: String does not match expected '
                  'pattern.'),
          refused('network specification requests a malformed MAC address'),
-         'D42: the pattern is the one util_network already enforces (PR '
+         'the pattern is the one util_network already enforces (PR '
          '#4183), so the published contract and the guard cannot drift'),
     Case('net.macaddress.int', CREATE, 'networkspec', 'macaddress',
          {'network': [{'network_uuid': NETWORK, 'macaddress': 5}]},
@@ -688,7 +686,7 @@ CASES = [
     Case('net.unknown_key', CREATE, 'networkspec', None,
          {'network': [{'network_uuid': NETWORK, 'wombat': 1}]},
          refused('network[0].wombat: Unknown field.'), ACCEPTED,
-         'accepted in silence and D41: the census found no first-party caller '
+         'accepted in silence: the census found no first-party caller '
          'sending an undocumented netdesc key -- iface_uuid is written by the '
          'handler after every caller check and never appears in a response '
          'body a caller could echo back'),
@@ -742,7 +740,7 @@ CASES = [
          {'network': {}},
          refused('network.network_uuid: Missing data for required field.'),
          refused('network specification is missing network_uuid'),
-         'D44: one fact, one message'),
+         'one fact, one message'),
     Case('hotplug.uuid.valid', HOTPLUG, 'networkspec', 'network_uuid',
          {'network': {'network_uuid': NETWORK}},
          ACCEPTED, ACCEPTED,
@@ -750,7 +748,7 @@ CASES = [
     Case('hotplug.uuid.by_name', HOTPLUG, 'networkspec', 'network_uuid',
          {'network': {'network_uuid': 'sweepfixturenet'}},
          ACCEPTED, ACCEPTED,
-         'width, D44: a network name resolves here too'),
+         'width: a network name resolves here too'),
     Case('hotplug.address.int', HOTPLUG, 'networkspec', 'address',
          {'network': {'network_uuid': NETWORK, 'address': 5}},
          refused('network.address: Not a valid string.'), FAULTED,
@@ -778,7 +776,7 @@ CASES = [
     Case('hotplug.model.nonsense', HOTPLUG, 'networkspec', 'model',
          {'network': {'network_uuid': NETWORK, 'model': 'nonsense'}},
          ACCEPTED, ACCEPTED,
-         'width, D43: no enum, and the interface is really created'),
+         'width: no enum, and the interface is really created'),
     Case('hotplug.model.injection', HOTPLUG, 'networkspec', 'model',
          {'network': {'network_uuid': NETWORK, 'model': "virtio'/><x"}},
          refused('network.model: String does not match expected pattern.'),
@@ -793,7 +791,7 @@ CASES = [
          refused('network.macaddress: String does not match expected '
                  'pattern.'),
          refused('network specification requests a malformed MAC address'),
-         'D42 on the hotplug route'),
+         'the rollback guarantee holds on the hotplug route too'),
     Case('hotplug.macaddress.valid', HOTPLUG, 'networkspec', 'macaddress',
          {'network': {'network_uuid': NETWORK,
                       'macaddress': '02:00:00:55:66:78'}},
@@ -837,7 +835,7 @@ CASES = [
          refused('video.vdi: Must be one of: vnc, spice, spiceconcurrent, '
                  'spicedebug.'),
          ACCEPTED,
-         'accepted in silence and D43: the one key in this vocabulary where '
+         'accepted in silence: the one key in this vocabulary where '
          'publishing the enum genuinely is the enforcement, because nothing '
          'else refuses a value outside it'),
     Case('video.vdi.int', CREATE, 'videospec', 'vdi',
@@ -862,7 +860,7 @@ CASES = [
     Case('video.memory.numeric_string', CREATE, 'videospec', 'memory',
          {'video': {'model': 'cirrus', 'memory': '65536'}},
          ACCEPTED, ACCEPTED,
-         'width, D46 and D49: consoles.md:95 documents --videospec '
+         'width: consoles.md:95 documents --videospec '
          'memory=65536 and the CLI parser does not coerce, so that '
          'documented command puts the string on the wire. Refusing it would '
          'break the documentation. Definition-of-done item 5 is wrong about '
@@ -874,11 +872,11 @@ CASES = [
     Case('video.memory.badstring', CREATE, 'videospec', 'memory',
          {'video': {'model': 'cirrus', 'memory': 'lots'}},
          refused('video.memory: Not a valid integer.'), ACCEPTED,
-         'accepted in silence and D49: typed at last'),
+         'accepted in silence: typed at last'),
     Case('video.memory.fractional', CREATE, 'videospec', 'memory',
          {'video': {'model': 'cirrus', 'memory': 8.5}},
          refused('video.memory: Not a valid integer.'), ACCEPTED,
-         'D46 at depth: a check-only layer hands the handler the 8.5 it '
+         'at depth, a check-only layer hands the handler the 8.5 it '
          'called an integer, so a nested integer inherits that lie '
          'the moment the phase declares one'),
     Case('video.model.int', CREATE, 'videospec', 'model',
@@ -893,7 +891,7 @@ CASES = [
     Case('video.model.nonsense', CREATE, 'videospec', 'model',
          {'video': {'model': 'nonsense', 'memory': 16384}},
          ACCEPTED, ACCEPTED,
-         'width, D43: rendered at libvirt.tmpl:206, so the vocabulary is '
+         'width: rendered at libvirt.tmpl:206, so the vocabulary is '
          "the hypervisor's"),
     Case('video.model.injection', CREATE, 'videospec', 'model',
          {'video': {'model': "cirrus'/><x", 'memory': 16384}},
@@ -922,7 +920,7 @@ CASES = [
     Case('video.unknown_key', CREATE, 'videospec', None,
          {'video': {'model': 'vga', 'memory': 16384, 'wombat': 1}},
          refused('video.wombat: Unknown field.'), ACCEPTED,
-         'accepted in silence and D41: an unknown video key was stored on the '
+         'accepted in silence: an unknown video key was stored on the '
          'instance, echoed back by external_view, and acted on nowhere'),
     Case('video.not_a_mapping', CREATE, 'videospec', None,
          {'video': [{'model': 'vga'}]},
@@ -933,7 +931,7 @@ CASES = [
          'answered 400 here by accident, because "model" not in ["vga"] is a '
          'membership test which happens to be True, and the value tests '
          'which replaced them needed a real shape guard in front. Still a '
-         '400 with no exception recorded, which is what D42 asks of warn'),
+         '400 with no exception recorded, which is what warn must do'),
     Case('video.null', CREATE, 'videospec', None,
          {'video': None},
          ACCEPTED, ACCEPTED,
@@ -949,7 +947,7 @@ CASES = [
          {'video': {'model': 'vga'}},
          refused('video specification requires "memory"'),
          refused('video specification requires "memory"'),
-         'D42: the videospec declares nothing required, because the handler '
+         'the videospec declares nothing required, because the handler '
          'guard says it better -- and the guard therefore answers at every '
          'mode, including enforce'),
 ]
@@ -1271,7 +1269,7 @@ class NestedSweepEnforceTestCase(_NestedSweepMixin, SweepFixtureTestCase):
 
 
 class NestedSweepWarnTestCase(_NestedSweepMixin, SweepFixtureTestCase):
-    """The operator's rollback, and decision D42's proof.
+    """The operator's rollback, and the proof of the rollback guarantee.
 
     An operator who sets ``API_VALIDATION_MODE=warn`` because this
     phase broke their fleet must get back the behaviour they had before

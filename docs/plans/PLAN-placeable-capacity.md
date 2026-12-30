@@ -1059,7 +1059,7 @@ stale (see the Prompt).
   `Instance.cpus` stayed a string for every other reader of it.
   The root cause is a request value reaching a handler untyped,
   which is
-  [PLAN-api-input-validation.md](PLAN-api-input-validation.md)'s
+  [PLAN-api-input-validation.md](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md)'s
   subject -- but that plan is `Complete` and never covered this
   site, so phase 2's survey filed the bug as
   shakenfist/shakenfist#4842 rather than leave it deferred to a

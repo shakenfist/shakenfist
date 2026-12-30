@@ -88,6 +88,7 @@ How instar's output relates to qemu-img's:
 
 | Document | Description |
 |----------|-------------|
+| [Reading guide](/components/instar/reading-guide/) | Where to start reading the source, and the conventions that hold everywhere |
 | [Development](/components/instar/development/) | Building, code conventions and checks, CI, and releases |
 | [Testing](/components/instar/testing/) | The integration suite, test images, qemu-img baselines, and fuzzing |
 | [Guest and VMM architecture](/components/instar/guest-architecture/) | The host-side VMM, the bare-metal guest, the call table and the guest memory map |
@@ -101,6 +102,7 @@ The commentary is a Lions-style annotated walkthrough of the codebase:
 | [Commentary index](/components/instar/commentary/index/) | What the commentary is and how to use it |
 | [Reading order](/components/instar/commentary/reading-order/) | Which files to read, in what sequence, and what to look for |
 | [Architectural decisions](/components/instar/commentary/architectural-decisions/) | The *why* behind every major design choice, including the choice of Rust |
+| [How the design was reached](/components/instar/commentary/prototypes/) | The prototypes instar grew out of, what each settled, and where to find them |
 
 ### Crates
 
@@ -177,7 +179,3 @@ documentation.
 
 [Image notes](/components/instar/image_notes/README/) records test images and the quirks
 they exposed.
-
-The prototypes that led to this design are in the repository's
-[prototypes/](https://github.com/shakenfist/instar/tree/develop/prototypes)
-directory.

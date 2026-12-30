@@ -304,8 +304,8 @@ justification.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 0. Decisions: mechanism per RPC class, caller taxonomy, bound policy | PLAN-grpc-bounded-replies-phase-00-decisions.md | Not started | — |
-| 1. Audit and measure: classify every `repeated` reply field and every caller; add a server-side reply-size histogram | [PLAN-grpc-bounded-replies-phase-01-audit.md](PLAN-grpc-bounded-replies-phase-01-audit.md) | In progress | — |
+| 0. Decisions: mechanism per RPC class, caller taxonomy, bound policy | [PLAN-grpc-bounded-replies-phase-00-decisions.md](PLAN-grpc-bounded-replies-phase-00-decisions.md) | In progress | — |
+| 1. Audit and measure: classify every `repeated` reply field and every caller; add a server-side reply-size histogram | [PLAN-grpc-bounded-replies-phase-01-audit.md](PLAN-grpc-bounded-replies-phase-01-audit.md) | Complete | 7390dbed80, 5a314d6e60 |
 | 2. Bounded by construction: convert sweep-style callers to explicit "next N, oldest first" queries with an explicit more-available signal | PLAN-grpc-bounded-replies-phase-02-sweeps.md | Not started | — |
 | 3. The general mechanism for genuinely unbounded reads (`GetObjectEvents`, `GetObjectsByState`, the `Get*Uuids` family) | PLAN-grpc-bounded-replies-phase-03-mechanism.md | Not started | — |
 | 4. Enforcement: CI fails when a new unbounded `repeated` reply field appears unregistered | PLAN-grpc-bounded-replies-phase-04-enforcement.md | Not started | — |
@@ -530,7 +530,7 @@ Sequencing constraints:
   prose -- including `docs/operator_guide/logging.md:59-61`, which out
   of context reads as a claim that Shaken Fist already has tracing. So
   the fallback applies and the histogram stands alone.
-- **`PLAN-api-input-validation` is a useful precedent, not a
+- **[PLAN-api-input-validation](https://github.com/shakenfist/shakenfist/blob/511568fe802a85018d210351ba7800754310ca2a/docs/plans/PLAN-api-input-validation.md) is a useful precedent, not a
   dependency.** Its `STRUCTURED_PARAMETERS` table -- where the
   *completeness* of the table is derived from the published spec, so a
   new structure fails CI until registered, while the content of each

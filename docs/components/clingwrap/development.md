@@ -57,12 +57,78 @@ through `sanity_checks`.
 A dispatched run has no diff to filter, so `check_paths` defaults its
 verdict to `true` and the lane runs.
 
+### Fork pull requests
+
+Every lane this repository runs on a pull request runs on the
+project's self-hosted runners; there is no GitHub-hosted pool here to
+fall back on. What holds a fork's pull request is therefore not
+anything in the workflow files but a repository setting: the Actions
+contributor-approval policy is `all_external_contributors`, not the
+default of first-time contributors only. Every run from somebody
+without write access to this repository is created and then held at
+`action_required` until a maintainer releases it, on every push rather
+than once per contributor, so a contributor whose first pull request
+was merged does not thereby clear the gate for the next one.
+
+Read that as the cost it is. Releasing a held run is a maintainer
+deciding to execute that contributor's code -- `tox.ini`, the
+pre-commit configuration, anything under `tools/` -- on runners that
+hold the key reaching the rest of the CI estate. Review the diff
+before releasing it, and read changes under `.github/` and `tools/`
+most closely.
+
+Three jobs run a fork's own code once released: `sanity_checks` runs
+its `tox.ini`, `supply-chain.yml`'s `agent-context` job runs its
+`.pre-commit-config.yaml`, which chooses the repository, rev and entry
+that execute, and that workflow's `gitleaks` job runs
+`tools/gitleaks-scan.sh` from the checkout, which is where the refusal
+to run against a branch-supplied `.gitleaksignore` also lives. None of
+them carries a same-repository guard, and under this posture none
+needs one: the gate stands in front of all of the jobs rather than
+inside each of them. Two jobs do carry a guard anyway. `mermaid-lint.yml`'s `mermaid-lint`
+has it as defence in depth behind the approval gate. `codeql-analysis.yml`'s
+`analyze` has it for a firmer reason: autobuild would run a fork's build on
+the shared static pool, which is not ephemeral like the virtual machines the
+other jobs use. Each says so in the workflow. A guard is
+not what a new job here has to meet; what it must not do is assume one
+and rely on it.
+
+Confirm the setting rather than assuming it:
+
+```bash
+gh api repos/shakenfist/clingwrap/actions/permissions/fork-pr-contributor-approval
+```
+
+It must report `all_external_contributors`; it was set to that on both
+the repository and the `shakenfist` organization as of November 2026.
+Reading it needs a credential with administrative access, which is why
+no CI job can check it. If it is ever relaxed to
+`first_time_contributors`, those three jobs need a same-repository
+guard before anything else here is trusted. The
+approval gate also stops at the merge queue, which is a separate
+exposure described under [Merging](#merging).
+
+`.github/fork-posture.json` records this posture as `approval` for the
+fleet consistency audit, and points at this section; the
+[audit spec](https://github.com/shakenfist/development/blob/main/docs/audits/fork-guards.md)
+is the full statement of what each posture requires. Beside it,
+`.github/fork-exposure.json` says of each of those jobs what it does
+with the pull request's code -- whether it executes it, reads it as
+data, or never checks it out -- which is what the approval screen
+itself does not tell a maintainer. It covers every job in a workflow triggered by
+`pull_request`; the merge-queue-only `can-merge` gate and the
+`pr-re-review.yml` reviewer, which `pr-bot-trigger` refuses to run for a fork,
+are outside it. A new job on a runner a pull request can reach needs an entry
+there, and the entry is a sentence
+about what the job does rather than a verdict on whether it is safe.
+
 ### Source file size
 
 Every tracked source file longer than 1,500 lines is listed in
 `tools/source-size-baseline` with its current length, and
 `tools/source-size-ratchet.py` fails when a listed file grows past its
-entry, or when a file crosses the threshold with no entry at all. The
+entry plus 5% headroom, or when a file crosses the threshold with no
+entry at all. The
 script is a byte-for-byte copy of
 `templates/source-size-ratchet/source-size-ratchet.py` in
 shakenfist/development, so that one review of the template is a review
@@ -74,13 +140,19 @@ too long rarely got there in one pull request -- it grows a few dozen
 lines at a time, each landing reviewed on its own merits, and none of
 them is the one that made it large -- so a review scoped to a diff
 cannot see it. The baseline turns that drift into a decision. A listed
-file may stay exactly as long as it is for ever; making it longer means
+file may stay exactly as long as it is for ever. An entry is a floor
+with 5% of headroom above it, so that two pull requests growing the same
+file do not conflict over the baseline line. Growth inside the band is
+reported as a note and does not fail, which means a reviewer will not
+see it in the diff: it appears only in the `sanity_checks` log and in
+verbose pre-commit output. Taking the file past its ceiling means
 editing the baseline in the same pull request, which is a one-line diff
-a reviewer cannot scroll past.
+a reviewer cannot scroll past. The comment-block pass below takes no
+headroom and is still exact.
 
-So when a change has a good reason to grow an oversize file, raise that
-file's entry by hand to the new length and say in the pull request
-description why the file should grow rather than split. A file newly
+So when a change takes an oversize file past its ceiling and has a good
+reason to, raise that file's entry by hand to the new length and say in
+the pull request description why the file should grow rather than split. A file newly
 crossing the threshold is the same: add its line, sorted by path.
 Shrinking needs no edit at all -- an entry higher than its file is not
 a failure -- and `python3 -I tools/source-size-ratchet.py --update`
@@ -283,6 +355,53 @@ instead of replacing them. The
 [audit spec](https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md)
 is the full statement of both the runner and the preset.
 
+## Review tracking
+
+Every source file here is also subject to periodic whole-file human
+review -- somebody reading it start to finish, looking for the
+inconsistencies that accumulate over years of incremental change.
+Pull request review only ever sees a delta, and the consistency
+audits only ever see mechanical drift, so neither catches a function
+that no longer matches the documentation beside it.
+
+`REVIEWS.md` reports how many in-scope files currently carry a review.
+It is generated: run `./tools/review-tracking.sh regen` rather than
+editing it, and the same wrapper's `status` and `next` subcommands say
+what is stale and what to read next. The wrapper needs a local clone of
+shakenfist/development, which it finds through
+`$SHAKENFIST_DEVELOPMENT`, a sibling `../development`, or
+`~/src/shakenfist/development`.
+
+What is in scope is `.vscode/review-scope.toml`, and that file is the
+one piece of this machinery that is a decision rather than a copy: it
+says which files a reviewer is expected to read and gives a reason for
+every exclusion. A pull request that narrows it therefore gets the full
+CI treatment, unlike one that only moves review marks around --
+`functional-tests.yml`'s `check_paths` filter drops `REVIEWS.md` and
+the two weAudit state files (`.vscode/*.weaudit` and
+`.vscode/*.weaudit-shas.json`), and deliberately not the scope config.
+
+A review mark is a signed commit binding the reviewer, the date and the
+reviewed file's blob SHA, so a file that changes afterwards loses its
+mark automatically. `prune-reviews.yml` does that pruning on every push
+to `develop` and once a day, and in the same run imports
+shakenfist/development's own reviews of the template files copied from
+there -- `tools/source-size-ratchet.py` and the workflows taken
+verbatim from that repository are read once there rather than again in
+each of the dozen repositories carrying an identical copy. That is why
+those copies must stay byte-identical: a copy that drifts is this
+repository's own file again, and nobody has read it.
+
+The workflow and the two scripts under `tools/` are byte-for-byte
+copies of
+[`templates/review-tracking`](https://github.com/shakenfist/development/tree/main/templates/review-tracking);
+change them there and re-sync. The design, the adoption steps and the
+GitHub-side configuration the workflow needs -- the `review-marks`
+environment and, because `develop`'s ruleset requires a pull request,
+the `shakenfist-review-marks` App and its bypass -- are in
+shakenfist/development's
+[code review tracking](https://github.com/shakenfist/development/blob/main/docs/code-review-tracking.md).
+
 ## Merging
 
 Pull requests merge through a merge queue on `develop`, not with the
@@ -308,32 +427,15 @@ job on a `vm` runner also belongs behind `check_paths`; one that reads
 the repository's prose -- a content scanner, a documentation check --
 belongs in `supply-chain.yml` instead, where nothing filters it.
 
-Several jobs run a fork's own configuration on the self-hosted pool:
-`sanity_checks` runs its `tox.ini`, and `supply-chain.yml`'s
-`agent-context` job runs its `.pre-commit-config.yaml`, which chooses
-the repository, rev and entry that execute. Those jobs carry no
-same-repository guard, and the comments in both files say so. What
-makes that acceptable is not anything in the workflow files -- it is
-a repository setting, that a maintainer must approve a workflow run on
-every outside contributor's pull request, not merely a first-time
-one. Confirm it rather than assuming it:
-
-```bash
-gh api repos/shakenfist/clingwrap/actions/permissions/fork-pr-contributor-approval
-```
-
-It must report `all_external_contributors`; it was set to that on both
-the repository and the `shakenfist` organization as of November 2026.
-If it is ever relaxed to `first_time_contributors`, those two jobs
-need a same-repository guard before anything else here is trusted.
-
-Enqueueing a fork's pull request is also the point at which its code
-first runs unreviewed by GitHub's approval setting, which does not
-apply to merge queue runs. A queued commit runs all of its own code --
-workflows, `tools/` scripts, `tox.ini` and packaging -- on the
-project's self-hosted runners. Review the whole diff with that in mind
-before enqueueing it, and read changes under `.github/` and `tools/`
-most closely.
+Enqueueing a fork's pull request is the point at which its code runs
+unreviewed by GitHub's approval setting, which does not apply to merge
+queue runs: the gate described under
+[Fork pull requests](#fork-pull-requests) covers the pull request's
+own runs and nothing the queue starts. A queued commit runs all of its
+own code -- workflows, `tools/` scripts, `tox.ini` and packaging -- on
+the project's self-hosted runners. Review the whole diff with that in
+mind before enqueueing it, and read changes under `.github/` and
+`tools/` most closely.
 
 ## Releasing
 
