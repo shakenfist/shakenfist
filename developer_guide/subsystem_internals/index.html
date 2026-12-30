@@ -15869,8 +15869,16 @@ absent, so <code>cpu_limit</code> is <code>None</code> exactly when there is no 
 disagree with. Both inputs to the charge are published (<code>cpu_measured</code>,
 <code>cpu_committed</code>, and <code>cpu_committed_row_present</code> to say whether a zero
 means "unsized" or "idle"), so which of the two binds is answerable
-from the response. The row's disk counters are published under the same
-conventions, as <code>disk_limit_gb</code> and <code>disk_committed_gb</code> (issue 4208):
+from the response. The memory dimension publishes <code>ram_limit_mb</code>, <code>ram_committed</code> and
+<code>ram_held_mb</code> under the same conventions, and the ceiling matters there
+for a reason the CPU one does not have: <code>ram_available</code> is a <code>min()</code> of
+the KSM headroom and the ledger headroom, so without the ledger's own
+ceiling the response could establish that a node had no memory room but
+never that it had some — and a reader deriving commitment from the
+headroom instead recovered the node's reservation plus its bookings as
+instance memory, because <code>limit_memory_mb</code> is <code>ram_max</code> less that
+reservation (issue 5473). The row's disk counters are published under the
+same conventions, as <code>disk_limit_gb</code> and <code>disk_committed_gb</code> (issue 4208):
 <code>disk_available</code> alone is headroom, which moves under load, so without
 the ledger's ceiling nothing in the response bounded what a node could
 ever accept on disk -- the gap that kept the CI saturation suite's disk

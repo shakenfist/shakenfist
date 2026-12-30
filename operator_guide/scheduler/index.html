@@ -17750,11 +17750,27 @@ beside the headroom-only <code>disk_available</code> -- see <a href="#admission-
 guarded capacity claim</a> for what
 <code>cpu_committed</code> and its <code>cpu_committed_row_present</code> companion actually
 mean. The memory decision is broken out the same way, into <code>ram_max</code>,
-<code>ram_measured</code> and <code>ram_committed</code>. <code>ram_measured</code> is the measurement,
-the memory <code>sf-resources</code> last summed across the node's active libvirt
-domains, and is what the KSM overcommit check tests against <code>ram_max</code>;
-<code>ram_committed</code> is the ledger. A node refusing work while measuring
-idle, or the reverse, is the two disagreeing.</p>
+<code>ram_max</code>, <code>ram_measured</code>, <code>ram_limit_mb</code> and <code>ram_committed</code>.
+<code>ram_measured</code> is the measurement, the memory <code>sf-resources</code> last summed
+across the node's active libvirt domains, and is what the KSM overcommit
+check tests against <code>ram_max</code>; <code>ram_committed</code> is the ledger, and
+<code>ram_limit_mb</code> the capacity row's own ceiling that ledger is charged
+against, with no fallback to <code>ram_max</code> when the row is absent exactly as
+<code>cpu_limit</code> has none. The two ceilings are different quantities:
+<code>ram_max</code> is the KSM ceiling and carries no reservation term, where
+<code>ram_limit_mb</code> is that figure less the node's published memory
+reservation. A node refusing work while measuring idle, or the reverse,
+is the measurement and the ledger disagreeing.</p>
+<p><code>ram_available</code> is the smaller of the two headrooms -- the KSM ceiling
+less the measurement, and the ledger ceiling less what is committed and
+booked -- so it answers "will a create fit" but not which bound said so.
+Publishing both ceilings is what makes the memory dimension answerable
+in the other direction too: that <em>this</em> node has ledger room, and how
+much. Deriving commitment as <code>ram_max - ram_available</code> instead, which
+is all that was possible before <code>ram_limit_mb</code> was published (issue
+5473), silently recovers the node's reservation plus its bookings as
+though they were instance memory the moment a capacity row is the
+binding term.</p>
 <p>Each node also reports <code>domains_enumerated_at</code>: when, on that node's
 own clock, <code>sf-resources</code> listed the libvirt domains behind
 <code>cpu_measured</code>, <code>ram_measured</code> and <code>instances_active</code> -- one enumeration
