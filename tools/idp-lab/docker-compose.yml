@@ -77,7 +77,7 @@ services:
       retries: 20
 
   redis:
-    image: docker.io/library/redis:7.4.12-alpine
+    image: docker.io/library/redis:8.12.2-alpine
     healthcheck:
       test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
       interval: 5s
