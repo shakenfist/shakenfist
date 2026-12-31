@@ -385,9 +385,9 @@ Release. Document the sideload workflow in
 
 ### Phase 10: Push audit
 
-Work `PUSH-AUDIT.md` over the accumulated diff of phases 1-9
-against `develop` — the whole port as one change, not the
-last phase's diff alone, because the `#[cfg]` gating from
+Work `PUSH-AUDIT.md` over what phases 1-9 landed, read from
+their recorded landings — the whole port taken together, not
+the last phase's diff alone, because the `#[cfg]` gating from
 phase 2 is threaded through everything the later phases add.
 Findings land as their own PR against `develop`, recorded
 here under an *Items deferred from the push audit* heading —

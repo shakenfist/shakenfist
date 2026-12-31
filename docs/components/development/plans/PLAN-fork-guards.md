@@ -1091,10 +1091,8 @@ claimed, including pull request #194 and the `sanity_checks` run on
    **no criterion reads it**, and once phase 4's per-repository
    `EXPOSURE` tables exist they are authoritative and this file is the
    seed they were grown from. That is what stops it becoming a second
-   source of truth. It was in review scope until 2026-12-29, because
-   unlike the survey run it carries written reasons; it is excluded
-   now, for the reason given beside its entry in
-   `.vscode/review-scope.toml`.
+   source of truth. It is excluded from review scope, for the reason
+   given beside its entry in `.vscode/review-scope.toml`.
 
 4. **The CodeQL drift leaves this plan.** Phase 1 files the issue with
    the twelve-repository evidence; the fix is a `template-resync` of a

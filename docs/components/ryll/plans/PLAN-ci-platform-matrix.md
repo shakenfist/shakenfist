@@ -301,8 +301,8 @@ boundary explicit.
 
 ### Phase 05 — Push audit
 
-Work `PUSH-AUDIT.md` over the accumulated diff of Phases 01-04
-against `develop`, rather than the last phase's diff alone —
+Work `PUSH-AUDIT.md` over what Phases 01-04 landed, read from
+their recorded landings, rather than the last phase's diff alone —
 the workflow edits, the portability cleanup and the new smoke
 tests only make sense read together. Findings land as their
 own PR against `develop`, recorded here under an *Items
