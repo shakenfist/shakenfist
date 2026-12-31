@@ -118,10 +118,10 @@ id. `STREAM_DESTROY` removes one entry; `STREAM_DESTROY_ALL` (opcode
 change or surface reconfiguration) clears the map, as spice-gtk's
 `clear_streams` does, retiring each stream so its final counters
 survive in the diagnostics. It deliberately stops there. Surfaces are
-owned by the `SURFACE_DESTROY` family and the image and GLZ caches by
-their own invalidation messages, and the protocol does not promise that
-a stream teardown implies either, so folding them in would invent
-semantics. Until the opcode was handled it was counted as the protocol
+owned by the `SURFACE_DESTROY` family, the image cache by its
+invalidation messages and the GLZ dictionary by `win_head_dist`, and
+the protocol does not promise that a stream teardown implies any of
+them, so folding them in would invent semantics. Until the opcode was handled it was counted as the protocol
 gap `display:hexdump:126`, which dominated `--pedantic` reports, and
 stale stream entries lingered across every resolution change.
 

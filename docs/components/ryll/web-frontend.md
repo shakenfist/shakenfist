@@ -413,20 +413,22 @@ driven by deltas and cannot be warped to a position.
 If the pointer stops responding entirely part-way through a
 session, look for:
 
-    inputs: N consecutive pointer moves dropped ...
+    inputs: N consecutive pointer moves throttled ...
 
 That is the ack window wedged: the server has stopped
-acknowledging pointer messages, so ryll drops every move after the
-window fills. The rest of the line says which of two causes the
+acknowledging pointer messages, so after the window fills no move
+goes out by itself. In client mode the positions are dropped. In
+server mode the motion is held back and added up, and goes out with
+the next click. The rest of the line says which of two causes the
 session points at:
 
 - **The server is still sending on other channels.** It is alive
-  but ignoring the pointer form ryll sends. The server acknowledges
-  only the pointer messages it consumes, so a client sending the
-  form the server did not negotiate fills the window once and drops
-  everything after it. The line names the message ryll sends
-  (`MOUSE_POSITION` in client mode, `MOUSE_MOTION` in server mode);
-  compare it with the negotiated mode above.
+  but not acknowledging pointer messages. The line names the message
+  ryll sends (`MOUSE_POSITION` in client mode, `MOUSE_MOTION` in
+  server mode) and suggests comparing it with the negotiated mode
+  above. That is worth a look, but does not explain it by itself:
+  spice-server acknowledges both forms in either mode, and only
+  ignores the movement in the one it did not negotiate.
 - **Nothing has arrived on any channel since the last ack.** The
   server itself appears to have stalled, for instance on a guest
   display it is blocked on, and the mouse mode is not the likely

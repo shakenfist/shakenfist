@@ -237,8 +237,9 @@ only if it exceeds 100 MiB, and the log then carries one
 2. Look for "no pixels produced" lines which indicate a draw_copy
    was received but could not be decoded
 3. GLZ corruption may appear as random wrong pixels in parts of
-   the screen — this is a known issue with the cross-frame
-   reference handling
+   the screen. One cause, references to bottom-up images, has been
+   fixed; see Q6 in [OPEN-QUESTIONS.md](/components/ryll/plans/OPEN-QUESTIONS/) for
+   what is left of it
 
 ### Streaming indicator
 
@@ -1314,7 +1315,7 @@ includes five GLZ-related fields under the display channel entry:
 - **`glz_dictionary_bytes`** — current total bytes held by the GLZ
   dictionary. Should always be at or below `glz_dictionary_cap_bytes`.
   A reading well below the cap means the workload is not GLZ-heavy
-  (or `inval_*` traffic is keeping the dictionary trimmed); a reading
+  (or `win_head_dist` is keeping the dictionary trimmed); a reading
   pegged at the cap means the LRU is actively recycling entries.
 
 - **`glz_dictionary_entries`** — current entry count. Read alongside
@@ -1333,7 +1334,7 @@ includes five GLZ-related fields under the display channel entry:
   evictions since the session started. High counts indicate the
   workload is churning past the cap. Zero with `glz_dictionary_bytes`
   pinned near the cap means the dictionary is at steady-state where
-  server-driven `inval_*` keeps it just at the boundary.
+  `win_head_dist` keeps it just at the boundary.
 
 - **`glz_dictionary_evicted_bytes_total`** — cumulative bytes freed
   by LRU evictions. If this is much larger than `glz_dictionary_cap_bytes`,

@@ -771,8 +771,9 @@ A session therefore looks like:
    (`--no-open` to just print it). A file imported from this
    repository's own review history (see "Importing reviews from
    this repository" under "Steady state") shows no tick in weAudit
-   and is not offered here; reviewing it by hand supersedes the
-   import.
+   and is not offered here; `next` lists such files before its
+   pick, so that they can be skipped when working through a
+   directory. Reviewing one by hand supersedes the import.
 
    Name one or more paths to pick only from those subtrees --
    `next src/agent` for the next unread file there. Relative paths
@@ -1070,6 +1071,18 @@ runs from, not whatever branch the clone has checked out: a review
 committed on a branch that has not merged is not yet an attestation,
 and may never become one. A clone with no `origin/main` falls back to
 its `HEAD`, with a warning saying so.
+
+`--source-ref REF` walks a ref of the reviewer's choosing instead, for
+a session that reviews here and then moves straight on to an adopted
+repository, before the review branch here has merged. Signatures are
+verified as usual. The entries point at commits on that branch, so if
+the target's review branch merges first, the next `prune-reviews` run
+there removes them as unsupported, and they return once the branch
+here merges; the same happens, permanently, to a review whose branch
+is abandoned. A rebase of the branch changes its commits, and the
+entries are then replaced by ones naming the rebased commits. The
+workflow never passes `--source-ref`.
+
 Any path is eligible, not only `templates/`: identical bytes need no
 context the file does not carry, and a whole-file review never
 attested to context either -- a native mark does not go stale when a

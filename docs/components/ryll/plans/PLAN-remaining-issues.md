@@ -22,6 +22,11 @@ or distance values. The decompressor was rewritten from
 the kerbside Python reference but may have edge cases
 in the image_dist calculation or pixel_offset handling.
 
+**Found since**: Bottom-up images were put in the
+dictionary turned over, so a reference to one copied from
+the wrong rows. That is fixed. Check that the symptom is
+still there before going on.
+
 **Approach**: Compare the Rust GLZ decompressor against
 the Python reference line-by-line, focusing on the
 cross-image reference path (image_dist != 0). Add

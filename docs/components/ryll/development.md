@@ -467,9 +467,9 @@ The pre-commit hooks run, as `.pre-commit-config.yaml` defines them:
 - Smoke tests for the scripts whose own failure mode is silence, each
   described where its subject is: `check-fork-guards-test`,
   `ci-gates-test`, `lockfile-versions-test`,
-  `wave0-scan-test`, `audit-range-test`, `wave1-style-test`,
-  `fuzz-reporter-test`, `fuzz-run-report-test`, `fuzz-targets-test`,
-  `proxmox-smoke-test` and `rdp-smoke-test`
+  `wave0-scan-test`, `audit-range-test`, `audit-waves-test`,
+  `wave1-style-test`, `fuzz-reporter-test`, `fuzz-run-report-test`,
+  `fuzz-targets-test`, `proxmox-smoke-test` and `rdp-smoke-test`
 
 Most are cheap. `wave0-scan-test` runs the real gitleaks and skillsaw
 through pre-commit, so its first run needs network to build their

@@ -955,6 +955,13 @@ config, chain config, VMM params, output config) occupy
 Virtqueue memory and everything above it (DMA pool, scratch, the
 64 KiB pre-stack guard gap, and the stack) is unchanged by the lift.
 
+The virtio devices are not in this map because they must sit outside
+guest memory: KVM only traps an access that no memory slot covers. They
+start at `0x1000_0000` (256 MiB), or at the first 1 GiB boundary at or above the end of
+guest memory when `--max-guest-memory` asks for more than that. The VMM
+leaves the address in the VMM params page, where the core reads it before
+it looks for a device.
+
 See [docs/chain-config.md](/components/instar/chain-config/) for the chain config
 structure layout and VMM-to-guest data flow.
 
