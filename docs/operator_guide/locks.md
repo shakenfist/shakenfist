@@ -146,3 +146,52 @@ When a daemon starts up, its `queues` startup task calls
 to that node by a process ID that no longer exists. This is no longer
 required for correctness (the lease will time them out anyway) but it
 keeps the table tidy after fast restarts.
+
+## Node locks
+
+`sf-nodelock` is a second, unrelated lock service: a per-node daemon
+holding a lock table in memory, reached over a Unix socket by
+`shakenfist.util.concurrency.NodeLock`. It guards work which only
+happens on one node -- a blob transfer, a health check, an object's
+node-scoped operations -- and it is deliberately cheap, which means it
+has no lease and no reaper. A lock is released when its holder asks for
+it to be released. A holder which dies without asking (a worker
+abandoned by its pool, a process killed by the watchdog) leaves the lock
+held until `sf-nodelock` itself restarts.
+
+### A lock held for too long
+
+The daemon records when each lock was taken and warns about one still
+held after 15 minutes, repeating every 15 minutes while it stays held:
+
+```
+Lock has been held for an unreasonable time
+    lock: blob-42dfccea-3297-44a7-bd58-a7ecaf5f6371-transfer
+    age: 83225.18
+    pid: 3532350
+    caller: blob.py:849:ensure_local()
+    lock_id: 1f4c9e02
+    request_id: None
+```
+
+`pid` is the holder's process on this node, `caller` the code which
+took the lock, and `request_id` ties it to an API request where one
+started the work. That is the whole answer to "who is holding this",
+and the daemon is the only thing which has it: a waiter can only say
+how long it has been waiting, which is the separate `Waiting to acquire
+lock` line.
+
+The thresholds are `HELD_WARNING_AGE` and `HELD_WARNING_INTERVAL` in
+`shakenfist/daemons/nodelock/main.py`. They are generous because a
+large blob transfer over a slow link legitimately holds
+`blob-{uuid}-transfer` for many minutes, and such a transfer does
+produce this warning -- the `caller` and the continued progress in the
+transfer's own events are what tell it from a wedge. The warning
+repeats on an interval rather than on every pass because the daemon's
+accept loop wakes five times a second.
+
+Nothing is evicted. Deciding that a lock is dead is a separate and
+riskier question than noticing that it is old, and recovery is still an
+operator's: restarting `sf-nodelock` drops *every* lock held on that
+node, which has previously let two transfers race on one `.partial`
+file.

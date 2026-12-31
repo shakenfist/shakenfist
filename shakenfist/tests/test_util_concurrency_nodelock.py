@@ -1,3 +1,5 @@
+import json
+import os
 from unittest import mock
 
 import testtools
@@ -234,3 +236,29 @@ class NodeLockUnavailableTypeTestCase(base.ShakenFistTestCase):
 
         self.assertEqual(2, mock_lock.call_count)
         b._attempt_transfer.assert_called_once()
+
+
+class NodeLockRequesterTestCase(base.ShakenFistTestCase):
+    """The requester describes the holder, for the daemon and for the log.
+
+    It is the only description of a lock's holder the nodelock daemon
+    ever sees, so it is what that daemon's held-for-too-long warning
+    (issue 5494) can name.
+    """
+
+    def test_the_requester_names_the_process(self):
+        lock = util_concurrency.NodeLock('some-lock')
+        requester = json.loads(lock.requester)
+        self.assertEqual(os.getpid(), requester['pid'])
+        self.assertIn('caller', requester)
+        self.assertIn('lock_id', requester)
+        self.assertIn('request_id', requester)
+
+    def test_the_waiter_log_carries_those_fields(self):
+        # with_fields() silently ignores anything which is not a dict, so
+        # handing it the requester JSON attached no fields at all.
+        lock = util_concurrency.NodeLock('some-lock')
+        fields = lock.log.extra['extra_fields']
+        self.assertEqual(os.getpid(), fields['pid'])
+        self.assertEqual('some-lock', fields['name'])
+        self.assertIn('caller', fields)

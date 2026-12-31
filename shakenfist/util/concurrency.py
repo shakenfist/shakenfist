@@ -431,13 +431,25 @@ class NodeLock():
     def __init__(self, name: str, timeout: float | None = None) -> None:
         self.name = name
         self.timeout = timeout
-        self.requester = json.dumps({
+        # The pid is here because this is the only description of a lock's
+        # holder which the nodelock daemon ever sees, and it is what the
+        # daemon's held-for-too-long warning names. A caller location
+        # identifies the code; only the pid identifies the process that
+        # has to be looked at, or killed, when a lock outlives its holder
+        # (issue 5491).
+        self.requester_fields = {
             'caller': util_callstack.get_caller(offset=-3),
             'lock_id': sf_random.random_id(),
+            'pid': os.getpid(),
             'request_id': util_general.get_request_id()
-        }, indent=4, sort_keys=True)
+        }
+        self.requester = json.dumps(
+            self.requester_fields, indent=4, sort_keys=True)
 
-        self.log = LOG.with_fields(self.requester).with_fields({
+        # with_fields() takes a dict and silently ignores anything else, so
+        # the fields are attached from the dict rather than from the JSON
+        # the daemon is sent.
+        self.log = LOG.with_fields(self.requester_fields).with_fields({
             'name': name
         })
 
