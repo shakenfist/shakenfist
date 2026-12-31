@@ -860,7 +860,7 @@ carrying review state). See the plan for the full design,
 including why the stamps live in a sidecar rather than in
 weAudit's own JSON.
 
-Four behaviours worth knowing about:
+Five behaviours worth knowing about:
 
 * Prune compares against whatever `HEAD` currently is -- run it
   with an old branch checked out and it will (correctly, but
@@ -896,6 +896,12 @@ Four behaviours worth knowing about:
   they are never stamped or listed in `REVIEWS.md`, and prune
   removes them when a file inside stops being reviewed (mirroring
   what weAudit itself does when a file is unmarked in its UI).
+* A stamp whose mark has been removed is dropped by `stamp` and by
+  nothing else -- not by `prune`, not by the reproducibility
+  assertion -- so it survives on the default branch until a session
+  runs `stamp` or somebody drops it by hand. It affects neither
+  coverage nor `REVIEWS.md` while it lasts, but it blocks a clean
+  re-review of that file.
 
 ## Steady state
 

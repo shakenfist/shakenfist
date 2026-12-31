@@ -173,8 +173,8 @@ yet would just produce flaky tests.
 ## Push audit
 
 Whenever this plan does grow phases, the last of them runs
-`PUSH-AUDIT.md` over the accumulated diff of all of them
-against `develop`, not the last phase's diff alone. Findings
+`PUSH-AUDIT.md` over what all of them landed, read from the
+recorded landings, not the last phase's diff alone. Findings
 land as their own PR against `develop`, recorded here under
 an *Items deferred from the push audit* heading — the shape
 [`PLAN-web-frontend.md`](https://github.com/shakenfist/ryll/blob/d21844d8392d178d7d39c35a0107ed9319674740/docs/plans/PLAN-web-frontend.md) uses for its *Items deferred from the

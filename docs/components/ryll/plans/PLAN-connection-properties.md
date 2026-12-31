@@ -279,8 +279,8 @@ convention before adding).
 
 ### Phase 5 — Push audit
 
-Work `PUSH-AUDIT.md` over the accumulated diff of phases 1-4
-against `develop`, not the last phase's diff alone, so the
+Work `PUSH-AUDIT.md` over what phases 1-4 landed, read from
+their recorded landings, not the last phase's diff alone, so the
 plumbing, dialog, decoding and docs changes are audited as
 the one change they add up to. Findings land as their own PR
 against `develop`, recorded here under an *Items deferred
