@@ -63,7 +63,7 @@ services:
       - '127.0.0.1:8443:8443'
 
   postgres:
-    image: docker.io/library/postgres:16.16-alpine
+    image: docker.io/library/postgres:19.0-alpine
     environment:
       POSTGRES_USER: authentik
       POSTGRES_DB: authentik
