@@ -186,12 +186,14 @@ Still listed as a known issue in
 **Already eliminated:** the three dictionary-management bugs
 this was first written around have all landed — `win_head_dist`
 eviction, the `IMAGE_FLAGS_CACHE_ME` test before caching, and
-the INVALIDATE_LIST and INVAL_ALL_PIXMAPS handlers that clear
-the dictionary — and the band still reproduces. The decoder
-itself was ruled out separately: control-byte parsing,
-pixel_flag and image_flag decoding and the pixel copy loops
-were compared against kerbside's Python `glz.py` and found
-faithful. A hunt that restarts from either is repeating work.
+the INVALIDATE_LIST and INVAL_ALL_PIXMAPS handlers that cleared
+the dictionary (which they should not have, and no longer do) —
+and the band still reproduced. In the decoder, control-byte
+parsing, pixel_flag and image_flag decoding and the pixel copy
+loops were compared against kerbside's Python `glz.py` and found
+faithful, so a hunt that restarts from those is repeating work.
+The comparison did not cover which way up an image is stored:
+see row order below.
 
 **Surviving hypotheses,** in the order the retired plan ranked
 them:
@@ -210,8 +212,12 @@ them:
   short zlib output-buffer estimate would truncate before the
   GLZ footer, rendering the head of the frame and garbage after
   it.
-- **Top-down versus bottom-up row order,** which would show
-  uninitialised bytes as the garbage rows.
+- **Top-down versus bottom-up row order.** A fault of this kind has
+  since been found and fixed: bottom-up images went into the
+  dictionary turned over, so a reference to one copied from the
+  wrong rows. An image that several references piece together from
+  wrong rows would look much like the band. It has not been
+  reproduced since, so start by seeing whether it still is.
 - **Cross-channel dictionary visibility.** The dictionary is
   behind a mutex and callers clone rather than borrow across
   release points, so this is the least likely, but it was never

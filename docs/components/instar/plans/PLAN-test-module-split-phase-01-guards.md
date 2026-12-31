@@ -1,6 +1,6 @@
 # Splitting the largest test modules phase 1: guards and move checker
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 

@@ -216,6 +216,7 @@ nav:
                 - "A merge process for external contributions": components/development/plans/PLAN-merge-process.md
                 - "Advisory ignore review": components/development/plans/PLAN-advisory-ignore-review.md
                 - "Automated advisory triage": components/development/plans/PLAN-advisory-triage.md
+                - "Bare plan labels in code": components/development/plans/PLAN-bare-plan-labels.md
                 - "Bot bypass identity": components/development/plans/PLAN-bot-bypass-identity.md
                 - "Comment discipline": components/development/plans/PLAN-comment-discipline.md
                 - "Consistency audits v2": components/development/plans/PLAN-consistency-audits-v2.md

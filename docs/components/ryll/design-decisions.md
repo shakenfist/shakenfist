@@ -94,14 +94,22 @@ produced.
    based on the `win_head_dist` field from each GLZ header, rather than using
    a fixed cache size. This matches the server's reference window and prevents
    both premature eviction (corrupting cross-frame references) and unbounded
-   memory growth. Cross-frame corruption is *not* explained by either the
-   dictionary's lifetime or the decoder, and a hunt for it should not restart
-   with them. All three dictionary-lifetime fixes landed -- this eviction, the
-   `IMAGE_FLAGS_CACHE_ME` test before caching, and the INVALIDATE_LIST and
-   INVAL_ALL_PIXMAPS handlers that clear the dictionary -- and the
-   coloured-noise band still reproduces across the top of the primary surface
-   during the BIOS/GRUB/kernel-boot window. The decoder was ruled out
-   separately: the control-byte parsing, pixel_flag and image_flag decoding
+   memory growth. Beyond the byte cap, only this field ends an image's stay.
+   INVALIDATE_LIST and INVAL_ALL_PIXMAPS name pixmaps in the image cache,
+   whose ids are not the dictionary's, and RESET comes on one display channel
+   while all of them share the dictionary. spice-gtk leaves its dictionary
+   alone for all three. (They used to clear it here.)
+
+   The dictionary holds an image's rows in the order they were sent, because
+   that is what the encoder's offsets into it count in. A bottom-up image is
+   turned over for drawing only, by `decompress_glz_and_insert`. Until then
+   the turned-over image was what went into the dictionary, and references
+   to it could copy from the wrong rows.
+
+   That was one cause of cross-frame corruption, but whether it was the cause
+   of the coloured-noise band across the top of the primary surface during the
+   BIOS/GRUB/kernel-boot window has not been tested. Of the rest of the
+   decoder, the control-byte parsing, pixel_flag and image_flag decoding
    and the pixel copy loops were compared against kerbside's Python `glz.py`
    and found faithful. That reference no longer exists upstream -- kerbside
    deleted its Python SPICE stack in `8bc00cc`, and the older

@@ -104,9 +104,44 @@ uncorrected and the citation shipping.
 A repository with no source or configuration files outside markdown
 and plans directories is N/A.
 
+### Why bare labels are not measured here
+
+A plan numbers its decisions, and code cites one as a bare label --
+`D13` -- which is the spelled-out citation with the noun deleted. The
+`plan-references-in-code` block forbids it, and this repository's
+pre-push grep, with the equivalent an adopting repository's runbook
+is asked to carry, reports one on a line a change adds. This audit does not
+measure it, and the absence is a decision rather than an oversight.
+
+The reason is the standard this page holds itself to: a boundary
+arrives with its measurement. A dry run over the fleet's clones says
+which letters a line-based pattern can carry. `D` can: outside
+markdown and plans directories the clones carry 788 hits, 772 of them
+a genuine label (shakenfist 137, private-ci 608, instar 24, actions 3)
+and 16 false, and the false ones are recognisable -- ryll's
+2 JPEG framing markers (`FF D8` start of image, `FF D9` end of image)
+and instar's 14 qcow2 data-cluster names (`D0`, `D1`). `F` cannot: all 111 of ryll's
+`F` hits are function keys (F8, F10, F11, F12), and not one is a
+citation. `N` and `P` are thin in the clones and ambiguous outside
+them. So the pre-push grep is case-sensitive and matches `D` followed
+by one or two digits and no other label letter (two, because a longer
+run of digits is a year or a size rather than a decision number);
+`F`, `N` and `P` stay with the Python-only `tokenize` and `ast` pass shakenfist runs over
+its own source, which reads comments, docstrings and identifiers and
+can afford a letter a raw line cannot.
+
+A grep read before a push can live with those false ones: the person
+pushing is reading the tree the hit is in, and can see that the line
+is about a JPEG header. A criterion cannot, because it files and
+closes issues in repositories whose code its reader has not read, so
+a shape that needs the subject of the line to judge does not belong
+in one. What a criterion would add beyond the grep is the labels
+whose plan has already gone, which is a smaller set, and measuring
+that can wait until the backlog is being worked off.
+
 ### How it composes
 
-Three criteria and a grep divide the rule between them:
+Three criteria and two greps divide the rule between them:
 
 * `plan-phase-references` holds documentation to the same rule, for
   the phase shape only, in `README.md`, `AGENTS.md`,
@@ -129,6 +164,11 @@ Three criteria and a grep divide the rule between them:
   `decision 6.4` by its first number, strips nothing, and honours
   neither the markers nor the mkdocs exemption, so a hit is a
   candidate for the reviewer rather than a finding.
+* The same runbook's label grep (which an adopting repository's
+  runbook is likewise asked to carry), a case-sensitive command of its own
+  because the one above folds case, reports a bare `D` label on an
+  added line. That shape is not this audit's, for the reasons the
+  section above measures.
 
 ## Template
 

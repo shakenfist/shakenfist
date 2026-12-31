@@ -251,8 +251,8 @@ class may move a boundary in this table, and says why in its phase plan.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Guards and move checker | [PLAN-test-module-split-phase-01-guards.md](/components/instar/plans/PLAN-test-module-split-phase-01-guards/) | In progress | |
-| 2. Shared constants | PLAN-test-module-split-phase-02-shared.md | Not started | |
+| 1. Guards and move checker | [PLAN-test-module-split-phase-01-guards.md](/components/instar/plans/PLAN-test-module-split-phase-01-guards/) | Complete | `de4d259f` (#1226) |
+| 2. Shared constants | [PLAN-test-module-split-phase-02-shared.md](/components/instar/plans/PLAN-test-module-split-phase-02-shared/) | In progress | |
 | 3. Convert | PLAN-test-module-split-phase-03-convert.md | Not started | |
 | 4. Differencing | PLAN-test-module-split-phase-04-differencing.md | Not started | |
 | 5. Create | PLAN-test-module-split-phase-05-create.md | Not started | |
@@ -305,8 +305,13 @@ Plan at high effort. No test moves in this phase.
 Plan at medium effort. Move what one test module imports from another
 into `tests/helpers/`, for imports that touch the five modules: the VHDX
 size limits in `test_create`, the fixture lists in
-`test_vhdx_fixed_fixtures`, and `DifferencingTestBase` with its fixture
-constants. The imports among the split VMDK modules are left alone.
+`test_vhdx_fixed_fixtures`, and `DifferencingTestBase` with the 11
+fixture constants that more than one of phase 4's modules will use. The
+imports among the split VMDK modules, and the one between the two rebase
+modules, are left alone.
+
+Code that only one module uses today stays there, even where a later
+phase will need to share it. Phases 5 and 6 say what that is.
 
 ### Phase 3: Convert
 
@@ -320,12 +325,21 @@ the only one of the five with CI selectors of its own.
   counts are compared before and after rather than assumed.
 - The job counts today, over the ids in `tests/stestr-timing.txt`, are
   50 for `convert-vhd`, 327 for `convert-qcow2` and 6 for the nightly.
+- `TestConvertCompressedManifestRaw` and
+  `TestConvertCompressedManifestQcow2` subclass the two classes that
+  convert every manifest image. All four belong in `test_manifest.py`:
+  importing either base into another module would run its tests twice.
+- The end of phase 1's plan lists what its rehearsal of this move found,
+  including the harness ids and timing rows that change.
 
 ### Phase 4: Differencing
 
 Plan at medium effort. The mutation harness names more tests here than
 in the other four modules. The libvhdi classes skip when the binding is
 missing, so the check is that they ran, not that nothing failed.
+
+What the new modules share is in `tests/helpers/differencing.py` after
+phase 2. Phase 2's plan says which class goes in which module.
 
 ### Phase 5: Create
 
@@ -334,10 +348,24 @@ is compared against the baselines on disk, so the table, the factories
 and the loops move together. Open question 3 is settled here, in a
 commit separate from the moves.
 
+Three VHDX classes do not inherit from `TestCreateSmoke`, but borrow its
+`run_instar_create` and `run_instar_info` with assignments such as
+`run_instar_create = TestCreateSmoke.run_instar_create`. They move to
+another module, which may not import `TestCreateSmoke`. Those two methods
+therefore go into a base class with no tests, together with whatever the
+matrix classes need. That changes the text of several classes, so it
+belongs in the commit that settles open question 3, where
+`--expect-changed` names each one.
+
 ### Phase 6: Resize and check
 
 Plan at medium effort. `test_resize` follows the pattern of phase 5; its
-base class holds no tests, so nothing is repeated today.
+base class holds no tests, so nothing is repeated today. That class,
+`TestResizeSmoke`, is the base of the 16 other classes, in all four new
+modules. It moves to `tests/helpers/` with the three functions it calls:
+`parse_qemu_size`, `resolve_resize_end_bytes` and `_instar_target_name`.
+`test_create.py` defines a different `_instar_target_name`, so the two
+must not share a helper.
 `TestZstdBackingChain` must stay in a job that sets
 `INSTAR_REQUIRE_ZSTD`, which `check-test-partition.py` asserts by class
 name.
@@ -902,6 +930,12 @@ intend to do aligns with that plan.
     * `test_bench.py`, `test_commit.py` and `test_dd.py` are the next
       largest modules. See open question 2.
     * The split VMDK test modules import constants from each other.
+    * The docstring of `_CreateCommandHelpers` in `test_create.py` says
+      that `TestCreateSmoke` has 28 test cases. It has 30.
+    * Five suggestions from the review of
+      [#1226](https://github.com/shakenfist/instar/pull/1226) concern
+      guards that outlive this plan. Phase 2's plan lists them, and says
+      why none was taken up.
 
     Related issues:
 
@@ -912,4 +946,10 @@ intend to do aligns with that plan.
     * [#1216](https://github.com/shakenfist/instar/issues/1216) is the
       same problem in `src/vmm/src/main.rs`.
 
-    Bugs fixed: none yet.
+    Bugs fixed:
+
+    * `tools/ci/check-test-partition.py` read a workflow step's title as
+      a job, and so counted any orphan with `guard` in its id as covered
+      (phase 1).
+    * It also passed when a job selected no tests, and when a selector
+      named a test that does not exist (phase 1).

@@ -12,10 +12,11 @@ in an ignored or untracked tree, such as a Rust registry cache, does
 not. A repository whose index git cannot list reports `error` rather
 than being called diagram-free.
 
-That is the whole requirement. The container pin, the fence rules, the
-exclusion handling and the exit-status handling all live in the action,
-so there is nothing left for a repository to carry a copy of. Two
-failures get their own message rather than being reported as "no
+That is the whole of what CI must run. The container pin, the fence
+rules, the exclusion handling and the exit-status handling all live in
+the action; the one thing a repository still carries a copy of is the
+by-hand wrapper at `tools/mermaid-lint.sh`, which is compared with the
+template, below. Two failures get their own message rather than being reported as "no
 lint": a repository still running its own `tools/mermaid-lint.sh` from
 a workflow -- the shape every adopter had before the checker moved,
 and the reason nine of them carried four versions of it -- is told
@@ -67,8 +68,33 @@ Every adopter keeps one, as a wrapper that finds a
 how a developer lints a diagram by hand. But it is not what CI runs,
 so requiring it would report a repository whose diagrams are linted on
 every pull request as one whose diagrams are not, and the remedy it
-named would change nothing. The wrapper is held to the template by a
-byte comparison instead, which is where a comparison of bytes belongs.
+named would change nothing.
+
+A wrapper that *is* there is compared with
+`templates/mermaid-lint/mermaid-lint.sh` byte for byte, which is a
+different requirement rather than the same one restated: nothing in
+the wrapper is a per-repository choice -- it finds a clone and execs
+the checker, and what varies between repositories is
+`tools/mermaid-lint-exclude` and the workflow's path filter, which it
+does not read -- so a copy that differs is a second version of the
+by-hand command rather than an adaptation. The comparison runs only
+where the lane itself passes. Everywhere else the remedy is already
+to copy the template directory, which brings the wrapper with it, and
+naming both faults at once would have a reader replace a workflow that
+is right.
+
+The template is read from the audit's own checkout, and one it cannot
+read reports `error`: reading it as "no template" would pass every
+adopter.
+
+Two cases are exempt. The action's own repository holds the checker
+itself at that path, so comparing there would tell the one repository
+that ships it to overwrite it with the stub that looks for it; the
+exemption is on the repository's identity, for the reason given above.
+And a repository with no wrapper is not compared with one, because
+absence is not drift: "no wrapper" means no file the audit may read,
+so a link out of the clone or an oversize file is absence too, since
+the containment rule decides what a check may read.
 
 Mermaid fails at *render* time, not at commit time. A diagram with a
 syntax error commits cleanly, passes actionlint, shellcheck, flake8
@@ -265,6 +291,9 @@ timeout, the concurrency group and the `permissions:` block: a
 composite-action step cannot carry `timeout-minutes`, and a composite
 action cannot set a job-level runner or environment. That is what the
 shipped workflow is for -- it is a stub, but not an empty one.
+
+This is the retired step-level shape, kept until the lane is re-wrapped in
+a reusable workflow; see [`docs/templates.md`](/components/development/templates/).
 
 ## Template
 
