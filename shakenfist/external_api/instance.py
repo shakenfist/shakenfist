@@ -946,11 +946,11 @@ def _hold_refusal(reason, hold=None):
 
     ``hold`` names the booking the request asked for, where the refusal
     is one the caller can tie back to it, and a refusal which names it
-    also says it was retained -- see _retained_hold_fields(). It is left
-    off the refusals answered before the instance exists: a booking
-    another create has already consumed is precisely one which did not
-    survive for this caller, so reporting it as retained there would be
-    the one case where the field is untrue.
+    also says it was retained -- see _retained_hold_fields(). A consumed
+    refusal cannot honestly claim retention, so it omits the pair. So does
+    every refusal answered without a ``hold`` argument, wherever on the
+    path that is: today that is every token but node_not_a_candidate,
+    including displaced and too_small, whose booking is untouched.
 
     The body is a superset of sf_api.error()'s own shape -- 'error' and
     'status', plus the token in 'reason' -- for the reason
@@ -1128,9 +1128,12 @@ class InstancesEndpoint(api_base.Resource):
                 'candidate node had the room, but it is booked by a capacity '
                 'claim and no teardown elsewhere returns it. `capacity_claim` '
                 'is published as the `403` above, not as a `507`. A request '
-                'which named a `hold` and was refused here also carries '
-                '`hold` and `hold_retained`: nothing on this path releases '
-                'or consumes a hold, so the room stays booked for a retry. '
+                'which named a `hold` and was refused by the scheduling walk '
+                'also carries `hold` and `hold_retained`: nothing on this '
+                'path releases or consumes a hold, so the room stays '
+                'booked for a retry. The `capacity_guard` and '
+                '`capacity_held` refusals the admission guard answers '
+                'carry neither. '
                 'That includes the case where the node the hold is booked on '
                 'was dropped from the candidates by a momentary shortage, '
                 'which publishes that filter stage and is transient.',

@@ -2129,6 +2129,11 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
         self.assertEqual('consumed', resp.get_json()['reason'])
         self.assertNotIn('Retry-After', resp.headers)
         self.assertFalse(new.called)
+        # And no retained-hold pair: a booking another create has spent
+        # is the one which did not survive for this caller, so naming it
+        # as retained would be untrue.
+        self.assertNotIn('hold', resp.get_json())
+        self.assertNotIn('hold_retained', resp.get_json())
 
     def test_a_displaced_hold_is_a_409(self):
         self._roomy(self.NODE_A)
@@ -2541,6 +2546,11 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
         # The token is read off the row as it stands now rather than
         # guessed at, so it says what actually became of the booking.
         self.assertEqual('consumed', resp.get_json()['reason'])
+        # Answered after the instance exists, where the refusals around
+        # it carry the pair, and still without it: the omission belongs
+        # to this token rather than to the stage.
+        self.assertNotIn('hold', resp.get_json())
+        self.assertNotIn('hold_retained', resp.get_json())
         # One attempt, and no unheld retry of the same node.
         self.assertEqual(1, place.call_count)
         delete.assert_called_once_with('scheduling failed')

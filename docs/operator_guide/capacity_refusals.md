@@ -432,23 +432,30 @@ empty walk, not by this refusal.
 
 ### The retained hold fields
 
-A refused create which named a hold also carries `hold`, the uuid it named, and
-`hold_retained: true`, saying the room is still booked. It always is: nothing on
-a refusal path releases or consumes a hold, so a caller which was refused does
-not need a second request to find out whether it still has its room.
+Some refusals of a create which named a hold also carry `hold`, the uuid it
+named, and `hold_retained: true`, saying the room is still booked. Where the
+pair is present it is always true: nothing on a refusal path releases or
+consumes a hold, so a caller which was refused does not need a second request
+to find out whether it still has its room. The rules below say which refusals
+carry it.
 
-This applies to every refusal answered once the instance exists: the `507`s
-above, a `507` from the walk emptying, the `409` with
-`reason: node_not_a_candidate`, and the `409` for an unsatisfiable hard
-affinity, which carries no `reason` key because the constraint is in its
-sentence. That last one is not about the booked node at all -- the instance's
-own affinity emptied the walk -- but the room is booked after it exactly as it
-is after the others, and a client is not asked to know which refusals are the
-exceptions.
+The pair accompanies the capacity refusals (the `507`s above, including a `507`
+from the walk emptying), the `409` with `reason: node_not_a_candidate`, and the
+`409` for an unsatisfiable hard affinity, which carries no `reason` key because
+the constraint is in its sentence. That last one is not about the booked node at
+all -- the instance's own affinity emptied the walk -- but the room is booked
+after it exactly as it is after the others, and a client is not asked to know
+which refusals are the exceptions.
 
-It does not apply to the other `409` reasons, which are answered before the
-instance exists: `consumed` is precisely a hold which did not survive for this
-caller, and reporting it as retained would be untrue.
+It is absent from every refusal carrying `consumed`, wherever on the path it is
+answered, because a consumed hold did not survive for this caller. `displaced`
+and `too_small` do not carry it today either, at either site that answers them
+(before the instance exists, and late, after it does), although the booking is
+untouched by them.
+
+The one exception to "every `507`" is the pair of `507`s the admission guard
+answers for a create pinned to a hold's node (`capacity_guard` and
+`capacity_held`): they carry neither the pair nor a `reason` today.
 
 **The fields appear only where the caller named a hold.** A create which
 named nothing can still consume a hold: the placement walk resolves whichever
