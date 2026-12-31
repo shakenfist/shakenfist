@@ -39,15 +39,20 @@ class NoSuchTask(NodeInstOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchInstance(NodeInstOpException):
-    def __init__(self, op):
-        super().__init__(op, 'instance missing')
-
-
 class NodeInstOp(BaseClusterOperation):
     object_type = schema.object_type
     initial_version = schema.initial_version
     current_version = schema.current_version
+
+    # The tasks a missing instance has already satisfied. An instance row
+    # only disappears once the deleted-object sweep has re-read the
+    # instance in a final state, so instance_delete has the end state it
+    # was asked for, and an observational task has nothing left to
+    # measure. The observational half is taken from the schema rather
+    # than relisted, so a task classified there is classified here too.
+    # Any other task is work which did not happen, and errors.
+    tasks_satisfied_by_missing_instance = frozenset(
+        {schema.model_tasks.instance_delete}) | schema.model.observational_tasks
 
     def __init__(self, static_values):
         self.upgrade(static_values)
@@ -90,10 +95,28 @@ class NodeInstOp(BaseClusterOperation):
 
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
+            # A read which did not happen raises DatabaseUnavailable rather
+            # than answering None (issue 3373), so the instance really is
+            # gone. This used to raise, which ran before the try below and
+            # so left the operation executing with no final state at all,
+            # until the stuck-row reaper errored it half an hour later
+            # (issue 5493).
+            if task in self.tasks_satisfied_by_missing_instance:
+                self.log.with_fields({'task': task.name}).info(
+                    'Instance missing, this task has nothing left to do')
+                self.add_event(
+                    EVENT_TYPE_AUDIT,
+                    f'{task.name} task has no instance, it is already gone')
+                return
+
             self.log.with_fields({
-                'instance_uuid': self.instance_uuid
+                'instance_uuid': self.instance_uuid,
+                'task': task.name
             }).warning('Instance missing')
-            raise NoSuchInstance(self)
+            self.enter_error_state(
+                NodeInstOp.STATE_ERROR,
+                f'instance {self.instance_uuid} is missing')
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(inst)

@@ -1245,6 +1245,38 @@ removed by the
 [deleted-object sweep](../operator_guide/database.md#the-deleted-object-sweep)),
 so the prune is a backstop.
 
+### An operation whose instance is gone
+
+A `node_inst_op` can be dequeued after its instance has stopped existing:
+the operation and the instance are hard deleted independently, the
+operation `CLUSTER_OPERATION_RETENTION` seconds after it goes terminal
+and the instance `CLEANER_DELAY` seconds after it does, and an operation
+which waited behind a slow dependency can be dispatched well after its
+instance's row has been swept away. On sfcbr a delete op ran 66 minutes
+after its instance was deleted.
+
+`Instance.from_db()` answers None for that, and only for that -- a read
+which did not happen raises `DatabaseUnavailable` instead (issue 3373) --
+so the instance is known to have reached a final state and been removed.
+`NodeInstOp.dispatch_task()` therefore treats a missing instance as an
+*outcome* and not as a failure, for the tasks in
+`NodeInstOp.tasks_satisfied_by_missing_instance`: `instance_delete`,
+whose requested end state has been reached, plus the observational tasks,
+which have nothing left to measure. The task records an audit event on the
+operation and returns, and `execute()` completes the operation as it does
+for any task which did not fail. Any task outside that set is work which
+did not happen, and errors the operation.
+
+The thing to preserve here is that both arms reach a final state inside
+`dispatch_task()`. Raising above the `try` -- which is what this code did
+until issue 5493 -- leaves the operation `executing` with no outcome
+recorded at all, and nothing but the stuck-row reaper's
+`CLUSTER_OP_STUCK_THRESHOLD` timeout ever ends it; on sfcbr that was 31
+minutes of an operation which had already decided what it was going to do.
+A new task on this model is a decision about this set as well as about
+`observational_tasks`, and `test_node_inst_op_missing_instance.py` pins
+both.
+
 ## Cluster Operation Storage and Work Queues
 
 Cluster operation headers and the per-node work queues both live in
