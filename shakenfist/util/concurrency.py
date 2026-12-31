@@ -96,6 +96,18 @@ NODELOCK_UNLOCK_ATTEMPTS = 3
 NODELOCK_ACQUIRE_ATTEMPTS = 3
 NODELOCK_UNLOCK_RETRY_INTERVAL = 0.2
 
+# When a waiter first says it is still waiting, and how often it says so
+# again. The acquire loop spins at NODELOCK_ACQUIRE_RETRY_INTERVAL, which
+# is far too fast to log on: a reminder on every pass put 3,373,916 lines
+# into one node's INFO stream in a day while waiters sat on an orphaned
+# blob transfer lock, and was most of that cluster's log budget (issue
+# 5492). A wait long enough to matter is also long enough to be reported
+# once a minute, and that cadence is what tells an orphaned lock (the
+# reminders never stop) from a slow holder (they stop when it finishes).
+NODELOCK_ACQUIRE_RETRY_INTERVAL = 0.2
+NODELOCK_SLOW_WAIT_SECONDS = 5
+NODELOCK_SLOW_WAIT_REMINDER_SECONDS = 60
+
 
 class Job:
     def __init__(self) -> None:
@@ -455,7 +467,7 @@ class NodeLock():
 
     def __enter__(self) -> Self:
         start_time = time.time()
-        slow_warned = False
+        next_slow_log: float = NODELOCK_SLOW_WAIT_SECONDS
 
         request = nodelock_pb2.NodeLockRequest(
             lock_request=nodelock_pb2.LockRequest(
@@ -493,16 +505,17 @@ class NodeLock():
                         f'after {transport_failures} attempts') from e
 
             duration = round(time.time() - start_time, 2)
-            if duration > 5 and not slow_warned:
+            if duration >= next_slow_log:
                 self.log.with_fields({
                     'duration': duration
                 }).info('Waiting to acquire lock')
+                next_slow_log = duration + NODELOCK_SLOW_WAIT_REMINDER_SECONDS
 
             if self.timeout is not None and duration > self.timeout:
                 raise NodeLockTimeout(
                     f'Timed out after {duration}s waiting for lock {self.name}')
 
-            time.sleep(0.2)
+            time.sleep(NODELOCK_ACQUIRE_RETRY_INTERVAL)
         return self
 
     def __exit__(

@@ -507,6 +507,49 @@ condition is resolved by looking for the matching
 `Resolved node UUID in API worker` line (which carries the
 `node_uuid` field), not by the absence of further warnings.
 
+## A slow lock wait is reported on a cadence
+
+`Waiting to acquire lock` says that a caller has wanted a node
+lock for more than five seconds and does not have it yet. The
+acquire loop retries five times a second, so the line is not
+emitted per pass: the first one lands at five seconds, and after
+that the waiter repeats it once a minute for as long as it is
+still waiting. The `duration` field on each line is the total
+wait so far, `name` is the lock, and `caller`, `lock_id`, `pid`
+and `request_id` say which waiter is stuck and on whose behalf.
+(Older lines carry `name` alone, because these fields were
+silently discarded.)
+
+The cadence is the diagnostic. Reminders which stop tell you a
+holder was slow and then finished; reminders which continue
+without end tell you the lock is orphaned -- held by something
+nobody will release -- and that every waiter behind it is stuck.
+Count them rather than reading them:
+
+```logql
+sum by (name) (count_over_time(
+  {job="shakenfist"} |= "Waiting to acquire lock"
+  | json [5m]))
+```
+
+That gives one series per contended lock, and a long flat series
+is the orphan.
+
+That is a deliberate trade against volume. A per-pass reminder
+put 3,373,916 lines into one node's stream in a single day while
+waiters sat on an orphaned blob transfer lock, which on its own
+took that cluster past its whole Loki budget; a single line per
+wait, on the other hand, says nothing at all about a lock still
+held hours later. The thresholds are
+`NODELOCK_SLOW_WAIT_SECONDS` and
+`NODELOCK_SLOW_WAIT_REMINDER_SECONDS` in
+`shakenfist/util/concurrency.py`, and they are not configurable.
+
+Cluster locks do not report their waits this way at all: a
+`ClusterLock` wait is bounded by the caller's timeout and logs
+`Failed to acquire lock` once, when that timeout runs out. See
+[Locks](locks.md).
+
 ## Events vs logs
 
 Shaken Fist has two structured-record streams, and they are not
