@@ -12833,17 +12833,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#10-zbus-5190-stops-reading-after-an-unknown-header-field-rustsec-2026-0724" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        10. zbus 5.19.0 stops reading after an unknown header field (RUSTSEC-2026-0724)
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -15708,17 +15697,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#10-zbus-5190-stops-reading-after-an-unknown-header-field-rustsec-2026-0724" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        10. zbus 5.19.0 stops reading after an unknown header field (RUSTSEC-2026-0724)
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -15930,6 +15908,26 @@ cargo audit reports them as warnings, which do not fail the
 job. The ignores gated nothing, and their presence implied a
 gate that did not exist. The debt itself is still real, so
 those items stay below under <em>Tracked warnings</em>.</p>
+<p>In December 2026 another ignore was removed because its advisory
+was genuinely fixed: <code>RUSTSEC-2026-0724</code> (zbus stops reading
+after an unknown header field). The advisory was assigned on 27
+December 2026 with only <code>zbus</code> 6.9.0 patched, which is what the
+ignore's rationale recorded. On 28 December the advisory-db
+added <code>5.19.1</code> to its patched versions (advisory-db commit
+9cf119a0), so accesskit did not have to move to <code>zbus</code> 6. An
+earlier lockfile bump had already put the tree on 5.19.1, which
+made the ignore stale: another instance of what the <em>Fail CI on
+an ignore that suppresses nothing</em> future-work entry would
+catch, found by hand.</p>
+<p>Two more advisories were fixed by a later bump, which moved the
+tree from <code>zbus</code> 5.19.1 to 5.19.2 and <code>zvariant</code> to 5.15.2:
+<code>RUSTSEC-2026-0740</code> (<code>zbus</code>: one peer message can use up to
+3 GiB of memory, end the bus connection or cause a panic) and
+<code>RUSTSEC-2026-0741</code> (<code>zvariant</code>: untrusted data can use up
+memory or cause a panic), both assigned on 29 December 2026.
+Neither ever had an ignore entry. <code>cargo audit</code> and <code>cargo
+deny</code> both passed afterwards (CI run 52698189868): one ignore
+deleted, two advisories never ignored, none failing.</p>
 <p>The remaining items are on the <code>[advisories].ignore</code> lists
 with inline rationale so that the scanners pass against
 <code>develop</code>: all of them in <code>deny.toml</code>, and all but
@@ -16069,40 +16067,6 @@ and the sections are not in numeric order.</p>
   <code>curve25519-dalek</code> outside the 1.1.0-5.0.0 affected range,
   which in practice means after an ironrdp bump.</li>
 </ul>
-<h3 id="10-zbus-5190-stops-reading-after-an-unknown-header-field-rustsec-2026-0724">10. <code>zbus</code> 5.19.0 stops reading after an unknown header field (RUSTSEC-2026-0724)<a class="headerlink" href="#10-zbus-5190-stops-reading-after-an-unknown-header-field-rustsec-2026-0724" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Ignore rationale:</strong> no upgrade reaches the fix, and the
-  exposure is limited to screen-reader support. The fix is in
-  <code>zbus</code> 6.9.0, with no fixed 5.x. <code>zbus</code> reaches us only
-  through eframe's Linux accessibility stack, the same path as
-  item 5, and as of 28 December 2026 the newest
-  <code>accesskit_unix</code> (0.24.2) and <code>atspi</code> (0.30.0) both still
-  require <code>zbus</code> 5.</li>
-<li><strong>Attack surface:</strong> this is in the shipped path: the <code>gui</code>
-  feature is default-on and eframe enables accesskit by
-  default. <code>accesskit_unix</code> opens its own connections to the
-  session bus and the AT-SPI bus and runs them on its own
-  thread; nothing else in the tree uses <code>zbus</code>. A peer that
-  may send to ryll on either bus can therefore stop ryll
-  talking to screen readers until it is restarted. SPICE
-  sessions do not use D-Bus, and a SPICE server or guest
-  cannot send on those buses. This is from reading the
-  <code>accesskit_unix</code> 0.24.2 source, not from a reproduction.</li>
-<li><strong>Alternative rejected:</strong> building eframe without its
-  <code>accesskit</code> feature removes <code>zbus</code> and clears both
-  scanners, but it costs screen-reader support on Linux,
-  macOS and Windows, which is worse than the flaw.</li>
-<li><strong>Action plan:</strong></li>
-<li>Track the <code>zbus</code> 6 migration in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/odilia-app/atspi/issues/404" title="GitHub Issue: odilia-app/atspi #404">odilia-app/atspi#404</a>,
-     then in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/AccessKit/accesskit/issues/881" title="GitHub Issue: AccessKit/accesskit #881">AccessKit/accesskit#881</a> and
-     <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/AccessKit/accesskit/issues/927" title="GitHub Issue: AccessKit/accesskit #927">AccessKit/accesskit#927</a>.</li>
-<li>Re-check <code>cargo tree -i zbus</code> on each eframe or
-     accesskit bump. A lockfile on <code>zbus</code> 6 is not enough by
-     itself: it must be 6.9.0 or later, which may need
-     <code>cargo update -p zbus</code>.</li>
-<li><strong>Remove ignore when:</strong> every <code>zbus</code> in the tree is 6.9.0
-  or later. That retires item 5 too.</li>
-</ul>
 <h2 id="tracked-warnings-unmaintained-transitive-dependencies">Tracked warnings: unmaintained transitive dependencies<a class="headerlink" href="#tracked-warnings-unmaintained-transitive-dependencies" title="Permanent link">&para;</a></h2>
 <p>These advisories fail neither scanner, so they carry no
 ignore: cargo audit lists them as warnings on every run, and
@@ -16160,14 +16124,31 @@ the ignored list (or, better, gets fixed).</p>
   eframe's Linux accessibility stack (<code>egui-winit</code> -&gt;
   <code>accesskit_winit</code> -&gt; <code>accesskit_unix</code> -&gt; <code>atspi</code> /
   <code>zbus</code> 5.x), so there is nothing to change on our side
-  until accesskit moves to <code>zbus</code> 6.</li>
+  until accesskit moves to <code>zbus</code> 6. Upstream has so far
+  backported security fixes to the 5.x line (0724 in 5.19.1,
+  0740 and 0741 in 5.19.2), so the migration has not yet
+  become a security deadline, but 5.x is unmaintained and
+  the next advisory may be 6.x-only, as 0724 initially was.
+  Building eframe without
+  its <code>accesskit</code> feature would clear these crates from the
+  tree but costs screen-reader support on all three
+  platforms, so it is rejected.</li>
 <li><strong>Attack surface:</strong> D-Bus message (de)serialisation for
-  the AT-SPI accessibility bus on Linux. Unmaintained-status
-  advisories, not vulnerabilities.</li>
+  the AT-SPI accessibility bus on Linux. The 0370-0372
+  advisories are unmaintained-status notices, but real
+  vulnerabilities do arrive on this path (0724, 0740, 0741).
+  From reading <code>accesskit_unix</code>: it is the only zbus consumer
+  in the tree, it opens its own session-bus and AT-SPI-bus
+  connections on its own thread, and it ships in the
+  default-on <code>gui</code> feature (eframe enables accesskit by
+  default). The reachable attacker is a peer able to send on
+  those buses; a SPICE server or guest is not.</li>
 <li><strong>Action plan:</strong></li>
-<li>Track accesskit / atspi for a migration to <code>zbus</code> 6.</li>
-<li>Re-check on each eframe upgrade (we already take these
-     via renovate).</li>
+<li>Track accesskit / atspi for a migration to <code>zbus</code> 6, in
+     <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/odilia-app/atspi/issues/404" title="GitHub Issue: odilia-app/atspi #404">odilia-app/atspi#404</a>, then <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/AccessKit/accesskit/issues/881" title="GitHub Issue: AccessKit/accesskit #881">AccessKit/accesskit#881</a> and
+     <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/AccessKit/accesskit/issues/927" title="GitHub Issue: AccessKit/accesskit #927">AccessKit/accesskit#927</a>.</li>
+<li>Re-check <code>cargo tree -i zbus</code> on each eframe or accesskit
+     bump (we already take these via renovate).</li>
 <li><strong>Resolved when:</strong> <code>zbus</code> 5.x (and with it these
   three crates) no longer appears in <code>cargo tree</code>.</li>
 </ul>
@@ -16323,9 +16304,10 @@ practice it is the most exposed parser surface we ship.</p>
   cleared and we understand how noisy our baseline is.</li>
 <li>Fail CI on an ignore that suppresses nothing. A stale
   entry survives until someone notices by hand -- which is
-  how the September 2026 sweep found its four and the
-  November 2026 one its eight. cargo-deny already names them
-  as <code>advisory-not-detected</code>; for <code>.cargo/audit.toml</code>, a run
+  how the September 2026 sweep found its four, the
+  November 2026 one its eight, and the December 2026 zbus bump
+  its one. cargo-deny already names them as
+  <code>advisory-not-detected</code>; for <code>.cargo/audit.toml</code>, a run
   with the list emptied shows which IDs still fail. The
   lists deliberately differ (see <em>Situation</em>), so a set
   difference between them is not the right check. A
