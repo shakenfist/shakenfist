@@ -17198,6 +17198,56 @@ thing the suite does have is the <code>Schema ENUM widening</code> job in
 <code>functional-tests.yml</code>, which covers exactly one upgrade hazard (ENUM
 columns frozen at <code>CREATE TABLE</code> time) on a purpose-built database
 rather than a deployed cluster.</p>
+<h3 id="shape-holds-cover-the-verbs-not-a-saturated-cluster">Shape holds cover the verbs, not a saturated cluster<a class="headerlink" href="#shape-holds-cover-the-verbs-not-a-saturated-cluster" title="Permanent link">&para;</a></h3>
+<p><code>cluster_ci_tests/test_shape_holds.py</code> is the only thing anywhere which
+reads a real message from the peer on the shape-hold and
+placement-query surface. Everything else on it is a fixture — the
+client pins the URLs and field names with <code>assert_called_with</code>, the
+server pins them with handler unit tests, and each side's mock was
+written from the same understanding that wrote its own code, so it
+agrees with the code rather than with the peer. A contract there can be
+wrong in both repositories and green in both, which is why that file
+drives every request through a client verb rather than through
+<code>_request_url()</code>, and why
+<code>shakenfist/tests/tools/test_ci_shape_holds.py</code> holds it to the verb
+names it was written against: a verb renamed next door is an
+<code>AttributeError</code> rather than an answer, and the cluster lanes are
+skipped on <code>pull_request</code>.</p>
+<p>For the same reason, where that file asserts the shape of a refusal
+body the unit suite pins the same shape. The duplication is what makes
+an expectation written against the wrong contract fail on the pull
+request rather than in a merge group, where the cluster lanes first run
+it.</p>
+<p>Three parts of that surface are deliberately left to unit and
+live-MariaDB coverage. The first two are about the shared cluster
+rather than about the contract:</p>
+<ul>
+<li><strong>The <code>capacity_held</code> 507.</strong> Reaching it means every candidate node
+  refusing a create because of room some claim has booked, with no
+  candidate genuinely short on any dimension — which is saturating the
+  cluster with bookings. Filling a shared cluster is what
+  <code>test_saturation.py</code> exists for and what every other test is written
+  to tolerate; a second test doing it concurrently would make both
+  unreliable.</li>
+<li><strong>Displacement.</strong> A hold is displaced when the node it is booked on
+  loses its capacity row and no surviving node has room for it, which
+  the reconciler acts on in its five-minute pass. Taking a node out of
+  service and waiting out a reconcile period belongs in a soak. The suite
+  does not read <code>displaced_holds</code> either.</li>
+<li><strong>The rest of the placement surface.</strong> Request validation needs no
+  cluster to test. The functional suite covers the
+  verdict, the admin and tenant views, the capability tokens and "creates
+  nothing". <code>count</code> expansion, <code>disk_spec</code> summing, affinity validation,
+  the <code>MAX_PLACEMENT_SHAPES</code> bound and every 400 are covered by unit tests
+  only.</li>
+</ul>
+<p>The <code>node_not_a_candidate</code> 409 is covered, and is the one case which
+needs a second hypervisor with room for the create: it is produced by
+forcing a create onto a node the booking is not on, so the single-machine
+lane reports it as a named skip. A multi-node lane skipping it is a
+cluster which lost its members, which is the same reading
+<a href="#an-affinity-run-which-says-nothing-skips-and-names-why">the affinity skip</a>
+gets.</p>
 <h2 id="merge-queue-pattern">Merge Queue Pattern<a class="headerlink" href="#merge-queue-pattern" title="Permanent link">&para;</a></h2>
 <p>The CI uses a two-stage merge queue pattern (see <a href="https://boinkor.net/2023/11/neat-github-actions-patterns-for-github-merge-queues/">this blog post</a>):</p>
 <ol>

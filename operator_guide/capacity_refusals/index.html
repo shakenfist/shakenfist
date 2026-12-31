@@ -16368,21 +16368,27 @@ set before any node has been dropped, so it never records a node. A walk which
 had nothing to start with raises there and is answered by the <code>507</code> for an
 empty walk, not by this refusal.</p>
 <h3 id="the-retained-hold-fields">The retained hold fields<a class="headerlink" href="#the-retained-hold-fields" title="Permanent link">&para;</a></h3>
-<p>A refused create which named a hold also carries <code>hold</code>, the uuid it named, and
-<code>hold_retained: true</code>, saying the room is still booked. It always is: nothing on
-a refusal path releases or consumes a hold, so a caller which was refused does
-not need a second request to find out whether it still has its room.</p>
-<p>This applies to every refusal answered once the instance exists: the <code>507</code>s
-above, a <code>507</code> from the walk emptying, the <code>409</code> with
-<code>reason: node_not_a_candidate</code>, and the <code>409</code> for an unsatisfiable hard
-affinity, which carries no <code>reason</code> key because the constraint is in its
-sentence. That last one is not about the booked node at all -- the instance's
-own affinity emptied the walk -- but the room is booked after it exactly as it
-is after the others, and a client is not asked to know which refusals are the
-exceptions.</p>
-<p>It does not apply to the other <code>409</code> reasons, which are answered before the
-instance exists: <code>consumed</code> is precisely a hold which did not survive for this
-caller, and reporting it as retained would be untrue.</p>
+<p>Some refusals of a create which named a hold also carry <code>hold</code>, the uuid it
+named, and <code>hold_retained: true</code>, saying the room is still booked. Where the
+pair is present it is always true: nothing on a refusal path releases or
+consumes a hold, so a caller which was refused does not need a second request
+to find out whether it still has its room. The rules below say which refusals
+carry it.</p>
+<p>The pair accompanies the capacity refusals (the <code>507</code>s above, including a <code>507</code>
+from the walk emptying), the <code>409</code> with <code>reason: node_not_a_candidate</code>, and the
+<code>409</code> for an unsatisfiable hard affinity, which carries no <code>reason</code> key because
+the constraint is in its sentence. That last one is not about the booked node at
+all -- the instance's own affinity emptied the walk -- but the room is booked
+after it exactly as it is after the others, and a client is not asked to know
+which refusals are the exceptions.</p>
+<p>It is absent from every refusal carrying <code>consumed</code>, wherever on the path it is
+answered, because a consumed hold did not survive for this caller. <code>displaced</code>
+and <code>too_small</code> do not carry it today either, at either site that answers them
+(before the instance exists, and late, after it does), although the booking is
+untouched by them.</p>
+<p>The one exception to "every <code>507</code>" is the pair of <code>507</code>s the admission guard
+answers for a create pinned to a hold's node (<code>capacity_guard</code> and
+<code>capacity_held</code>): they carry neither the pair nor a <code>reason</code> today.</p>
 <p><strong>The fields appear only where the caller named a hold.</strong> A create which
 named nothing can still consume a hold: the placement walk resolves whichever
 of the namespace's holds fits best, and the request handler is never told that
