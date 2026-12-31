@@ -16451,7 +16451,7 @@ after every pull (and after any merge or rebase in a clone
 carrying review state). See the plan for the full design,
 including why the stamps live in a sidecar rather than in
 weAudit's own JSON.</p>
-<p>Four behaviours worth knowing about:</p>
+<p>Five behaviours worth knowing about:</p>
 <ul>
 <li>Prune compares against whatever <code>HEAD</code> currently is -- run it
   with an old branch checked out and it will (correctly, but
@@ -16487,6 +16487,12 @@ weAudit's own JSON.</p>
   they are never stamped or listed in <code>REVIEWS.md</code>, and prune
   removes them when a file inside stops being reviewed (mirroring
   what weAudit itself does when a file is unmarked in its UI).</li>
+<li>A stamp whose mark has been removed is dropped by <code>stamp</code> and by
+  nothing else -- not by <code>prune</code>, not by the reproducibility
+  assertion -- so it survives on the default branch until a session
+  runs <code>stamp</code> or somebody drops it by hand. It affects neither
+  coverage nor <code>REVIEWS.md</code> while it lasts, but it blocks a clean
+  re-review of that file.</li>
 </ul>
 <h2 id="steady-state">Steady state<a class="headerlink" href="#steady-state" title="Permanent link">&para;</a></h2>
 <p>Once a repository approaches full coverage, the interesting

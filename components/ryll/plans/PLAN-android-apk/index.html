@@ -16496,9 +16496,9 @@ Release. Document the sideload workflow in
 <li><code>AGENTS.md</code> — add Android build commands.</li>
 </ul>
 <h3 id="phase-10-push-audit">Phase 10: Push audit<a class="headerlink" href="#phase-10-push-audit" title="Permanent link">&para;</a></h3>
-<p>Work <code>PUSH-AUDIT.md</code> over the accumulated diff of phases 1-9
-against <code>develop</code> — the whole port as one change, not the
-last phase's diff alone, because the <code>#[cfg]</code> gating from
+<p>Work <code>PUSH-AUDIT.md</code> over what phases 1-9 landed, read from
+their recorded landings — the whole port taken together, not
+the last phase's diff alone, because the <code>#[cfg]</code> gating from
 phase 2 is threaded through everything the later phases add.
 Findings land as their own PR against <code>develop</code>, recorded
 here under an <em>Items deferred from the push audit</em> heading —

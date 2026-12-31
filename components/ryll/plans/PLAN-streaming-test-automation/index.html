@@ -15844,8 +15844,8 @@ against a streaming heuristic we don't fully understand
 yet would just produce flaky tests.</p>
 <h2 id="push-audit">Push audit<a class="headerlink" href="#push-audit" title="Permanent link">&para;</a></h2>
 <p>Whenever this plan does grow phases, the last of them runs
-<code>PUSH-AUDIT.md</code> over the accumulated diff of all of them
-against <code>develop</code>, not the last phase's diff alone. Findings
+<code>PUSH-AUDIT.md</code> over what all of them landed, read from the
+recorded landings, not the last phase's diff alone. Findings
 land as their own PR against <code>develop</code>, recorded here under
 an <em>Items deferred from the push audit</em> heading — the shape
 <a href="https://github.com/shakenfist/ryll/blob/d21844d8392d178d7d39c35a0107ed9319674740/docs/plans/PLAN-web-frontend.md"><code>PLAN-web-frontend.md</code></a> uses for its <em>Items deferred from the
