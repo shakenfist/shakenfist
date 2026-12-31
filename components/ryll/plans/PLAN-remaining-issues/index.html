@@ -4561,6 +4561,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -15602,6 +15630,10 @@ or pixel copy logic may have bugs for certain offset
 or distance values. The decompressor was rewritten from
 the kerbside Python reference but may have edge cases
 in the image_dist calculation or pixel_offset handling.</p>
+<p><strong>Found since</strong>: Bottom-up images were put in the
+dictionary turned over, so a reference to one copied from
+the wrong rows. That is fixed. Check that the symptom is
+still there before going on.</p>
 <p><strong>Approach</strong>: Compare the Rust GLZ decompressor against
 the Python reference line-by-line, focusing on the
 cross-image reference path (image_dist != 0). Add

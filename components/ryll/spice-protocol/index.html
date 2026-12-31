@@ -4561,6 +4561,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -16351,7 +16379,16 @@ sends pointer events:</p>
 <ul>
 <li><strong>SERVER mode (1, "relative")</strong> — the server expects
   <code>MOUSE_MOTION</code> messages with <code>(dx, dy)</code> deltas. Common
-  on minimal setups without a guest agent.</li>
+  on minimal setups without a guest agent. While the server
+  has two bunches of pointer messages to acknowledge, deltas
+  are added up, and sent when a <code>MOUSE_MOTION_ACK</code> makes room
+  or before a button event; dropping them would leave the
+  pointer short of where the user moved it. spice-gtk does
+  this too, with two differences. It sends on every ack, where
+  ryll first checks that the ack made room, as clicks can have
+  filled the window beyond it. And at a button event it changes
+  the button state before it sends the motion, where ryll does
+  so after: the pointer moved before the button did.</li>
 <li><strong>CLIENT mode (2, "absolute")</strong> — the server expects
   <code>MOUSE_POSITION</code> messages with <code>(x, y)</code> in screen
   coordinates. Required for the cursor to track a
@@ -16773,8 +16810,9 @@ tracked per display channel and included in bug reports for performance analysis
 </ul>
 <h3 id="image-cache-flags">Image cache flags<a class="headerlink" href="#image-cache-flags" title="Permanent link">&para;</a></h3>
 <p>The descriptor's <code>flags</code> byte controls the client's image cache, which
-holds decoded non-GLZ images keyed by <code>image_id</code> (GLZ images go to the
-GLZ dictionary instead):</p>
+holds decoded images keyed by the descriptor's <code>image_id</code> (GLZ images go
+to the GLZ dictionary as well, under the id in their own header, whether
+or not they are to be cached):</p>
 <ul>
 <li><strong>CACHE_ME</strong> (bit 0): cache this image after decoding it.</li>
 <li><strong>HIGH_BITS_SET</strong> (bit 1): not used by ryll.</li>
@@ -16800,12 +16838,12 @@ all display channels via a <code>GlzDictionary</code> struct (in the
 <code>shakenfist-spice-compression</code> crate) that wraps the image HashMap
 with a <code>tokio::sync::Notify</code>. When one channel inserts a decoded
 image, any other channel waiting on a cross-frame reference to
-that image is woken immediately instead of polling. Non-GLZ images
-are only cached when the server sets <code>IMAGE_FLAGS_CACHE_ME</code> in the
-image descriptor; GLZ images are always cached since they form the
-cross-frame reference dictionary. Server-initiated invalidation
-(<code>INVALIDATE_LIST</code>, <code>INVAL_ALL_PIXMAPS</code>) clears both the per-channel
-image cache and the shared GLZ dictionary.</p>
+that image is woken immediately instead of polling. The dictionary
+holds each image's rows in the order they were sent, since that is what
+references count in, while the image cache holds them from the top
+down. <code>INVALIDATE_LIST</code>, <code>INVAL_ALL_PIXMAPS</code> and <code>RESET</code> affect only the
+image cache; like spice-gtk, ryll leaves the GLZ dictionary alone for all
+three.</p>
 <p><strong>LZ</strong> — Simpler variant that only references pixels within the
 current image. No cross-frame dependencies.</p>
 <p><strong>ZLIB_GLZ_RGB</strong> — GLZ data compressed with zlib for additional
@@ -17150,9 +17188,13 @@ sent.</p>
   <code>(0xffffff &amp; val) != transparent_color</code>), so the alpha byte of either
   side is ignored; its deprecated <code>true_color</code> field is ignored without
   a warning because spice-gtk ignores it on 32-bpp surfaces and it
-  would warn on every op. <code>DRAW_ALPHA_BLEND</code> with <code>alpha == 0</code> returns
-  before decoding the image, as <code>canvas_draw_alpha_blend</code> does. Blending
-  is straight (non-premultiplied) alpha, which is what egui's
+  would warn on every op. <code>DRAW_ALPHA_BLEND</code> with <code>alpha == 0</code> draws
+  nothing, but an image that is to be cached, or is GLZ, is still decoded,
+  as <code>canvas_draw_alpha_blend</code> does through <code>canvas_touch_image</code>: the
+  server may name it later. spice-common also decodes one whose palette
+  is to be cached (<code>image_has_palette_to_cache</code>); ryll leaves that out, as
+  it has no palette cache and decodes no format with a palette. Blending is straight (non-premultiplied)
+  alpha, which is what egui's
   <code>ColorImage::from_rgba_unmultiplied</code> takes, so no conversion is needed
   at render time; each channel is rounded with <code>(s*a + 127) / 255</code>, which
   is within one of the exact value, and the written alpha is always 255.
@@ -17162,8 +17204,10 @@ sent.</p>
 <li><strong><code>COPY_BITS</code> reads before it writes.</strong> The source rectangle is
   copied to a scratch buffer, then written to the destination, which is
   what spice-html5's <code>getImageData</code>/<code>putImageData</code> does and is simpler
-  to get right than a direction-aware in-place copy. The scratch is
-  bounded by the wire rectangle, typically a console line. The wire
+  to get right than a direction-aware in-place copy. That holds across
+  the rectangles of a clip too: all are read before any is written, as
+  one's source may lie under another. The scratch holds only the pixels
+  that are copied, not those between the rectangles. The wire
   <code>src_pos</code> is a signed <code>int32</code> (as is <code>SpiceQMask.pos</code>), kept signed in
   the parser; <code>COPY_BITS</code> clamps negative source coordinates to zero
   instead of rejecting the draw, which a conforming QXL never sends.</li>

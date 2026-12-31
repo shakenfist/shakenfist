@@ -4561,6 +4561,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -15917,10 +15945,10 @@ id. <code>STREAM_DESTROY</code> removes one entry; <code>STREAM_DESTROY_ALL</cod
 change or surface reconfiguration) clears the map, as spice-gtk's
 <code>clear_streams</code> does, retiring each stream so its final counters
 survive in the diagnostics. It deliberately stops there. Surfaces are
-owned by the <code>SURFACE_DESTROY</code> family and the image and GLZ caches by
-their own invalidation messages, and the protocol does not promise that
-a stream teardown implies either, so folding them in would invent
-semantics. Until the opcode was handled it was counted as the protocol
+owned by the <code>SURFACE_DESTROY</code> family, the image cache by its
+invalidation messages and the GLZ dictionary by <code>win_head_dist</code>, and
+the protocol does not promise that a stream teardown implies any of
+them, so folding them in would invent semantics. Until the opcode was handled it was counted as the protocol
 gap <code>display:hexdump:126</code>, which dominated <code>--pedantic</code> reports, and
 stale stream entries lingered across every resolution change.</p>
 <h2 id="cursor">Cursor<a class="headerlink" href="#cursor" title="Permanent link">&para;</a></h2>

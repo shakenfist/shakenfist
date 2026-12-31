@@ -3501,6 +3501,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#why-bare-labels-are-not-measured-here" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why bare labels are not measured here
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#how-it-composes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4653,6 +4664,34 @@
     
   
     Automated advisory triage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
   
 
     
@@ -15538,6 +15577,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#why-bare-labels-are-not-measured-here" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why bare labels are not measured here
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#how-it-composes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15711,8 +15761,39 @@ regeneration. Exempting generated files would leave the source
 uncorrected and the citation shipping.</p>
 <p>A repository with no source or configuration files outside markdown
 and plans directories is N/A.</p>
+<h3 id="why-bare-labels-are-not-measured-here">Why bare labels are not measured here<a class="headerlink" href="#why-bare-labels-are-not-measured-here" title="Permanent link">&para;</a></h3>
+<p>A plan numbers its decisions, and code cites one as a bare label --
+<code>D13</code> -- which is the spelled-out citation with the noun deleted. The
+<code>plan-references-in-code</code> block forbids it, and this repository's
+pre-push grep, with the equivalent an adopting repository's runbook
+is asked to carry, reports one on a line a change adds. This audit does not
+measure it, and the absence is a decision rather than an oversight.</p>
+<p>The reason is the standard this page holds itself to: a boundary
+arrives with its measurement. A dry run over the fleet's clones says
+which letters a line-based pattern can carry. <code>D</code> can: outside
+markdown and plans directories the clones carry 788 hits, 772 of them
+a genuine label (shakenfist 137, private-ci 608, instar 24, actions 3)
+and 16 false, and the false ones are recognisable -- ryll's
+2 JPEG framing markers (<code>FF D8</code> start of image, <code>FF D9</code> end of image)
+and instar's 14 qcow2 data-cluster names (<code>D0</code>, <code>D1</code>). <code>F</code> cannot: all 111 of ryll's
+<code>F</code> hits are function keys (F8, F10, F11, F12), and not one is a
+citation. <code>N</code> and <code>P</code> are thin in the clones and ambiguous outside
+them. So the pre-push grep is case-sensitive and matches <code>D</code> followed
+by one or two digits and no other label letter (two, because a longer
+run of digits is a year or a size rather than a decision number);
+<code>F</code>, <code>N</code> and <code>P</code> stay with the Python-only <code>tokenize</code> and <code>ast</code> pass shakenfist runs over
+its own source, which reads comments, docstrings and identifiers and
+can afford a letter a raw line cannot.</p>
+<p>A grep read before a push can live with those false ones: the person
+pushing is reading the tree the hit is in, and can see that the line
+is about a JPEG header. A criterion cannot, because it files and
+closes issues in repositories whose code its reader has not read, so
+a shape that needs the subject of the line to judge does not belong
+in one. What a criterion would add beyond the grep is the labels
+whose plan has already gone, which is a smaller set, and measuring
+that can wait until the backlog is being worked off.</p>
 <h3 id="how-it-composes">How it composes<a class="headerlink" href="#how-it-composes" title="Permanent link">&para;</a></h3>
-<p>Three criteria and a grep divide the rule between them:</p>
+<p>Three criteria and two greps divide the rule between them:</p>
 <ul>
 <li><code>plan-phase-references</code> holds documentation to the same rule, for
   the phase shape only, in <code>README.md</code>, <code>AGENTS.md</code>,
@@ -15735,6 +15816,11 @@ and plans directories is N/A.</p>
   <code>decision 6.4</code> by its first number, strips nothing, and honours
   neither the markers nor the mkdocs exemption, so a hit is a
   candidate for the reviewer rather than a finding.</li>
+<li>The same runbook's label grep (which an adopting repository's
+  runbook is likewise asked to carry), a case-sensitive command of its own
+  because the one above folds case, reports a bare <code>D</code> label on an
+  added line. That shape is not this audit's, for the reasons the
+  section above measures.</li>
 </ul>
 <h2 id="template">Template<a class="headerlink" href="#template" title="Permanent link">&para;</a></h2>
 <p>No template. Fix each reference at its source, by writing the reason

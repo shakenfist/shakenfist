@@ -4561,6 +4561,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -17095,8 +17123,9 @@ only if it exceeds 100 MiB, and the log then carries one
 2. Look for "no pixels produced" lines which indicate a draw_copy
    was received but could not be decoded
 3. GLZ corruption may appear as random wrong pixels in parts of
-   the screen — this is a known issue with the cross-frame
-   reference handling</p>
+   the screen. One cause, references to bottom-up images, has been
+   fixed; see Q6 in <a href="/components/ryll/plans/OPEN-QUESTIONS/">OPEN-QUESTIONS.md</a> for
+   what is left of it</p>
 <h3 id="streaming-indicator">Streaming indicator<a class="headerlink" href="#streaming-indicator" title="Permanent link">&para;</a></h3>
 <p>The status bar at the bottom of the window has a small
 triangle (▶) glyph immediately to the left of the volume
@@ -18124,7 +18153,7 @@ includes five GLZ-related fields under the display channel entry:</p>
 <p><strong><code>glz_dictionary_bytes</code></strong> — current total bytes held by the GLZ
   dictionary. Should always be at or below <code>glz_dictionary_cap_bytes</code>.
   A reading well below the cap means the workload is not GLZ-heavy
-  (or <code>inval_*</code> traffic is keeping the dictionary trimmed); a reading
+  (or <code>win_head_dist</code> is keeping the dictionary trimmed); a reading
   pegged at the cap means the LRU is actively recycling entries.</p>
 </li>
 <li>
@@ -18146,7 +18175,7 @@ includes five GLZ-related fields under the display channel entry:</p>
   evictions since the session started. High counts indicate the
   workload is churning past the cap. Zero with <code>glz_dictionary_bytes</code>
   pinned near the cap means the dictionary is at steady-state where
-  server-driven <code>inval_*</code> keeps it just at the boundary.</p>
+  <code>win_head_dist</code> keeps it just at the boundary.</p>
 </li>
 <li>
 <p><strong><code>glz_dictionary_evicted_bytes_total</code></strong> — cumulative bytes freed

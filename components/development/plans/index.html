@@ -4575,6 +4575,34 @@
   
   
     <li class="md-nav__item">
+      <a href="PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -15658,6 +15686,12 @@ maintained document, so it may state things a later phase overturned.</p>
 <td>2026-12-26</td>
 <td><a href="/components/development/plans/PLAN-push-audit-everywhere/">Pre-push audit runbook everywhere</a></td>
 <td>Settle <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/232" title="GitHub Issue: shakenfist/development #232">development#232</a> fleet-wide: every repository held to the full conventions must have a <code>PUSH-AUDIT.md</code>, and the <code>push-audit</code> criterion stops reporting N/A when the file is absent. Sync leads, flip follows: thirteen of the fourteen audited runbooks are already non-compliant for four newly required blocks. Phase 1 is complete: thirteen runbooks synced, except <code>shakenfist</code>, whose pull request waits on an Ansible Galaxy outage. Phase 2 is complete, with the same exception: it carried the newly required <code>embedded-languages</code> block to the fleet and tests this repository's own copies on every pull request. It found no structural prose worth a shared block. Phase 3 is planned: it settles <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/631" title="GitHub Issue: shakenfist/development #631">development#631</a>, makes the audit-range rule a required shared block and carries it to the fleet, and writes the runbook skeletons. Planning also settled that the three hand-written range resolvers become one byte-compared <code>templates/audit-range/</code> template with its own criterion, to be adopted in <code>kerbside</code>, <code>ryll</code> and <code>instar</code></td>
+<td>In progress</td>
+</tr>
+<tr>
+<td>2026-12-31</td>
+<td><a href="/components/development/plans/PLAN-bare-plan-labels/">Bare plan labels in code</a></td>
+<td>Close the gap the <code>plan-references-in-code</code> block leaves open: a plan decision cited as a bare label (<code>D13</code>) is the same defect as "per decision 3", and nothing fleet-wide matches it. The block says so from v2, a case-sensitive <code>D[0-9]{1,2}</code> grep catches newly added ones before a push, and <code>retire-plans</code> learns to find a retiring plan's labels so the form stops being created at the one moment the plan is still in the tree to be read. Measurement settled the boundary: <code>D</code> is clean at 772 genuine citations to 16 false, <code>F</code> is unusable (all 111 of ryll's are function keys), and the backlog is two repositories' -- shakenfist's 137 lines, filed as an issue, and private-ci's 608, which no fleet machinery reaches</td>
 <td>In progress</td>
 </tr>
 </tbody>

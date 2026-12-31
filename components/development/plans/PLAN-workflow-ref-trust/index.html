@@ -4565,6 +4565,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -19745,7 +19773,12 @@ reshuffled because the results JSON ordering is part of its bytes
    never listed. 6a's own figures supersede these: it corrected
    <code>export-repo-config.yml</code> to 4 over 23, which ties it with
    <code>pr-retest.yml</code> at 92, and kept it in the earlier slot because it
-   is the cheapest landing of the two. See "Rollout order" below.</p>
+   is the cheapest landing of the two. See "Rollout order" below.
+   The order is unchanged by decision 10, which changes each
+   landing's shape rather than its place in the queue; what the
+   shape rule adds to this decision is that every entry below now
+   lands a reusable workflow, whether or not it also lands a
+   composite action behind it.</p>
 </li>
 <li>
 <p><strong>Ruleset edits happen only where a context names a
@@ -19834,14 +19867,110 @@ reshuffled because the results JSON ordering is part of its bytes
 <li>
 <p><strong>The red criteria are not this phase's work.</strong> Survey item</p>
 </li>
-<li><code>review-coverage</code> clears in a review session, which the
+<li>
+<p><code>review-coverage</code> clears in a review session, which the
    phase-landing rules keep out of a code pull request;
    <code>plan-phase-references</code> is two lines in two different plans'
    specifications -- one this plan's phase 2, one
    <code>PLAN-bot-bypass-identity.md</code>'s -- and belongs to whoever next
    edits each page. A third, <code>plan-retirement</code>, began failing between
    the survey and 6b and is a retirement run's work rather than a
-   criterion to fix. All three are recorded in Future work.</li>
+   criterion to fix. All three are recorded in Future work.</p>
+</li>
+<li>
+<p><strong>Three shapes, and one of them is never right.</strong> A reusable
+    workflow wherever the callee does not need the caller's checkout;
+    a composite action <em>wrapped by</em> a reusable workflow where it does;
+    a composite action called directly from each adopter's own
+    workflow file, never. Decided on 2026-12-31, after 6c's landing
+    showed what the third shape costs.</p>
+<p>The evidence is this phase's own two landings rather than an
+argument from first principles. <code>export-repo-config.yml</code> is a
+reusable workflow: 23 copies whose every difference is comment
+prose, which is why 6a's row calls it the cleanest case in the
+fleet. <code>mermaid-lint.yml</code> is a composite action called at step
+level, and the stub 6c landed is 151 lines, because <code>runs-on:</code>,
+<code>timeout-minutes:</code>, <code>concurrency:</code>, <code>permissions:</code> and the fork
+guard cannot go in a composite action and so stay in all nine
+copies. Same conversion effort, same shared implementation,
+opposite outcome: the second shares the work and keeps the churn,
+which is the thing the conversion was for.</p>
+<p>A composite action remains the right <em>callee</em> wherever the steps
+read the caller's checkout or ship a script, for the reason the
+<code>mermaid-lint</code> and <code>prune-reviews</code> rows give --
+<code>$GITHUB_ACTION_PATH</code> carries the script with no second checkout,
+and in <code>prune-reviews</code>' case it removes a clone of the caller's
+default branch outright. What changes is that the adopter does not
+call it. The adopter calls a reusable workflow in <code>actions</code>, which
+holds the job keys and calls the composite action itself. A
+reusable workflow resolves a relative <code>uses: ./x</code> against the
+<em>caller's</em> checkout, so that inner call is written at <code>@main</code> like
+any other, which is what <code>pr-auto-review.yml</code>,
+<code>pr-review-publish.yml</code> and <code>smoke-cluster.yml</code> in that repository
+already do. Only <code>on:</code> triggers and path filters cannot move:
+GitHub resolves those solely in the repository holding the file,
+which is also why a path-filtered lane keeps its filter in the
+adopter and the callee cannot centralise it.</p>
+<p><strong>The exception is a differing job graph</strong>, which decision 5
+already states for <code>release-automation</code> and 6a's table repeats for
+four more rows. A reusable workflow's job graph is static and no
+<code>with:</code> input adds a job, so a template whose adopters disagree
+about which jobs exist stays a template. That is promoted from
+per-row prose to the rule here, because it is the one test that
+says no, and a rule with no way to fail is not a rule.</p>
+<p>A reviewer may object that this adds a file to <code>actions</code> for every
+conversion, and that a composite action called directly is one
+fewer indirection to follow. The counter is the 151 lines. The
+indirection saved is paid for in every adopter, on every copy,
+forever, and those are exactly the lines 6a measured drifting.</p>
+</li>
+<li>
+<p><strong>A callee that <code>actions</code> also runs on its own tree takes an
+    <code>-adopter</code> suffix.</strong> <code>shakenfist/actions</code> runs the mermaid lint
+    and CodeQL against itself, so its <code>.github/workflows/</code> already
+    holds <code>mermaid-lint.yml</code> and cannot hold the reusable workflow the
+    fleet calls under that name. The convention is
+    <code>&lt;lane&gt;-adopter.yml</code>, set by <code>mermaid-lint-adopter.yml</code> in
+    <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/350" title="GitHub Issue: shakenfist/actions #350">actions#350</a> and applying next to <code>codeql-analysis.yml</code>. It is
+    recorded as a decision because it was first set by one file in one
+    pull request, which is not where a fleet convention should come
+    from.</p>
+<p>The alternative weighed was renaming that repository's own lane
+instead, to <code>mermaid-lint-self.yml</code>, which puts the churn on one
+repository rather than on the name every adopter reads. It is
+rejected because renaming a lane renames its job, and a job name
+can be a required context -- decision 4's expensive case, bought
+here for no gain. Where the two names cannot collide, because
+<code>actions</code> does not run that lane on itself, the callee simply
+takes the obvious name.</p>
+</li>
+<li>
+<p><strong>A conversion costs two pull requests, N adopter re-syncs, one
+    criterion change, and sometimes a ruleset sequence.</strong> Written down
+    so that the next conversion is budgeted rather than discovered
+    half way through.</p>
+<ol>
+<li>A pull request in <code>actions</code> adding the callee. It merges
+   first: a stub calling a workflow that does not exist reddens
+   the adopter's CI from the moment it lands.</li>
+<li>A pull request here carrying the stub template, this
+   repository's own copy of it, the criterion change and the
+   <code>CONVERTED_TEMPLATES</code> entry.</li>
+<li>One pull request per adopter still running its own copy,
+   carried by the weekly audit's issues rather than by a sweep
+   from here, as <code>export-repo-config</code>'s convergence was.</li>
+<li>Decision 4's three ruleset states, but only where a required
+   context names a workflow-level job: hunkydory alone on this
+   reading.</li>
+<li>For a lane a fork's pull request can reach, re-keying its
+   <code>.github/fork-exposure.json</code> entry and the fork-lane snapshot
+   and verdict files, since the job's steps leave this repository.</li>
+</ol>
+<p>The third item is the one that is always underestimated, because
+it is the only one that is not this repository's work. 6f's
+re-sync of <code>mermaid-lint</code> was six repositories, and the wrapper
+byte comparison this phase added newly flags ten more.</p>
+</li>
 </ol>
 <p><strong>Scope.</strong> In: the classification (6a); the family-module split
 (6b); the <code>mermaid-lint</code> pilot (6c); the convention, its test and
@@ -19911,15 +20040,15 @@ each, <code>release-automation/</code> and <code>release-automation-rust/</code>
 <td><code>mermaid-lint/</code></td>
 <td><code>mermaid-lint.yml</code></td>
 <td>9 x 4 = 36</td>
-<td>composite action</td>
+<td>composite action + caller workflow (decision 10)</td>
 <td>Pilot (decision 3). It runs <code>./tools/mermaid-lint.sh</code> from the caller's checkout (<code>templates/mermaid-lint/mermaid-lint.yml:120</code>), so the composite shape applies: <code>$GITHUB_ACTION_PATH</code> carries the 656-line script with no second checkout. One genuine adaptation in nine copies -- shakenfist's two <code>'!docs/components/**'</code> lines, which its own header already explains as "this repository's only divergence from the template" -- and it is a path list, so the trigger half stays in the caller and the filter half is an input or stays in <code>tools/mermaid-lint-exclude</code>, which the script already reads.</td>
 </tr>
 <tr>
 <td><code>review-tracking/</code></td>
 <td><code>prune-reviews.yml</code></td>
 <td>9 x 2 = 18</td>
-<td>composite action</td>
-<td>It ships the 379-line <code>ci-prune-reviews.sh</code> and deliberately takes no <code>actions/checkout</code>: it clones the caller's own default branch into <code>RUNNER_TEMP</code> to get the script, because the static pool may reuse a workspace a pull request has written to (<code>templates/review-tracking/prune-reviews.yml:125-142</code>). <code>$GITHUB_ACTION_PATH</code> removes that clone outright and fetches the script into the runner's own action directory rather than the workspace, so a pull request's <em>content</em> cannot reach it. That is less than the comment claims for the clone, and the difference matters: the threat it names is a reused workspace on a static runner, where a hook an earlier job left could rewrite the script, and the comment says the vm pool starts each job empty so the no-checkout design is kept "as defence in depth". The conversion trades that defence in depth for the runner's action cache, which is safe on an ephemeral pool and weaker on a static one -- and this job carries a <code>contents: write</code> App token, which is why the template reasoned about it at all. So 6e confirms, before converting, that every repository carrying <code>prune-reviews.yml</code> runs it on the ephemeral vm pool; any adopter still on a static pool keeps the clone. <code>environment: review-marks</code> and <code>permissions:</code> stay in the caller stub, because a composite action cannot set a job-level <code>environment:</code>. <code>tools/review-tracking.sh</code> stays a copied template; AGENTS.md has it run by hand.</td>
+<td>composite action + caller workflow (decision 10)</td>
+<td>It ships the 379-line <code>ci-prune-reviews.sh</code> and deliberately takes no <code>actions/checkout</code>: it clones the caller's own default branch into <code>RUNNER_TEMP</code> to get the script, because the static pool may reuse a workspace a pull request has written to (<code>templates/review-tracking/prune-reviews.yml:125-142</code>). <code>$GITHUB_ACTION_PATH</code> removes that clone outright and fetches the script into the runner's own action directory rather than the workspace, so a pull request's <em>content</em> cannot reach it. That is less than the comment claims for the clone, and the difference matters: the threat it names is a reused workspace on a static runner, where a hook an earlier job left could rewrite the script, and the comment says the vm pool starts each job empty so the no-checkout design is kept "as defence in depth". The conversion trades that defence in depth for the runner's action cache, which is safe on an ephemeral pool and weaker on a static one -- and this job carries a <code>contents: write</code> App token, which is why the template reasoned about it at all. So 6e confirms, before converting, that every repository carrying <code>prune-reviews.yml</code> runs it on the ephemeral vm pool; any adopter still on a static pool keeps the clone. <code>permissions:</code> stays in the caller stub; <code>environment: review-marks</code> does not, because a job that <code>uses:</code> a reusable workflow may not set <code>environment:</code>, so the callee declares it on its own job and it resolves against the <em>caller's</em> repository environments -- the name becomes a fleet contract, and 6e confirms every adopter has a protected <code>review-marks</code> environment before converting it. GitHub is believed to create a referenced environment that does not exist, with no protection rules, rather than failing the run, so a missing one fails open for a job that mints an App token; 6e verifies that against a scratch repository, and nothing re-measures the environment after the landing (Future work). <code>tools/review-tracking.sh</code> stays a copied template; AGENTS.md has it run by hand.</td>
 </tr>
 <tr>
 <td><code>release-automation-rust/</code></td>
@@ -19946,7 +20075,7 @@ each, <code>release-automation/</code> and <code>release-automation-rust/</code>
 <td><code>pin-indirect-dependencies/</code></td>
 <td><code>pin-indirect-dependencies.yml</code></td>
 <td>2 x 2 = 4</td>
-<td>composite action</td>
+<td>composite action + caller workflow (decision 10)</td>
 <td>It ships <code>pin-indirect-dependencies.sh</code> (286 lines) and <code>-apt.sh</code> and runs them from the caller's checkout, so the shape is the same as <code>mermaid-lint</code>. The sole difference between the two copies is kerbside's unpinned <code>actions/checkout@v7</code>. Two copies is also the whole population by design -- a library is never pinned -- so this earns the least of any conversion and is the one entry 6e may defer with the reason recorded.</td>
 </tr>
 <tr>
@@ -19978,6 +20107,18 @@ by 2026-12-02 (survey item 15): <code>pr-re-review.yml</code> to 24 x 7 = 168,
 9 x 5 = 45 because this repository's stub is the fifth version. The
 ranking the products exist to set is unchanged, and the
 classifications are not affected at all.</p>
+<p><strong>Three rows say "composite action + caller workflow" and 6c
+landed only the first half.</strong> The outcome column read "composite
+action" when 6a wrote it, and the stub 6c built from that reading
+is a 151-line caller holding every job key a composite action
+cannot express. Decision 10 is the correction, taken on
+2026-12-31 from that landing rather than from the classification:
+the callee is still a composite action, for the reasons these
+three rows give, and the adopter now calls a reusable workflow
+that calls it. <code>mermaid-lint</code> is converted and so needs
+re-wrapping, which is 6g; <code>prune-reviews</code> and
+<code>pin-indirect-dependencies</code> are unconverted and take the new
+shape first time, in 6e.</p>
 <p><strong>Drift against adaptation.</strong> Eleven workflow files have two or
 more live copies, and 54 of their 60 versions differ from their
 template. Five axes of difference are legitimate per-repository
@@ -20136,14 +20277,14 @@ Enforcement table above and in Future work.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>worktree</td>
-<td>Add a test under <code>scripts/tests/</code> asserting that every <em>converted</em> template is a caller stub: it calls <code>shakenfist/actions</code> at <code>@main</code>, and it has no <code>run:</code> steps of its own. It cannot assert that over everything 6a classified as shared, because 6d runs before 6e: at this landing only <code>mermaid-lint</code> (6c) and the two templates that were already callers are stubs, while <code>codeql-analysis.yml</code>, <code>pr-re-review.yml</code>, <code>pr-retest.yml</code>, <code>prune-reviews.yml</code> and <code>pin-indirect-dependencies.yml</code> are still full copies, so a test over the classification would fail <code>pre-commit</code> in the commit that adds it. Drive it from an explicit module-level list of converted templates, holding those three when 6d lands, and make the test fail loudly when a template on the list stops being a stub <em>and</em> when a list entry names a template that does not exist. <strong>The predicate in the first sentence of this brief is not sufficient on its own, and the list is load-bearing rather than convenient</strong> (2026-12-02 re-read): <code>templates/codeql/codeql-analysis.yml</code> has zero <code>run:</code> steps while being a full copy, so "no <code>run:</code> steps" discriminates nothing, and <code>templates/test-drift-fix/pr-fix-tests.yml</code> has zero <code>run:</code> steps <em>and</em> calls <code>shakenfist/actions/pr-bot-trigger@main</code>, so it satisfies the literal predicate while its actual callee is a local workflow. So each list entry names the specific <code>shakenfist/actions</code> ref that template exists to call, and the test asserts that ref rather than merely that some <code>shakenfist/actions</code> reference appears. The test must also accept both stub shapes -- <code>mermaid-lint</code> is a step-level <code>uses:</code> of a composite action with a legitimate <code>actions/checkout</code> beside it, while <code>export-repo-config</code> and <code>issue-link-check</code> are job-level <code>uses:</code> of a reusable workflow -- and tolerate non-<code>shakenfist</code> <code>uses:</code> steps. <code>scripts/tests/test_mermaid_lint.py:353</code> (<code>MermaidLintDeploymentTest.test_the_template_is_a_caller_stub</code>) already does this for one template; generalise it rather than inventing it, and reuse the <code>templates/**/*.y{a,}ml</code> walk in <code>ConvergedTemplatesTest</code> (<code>scripts/tests/test_registry.py:1239</code>). Each 6e landing appends its template to that list in the same pull request, which is what makes the list -- rather than 6a's table -- the thing the definition of done's caller-stub item is measured against. Then write <code>docs/templates.md</code> (decision 7; there is no <code>templates/README.md</code> and <code>docs/consistency-audits.md</code> has no templates section to extend -- survey item 9), documenting the convention that a template meant to be identical everywhere is a caller and anything else says in its README why it is not, and how drift in a template that stays a template is caught. Link it from the "Related" section of <code>docs/consistency-audits.md</code> (<code>:966</code>; it was <code>:932</code> when this was planned), mention it in <code>AGENTS.md</code> as one line because it is a convention change, and link it from <code>README.md</code>'s "Templates" section -- that list names all fourteen template directories and is where a reader arrives first, and this phase is about to make several of its entries describe a caller stub rather than a copied workflow. A link into <code>docs/</code> is exactly what README.md is for; do not expand the list itself, and leave the stale <code>templates/renovate/</code> description alone, because <code>PLAN-renovate-cadence.md</code> owns it. Use no <code>phase &lt;number&gt;</code> anywhere in it: <code>plan-phase-references</code> flags that outside a <code>plans/</code> directory. This step does not close an issue -- #151 closed on 2026-10-13, before this phase was planned, and decision 8 removed that instruction. The condition it sets is a definition-of-done item for this phase instead: every template 6a classified is either a caller stub or says in its README how drift in its copies is caught, with a template still queued for 6e counting as neither. The two directories 6a leaves out are outside the condition: <code>shared-blocks/</code> already meets it, because its README describes the version marker and the audit that flags a repository carrying an old version, and <code>renovate/</code> is owned by <code>PLAN-renovate-cadence.md</code>, whose shared preset replaces the copies. Commit subject: <code>Document the template caller convention.</code></td>
+<td>Add a test under <code>scripts/tests/</code> asserting that every <em>converted</em> template is a caller stub: it calls <code>shakenfist/actions</code> at <code>@main</code>, and it has no <code>run:</code> steps of its own. It cannot assert that over everything 6a classified as shared, because 6d runs before 6e: at this landing only <code>mermaid-lint</code> (6c) and the two templates that were already callers are stubs, while <code>codeql-analysis.yml</code>, <code>pr-re-review.yml</code>, <code>pr-retest.yml</code>, <code>prune-reviews.yml</code> and <code>pin-indirect-dependencies.yml</code> are still full copies, so a test over the classification would fail <code>pre-commit</code> in the commit that adds it. Drive it from an explicit module-level list of converted templates, holding those three when 6d lands, and make the test fail loudly when a template on the list stops being a stub <em>and</em> when a list entry names a template that does not exist. <strong>The predicate in the first sentence of this brief is not sufficient on its own, and the list is load-bearing rather than convenient</strong> (2026-12-02 re-read): <code>templates/codeql/codeql-analysis.yml</code> has zero <code>run:</code> steps while being a full copy, so "no <code>run:</code> steps" discriminates nothing, and <code>templates/test-drift-fix/pr-fix-tests.yml</code> has zero <code>run:</code> steps <em>and</em> calls <code>shakenfist/actions/pr-bot-trigger@main</code>, so it satisfies the literal predicate while its actual callee is a local workflow. So each list entry names the specific <code>shakenfist/actions</code> ref that template exists to call, and the test asserts that ref rather than merely that some <code>shakenfist/actions</code> reference appears. The test must also accept both stub shapes -- <code>mermaid-lint</code> is a step-level <code>uses:</code> of a composite action with a legitimate <code>actions/checkout</code> beside it, while <code>export-repo-config</code> and <code>issue-link-check</code> are job-level <code>uses:</code> of a reusable workflow -- and tolerate non-<code>shakenfist</code> <code>uses:</code> steps. <strong>Amended 2026-12-31:</strong> the tolerance is withdrawn too -- a stub has no <code>steps:</code> in any job -- and decision 10 retires the first of those two shapes, so the test now also asserts that every entry names a reusable workflow, with <code>mermaid-lint</code> carrying the one recorded exemption until 6g converts it. Accepting both shapes was right for what 6d could measure and is what let the step-level shape spread to nine repositories before anything objected. <code>scripts/tests/test_mermaid_lint.py:353</code> (<code>MermaidLintDeploymentTest.test_the_template_is_a_caller_stub</code>) already does this for one template; generalise it rather than inventing it, and reuse the <code>templates/**/*.y{a,}ml</code> walk in <code>ConvergedTemplatesTest</code> (<code>scripts/tests/test_registry.py:1239</code>). Each 6e landing appends its template to that list in the same pull request, which is what makes the list -- rather than 6a's table -- the thing the definition of done's caller-stub item is measured against. Then write <code>docs/templates.md</code> (decision 7; there is no <code>templates/README.md</code> and <code>docs/consistency-audits.md</code> has no templates section to extend -- survey item 9), documenting the convention that a template meant to be identical everywhere is a caller and anything else says in its README why it is not, and how drift in a template that stays a template is caught. Link it from the "Related" section of <code>docs/consistency-audits.md</code> (<code>:966</code>; it was <code>:932</code> when this was planned), mention it in <code>AGENTS.md</code> as one line because it is a convention change, and link it from <code>README.md</code>'s "Templates" section -- that list names all fourteen template directories and is where a reader arrives first, and this phase is about to make several of its entries describe a caller stub rather than a copied workflow. A link into <code>docs/</code> is exactly what README.md is for; do not expand the list itself, and leave the stale <code>templates/renovate/</code> description alone, because <code>PLAN-renovate-cadence.md</code> owns it. Use no <code>phase &lt;number&gt;</code> anywhere in it: <code>plan-phase-references</code> flags that outside a <code>plans/</code> directory. This step does not close an issue -- #151 closed on 2026-10-13, before this phase was planned, and decision 8 removed that instruction. The condition it sets is a definition-of-done item for this phase instead: every template 6a classified is either a caller stub or says in its README how drift in its copies is caught, with a template still queued for 6e counting as neither. The two directories 6a leaves out are outside the condition: <code>shared-blocks/</code> already meets it, because its README describes the version marker and the audit that flags a repository carrying an old version, and <code>renovate/</code> is owned by <code>PLAN-renovate-cadence.md</code>, whose shared preset replaces the copies. Commit subject: <code>Document the template caller convention.</code></td>
 </tr>
 <tr>
 <td>6e</td>
 <td>medium</td>
 <td>sonnet</td>
 <td>worktree</td>
-<td>For each remaining template in 6a's rollout order, repeat 6c's shape: callee in <code>actions</code>, stub template, criterion change with tests, then one pull request per repository using the <code>consistency-fix</code> skill. Decision 3 sets the order: <code>codeql-analysis.yml</code>, <code>pr-re-review.yml</code>, <code>export-repo-config.yml</code> (stub convergence only -- it is already a caller), <code>prune-reviews.yml</code>, then whatever else 6a classified as shared. Required status checks are listed before each change, and a ruleset is edited only where a context names a workflow-level job (decision 4): on this reading that is hunkydory alone, whose required <code>Analyze</code> is the CodeQL job name and whose queue wedges on the <code>codeql-analysis.yml</code> landing until its ruleset is edited. Do not trust survey item 6 for this: before touching each repository, list its effective rules with <code>gh api repos/shakenfist/&lt;repo&gt;/rules/branches/&lt;default branch&gt;</code> and read the <code>required_status_checks</code> rules out of that, which is what <code>default_branch_rules()</code> does and the only endpoint that resolves organisation rulesets together with repository ones. A stale reading, or a reading from <code>/rulesets</code> that missed an organisation-sourced context, is how a queue wedges. Then read each contributing ruleset back for its <code>enforcement</code>, as <code>moving-ref-source-protection</code> does: the effective-rules endpoint reports an evaluate-mode rule the same as a blocking one, so a context listed there is not yet a context that refuses a merge. On the 2026-11-30 reading every such rule in the fleet was <code>ruleset_source_type: Repository</code>, so an organisation-sourced one appearing later is itself a finding. Then edit the ruleset in the three states decision 4 sets out, not one: remove <code>Analyze</code>, merge the conversion, and add <code>&lt;caller job&gt; / Analyze</code> once the converted workflow has reported on the default branch. Do not swap the two contexts in one edit -- that unwedges your own pull request and wedges every other open one in hunkydory. Record the three edits and the time between the first and the last, and show a later hunkydory pull request merging with the new context green before calling the landing done. Each template is its own pull request in this repository, and its landing is recorded here and appended to 6d's converted-template list in that same pull request -- the list is what the definition of done measures, so a conversion that does not extend it is unmeasured. Where a criterion's tests would grow a file at its <code>tools/source-size-baseline</code> entry, split as decision 2 did rather than raising the baseline. <strong>Amended 2026-12-26:</strong> <code>pr-retest.yml</code> and <code>test-drift-fix/</code> were retired rather than converted, so neither the <code>pr-retest.yml</code> landing nor the <code>test-drift-fix</code> marker work and criterion this brief used to carry is owed. Commit subject: <code>Make &lt;template&gt; a shared workflow.</code></td>
+<td>For each remaining template in 6a's rollout order, repeat 6c's shape: callee in <code>actions</code>, stub template, criterion change with tests, then one pull request per repository using the <code>consistency-fix</code> skill. Decision 3 sets the order: <code>codeql-analysis.yml</code>, <code>pr-re-review.yml</code>, <code>export-repo-config.yml</code> (stub convergence only -- it is already a caller), <code>prune-reviews.yml</code>, then whatever else 6a classified as shared. Required status checks are listed before each change, and a ruleset is edited only where a context names a workflow-level job (decision 4): on this reading that is hunkydory alone, whose required <code>Analyze</code> is the CodeQL job name and whose queue wedges on the <code>codeql-analysis.yml</code> landing until its ruleset is edited. Do not trust survey item 6 for this: before touching each repository, list its effective rules with <code>gh api repos/shakenfist/&lt;repo&gt;/rules/branches/&lt;default branch&gt;</code> and read the <code>required_status_checks</code> rules out of that, which is what <code>default_branch_rules()</code> does and the only endpoint that resolves organisation rulesets together with repository ones. A stale reading, or a reading from <code>/rulesets</code> that missed an organisation-sourced context, is how a queue wedges. Then read each contributing ruleset back for its <code>enforcement</code>, as <code>moving-ref-source-protection</code> does: the effective-rules endpoint reports an evaluate-mode rule the same as a blocking one, so a context listed there is not yet a context that refuses a merge. On the 2026-11-30 reading every such rule in the fleet was <code>ruleset_source_type: Repository</code>, so an organisation-sourced one appearing later is itself a finding. Then edit the ruleset in the three states decision 4 sets out, not one: remove <code>Analyze</code>, merge the conversion, and add <code>&lt;caller job&gt; / Analyze</code> once the converted workflow has reported on the default branch. Do not swap the two contexts in one edit -- that unwedges your own pull request and wedges every other open one in hunkydory. Record the three edits and the time between the first and the last, and show a later hunkydory pull request merging with the new context green before calling the landing done. Each template is its own pull request in this repository, and its landing is recorded here and appended to 6d's converted-template list in that same pull request -- the list is what the definition of done measures, so a conversion that does not extend it is unmeasured. Where a criterion's tests would grow a file at its <code>tools/source-size-baseline</code> entry, split as decision 2 did rather than raising the baseline. <strong>Amended 2026-12-26:</strong> <code>pr-retest.yml</code> and <code>test-drift-fix/</code> were retired rather than converted, so neither the <code>pr-retest.yml</code> landing nor the <code>test-drift-fix</code> marker work and criterion this brief used to carry is owed. <strong>Amended 2026-12-31:</strong> "repeat 6c's shape" now means decision 10's shape and not the one 6c landed. Where the callee needs the caller's checkout -- <code>prune-reviews.yml</code> and <code>pin-indirect-dependencies.yml</code>, both classified composite -- the adopter calls a reusable workflow in <code>actions</code> that calls the composite action, and the stub carries <code>on:</code>, its path filters, and the <code>with:</code>, <code>secrets:</code> and <code>permissions:</code> the callee needs, with each secret named and never <code>secrets: inherit</code> (<code>docs/audits/reusable-workflow-secrets.md</code>), and <code>environment: review-marks</code> declared by the callee rather than the stub (<code>prune-reviews</code> mints an App token and writes contents, so it passes secrets and grants the token scope itself; a called workflow can only restrict the caller's <code>GITHUB_TOKEN</code>, never elevate it, so verify the scopes against GitHub's reusable-workflow permission rules before writing that stub). Budget each landing by decision 12. Commit subject: <code>Make &lt;template&gt; a shared workflow.</code></td>
 </tr>
 <tr>
 <td>6f</td>
@@ -20151,6 +20292,13 @@ Enforcement table above and in Future work.</p>
 <td>sonnet</td>
 <td>none</td>
 <td><strong>Complete, six of six, on 2026-12-28.</strong> Roll the <code>mermaid-lint</code> caller stub out to the repositories still running their own copy. The six were cloudgood, instar, kerbside, occystrap, ryll and shakenfist; the weekly audit filed an issue in each, and each was closed by its own pull request: <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/instar/issues/1092" title="GitHub Issue: shakenfist/instar #1092">instar#1092</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/kerbside/issues/818" title="GitHub Issue: shakenfist/kerbside #818">kerbside#818</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/893" title="GitHub Issue: shakenfist/ryll #893">ryll#893</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/shakenfist/issues/5247" title="GitHub Issue: shakenfist/shakenfist #5247">shakenfist#5247</a>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/cloudgood/issues/48" title="GitHub Issue: shakenfist/cloudgood #48">cloudgood#48</a> and <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/250" title="GitHub Issue: shakenfist/occystrap #250">occystrap#250</a>. No repository in the audit matrix now runs its own copy of this workflow; shakenfist keeps two <code>'!docs/components/**'</code> path filters, which is a legitimate adaptation. The re-probe history, the per-repository shas and the driver's mechanism are in the dated execution notes below. Commit subject: one per repository, in that repository: <code>Make mermaid lint a shared workflow.</code></td>
+</tr>
+<tr>
+<td>6g</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>worktree</td>
+<td>Re-wrap <code>mermaid-lint</code> in decision 10's shape, the one conversion this phase landed before the rule existed. The callee is <code>mermaid-lint-adopter.yml</code> in <code>shakenfist/actions</code> (decision 11), which holds the fork guard, <code>runs-on:</code>, <code>timeout-minutes:</code>, the concurrency group, <code>permissions:</code> and the checkout, and calls <code>shakenfist/actions/mermaid-lint@main</code> itself; it is already written, in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/350" title="GitHub Issue: shakenfist/actions #350">actions#350</a>, and merges before anything here. Then reduce <code>templates/mermaid-lint/mermaid-lint.yml</code> from 151 lines to the triggers, the path filters and a job-level <code>uses:</code>, make this repository's own <code>.github/workflows/mermaid-lint.yml</code> match it, and re-point the <code>CONVERTED_TEMPLATES</code> entry at the reusable workflow, which removes the exemption <code>ConvertedTemplatesTest</code> carries for it. Two things the stub keeps, and the README says why: the path filters, because GitHub resolves <code>on:</code> only in the repository holding the file, and shakenfist's two <code>'!docs/components/**'</code> lines, which are the fleet's one legitimate adaptation here. <code>tools/mermaid-lint.sh</code> stays, byte compared, for the reason the wrapper work records: it is a developer's by-hand command and nothing shared can replace it. <strong>The criterion change is mandatory and lands with the stub, not after it, which this brief first had as an open question.</strong> Read on 2026-12-31, against <code>mermaid_lint.py</code> on this branch: <code>mermaid_lint_callers()</code> walks <code>workflow_step_blocks()</code> and compares <code>step_action(step)</code> with <code>shakenfist/actions/mermaid-lint</code>, so it finds a <em>step</em> calling the action and nothing else. A repository calling the reusable workflow has no such step -- it has a job-level <code>uses:</code> of the workflow -- so the criterion reaches <code>runs_its_own_copy()</code> and reports that nothing lints the diagrams there. Converting an adopter before the criterion knows the new shape therefore files an issue against a repository that has adopted correctly, which inverts what the criterion is for. The automated review on <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/350" title="GitHub Issue: shakenfist/actions #350">actions#350</a> raised the same point independently. The criterion accepts both references for the length of the re-sync, because accepting only the new one fails nine repositories at once on landing day and the fleet converges one pull request per adopter; it narrows to the reusable workflow alone in the pull request that re-syncs the last adopter, which is also what makes a reversion fail afterwards. Decision 12 counts the per-adopter pull requests as the third cost. <code>docs/consuming.md</code> in <code>actions</code> now tells an adopter to wait for this, so the two repositories say the same thing and this brief is what makes them stop saying it. Re-key and rewrite the <code>mermaid-lint.yml:&lt;job&gt;</code> entry in <code>.github/fork-exposure.json</code>, whose checkout, composite call and fork guard are no longer in this repository, and say whether <code>tools/fork-lane-survey.py</code> can classify a job that is a remote reusable-workflow call or whether the verdict in <code>tools/fork-lane-snapshot.json</code> and <code>tools/fork-lane-verdicts.json</code> becomes a hand-written one. Emptying <code>PENDING_WRAP</code> means deleting <code>test_pending_wrap_is_frozen</code> and <code>test_every_pending_wrap_entry_is_still_waiting</code> with it. Then the fleet re-sync, one pull request per adopter, driven by the audit's issues as 6f was. Commit subject: <code>Call the mermaid lint through a workflow.</code></td>
 </tr>
 </tbody>
 </table>
@@ -20608,7 +20756,8 @@ Enforcement table above and in Future work.</p>
   been short-circuited into dead code; the mutation run here killed
   both the exemption's removal and its widening to any repository
   named <code>actions</code>.</li>
-<li><strong>Owed, and not this step's to land.</strong> The automated review on
+<li>
+<p><strong>Owed, and not this step's to land.</strong> The automated review on
   <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/occystrap/issues/250" title="GitHub Issue: shakenfist/occystrap #250">occystrap#250</a> found five defects in <code>templates/mermaid-lint/</code>
   itself, all of which reach every adopter: the workflow comment cites
   <code>docs/audits/workflow-standards.md</code>, which exists only in this
@@ -20630,7 +20779,115 @@ Enforcement table above and in Future work.</p>
   alone. So fixing the template would leave eleven copies silently
   drifted rather than filing issues, which is the opposite failure and
   the reason this waits for a decision on a re-sync carrier rather
-  than being folded in here.</li>
+  than being folded in here.</p>
+</li>
+<li>
+<p>2026-12-31 (AEDT). The owed <code>templates/mermaid-lint/</code> defects,
+  three of the five. There is no step row for this work: 6a to 6f are
+  complete, and 6f's notes parked it as <em>Owed, and not this step's to
+  land</em> until a re-sync carrier was decided. The operator released it
+  on 2026-12-28 -- fix the defects, and have <code>mermaid-lint-ci</code>
+  byte-compare adopters' <code>tools/mermaid-lint.sh</code> only -- and on
+  2026-12-31 confirmed the comparison's shape (a wrapper that is
+  present but differs fails; an absent one still passes) and that the
+  weekly audit files one issue per repository rather than a sweep from
+  here, as for <code>export-repo-config</code>. Run by the management session
+  inline rather than by sub-agents, because no step brief asked for
+  them.</p>
+</li>
+<li><strong>The decision's own reasoning is wrong about which half is the
+  fix, and is corrected here rather than carried.</strong> It attributed the
+  bare <code>/src/shakenfist/actions</code> search path to <code>set -e</code>, and the
+  remedy it named was <code>set -euo pipefail</code>. Under <code>set -u</code> an
+  unguarded <code>${HOME}</code> does not search correctly: it aborts with
+  "unbound variable" before the wrapper's own failure message, which
+  is a second defect rather than this one fixed. What closes it is
+  building the candidate as <code>${HOME:+${HOME}/src/shakenfist/actions}</code>
+  so that an unset or empty <code>HOME</code> contributes nothing. The
+  <code>set -euo pipefail</code> change is kept because it matches the script
+  this wrapper replaced, but it is convention: a mutant reverting it
+  alone survives <code>MermaidLintWrapperTest</code>, and that survivor is
+  reported rather than papered over.</li>
+<li><strong>Two of the five defects are dissolved rather than fixed</strong>, which
+  is why this landing is three. The dangling
+  <code>docs/audits/workflow-standards.md</code> citation is in the comment
+  explaining why the <em>caller</em> carries <code>timeout-minutes</code>, and the
+  comment blocks narrating the migration are in the same workflow
+  prose. Both leave with the caller once the stub shrinks, so fixing
+  them in place would have been edited twice and re-synced twice.</li>
+<li><strong>The pilot landed half the shape the plan predicted, and this is
+  the churn the conversion was supposed to end.</strong> "Two costs to plan
+  around" above says a template that ships a script probably wants
+  "a composite action for their steps, wrapped by a thin caller
+  workflow". 6c landed the composite action and no caller workflow,
+  and a composite action can set neither <code>runs-on</code> nor
+  <code>timeout-minutes</code>, so every adopter kept the triggers, the fork
+  guard, the runner label, the timeout, the concurrency group and the
+  checkout: 151 lines around one <code>uses:</code> line, in nine copies. Before
+  the conversion 6a counted those nine as four versions. <code>shakenfist/actions</code>'
+  <code>.github/workflows/mermaid-lint.yml</code> is that repository's own lane
+  and not a callee -- it carries no <code>workflow_call</code>, and six of the
+  thirteen workflows there do. <code>export-repo-config</code> took the other
+  road and its drift is comment text only, which is the comparison
+  that makes the point.</li>
+<li>The operator chose on 2026-12-31 to wrap it. The callee is
+  <code>.github/workflows/mermaid-lint-adopter.yml</code> in
+  <code>shakenfist/actions</code>, on branch <code>mermaid-lint-caller-workflow</code>,
+  which must merge before a stub here can call it at <code>@main</code>. A new
+  file rather than a <code>workflow_call</code> on the lane beside it, because
+  that lane calls <code>./mermaid-lint</code> relatively on purpose and runs two
+  checks over files no adopter has. The stub it allows is about 28
+  lines, not the dozen a first reading of this suggested: the trigger
+  block carries <code>push</code> and <code>pull_request</code> path filters, and those
+  cannot move, because GitHub resolves <code>on:</code> only in the repository
+  the file sits in. The path filter is therefore the one line an
+  adopter legitimately adapts, which is already on this plan's record
+  as shakenfist's <code>'!docs/components/**'</code>.</li>
+<li><strong>A dead exemption, reintroduced and caught by the first mutation
+  run.</strong> The wrapper comparison exempts the action's own repository,
+  where that path holds the checker itself, and nothing could observe
+  the exemption: <code>shakenfist/actions</code> reaches its verdict through the
+  relative-call branch and is never asked about its wrapper, so a
+  mutant deleting the exemption survived. It is pinned by a test
+  calling <code>wrapper_drifted()</code> directly, asserting both that the
+  action's home is exempt and that the same bytes elsewhere are
+  drift. This is the same shape <code>mermaid_lint.py</code> already records a
+  mutant surviving once, which is why the first run looked for it.</li>
+<li><strong>What the comparison will report, measured on 2026-12-31 through
+  the contents API against each default branch</strong> rather than from a
+  local clone. Twenty-four repositories in the managed set carry
+  <code>tools/mermaid-lint.sh</code> and every one of them differs from the
+  template as this branch leaves it, twelve of them by holding the
+  previous template exactly (<code>7b989e8</code>). That is not the count of
+  findings: the comparison runs only where the lane passes, and
+  eleven repositories call the action at <code>@main</code> -- client-python,
+  client-python-k3s, clingwrap, cloudgood, development, hunkydory,
+  instar, kerbside, occystrap, ryll and shakenfist. This branch fixes
+  development's own copy, so <strong>ten repositories are newly flagged</strong>,
+  one issue each, remedied by copying one file. The other thirteen
+  carry a wrapper and no lane; they are judged on the lane as before
+  and are not told about the wrapper, which is what keeps the two
+  faults from arriving in one message. <code>shakenfist/actions</code> is in
+  that thirteen only because it calls <code>./mermaid-lint</code>; it is exempt
+  by identity either way.</li>
+<li>The wrapper's bytes change again when the stub lands, so those ten
+  repositories take two waves rather than one. That is the cost of
+  fixing the wrapper now, which the operator chose knowingly: the
+  defects are live in ten copies today and the stub cannot land until
+  the callee is on <code>shakenfist/actions</code> main.</li>
+<li>Mutation runs: three mutants over the wrapper against
+  <code>MermaidLintWrapperTest</code> alone, so that the byte-identity test
+  could not mask them (two killed, the <code>set -e</code> revert survived as
+  above), and five over the criterion, all killed by the test named
+  for each. Mutants and results are in the session's scratch
+  directory, not the repository; the files mutated were restored byte
+  for byte by the helper.</li>
+<li>The gate reported <code>exit 0</code> twice while shellcheck was failing,
+  because the command piped <code>pre-commit</code> into <code>tail</code> and the pipeline
+  returns the last command's status. SC2088 was the finding -- a
+  quoted <code>~</code> in the wrapper's new failure message -- and the first
+  commit was amended rather than left broken in the branch. Read
+  <code>PRECOMMIT_EXIT</code> from the log, not a pipeline's status.</li>
 </ul>
 <p><strong>Risks and mitigations.</strong></p>
 <ul>
@@ -20737,6 +20994,14 @@ says and a reclassification afterwards is a second fleet-wide pass.</p>
   6d landed it holding <code>mermaid-lint</code> and the two pre-existing
   callers, and every 6e landing appends to it in the same pull
   request, so the list and the rollout cannot drift apart.</li>
+<li>Every entry in <code>CONVERTED_TEMPLATES</code> names a reusable workflow
+  in <code>shakenfist/actions</code>, or appears in the exemption beside it
+  with the work that removes it named (decision 10). The item is
+  met with the exemption empty, which is 6g's landing; until then
+  it is met by the exemption holding exactly <code>mermaid-lint</code>.
+  <code>docs/templates.md</code> states the rule, and the test is what makes
+  a conversion in the retired shape fail <code>pre-commit</code> rather than
+  wait for a reviewer to recognise it.</li>
 <li><code>docs/templates.md</code> exists, is linked from
   <code>docs/consistency-audits.md</code>'s "Related" section, from <code>AGENTS.md</code>
   and from <code>README.md</code>'s "Templates" section, and contains no
@@ -20768,6 +21033,14 @@ says and a reclassification afterwards is a second fleet-wide pass.</p>
 <h3 id="phase-7-push-audit">Phase 7: push audit<a class="headerlink" href="#phase-7-push-audit" title="Permanent link">&para;</a></h3>
 <p>Planning effort: medium. The runbook and the ranges are fixed; the
 work is running it.</p>
+<p><strong>Not plannable before phases 5 and 6 have <code>Merged</code> cells.</strong> The ranges
+this phase audits are read out of those cells, so planning it against
+an empty one produces a phase with nothing to run. Phase 6's cell is
+empty and stays so while 6e and 6g are owed, which makes this the last
+of phases 5 to 7 in execution order, whatever the Execution table's note
+says about the two diverging. Step 4b's landing adds a range this phase
+audits, so 4b lands first or its range is audited in its own pull
+request.</p>
 <p>Run <code>PUSH-AUDIT.md</code> once per landing recorded in the <code>Merged</code> cells
 above, with <code>AUDIT_RANGE</code> set as its "How to use this runbook"
 section says: <code>&lt;sha&gt;^1..&lt;sha&gt;</code> for a merge commit, <code>&lt;first&gt;^..&lt;last&gt;</code>
@@ -21310,7 +21583,11 @@ canonical copy lives in shakenfist/development at
 <p>We should list obvious extensions, known issues, unrelated bugs we
 encountered, and anything else we should one day do but have
 chosen to defer to here, so that we do not forget them.</p>
-<p>...</p>
+<ul>
+<li>A criterion asserting that each <code>prune-reviews</code> adopter has a protected
+  <code>review-marks</code> environment; nothing re-measures it after 6e.
+...</li>
+</ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <p>This section should list any bugs we encounter during development
 that we fixed. You should also scan the project's issue tracker,

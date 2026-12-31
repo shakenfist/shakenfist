@@ -4704,6 +4704,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -16374,8 +16402,9 @@ covers, which imposes three rules:</p>
    (<code>--no-open</code> to just print it). A file imported from this
    repository's own review history (see "Importing reviews from
    this repository" under "Steady state") shows no tick in weAudit
-   and is not offered here; reviewing it by hand supersedes the
-   import.</p>
+   and is not offered here; <code>next</code> lists such files before its
+   pick, so that they can be skipped when working through a
+   directory. Reviewing one by hand supersedes the import.</p>
 <p>Name one or more paths to pick only from those subtrees --
    <code>next src/agent</code> for the next unread file there. Relative paths
    are repo-relative, not relative to the shell's directory,
@@ -16648,8 +16677,18 @@ The history walked is that of <code>origin/main</code> in the clone <code>import
 runs from, not whatever branch the clone has checked out: a review
 committed on a branch that has not merged is not yet an attestation,
 and may never become one. A clone with no <code>origin/main</code> falls back to
-its <code>HEAD</code>, with a warning saying so.
-Any path is eligible, not only <code>templates/</code>: identical bytes need no
+its <code>HEAD</code>, with a warning saying so.</p>
+<p><code>--source-ref REF</code> walks a ref of the reviewer's choosing instead, for
+a session that reviews here and then moves straight on to an adopted
+repository, before the review branch here has merged. Signatures are
+verified as usual. The entries point at commits on that branch, so if
+the target's review branch merges first, the next <code>prune-reviews</code> run
+there removes them as unsupported, and they return once the branch
+here merges; the same happens, permanently, to a review whose branch
+is abandoned. A rebase of the branch changes its commits, and the
+entries are then replaced by ones naming the rebased commits. The
+workflow never passes <code>--source-ref</code>.</p>
+<p>Any path is eligible, not only <code>templates/</code>: identical bytes need no
 context the file does not carry, and a whole-file review never
 attested to context either -- a native mark does not go stale when a
 script the file calls changes. History matters because a target's

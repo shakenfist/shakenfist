@@ -4665,6 +4665,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -15606,29 +15634,56 @@ stub is the one shape a byte comparison measures completely.</p>
 <h2 id="what-a-caller-stub-is">What a caller stub is<a class="headerlink" href="#what-a-caller-stub-is" title="Permanent link">&para;</a></h2>
 <p>A stub delegates all of its work to <code>shakenfist/actions</code> and keeps
 none. Concretely: no <code>run:</code> steps of its own, and no delegation to a
-workflow inside the adopter's own repository. Two shapes are
-legitimate, and they are not interchangeable.</p>
-<ul>
-<li><strong>A reusable workflow</strong>, called at job level. The job is a bare
-  <code>uses:</code> with <code>with:</code> and <code>secrets:</code>. This is the shape for work
-  that needs its own job, its own <code>runs-on:</code>, or a job-level
-  <code>environment:</code>, because a composite action cannot set any of those.
-  <code>templates/export-repo-config/</code> and <code>templates/issue-link-check/</code>
-  are both this shape.</li>
-<li><strong>A composite action</strong>, called at step level. The job keeps its
-  <code>runs-on:</code> and may carry an <code>actions/checkout</code> beside the call.
-  This is the shape for work that needs a file the callee ships,
-  because a composite action can read its own repository through
-  <code>github.action_path</code> while a reusable workflow would need a second
-  checkout to do it. <code>templates/mermaid-lint/</code> is this shape: the
-  checker script travels with the action.</li>
-</ul>
-<p>The composite shape has a cost worth stating plainly. A composite
-action runs inside the caller's job, which is wider exposure than a
-reusable workflow's own job. That is acceptable here because <code>shakenfist/actions</code> main
-requires a pull request and passing CI, which is what makes a moving
-<code>@main</code> reference safe to depend on at all; see
+workflow inside the adopter's own repository.</p>
+<p><strong>An adopter always calls a reusable workflow, at job level.</strong> The job
+is a bare <code>uses:</code> with <code>with:</code> and <code>secrets:</code>, and what stays in the
+adopter is its <code>on:</code> triggers and their path filters, because GitHub
+resolves those only in the repository holding the file.
+<code>templates/export-repo-config/</code> and <code>templates/issue-link-check/</code> are
+both this shape.</p>
+<p>A composite action is a callee, not something an adopter calls
+directly. It is the right callee wherever the work needs a file the
+callee ships, because a composite action reads its own repository
+through <code>github.action_path</code> while a reusable workflow would need a
+second checkout to reach one. The mermaid lint is that case: the
+checker script travels with the action. So the adopter calls a
+reusable workflow in <code>shakenfist/actions</code>, and that workflow calls the
+composite action. A relative <code>uses: ./x</code> inside a reusable workflow
+resolves against the <em>caller's</em> checkout, so the wrapper writes the
+full <code>shakenfist/actions/&lt;action&gt;@main</code> reference rather than
+<code>./&lt;action&gt;</code>.</p>
+<p>The shape this rules out is a composite action called at step level
+from each adopter's own file, and the reason is arithmetic rather
+than taste. A composite action cannot set <code>runs-on:</code>,
+<code>timeout-minutes:</code>, <code>concurrency:</code>, <code>permissions:</code> or a job-level
+<code>environment:</code>, so all of those stay in every copy. Measured across
+the fleet in late 2026 that left a 151-line "stub" in nine
+repositories, which before the conversion had been four distinct
+versions of the full copy -- the shared implementation without the
+reduced copy, which is the half that was costing the reviews. A
+reusable workflow absorbs every one of those keys except
+<code>permissions:</code> on the caller's token: a called workflow's
+<code>GITHUB_TOKEN</code> can only be the same as or more restrictive than the
+caller's, so a callee that needs more than the default has the stub
+grant it. A stub may also keep its own <code>concurrency:</code> group, but the
+name must differ from the callee's, because a caller job holds its
+group for the whole call and sharing one deadlocks it;
+<code>pr-review-publish.yml</code> is the worked example. Secrets are named one
+by one, never <code>secrets: inherit</code>
+(<a href="/components/development/audits/reusable-workflow-secrets/"><code>audits/reusable-workflow-secrets.md</code></a>).</p>
+<p>That is also why the exposure argument does not decide this. A
+composite action runs inside the caller's job, which is wider exposure
+than a reusable workflow's own job; wrapping it means the composite
+action runs inside the wrapper workflow's job, whose token, secrets
+and checkout are only what the stub granted it. Either way the
+boundary is that repository's main branch requiring a pull request
+and passing CI, which is what makes a moving <code>@main</code> reference safe
+to depend on at all; see
 <a href="/components/development/audits/moving-ref-source-protection/"><code>audits/moving-ref-source-protection.md</code></a>.</p>
+<p>One template is still in the retired shape. <code>templates/mermaid-lint/</code>
+calls the composite action at step level, having been converted before
+this rule existed. It is the one entry exempted from the shape tests below,
+and that exemption names the work that removes it.</p>
 <p>First-party references are taken at <code>@main</code> deliberately, rather than
 pinned to a sha. Pinning them would mean a bump to review in every
 consuming repository; what that would cost, and how it is counted, is
@@ -15650,8 +15705,10 @@ under Renovate.</p>
   outside it, and a composite action cannot be what a local
   pre-commit hook runs.</li>
 <li><strong>The population is two.</strong> A conversion costs a callee, a stub, a
-  criterion change and a pull request per adopter. Where there are
-  only one or two copies the drift it prevents is smaller than the
+  criterion change and a pull request per adopter, and the last of
+  those is the item that is always underestimated, because it is the
+  only one that is not this repository's work. Where there are only
+  one or two copies the drift it prevents is smaller than the
   machinery.</li>
 </ul>
 <p>A template that stays a template owes its README an explicit answer to
@@ -15691,6 +15748,19 @@ file that is not there, and — this is the one that matters most — if a
 template became a stub without being added to the list. A conversion
 that does not extend the list is unmeasured, so each conversion
 appends to it in the same pull request that converts it.</p>
+<p>It also fails if an entry names anything but a reusable workflow,
+which is the rule above made machine-checked. <code>PENDING_WRAP</code> beside
+the list is the only way to hold a composite reference, it names what
+will remove each entry, and a template in it is exempt from the
+three shape tests (reusable callee, job-level call, no step-level
+composite) and held to the rest. <code>PENDING_WRAP</code> is frozen at its one
+entry, so a conversion written in the retired shape fails <code>pre-commit</code>
+in the pull request that writes it; adding a second entry is a decision
+for a human, not a list edit.</p>
+<p>The rule governs the shape of a shared template. A repository that
+folds the composite action's step into a gate job it already has is
+outside it, at the token and checkout cost the mermaid-lint README
+states (<a href="/components/development/../templates/mermaid-lint/README/"><code>../templates/mermaid-lint/README.md</code></a>).</p>
 <p>That test holds the templates in this repository. What holds the
 fleet's copies is a criterion per converted workflow, which fails a
 repository still running its own copy; <code>mermaid-lint-ci</code> is the worked

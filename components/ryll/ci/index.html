@@ -4561,6 +4561,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -16148,7 +16176,7 @@ enqueue</code> status check:</p>
 <tr>
 <td><code>shellcheck</code></td>
 <td>self-hosted <code>s</code></td>
-<td><code>tools/run-shellcheck.sh</code>, <code>pre-commit run actionlint</code>, <code>tools/check-fork-guards.py</code> and <code>tools/check-ci-gates.py</code> (see <a href="#the-three-gates">"The three gates"</a>), then <code>tools/check-lockfile-versions.py</code> (see <a href="/components/ryll/releasing/#two-lockfiles-move-with-the-version">Two lockfiles move with the version</a>), then <code>tools/test-check-lockfile-versions.py</code>, <code>tools/audit/test-audit-range.sh</code>, <code>tools/test-report-fuzz-failure.sh</code>, <code>tools/test-report-fuzz-run.sh</code>, <code>tools/test-fuzz-targets.sh</code>, <code>tools/test-check-fork-guards.sh</code>, <code>tools/test-check-ci-gates.py</code> and <code>tools/test-docker-pull-retry.sh</code></td>
+<td><code>tools/run-shellcheck.sh</code>, <code>pre-commit run actionlint</code>, <code>tools/check-fork-guards.py</code> and <code>tools/check-ci-gates.py</code> (see <a href="#the-three-gates">"The three gates"</a>), then <code>tools/check-lockfile-versions.py</code> (see <a href="/components/ryll/releasing/#two-lockfiles-move-with-the-version">Two lockfiles move with the version</a>), then <code>tools/test-check-lockfile-versions.py</code>, <code>tools/audit/test-audit-range.sh</code>, <code>tools/audit/test-audit-waves.sh</code>, <code>tools/test-report-fuzz-failure.sh</code>, <code>tools/test-report-fuzz-run.sh</code>, <code>tools/test-fuzz-targets.sh</code>, <code>tools/test-check-fork-guards.sh</code>, <code>tools/test-check-ci-gates.py</code> and <code>tools/test-docker-pull-retry.sh</code></td>
 </tr>
 <tr>
 <td><code>bidi and zero-width</code></td>
@@ -16362,6 +16390,10 @@ down. Its scope is the <code>pull_request</code> workflows, the same as
 <code>pr-bot-trigger</code> as described above. It is a statement, not a check:
 nothing compares an entry against its job, so adding a job means
 writing its entry, and changing what a job does means rewriting one.
+The maintainer-side rubric for a fork-safe lane, and the runbook for
+a fork's CI approved before its branch was read, are in
+<code>MERGE-TEMPLATE.md</code> ("What a fork-safe lane may and may not do" and
+"If CI was approved before the branch was read").
 The five fork-reachable jobs that carry no guard — <code>check_paths</code> in
 both workflows, <code>gitleaks</code>, and <code>Can see status</code> and <code>Can enqueue</code> —
 carry an <code>audit-ok: fork-guards</code> comment immediately above their

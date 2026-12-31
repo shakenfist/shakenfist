@@ -4706,6 +4706,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -15914,6 +15942,20 @@ rather than not at all, because an exact entry is a merge conflict
 between any two pull requests that grow the file. Every repository
 carrying v2 is non-compliant from the next run, and the fix is a
 verbatim copy of the v3 block.</p>
+<p><strong><code>plan-references-in-code</code> moved to v2</strong> under
+<a href="/components/development/plans/PLAN-bare-plan-labels/">PLAN-bare-plan-labels.md</a>. v1
+forbade the spelled-out citation and said nothing about the
+abbreviation a plan's own numbering invites: a bare <code>D13</code>, or <code>P7</code> where a phase plan renumbers
+its decisions to avoid colliding with its master plan's, or <code>F5</code> and
+<code>N1</code> for a survey's findings and its census. v2 names those shapes as
+the same defect, for two reasons. The citing file usually does not
+name its plan on the same line -- across the fleet's clones, nine
+citations in ten -- so the pointer does not resolve even with every
+plan still in the tree. And retirement erases the referent silently:
+<code>retire-plans</code> rewrites <code>PLAN-*.md</code> pointers because they are
+machine-visible, and nothing machine-visible points at a bare <code>D5</code>.
+Every repository carrying v1 is non-compliant from the next run, and
+the fix is a verbatim copy of the v2 block.</p>
 <p><strong><code>plan-references-in-code</code> became a required block on 2026-09-24.</strong>
 It extends to code the rule <code>plan-phase-references</code> already applies
 to documentation: a reader of the code has not read the plan, so
@@ -15935,8 +15977,25 @@ they sit in a repository's source.</p>
 sweep also carries a report-only grep for added lines that look like
 plan references (<code>phase 5</code>, <code>decision 3</code>, <code>step 2a</code>, <code>PLAN-foo.md</code>),
 excluding markdown and <code>docs/**/plans/**</code>, and hands its hits to the
-reviewer.
-An adopting repository's runbook should carry the equivalent grep,
+reviewer.</p>
+<p>A bare plan label gets a second grep rather than another alternative
+in that one, because the first folds case, and case-insensitively
+<code>d8</code>, <code>d1</code> and <code>d10</code> are hex bytes and ordinary identifiers. The
+label command is case-sensitive and matches <code>D</code> followed by one or
+two digits and no other label letter (two, because a longer run of
+digits is a year or a size rather than a decision number): <code>P</code>, <code>F</code>
+and <code>N</code> are not viable
+on a raw line, and stay with the Python-only <code>tokenize</code> and <code>ast</code>
+pass shakenfist runs over its own source.</p>
+<p>What the command reads is
+one line, so case and word boundaries are all it has -- <code>d8</code>, <code>0xD8</code>
+and a label soldered into an identifier such as <code>PHASE_D13_RETRY</code>
+miss, while a capitalised hex byte written as <code>FF D8</code> hits. Neither
+command honours an exemption marker, so a hit is a candidate the
+person pushing judges rather than a verdict, and a line exempted for
+a hex byte or a disk cluster name hits again on every push that
+touches it.</p>
+<p>An adopting repository's runbook should carry the equivalent greps,
 adapted to its languages: the comment syntax and file extensions
 differ, and so do the paths where a plan may legitimately be cited.</p>
 <p><strong><code>source-file-size</code> became a required block on 2026-09-20</strong>, and the

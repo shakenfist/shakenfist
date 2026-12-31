@@ -4561,6 +4561,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -16539,6 +16567,12 @@ config, chain config, VMM params, output config) occupy
 <code>VQ_BASE_START</code> (<code>0x100000</code>).
 Virtqueue memory and everything above it (DMA pool, scratch, the
 64 KiB pre-stack guard gap, and the stack) is unchanged by the lift.</p>
+<p>The virtio devices are not in this map because they must sit outside
+guest memory: KVM only traps an access that no memory slot covers. They
+start at <code>0x1000_0000</code> (256 MiB), or at the first 1 GiB boundary at or above the end of
+guest memory when <code>--max-guest-memory</code> asks for more than that. The VMM
+leaves the address in the VMM params page, where the core reads it before
+it looks for a device.</p>
 <p>See <a href="/components/instar/chain-config/">docs/chain-config.md</a> for the chain config
 structure layout and VMM-to-guest data flow.</p>
 <h2 id="vcpu-setup-and-what-the-guest-can-see">vCPU setup and what the guest can see<a class="headerlink" href="#vcpu-setup-and-what-the-guest-can-see" title="Permanent link">&para;</a></h2>

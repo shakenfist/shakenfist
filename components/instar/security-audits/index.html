@@ -4561,6 +4561,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-bare-plan-labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bare plan labels in code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -16623,12 +16651,6 @@ KVM sandbox entirely.</p>
 </thead>
 <tbody>
 <tr>
-<td>vmm/main.rs: ACTIVE_MMIO_BASE</td>
-<td>Static mut read/write</td>
-<td>Fragile</td>
-<td>Should use OnceLock; safe (single-threaded)</td>
-</tr>
-<tr>
 <td>vmm/main.rs: set_user_memory_region</td>
 <td>KVM API</td>
 <td>Sound</td>
@@ -16660,8 +16682,7 @@ KVM sandbox entirely.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>VMM summary:</strong> 0 unsound, 1 fragile (cosmetic — static mut could
-use OnceLock), all others sound.</p>
+<p><strong>VMM summary:</strong> 0 unsound, 0 fragile, all sound.</p>
 <h4 id="guest-core">Guest core<a class="headerlink" href="#guest-core" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -17498,8 +17519,6 @@ correctly by breaking with appropriate error messages.</p>
 <p>These items are not security bugs but were noted as potential
 improvements:</p>
 <ul>
-<li><code>static mut ACTIVE_MMIO_BASE</code>: Should use <code>OnceLock&lt;u64&gt;</code>.
-  Safe in practice (written once before concurrent access).</li>
 <li>No runtime binary size validation (build-time check exists).</li>
 <li>No stack guard page in guest memory (guest-only concern).</li>
 <li>Every exit of the I/O thread's <code>io_loop</code> -- a <code>process_queue</code> error,
