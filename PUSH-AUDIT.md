@@ -516,7 +516,7 @@ copy lives in shakenfist/development at
   `tools/comment-block-baseline`. The push auditor checks that the
   pull request description gives the reason for each raised entry.
 
-<!-- shared-block: plan-references-in-code v1 -->
+<!-- shared-block: plan-references-in-code v2 -->
 Plan references in code (shared block; do not edit -- the
 canonical copy lives in shakenfist/development at
 `templates/shared-blocks/plan-references-in-code.md`):
@@ -528,6 +528,15 @@ canonical copy lives in shakenfist/development at
   5", "per decision 3", "pending step 5f" or "the phase-4 leaks
   pass": a reader of the code has not read the plan, and the
   number tells them nothing.
+- A bare plan label is the same defect as the spelled-out citation:
+  `D13`, `P7` (where a phase plan renumbers its decisions to avoid
+  colliding with its master plan's), `F5` and `N1` (a survey's
+  findings and its census). The citing file usually does not name its
+  plan on the same line, so the pointer does not resolve even with
+  every plan still in the tree. Retirement erases the referent
+  silently: plan retirement rewrites `PLAN-*.md` pointers because
+  they are machine-visible, but nothing machine-visible points at a
+  bare `D5`.
 - Where a comment cites a plan to explain why the code is the way
   it is, the explanation belongs in the comment. Write the reason
   -- the constraint, the measurement, the failure it prevents --
