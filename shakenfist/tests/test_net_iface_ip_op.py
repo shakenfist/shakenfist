@@ -10,7 +10,6 @@ from uuid import uuid4
 
 from shakenfist.exceptions import RemoveFloatingIPFailed
 from shakenfist.operations.net_iface_ip_op import NetIfaceIPOp
-from shakenfist.operations.net_iface_ip_op import NoSuchNetworkInterface
 from shakenfist.schema.operations.net_iface_ip_op import create_and_enqueue
 from shakenfist.schema.operations.net_iface_ip_op import model_tasks
 from shakenfist.schema.operations.baseclusteroperation import PRIORITY
@@ -94,18 +93,27 @@ class InterfaceDefloatTaskDispatchTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.operations.net_iface_ip_op.NetworkInterface.from_db')
     @mock.patch('shakenfist.operations.net_iface_ip_op.Network.from_db')
-    def test_missing_interface_raises_no_such_network_interface(
+    def test_missing_interface_satisfies_a_defloat(
             self, mock_network_from_db, mock_iface_from_db):
-        """A hard-deleted interface raises NoSuchNetworkInterface, not AttributeError."""
+        """A hard-deleted interface has already defloated, it does not raise.
+
+        It used to raise NoSuchNetworkInterface from above the try which
+        records an outcome, which left the operation executing for the
+        stuck-row reaper to error half an hour later (issue 5507). The
+        interface's removal took the floating IP with it, so this task
+        has the end state it asked for and the operation goes on to
+        complete.
+        """
         mock_network_from_db.return_value = _make_network_mock()
         mock_iface_from_db.return_value = None
 
         op, _, _ = _make_net_iface_ip_op(
             self, [model_tasks.interface_defloat])
         op.state = NetIfaceIPOp.STATE_EXECUTING
-        self.assertRaises(
-            NoSuchNetworkInterface, op.dispatch_task,
-            model_tasks.interface_defloat)
+
+        op.dispatch_task(model_tasks.interface_defloat)
+
+        self.assertEqual(NetIfaceIPOp.STATE_EXECUTING, op.state.value)
 
 
 class InterfaceDefloatExceptionTestCase(base.ShakenFistTestCase):

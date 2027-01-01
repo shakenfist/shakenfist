@@ -41,11 +41,6 @@ class NoSuchTask(NodeInstSnapOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchInstance(NodeInstSnapOpException):
-    def __init__(self, op):
-        super().__init__(op, 'instance missing')
-
-
 class NoSuchDisk(NodeInstSnapOpException):
     def __init__(self, op):
         super().__init__(op, 'no such disk')
@@ -128,10 +123,11 @@ class NodeInstSnapOp(BaseClusterOperation):
 
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
-            self.log.with_fields({
-                'instance_uuid': self.instance_uuid
-            }).warning('Instance missing')
-            raise NoSuchInstance(self)
+            # A missing instance is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'instance', self.instance_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(inst)

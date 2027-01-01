@@ -54,7 +54,6 @@ from shakenfist import mariadb
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.operations.error_report import ErrorReport
 from shakenfist.operations.net_op import NetOp
-from shakenfist.operations.net_op import NoSuchNetwork
 from shakenfist.protos import database_pb2
 from shakenfist.protos import database_pb2_grpc
 from shakenfist.schema.object_state import State
@@ -1157,11 +1156,18 @@ class FoldLifecycleTestCase(FoldHarness):
             self._load(SURVIVOR_UUID), NODE_A_QUEUE_BACKGROUND)
         self.assertEqual(2, self.vxlan._apply_ensure_mesh.call_count)
 
-    def test_survivor_raise_leaves_sibling_executing(self):
+    def test_survivor_missing_network_leaves_sibling_executing(self):
+        # The survivor's network has been hard deleted. ensure_mesh is
+        # not satisfied by that, so the survivor errors rather than
+        # raising out of dispatch (issue 5507), and an errored survivor
+        # leaves its folded sibling executing exactly as a raising one
+        # did.
         survivor = self._per_node_pair()
         self.mock_network_class.from_db.return_value = None
 
-        self.assertRaises(NoSuchNetwork, survivor.execute)
+        survivor.execute()
+
+        self.assertEqual('error', self._state_of(SURVIVOR_UUID))
 
         self.assertEqual('executing', self._state_of(SIBLING_UUID))
         self.assertTrue(self._has_work_queue_row(SIBLING_UUID))

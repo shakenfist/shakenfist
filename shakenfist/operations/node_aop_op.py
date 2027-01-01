@@ -25,11 +25,6 @@ class NoSuchTask(NodeAgentopOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchAgentOperation(NodeAgentopOpException):
-    def __init__(self, op):
-        super().__init__(op, 'instance missing')
-
-
 class NodeAgentopOp(BaseClusterOperation):
     object_type = schema.object_type
     initial_version = schema.initial_version
@@ -96,10 +91,15 @@ class NodeAgentopOp(BaseClusterOperation):
 
         aop = AgentOperation.from_db(self.agentoperation_uuid)
         if not aop:
-            self.log.with_fields({
-                'agentoperation_uuid': self.agentoperation_uuid
-            }).warning('Agent operation missing')
-            raise NoSuchAgentOperation(self)
+            # A missing agent operation is an outcome and not a failure,
+            # and the outcome is recorded here rather than raised (issue
+            # 5507). Preflight is the only task and it promotes the agent
+            # operation, which a missing one cannot satisfy, so the base
+            # class's empty classification stands. See
+            # BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(
+                task, 'agent operation', self.agentoperation_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(aop)

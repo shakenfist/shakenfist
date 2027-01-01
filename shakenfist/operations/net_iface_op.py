@@ -31,16 +31,6 @@ class NoSuchTask(NetIfaceOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchNetwork(NetIfaceOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network missing')
-
-
-class NoSuchNetworkInterface(NetIfaceOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network interface missing')
-
-
 class InvalidStateForTask(NetIfaceOpException):
     def __init__(self, op):
         super().__init__(op, 'network not in a state which allows this task')
@@ -92,16 +82,20 @@ class NetIfaceOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
-                'Network missing')
-            raise NoSuchNetwork(self)
+            # A missing target is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # interface_float makes an address reachable, which a missing
+            # target cannot satisfy, so the base class's empty
+            # classification stands and both branches here error. See
+            # BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'network', self.network_uuid)
+            return
 
         ni = NetworkInterface.from_db(self.interface_uuid)
         if not ni:
-            self.log.with_fields({
-                'interface_uuid': self.interface_uuid
-            }).warning('Network interface missing')
-            raise NoSuchNetworkInterface(self)
+            self.end_for_missing_target(
+                task, 'network interface', self.interface_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(n, ni)

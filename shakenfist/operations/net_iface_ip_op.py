@@ -31,16 +31,6 @@ class NoSuchTask(NetIfaceIPOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchNetwork(NetIfaceIPOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network missing')
-
-
-class NoSuchNetworkInterface(NetIfaceIPOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network interface missing')
-
-
 class InvalidStateForTask(NetIfaceIPOpException):
     def __init__(self, op):
         super().__init__(op, 'network not in a state which allows this task')
@@ -50,6 +40,13 @@ class NetIfaceIPOp(BaseClusterOperation):
     object_type = schema.object_type
     initial_version = schema.initial_version
     current_version = schema.current_version
+
+    # A floating IP is mapped by the network's NAT rules and recorded on
+    # the interface, and both the network's teardown and the interface's
+    # removal take the mapping with them, so a defloat whose network or
+    # interface is gone has the end state it asked for.
+    tasks_satisfied_by_missing_target = frozenset({
+        schema.model_tasks.interface_defloat})
 
     def __init__(self, static_values):
         self.upgrade(static_values)
@@ -99,16 +96,17 @@ class NetIfaceIPOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
-                'Network missing')
-            raise NoSuchNetwork(self)
+            # A missing target is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'network', self.network_uuid)
+            return
 
         ni = NetworkInterface.from_db(self.interface_uuid)
         if not ni:
-            self.log.with_fields({
-                'interface_uuid': self.interface_uuid
-            }).warning('Network interface missing')
-            raise NoSuchNetworkInterface(self)
+            self.end_for_missing_target(
+                task, 'network interface', self.interface_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(n, ni)

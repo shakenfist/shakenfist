@@ -2122,3 +2122,48 @@ The reverse also holds. A reset from something this node depends on *is*
 this node's problem -- `health_check_privexec()` catches the same error
 class from the privsep socket and reports the daemon unhealthy -- so the
 same exception is a log line in one place and a health failure in another.
+
+## A missing target is an outcome, not a raise
+
+Every cluster operation's `dispatch_task()` loads the object its task
+acts on, and nine of the thirteen types raised when that object was
+gone -- `NoSuchNetwork`, `NoSuchBlob`, `NoSuchInstance`,
+`NoSuchAgentOperation`, `NoSuchNetworkInterface`. Each of those raises
+sat *above* the `try` which records an outcome, so the operation was
+left `executing` with no final state at all. The work item is resolved
+on the way out, which leaves nothing referencing the operation, so the
+only thing that ever ended it was the stuck-row reaper's orphan pass --
+about half an hour later, for an operation which had already decided
+what it was going to do. One sfcbr node draining a 19 hour backlog
+logged 471 `NoSuchNetwork`, 95 `NoSuchInstance` and one `NoSuchBlob`
+traceback that way (issues 5493 and 5507).
+
+`from_db()` answering None means the row is not there and nothing else:
+a read which did not happen raises `DatabaseUnavailable` instead (issue
+3373), and the deleted-object sweep only hard deletes an object it has
+re-read in a final state. So the target being gone is a fact about the
+cluster, which the operation is in a position to act on, and not an
+error in the operation, which it is not in a position to fix.
+
+Call `BaseClusterOperation.end_for_missing_target()` and return:
+
+```python
+n = Network.from_db(self.network_uuid)
+if not n:
+    self.end_for_missing_target(task, 'network', self.network_uuid)
+    return
+```
+
+The classification which decides between the two arms is a per-class
+`tasks_satisfied_by_missing_target`, and it is about the *task*: a
+destroy, an unroute, a lease removal or a defloat has the end state it
+asked for once its target is gone, and an observational task has
+nothing left to measure, so those complete. A create, an attach or a
+fetch does not, so those error -- the caller waiting on that work has
+to hear that it did not happen. Adding a task to an operation's schema
+is a decision about this set, which
+`shakenfist/tests/test_operation_missing_target.py` pins for every
+model; it also fails a `dispatch_task()` which raises anything but
+`NoSuchTask` before its `try`, because this shape spread by copy and
+would again. The mechanics are in
+[the database internals](database_internals.md#an-operation-whose-target-is-gone).

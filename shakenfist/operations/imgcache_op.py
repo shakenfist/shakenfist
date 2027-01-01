@@ -95,9 +95,10 @@ class ImageCacheOp(BaseClusterOperation):
 
         b = Blob.from_db(self.blob_uuid)
         if not b:
-            self.enter_error_state(
-                ImageCacheOp.STATE_ERROR,
-                f'blob {self.blob_uuid} is missing')
+            # Nothing here is satisfied by a missing blob: both tasks
+            # read the cached image the blob names. See
+            # BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'blob', self.blob_uuid)
             return
         if b.state.value != Blob.STATE_CREATED:
             self.enter_error_state(

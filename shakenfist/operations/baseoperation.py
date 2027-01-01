@@ -352,6 +352,13 @@ class BaseClusterOperation(BaseOperation):
     # test_queues_startup_recovery pins by enumerating every class.
     RESTARTABLE: bool = True
 
+    # The tasks which a missing target has already satisfied, declared by
+    # each operation class against its own schema's ``model_tasks``. The
+    # base default is empty, which means every task of an unclassified
+    # operation type errors when its target is gone -- a final state,
+    # which is the part that matters. See ``end_for_missing_target``.
+    tasks_satisfied_by_missing_target: 'frozenset[Enum]' = frozenset()
+
     def execution_duration_extra(
             self,
             start_time: float,
@@ -722,6 +729,56 @@ class BaseClusterOperation(BaseOperation):
             'state': self.state.value,
             'tasks': tasks
         }
+
+    def end_for_missing_target(self, task: Enum, target_type: str,
+                               target_uuid: Any) -> None:
+        """Put this operation in a final state because its target is gone.
+
+        Called from ``dispatch_task()`` when the object the task was to
+        act on cannot be loaded, which means the row is not there and
+        nothing else: a read which did not happen raises
+        DatabaseUnavailable instead (issue 3373). A task in
+        ``tasks_satisfied_by_missing_target`` has the end state it asked
+        for, or nothing left to measure, so the outcome is an audit
+        event and ``execute()`` completes the operation. Any other task
+        is work which did not happen, so the operation errors.
+
+        What both arms have in common is the point: they reach a final
+        state here. Raising, which every ``dispatch_task()`` did above
+        its own ``try`` until issues 5493 and 5507, left the operation
+        ``executing`` for the stuck-row reaper to error half an hour
+        later. See
+        docs/developer_guide/coding_rules.md for the rule and
+        docs/developer_guide/database_internals.md for the mechanics.
+        """
+        log = self.log.with_fields({
+            f'{target_type}_uuid': str(target_uuid),
+            'task': task.name
+        })
+
+        if task in type(self).tasks_satisfied_by_missing_target:
+            log.info(f'{target_type.capitalize()} missing, this task has '
+                     'nothing left to do')
+            self.add_event(
+                EVENT_TYPE_AUDIT,
+                f'{task.name} task has no {target_type}, it is already gone')
+            return
+
+        log.warning(f'{target_type.capitalize()} missing')
+        try:
+            self.enter_error_state(
+                BaseClusterOperation.STATE_ERROR,
+                f'{target_type} {target_uuid} is missing')
+        except exceptions.InvalidStateException:
+            # Already terminal, so it already has the final state this
+            # method exists to give it -- an abort which landed while
+            # the task was dispatched, for example. Raising out of here
+            # would hand the worker a traceback for an operation which
+            # has ended, which is the shape of the defect rather than a
+            # report of it.
+            self.add_event(
+                EVENT_TYPE_AUDIT, 'failed to mark operation as errored',
+                extra={'state': self.state.value})
 
     def execute(self) -> None:
         self.state = BaseClusterOperation.STATE_EXECUTING  # type: ignore[misc]

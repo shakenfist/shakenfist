@@ -27,11 +27,6 @@ class NoSuchTask(NetIPOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchNetwork(NetIPOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network missing')
-
-
 class InvalidStateForTask(NetIPOpException):
     def __init__(self, op):
         super().__init__(op, 'network not in a state which allows this task')
@@ -41,6 +36,13 @@ class NetIPOp(BaseClusterOperation):
     object_type = schema.object_type
     initial_version = schema.initial_version
     current_version = schema.current_version
+
+    # A network whose row the deleted-object sweep has removed routes
+    # nothing, so an unroute has the end state it was asked for. A route
+    # does not: whoever asked for the address to be reachable has to hear
+    # that it is not.
+    tasks_satisfied_by_missing_target = frozenset({
+        schema.model_tasks.unroute_address})
 
     def __init__(self, static_values):
         self.upgrade(static_values)
@@ -83,9 +85,11 @@ class NetIPOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
-                'Network missing')
-            raise NoSuchNetwork(self)
+            # A missing network is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'network', self.network_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(n)

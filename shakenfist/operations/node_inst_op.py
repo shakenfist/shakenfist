@@ -51,7 +51,7 @@ class NodeInstOp(BaseClusterOperation):
     # measure. The observational half is taken from the schema rather
     # than relisted, so a task classified there is classified here too.
     # Any other task is work which did not happen, and errors.
-    tasks_satisfied_by_missing_instance = frozenset(
+    tasks_satisfied_by_missing_target = frozenset(
         {schema.model_tasks.instance_delete}) | schema.model.observational_tasks
 
     def __init__(self, static_values):
@@ -95,27 +95,10 @@ class NodeInstOp(BaseClusterOperation):
 
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
-            # A read which did not happen raises DatabaseUnavailable rather
-            # than answering None (issue 3373), so the instance really is
-            # gone. This used to raise, which ran before the try below and
-            # so left the operation executing with no final state at all,
-            # until the stuck-row reaper errored it half an hour later
-            # (issue 5493).
-            if task in self.tasks_satisfied_by_missing_instance:
-                self.log.with_fields({'task': task.name}).info(
-                    'Instance missing, this task has nothing left to do')
-                self.add_event(
-                    EVENT_TYPE_AUDIT,
-                    f'{task.name} task has no instance, it is already gone')
-                return
-
-            self.log.with_fields({
-                'instance_uuid': self.instance_uuid,
-                'task': task.name
-            }).warning('Instance missing')
-            self.enter_error_state(
-                NodeInstOp.STATE_ERROR,
-                f'instance {self.instance_uuid} is missing')
+            # A missing instance is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5493).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'instance', self.instance_uuid)
             return
 
         try:
