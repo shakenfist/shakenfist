@@ -2051,3 +2051,37 @@ picking which of a blob's locations to fetch from stays exactly as it
 is: every candidate passed the same filter and is equally authorised,
 so predicting the choice reveals nothing the caller cannot already read
 from the blob's locations.
+
+## A line logged from a retry loop is rate limited, not flagged
+
+`NodeLock.__enter__()` retries five times a second, and past five seconds of
+waiting it logged `Waiting to acquire lock` on every pass. It was written to
+log once -- there was a `slow_warned` flag and a `not slow_warned` guard --
+but nothing ever set the flag, so the guard was a comment. On one cluster
+that was 3,373,916 INFO lines from a single node in a day while waiters sat
+on an orphaned blob transfer lock, and on its own it took that cluster's Loki
+tenant past its whole budget (issue 5492).
+
+A boolean which suppresses a repeat is the fragile way to write this,
+because the suppression lives in an assignment somewhere other than the
+branch it governs, and nothing fails when that assignment is missing or is
+lost in a later edit: the code keeps working, it just logs a million times.
+Carry the next time the line is allowed instead, and set it where the line
+is emitted:
+
+```python
+next_slow_log = NODELOCK_SLOW_WAIT_SECONDS
+...
+    if duration >= next_slow_log:
+        self.log.with_fields({'duration': duration}).info(
+            'Waiting to acquire lock')
+        next_slow_log = duration + NODELOCK_SLOW_WAIT_REMINDER_SECONDS
+```
+
+The threshold and the interval are named constants, because the interval is
+the thing a reader has to weigh against the loop's own cadence. And prefer a
+cadence to a single line: one line for a wait which never ends says a
+condition started and never says it is still there, so the periodic repeat
+is what distinguishes a slow holder from an orphaned lock. See
+[the operator guide](../operator_guide/logging.md#a-slow-lock-wait-is-reported-on-a-cadence)
+for what that cadence is used for.

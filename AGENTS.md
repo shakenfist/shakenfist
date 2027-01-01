@@ -86,6 +86,7 @@ metrics. The headlines:
 - A hard delete removes the references which name the object.
 - A copy on its way is a copy.
 - A credential is minted from the CSPRNG.
+- A line logged from a retry loop is rate limited, not flagged.
 
 ## Things that will bite you
 
@@ -129,6 +130,7 @@ and it says what each one is and which page owns it. The headlines:
 - The network node is configured, not elected
 - A whole-tree guard lists its files with git, not `os.walk()`
 - Only a commit whose merge queue run passed can be released
+- `with_fields()` takes a dict, and silently drops anything else
 
 ## Documentation
 

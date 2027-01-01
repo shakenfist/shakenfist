@@ -262,3 +262,129 @@ class NodeLockRequesterTestCase(base.ShakenFistTestCase):
         self.assertEqual(os.getpid(), fields['pid'])
         self.assertEqual('some-lock', fields['name'])
         self.assertIn('caller', fields)
+
+
+class NodeLockSlowWaitLoggingTestCase(base.ShakenFistTestCase):
+    """A waiter reports a slow wait periodically, not on every pass.
+
+    The acquire loop spins five times a second, and the 'Waiting to
+    acquire lock' line used to be emitted on every one of those passes
+    once the wait passed five seconds -- 3,373,916 INFO lines in a day
+    on one node (issue 5492)."""
+
+    def _fake_clock(self):
+        # Advancing the clock from sleep() rather than from a
+        # side_effect list keeps the loop honest for as many passes as
+        # the test needs, and leaves time.time() answerable by the
+        # logging module, which calls it for every record on Python
+        # 3.12 and earlier.
+        clock = {'now': 0.0}
+
+        def fake_time():
+            return clock['now']
+
+        def fake_sleep(seconds):
+            clock['now'] += seconds
+
+        return clock, fake_time, fake_sleep
+
+    def _wait_for_lock(self, mock_request, timeout):
+        """Wait out a lock which is never granted, with a fake clock.
+
+        Returns the mocked log and the number of acquire attempts made.
+        """
+        clock, fake_time, fake_sleep = self._fake_clock()
+        lock = util_concurrency.NodeLock('some-lock', timeout=timeout)
+        lock.log = mock.MagicMock()
+
+        with mock.patch('time.time', fake_time):
+            with mock.patch('time.sleep', fake_sleep):
+                with testtools.ExpectedException(exceptions.NodeLockTimeout):
+                    lock.__enter__()
+
+        return lock.log, mock_request.call_count
+
+    @mock.patch('shakenfist.util.concurrency._node_lock_request',
+                return_value=False)
+    def test_slow_wait_is_logged_once_not_every_pass(self, mock_request):
+        log, attempts = self._wait_for_lock(mock_request, timeout=10)
+
+        # A ten second wait spins ~51 times and says so once.
+        self.assertEqual(
+            1, log.with_fields.return_value.info.call_count,
+            'the slow wait line was emitted more than once')
+        self.assertEqual(
+            [mock.call('Waiting to acquire lock')],
+            log.with_fields.return_value.info.call_args_list)
+        self.assertTrue(attempts > 10)
+
+        # The duration is carried as a field so a reader can see how
+        # long the waiter has been there.
+        self.assertEqual(
+            [mock.call({'duration': float(
+                util_concurrency.NODELOCK_SLOW_WAIT_SECONDS)})],
+            log.with_fields.call_args_list)
+
+    @mock.patch('shakenfist.util.concurrency._node_lock_request',
+                return_value=False)
+    def test_a_long_wait_reminds_on_the_reminder_cadence(self, mock_request):
+        # Long enough for the first line plus two reminders, and more
+        # than six hundred acquire attempts.
+        log, attempts = self._wait_for_lock(mock_request, timeout=130)
+
+        self.assertEqual(3, log.with_fields.return_value.info.call_count)
+        self.assertEqual(
+            [mock.call({'duration': 5.0}),
+             mock.call({'duration': 65.0}),
+             mock.call({'duration': 125.0})],
+            log.with_fields.call_args_list)
+        self.assertTrue(attempts > 600)
+
+    @mock.patch('shakenfist.util.concurrency._node_lock_request')
+    def test_a_short_wait_says_nothing(self, mock_request):
+        # Granted on the eleventh attempt, two seconds in. The twelfth
+        # value answers __exit__'s unlock request.
+        mock_request.side_effect = [False] * 10 + [True, True]
+        clock, fake_time, fake_sleep = self._fake_clock()
+
+        lock = util_concurrency.NodeLock('some-lock')
+        lock.log = mock.MagicMock()
+        with mock.patch('time.time', fake_time):
+            with mock.patch('time.sleep', fake_sleep):
+                with lock:
+                    pass
+
+        self.assertEqual([], lock.log.mock_calls)
+
+
+class NodeLockLogFieldsTestCase(base.ShakenFistTestCase):
+    """Every line a NodeLock logs names the waiter.
+
+    ``with_fields()`` normalises a dict and answers {} for anything
+    else, so handing it the JSON requester string dropped caller,
+    lock_id and request_id -- leaving a 'Waiting to acquire lock' line
+    which said only which lock, and nothing about who wanted it."""
+
+    def test_requester_fields_reach_the_log(self):
+        lock = util_concurrency.NodeLock('some-lock')
+
+        # _extra is the adapter's own field dict, and is what the
+        # formatter renders into the JSON record. Asserted against the
+        # real adapter rather than a mock, because the defect was the
+        # library silently discarding a non-dict.
+        fields = lock.log._extra
+        self.assertEqual('some-lock', fields.get('name'))
+        for field in ('caller', 'lock_id', 'request_id'):
+            self.assertIn(field, fields)
+
+    def test_the_wire_requester_is_still_json(self):
+        # The nodelock daemon stores the requester verbatim and
+        # compares it for equality when unlocking, so the string itself
+        # must not change shape.
+        lock = util_concurrency.NodeLock('some-lock')
+
+        decoded = json.loads(lock.requester)
+        self.assertEqual(
+            sorted(['caller', 'lock_id', 'pid', 'request_id']), sorted(decoded))
+        for field, value in decoded.items():
+            self.assertEqual(value, lock.log._extra[field])

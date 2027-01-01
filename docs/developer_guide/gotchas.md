@@ -278,3 +278,12 @@ listing; see
 
 Merge through the queue, never around it; see
 [release_process.md](release_process.md#the-ci-gate).
+
+## `with_fields()` takes a dict, and silently drops anything else
+
+`shakenfist_utilities.logs`' adapter normalises its argument with
+`{k.lower(): v for k, v in fields.items()} if isinstance(fields, dict) else {}`,
+so a non-dict is not an error and not a single field -- it is no fields at
+all. `NodeLock` passed the JSON string it sends to the nodelock daemon, and
+every line it logged lost `caller`, `lock_id` and `request_id` (issue 5492).
+Render the wire form from the dict and log the dict.
