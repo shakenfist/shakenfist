@@ -171,6 +171,7 @@ The target layout, all under `src/vmm/src/`:
 | `chain_devices.rs` | Descriptor extent layout, chain device opening, chain config writing |
 | `output_extents.rs` | The output extent table and output config writing |
 | `output_file.rs` | Empty-output cleanup, preallocation, zero filling |
+| `vhdx_output.rs` | The VHDX size limit, and opening a fixed VHDX output |
 | `image_input.rs` | `ImageInput`, `StandaloneImage` and how they are opened and attached |
 | `commands/<name>.rs` | One subcommand: its `*Args`, config, launch, result decoding, rendering and tests |
 
@@ -218,8 +219,8 @@ and `bench`, whose tests are about as long as their code.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Guards and move checker | [PLAN-vmm-main-split-phase-01-guards.md](/components/instar/plans/PLAN-vmm-main-split-phase-01-guards/) | Complete | `1b1e8353` (#1227) |
-| 2. Guest VM and serial | [PLAN-vmm-main-split-phase-02-guest-vm.md](/components/instar/plans/PLAN-vmm-main-split-phase-02-guest-vm/) | In progress | |
-| 3. Sizes and outputs | PLAN-vmm-main-split-phase-03-outputs.md | Not started | |
+| 2. Guest VM and serial | [PLAN-vmm-main-split-phase-02-guest-vm.md](/components/instar/plans/PLAN-vmm-main-split-phase-02-guest-vm/) | Complete | `4e8dfe28` (#1233) |
+| 3. Sizes and outputs | [PLAN-vmm-main-split-phase-03-outputs.md](/components/instar/plans/PLAN-vmm-main-split-phase-03-outputs/) | In progress | |
 | 4. Chain, info probe and inputs | PLAN-vmm-main-split-phase-04-chain.md | Not started | |
 | 5. CLI and in-place subcommands | PLAN-vmm-main-split-phase-05-in-place.md | Not started | |
 | 6. Reading subcommands | PLAN-vmm-main-split-phase-06-reading.md | Not started | |
@@ -265,11 +266,13 @@ in `SerialDecoder`, three in one new file and two in the other.
 
 ### Phase 3: Sizes and outputs
 
-Plan at medium effort. `size.rs`, `image_format.rs`, `output_extents.rs`
-and `output_file.rs`. Updates the imports in `vmdk_create`,
-`vmdk_convert`, `backing`, `created_files`, `output_finish`, `fetch` and
-`serial/failure.rs`. Phase 1's plan lists what its rehearsal of `size.rs`
-showed.
+Plan at medium effort. `size.rs`, `image_format.rs`, `output_extents.rs`,
+`output_file.rs` and `vhdx_output.rs`. The last was added when the phase
+was planned, for code several subcommands share that the layout had not
+placed. `CreatedOutputCleanup` goes to the existing `created_files.rs`,
+because in `output_file.rs` the two modules would import each other.
+Updates the imports in `vmdk_create`, `vmdk_convert`, `backing`,
+`created_files`, `output_finish`, `fetch` and `serial/failure.rs`.
 
 ### Phase 4: Chain, info probe and inputs
 
@@ -282,7 +285,8 @@ cases.
 
 It also places what phase 2 left behind: `input_byte_length` and its
 tests, `reclaim_probed_input` and its tests, `get_binary_dir` and
-`get_binary_path`, and `DifferencingComposition`. The last is used by
+`get_binary_path`, `MAX_SECTOR_SIZE`, which most subcommands check
+against, and `DifferencingComposition`. The last is used by
 `serial/failure.rs`, which discovery reaches through the info probe, so
 it cannot live in `chain_discovery.rs` without the two importing each
 other.
@@ -292,11 +296,13 @@ other.
 Plan at medium effort. `cli.rs` and the `commands/` directory, then
 `config`, `resize`, `rebase`, `commit`, `amend`, `bitmap` and
 `snapshot`. `config` goes first as the smallest proof of the pattern.
+`parse_resize_size` and `ParsedResizeSize` go with `resize`, and
+`image_format_from_u32` with `commit`.
 
 ### Phase 6: Reading subcommands
 
 Plan at medium effort. `info`, `check`, `compare`, `map`, `measure`
-and `bench`.
+and `bench`. `format_disk_size` goes with `info`.
 
 ### Phase 7: Writing subcommands
 
@@ -304,7 +310,8 @@ Plan at high effort. `copy`, `create`, `convert` and `dd`, with open
 question 2. `run_convert` and `execute_convert` carry at least ten
 mutation cases between them. The file holding `execute_convert` is likely to
 exceed 1,500 lines because of that one function; if it does, its
-baseline entry says so. At the end `main.rs` has no entry in
+baseline entry says so. `create_recorded_size` goes with `create` and
+`MAX_CLUSTER_SIZE` with `convert`. At the end `main.rs` has no entry in
 `tools/source-size-baseline`.
 
 ### Phase 8: Documentation
@@ -319,6 +326,7 @@ Plan at medium effort.
 - Every remaining reference to `src/vmm/src/main.rs` in `docs/`,
   `tests/`, `src/` and `tools/` that names something which moved.
   `docs/plans/` is history and is left alone.
+- The "Left for phase 8" list at the end of each earlier phase's plan.
 
 A reference that a phase makes wrong is corrected in that phase when a
 check fails on it; this phase takes the rest.
@@ -861,5 +869,10 @@ intend to do aligns with that plan.
       the next largest files in the crate.
     * `create_single_image_chain` is marked `#[allow(dead_code)]` as
       not currently called. Decide whether to delete it.
+    * `DeviceSet`'s `len`, `is_empty` and `get`, and `DMA_POOL_BASE`, are
+      marked the same way in `guest_vm.rs`. Decide whether to delete them.
+    * Fields of `SerialDecoder` and `SerialTransmitter` are `pub(crate)`
+      because run loops read them. Accessors would be narrower, and are
+      easier to choose once every run loop is in its final file.
 
     Bugs fixed: none yet.

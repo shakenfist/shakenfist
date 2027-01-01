@@ -31,13 +31,11 @@ test coverage. At minimum we should add:
 
 ## Missing image type support
 
-The image type enum defines 12 types; 8 are implemented. The following
+The image type enum defines 12 types; 10 are implemented. The following
 are not yet supported and will log a warning if encountered:
 
 - **LzPalette** — paletted LZ images
-- **FromCacheLossless** — lossless variant of image cache
 - **Surface** — surface-to-surface copy
-- **JpegAlpha** — JPEG with separate alpha plane
 
 These are uncommon in modern SPICE sessions but could appear with
 certain guest drivers or older QEMU versions.

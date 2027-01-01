@@ -447,7 +447,7 @@ The implementation in `src/` is a modular architecture with:
  the total file size so the guest also writes a final
  trailing zero sector to extend the file. `Falloc` and
  `Full` lay out the same metadata as `Metadata`; the host's
- `apply_preallocation` helper (`src/vmm/src/main.rs`) layers
+ `apply_preallocation` helper (`src/vmm/src/output_file.rs`) layers
  `posix_fallocate` or a `fill_zeros` pass (tries
  `fallocate(FALLOC_FL_ZERO_RANGE)` first, falls back to a
  `pwrite` loop with a 64 KiB zero buffer) over the data

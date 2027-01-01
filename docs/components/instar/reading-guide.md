@@ -124,9 +124,10 @@ CI machinery described in [development.md](/components/instar/development/).
 
 ## What this guide cannot explain
 
-`src/vmm/src/main.rs` is over 30,000 lines, the large majority of them
-not tests, holding several hundred top-level items: argument parsing,
-VM construction, the run loop, and the host-side half of every subcommand. There is no
+`src/vmm/src/main.rs` is still tens of thousands of lines, the large
+majority of them not tests, holding several hundred top-level items:
+argument parsing, VM construction, the run loop, and the host-side half
+of every subcommand. There is no
 order to read it in and no summary of what it is for, because it is not
 one thing. Step 1 above says "`main.rs` for argument parsing, VM
 construction and the run loop" and that is a third of the truth at

@@ -1,6 +1,6 @@
 # Splitting the largest test modules phase 2: shared constants
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 
@@ -192,7 +192,8 @@ itself. Its output over the whole branch goes in the pull request.
 ## Definition of done
 
 - [x] `tools/ci/check-moved-tests.sh` passes over the branch with no
-      `--expect-` option.
+      `--expect-` option. True of the move; the review fixes that followed
+      it need two, as the execution notes say.
 - [x] `git grep -lE '^(from|import) test_' -- tests/` lists seven files:
       `test_rebase_chain_formats.py`, `test_vmdk_descriptor_refusal.py`,
       `test_check_vmdk_split.py`, `test_convert_vmdk_split_flat.py`,
@@ -207,7 +208,7 @@ itself. Its output over the whole branch goes in the pull request.
 - [x] No file in `tools/` or `tests/` still says that a moved name is in
       the module it left.
 - [x] `pre-commit run --all-files` passes.
-- [ ] On the pull request, each integration job passes with the same
+- [x] On the pull request, each integration job passes with the same
       number of passes and skips as a recent run without this change.
 
 ## Back brief
@@ -229,6 +230,15 @@ Nothing here is expensive to undo, and the whole move has been tried.
 - `tools/source-size-ratchet.py --update` also lowers entries for files a
   change does not touch. Step 2b put those back, to keep the diff to the
   move. Later phases should do the same.
+- 2026-12-30 (AEDT): the integration jobs of
+  [#1232](https://github.com/shakenfist/instar/pull/1232), at the head that
+  held only the move, were compared with those of #1231, which changes only
+  the timing file. All 5,877 test outcomes were the same, skip reasons
+  included. The comparison was not repeated after the review fixes, which
+  change two comments, or after the rebase.
+- Over the merged pull request the move checker needs `--expect-changed`
+  twice: for the reworded comment in decision 5, and for the new comment
+  above `from base import InstarTestBase` in `helpers/differencing.py`.
 
 ## Later-phase items
 
