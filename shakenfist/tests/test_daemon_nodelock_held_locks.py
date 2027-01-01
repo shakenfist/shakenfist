@@ -41,7 +41,7 @@ class NodeLockTableTestCase(base.ShakenFistTestCase):
         locks = {}
         self.assertEqual(
             nodelock_pb2.LockReply.OK,
-            nodelock.handle_lock_request(locks, 'a-lock', 'me', 100.0))
+            nodelock.handle_lock_request(locks, 'a-lock', 'me', None, 100.0))
         self.assertEqual('me', locks['a-lock'].requester)
         self.assertEqual(100.0, locks['a-lock'].acquired_at)
 
@@ -49,24 +49,24 @@ class NodeLockTableTestCase(base.ShakenFistTestCase):
         # A re-entrant acquire which reset the clock would hide exactly
         # the lock this warning exists to find.
         locks = {}
-        nodelock.handle_lock_request(locks, 'a-lock', 'me', 100.0)
+        nodelock.handle_lock_request(locks, 'a-lock', 'me', None, 100.0)
         self.assertEqual(
             nodelock_pb2.LockReply.ALREADY_HELD,
-            nodelock.handle_lock_request(locks, 'a-lock', 'me', 500.0))
+            nodelock.handle_lock_request(locks, 'a-lock', 'me', None, 500.0))
         self.assertEqual(100.0, locks['a-lock'].acquired_at)
 
     def test_another_requester_is_denied_and_changes_nothing(self):
         locks = {}
-        nodelock.handle_lock_request(locks, 'a-lock', 'me', 100.0)
+        nodelock.handle_lock_request(locks, 'a-lock', 'me', None, 100.0)
         self.assertEqual(
             nodelock_pb2.LockReply.DENIED,
-            nodelock.handle_lock_request(locks, 'a-lock', 'you', 500.0))
+            nodelock.handle_lock_request(locks, 'a-lock', 'you', None, 500.0))
         self.assertEqual('me', locks['a-lock'].requester)
         self.assertEqual(100.0, locks['a-lock'].acquired_at)
 
     def test_the_holder_may_unlock(self):
         locks = {}
-        nodelock.handle_lock_request(locks, 'a-lock', 'me', 100.0)
+        nodelock.handle_lock_request(locks, 'a-lock', 'me', None, 100.0)
         self.assertEqual(
             nodelock_pb2.UnlockReply.OK,
             nodelock.handle_unlock_request(locks, 'a-lock', 'me'))
@@ -74,7 +74,7 @@ class NodeLockTableTestCase(base.ShakenFistTestCase):
 
     def test_a_non_holder_may_not_unlock(self):
         locks = {}
-        nodelock.handle_lock_request(locks, 'a-lock', 'me', 100.0)
+        nodelock.handle_lock_request(locks, 'a-lock', 'me', None, 100.0)
         self.assertEqual(
             nodelock_pb2.UnlockReply.NOT_HELD,
             nodelock.handle_unlock_request(locks, 'a-lock', 'you'))
@@ -109,7 +109,7 @@ class NodeLockHeldWarningTestCase(base.ShakenFistTestCase):
     def test_a_young_lock_is_quiet(self):
         locks = {}
         nodelock.handle_lock_request(
-            locks, 'a-lock', _requester('blob.py:849:ensure_local()'), 100.0)
+            locks, 'a-lock', _requester('blob.py:849:ensure_local()'), None, 100.0)
         nodelock.warn_about_held_locks(
             locks, 100.0 + nodelock.HELD_WARNING_AGE - 1)
         self.assertEqual([], self._warnings())
@@ -118,7 +118,7 @@ class NodeLockHeldWarningTestCase(base.ShakenFistTestCase):
         locks = {}
         nodelock.handle_lock_request(
             locks, 'blob-42dfccea-transfer',
-            _requester('blob.py:849:ensure_local()', pid=3532350), 100.0)
+            _requester('blob.py:849:ensure_local()', pid=3532350), None, 100.0)
         nodelock.warn_about_held_locks(locks, 100.0 + 83225.18)
 
         warnings = self._warnings()
@@ -134,7 +134,7 @@ class NodeLockHeldWarningTestCase(base.ShakenFistTestCase):
         # which is what issue 5492 cost on the waiting side.
         locks = {}
         nodelock.handle_lock_request(
-            locks, 'a-lock', _requester('blob.py:849:ensure_local()'), 100.0)
+            locks, 'a-lock', _requester('blob.py:849:ensure_local()'), None, 100.0)
 
         first = 100.0 + nodelock.HELD_WARNING_AGE
         for sweep in range(20):
@@ -148,7 +148,7 @@ class NodeLockHeldWarningTestCase(base.ShakenFistTestCase):
     def test_a_released_key_stops_being_reported(self):
         locks = {}
         nodelock.handle_lock_request(
-            locks, 'a-lock', _requester('blob.py:849:ensure_local()'), 100.0)
+            locks, 'a-lock', _requester('blob.py:849:ensure_local()'), None, 100.0)
         nodelock.warn_about_held_locks(
             locks, 100.0 + nodelock.HELD_WARNING_AGE)
         nodelock.handle_unlock_request(
@@ -161,10 +161,10 @@ class NodeLockHeldWarningTestCase(base.ShakenFistTestCase):
     def test_a_re_acquired_key_starts_a_fresh_clock(self):
         locks = {}
         requester = _requester('blob.py:849:ensure_local()')
-        nodelock.handle_lock_request(locks, 'a-lock', requester, 100.0)
+        nodelock.handle_lock_request(locks, 'a-lock', requester, None, 100.0)
         nodelock.handle_unlock_request(locks, 'a-lock', requester)
         nodelock.handle_lock_request(
-            locks, 'a-lock', _requester('blob.py:849:ensure_local()', pid=99), 100000.0)
+            locks, 'a-lock', _requester('blob.py:849:ensure_local()', pid=99), None, 100000.0)
 
         nodelock.warn_about_held_locks(
             locks, 100000.0 + nodelock.HELD_WARNING_AGE - 1)
@@ -175,7 +175,7 @@ class NodeLockHeldWarningTestCase(base.ShakenFistTestCase):
         # parse is still the only clue there is, so it is reported rather
         # than dropped.
         locks = {}
-        nodelock.handle_lock_request(locks, 'a-lock', 'not json at all', 100.0)
+        nodelock.handle_lock_request(locks, 'a-lock', 'not json at all', None, 100.0)
         nodelock.warn_about_held_locks(
             locks, 100.0 + nodelock.HELD_WARNING_AGE)
 

@@ -360,10 +360,15 @@ lock it held or has already released this one. There is nothing leaked to
 clean up.
 
 The exception is a request which never arrived, because a nodelock has no
-lease and so really would stay held until the daemon restarted — and a refused
-connection is not proof the daemon is gone, since a healthy daemon with a full
-listen backlog refuses connections too. `__exit__` therefore retries the
-unlock `NODELOCK_UNLOCK_ATTEMPTS` times before it gives up and logs.
+lease and so would stay held until its holder exited or the daemon restarted
+— and a refused connection is not proof the daemon is gone, since a healthy
+daemon with a full listen backlog refuses connections too. `__exit__`
+therefore retries the unlock `NODELOCK_UNLOCK_ATTEMPTS` times before it gives
+up and logs. The holder's exit is the backstop, not the retry: the daemon
+records the requesting process from `SO_PEERCRED` and releases a lock whose
+holder has gone, which is what [Node locks](../operator_guide/locks.md#node-locks)
+describes. A still-running process whose unlock never arrived keeps the lock,
+which is why the retry is there at all.
 
 `UnknownNodeLockReplyException` is deliberately outside
 `NODELOCK_TRANSPORT_ERRORS`, the one list of what a restarting nodelock daemon

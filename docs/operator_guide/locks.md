@@ -1,5 +1,11 @@
 # Locks
 
+Shaken Fist has two kinds of lock. Cluster locks are leased rows in
+MariaDB and coordinate work across nodes; node locks are machine-local
+advisory locks served by `sf-nodelock` over a unix socket, and are
+described under [Node locks](#node-locks) below. The rest of this page
+is about cluster locks unless it says otherwise.
+
 Shaken Fist uses leased distributed locks backed by MariaDB. Each
 held lock is a row in the `cluster_locks` table with an `expires_at`
 timestamp. The holder's daemon refreshes the timestamp every ~20s
@@ -154,10 +160,28 @@ holding a lock table in memory, reached over a Unix socket by
 `shakenfist.util.concurrency.NodeLock`. It guards work which only
 happens on one node -- a blob transfer, a health check, an object's
 node-scoped operations -- and it is deliberately cheap, which means it
-has no lease and no reaper. A lock is released when its holder asks for
-it to be released. A holder which dies without asking (a worker
-abandoned by its pool, a process killed by the watchdog) leaves the lock
-held until `sf-nodelock` itself restarts.
+has no lease and no refresher thread, and a restart of the daemon drops
+every lock on the node at once. The key is a plain string chosen by the
+caller: `blob-<uuid>-transfer` while a blob is being fetched,
+`_health_check` for the once-a-second liveness probe every daemon on the
+node runs.
+
+```python
+from shakenfist.util.concurrency import NodeLock
+
+with NodeLock('some-lock', timeout=30):
+    ...  # critical section
+```
+
+`timeout` is how long the acquire keeps retrying, and defaults to
+`None`, which never gives up. A caller which can usefully fail should
+pass one.
+
+Normally a lock ends when its holder asks for it to end. The two
+sections below cover the cases where that does not happen: a holder
+which is still working but has held the lock far too long, which is
+reported, and a holder which has exited without unlocking, whose lock is
+released to the next caller.
 
 ### A lock held for too long
 
@@ -190,8 +214,44 @@ transfer's own events are what tell it from a wedge. The warning
 repeats on an interval rather than on every pass because the daemon's
 accept loop wakes five times a second.
 
-Nothing is evicted. Deciding that a lock is dead is a separate and
-riskier question than noticing that it is old, and recovery is still an
-operator's: restarting `sf-nodelock` drops *every* lock held on that
-node, which has previously let two transfers race on one `.partial`
-file.
+A lock this old whose holder is *still running* is reported and left
+alone. Deciding that a live holder is stuck is a separate and riskier
+question than noticing that its lock is old, and recovery there is still
+an operator's. A holder which has exited is a decidable case, and is
+handled below.
+
+### A dead holder's lock is released
+
+Because there is no lease, nothing but the holder's own unlock can end a
+node lock — and a holder does not always get to send one. An sf-queues
+worker which does not stop within `WORKER_STOP_GRACE` is abandoned and
+the process exits; a daemon SIGKILLed by the watchdog between acquire
+and release never reaches its `__exit__` either. On sfcbr in December
+2026 one abandoned transfer worker left `blob-<uuid>-transfer` held, and
+every later fetch of that blob on that node waited on it forever,
+holding a worker slot each; once the pool filled the node stopped
+dequeuing altogether, so instance deletes never ran and network deletes
+failed after their drain retries. Restarting `sf-queues` did not help,
+because the replacement blocked on the same key.
+
+`sf-nodelock` therefore records which process took each lock, reading
+the pid from the connection's `SO_PEERCRED` rather than believing
+anything the client says, and storing the process start time alongside
+it so a recycled pid is not mistaken for the original holder. When a
+*different* requester asks for a held key, the daemon checks that holder
+and releases the lock if the process has exited, logging
+`Releasing node lock whose holder has exited` with the key and the dead
+holder.
+
+The check is deliberately one-sided. A holder the kernel would not name,
+or one whose process table entry cannot be read at that moment, keeps
+its lock: taking a lock away from a process which is still working is
+worse than leaking one. Nothing is reaped on a timer either, so a lock
+is only ever released to a caller which wants it, and at most one live
+holder exists at any moment — unlike a restart of `sf-nodelock`, which
+drops every lock at once and has let two blob transfers race on one
+`.partial` file.
+
+A process which is still running but has lost its unlock reply still
+holds its lock until it exits. That is what `NodeLock.__exit__`'s unlock
+retries are for.

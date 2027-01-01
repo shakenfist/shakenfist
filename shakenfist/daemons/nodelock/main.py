@@ -10,10 +10,12 @@ import json
 import os
 import signal
 import socket
+import struct
 import threading
 import time
 
 from google.protobuf.message import DecodeError
+import psutil
 import setproctitle
 from shakenfist_utilities import logs
 
@@ -33,12 +35,17 @@ EXIT = threading.Event()
 # guard work measured in seconds, with one exception: a blob transfer
 # of a large image over a slow link legitimately holds
 # blob-{uuid}-transfer for many minutes, which is why this is generous
-# and why it is a warning rather than an eviction. The repeat is what
-# puts a lock stuck for a day into whatever log window an operator is
-# looking at, and it is an interval rather than a per-sweep message
-# because the accept loop below wakes five times a second.
+# and why passing it only warns: age alone never ends a lock, and
+# handle_lock_request() releases one only where its holder has exited.
+# The repeat is what puts a lock stuck for a day into whatever log
+# window an operator is looking at, and it is an interval rather than a
+# per-sweep message because the accept loop below wakes five times a
+# second.
 HELD_WARNING_AGE = 900
 HELD_WARNING_INTERVAL = 900
+
+# SO_PEERCRED carries the peer's pid, uid and gid as three native ints.
+PEERCRED_FORMAT = '3i'
 
 
 @dataclasses.dataclass
@@ -49,9 +56,15 @@ class HeldLock:
     equality to decide ALREADY_HELD and to authorise an unlock -- but
     it is also the only record anywhere of who holds a node lock, so it
     is what a held-for-too-long warning names.
+
+    The holder is the process the kernel named at acquisition, which is
+    what makes a lock whose holder has exited recognisable. It is None
+    when the kernel would not name it, and such a lock is never
+    released early.
     """
 
     requester: str
+    holder: tuple
     acquired_at: float
     warned_at: float = 0.0
 
@@ -72,18 +85,83 @@ def _requester_fields(requester):
     return fields
 
 
-def handle_lock_request(locks, key, requester, now):
-    """Record a new holder for key, and return the outcome to report.
+def peer_identity(conn):
+    """Identify the process on the other end of a connection.
+
+    Returns a (pid, create_time) tuple, or None when the kernel will not
+    name the peer or the peer is already gone. The start time travels
+    with the pid because pids are recycled and this daemon outlives many
+    generations of them -- without it, a lock left by a long dead worker
+    looks alive again the moment the kernel reissues its pid.
+
+    The kernel is asked rather than the client, because a lock is only
+    ever stolen from a holder this says has exited, and a client which
+    could name its own pid could name somebody else's.
+    """
+    try:
+        creds = conn.getsockopt(
+            socket.SOL_SOCKET, socket.SO_PEERCRED,
+            struct.calcsize(PEERCRED_FORMAT))
+        pid = struct.unpack(PEERCRED_FORMAT, creds)[0]
+        return (pid, psutil.Process(pid).create_time())
+    except (OSError, psutil.Error):
+        return None
+
+
+def holder_has_exited(holder):
+    """Has the process which took this lock gone away?
+
+    Only a definite answer counts. A holder the kernel would not name,
+    or one whose process table entry cannot be read right now, keeps its
+    lock: taking a lock away from a holder which is still working is the
+    one outcome worse than leaking it.
+    """
+    if holder is None:
+        return False
+
+    pid, create_time = holder
+    try:
+        return psutil.Process(pid).create_time() != create_time
+    except psutil.NoSuchProcess:
+        return True
+    except psutil.Error:
+        return False
+
+
+def handle_lock_request(locks, key, requester, holder, now):
+    """Decide a lock request, updating the lock table in place.
+
+    A node lock has no lease, so until its holder says otherwise this
+    daemon believes in it forever. A worker which sf-queues abandons at
+    shutdown never says otherwise, and because the transfer lock in
+    Blob.ensure_local() is taken with no timeout, every later fetch of
+    that blob waited on it without bound -- filling the worker pool and
+    stopping the node dequeuing anything at all (issue 5491). The
+    _health_check key every daemon on the node shares has the same
+    exposure. A process which has exited holds nothing, so its lock is
+    released to the next requester rather than waited on.
 
     An existing holder re-requesting its own lock keeps its original
     acquisition time: a caller which re-enters must not be able to
-    reset the clock the warning below reads, because that is exactly
-    how a stuck lock would stay quiet.
+    reset the clock warn_about_held_locks() reads, because that is
+    exactly how a stuck lock would stay quiet. That check comes first,
+    so a re-entrant acquire is never mistaken for a steal.
     """
     held = locks.get(key)
 
+    if (held is not None and held.requester != requester
+            and holder_has_exited(held.holder)):
+        LOG.with_fields({
+            'key': key,
+            'holder': held.holder,
+            'requester': held.requester
+        }).warning('Releasing node lock whose holder has exited')
+        del locks[key]
+        held = None
+
     if held is None:
-        locks[key] = HeldLock(requester=requester, acquired_at=now)
+        locks[key] = HeldLock(
+            requester=requester, holder=holder, acquired_at=now)
         return nodelock_pb2.LockReply.OK
 
     if held.requester == requester:
@@ -196,7 +274,8 @@ def main():
                     if request.HasField('lock_request'):
                         lr = request.lock_request
                         outcome = handle_lock_request(
-                            locks, lr.key, lr.requester, time.time())
+                            locks, lr.key, lr.requester,
+                            peer_identity(conn), time.time())
 
                         reply = nodelock_pb2.NodeLockReply(
                             lock_reply=nodelock_pb2.LockReply(
