@@ -228,7 +228,7 @@ only if it exceeds 100 MiB, and the log then carries one
 
 **Causes:**
 - Image decompression failing (check for WARN lines in log)
-- Unsupported image type (JPEG_ALPHA is not yet implemented)
+- Unsupported image type (LZ_PLT and SURFACE are not yet implemented)
 - GLZ cross-frame dictionary corruption
 
 **Solutions:**

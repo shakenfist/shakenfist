@@ -1462,7 +1462,7 @@ and groupings that follow from its own dependency graph.
 | `ci.yml` | Smoke tier and merge tier, the three gates, and the automated PR review |
 | `manual-build.yml` | On-demand binary builds of arbitrary branches |
 | `release.yml` | Build and publish release artifacts |
-| `codeql-analysis.yml` | CodeQL security scanning; skipped on review-only pull requests and on pull requests from forks, which are scanned only by the post-merge push run, so a green `Analyze` on a fork pull request means skipped, not clean |
+| `codeql-analysis.yml` | CodeQL security scanning; skipped on review-only pull requests and on pull requests from forks, which are scanned only by the post-merge push run, so a green `Analyze` on a fork pull request means skipped, not clean. Languages are pinned in the workflow; C is not scanned |
 | `supply-chain.yml` | Weekly advisory drift against develop (cargo-audit, cargo-deny); the PR-time scanners live in `ci.yml` |
 | `fuzz.yml` | Nightly `cargo-fuzz` build and smoke run against develop; failures filed as issues |
 | `mermaid-lint.yml` | Renders every mermaid diagram in the repository's markdown; advisory, not a gate |

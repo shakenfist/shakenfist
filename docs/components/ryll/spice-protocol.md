@@ -379,7 +379,7 @@ Values from `spice-protocol/spice/enums.h`:
 |  105 | Jpeg             | Supported (per-platform JPEG decoder) |
 |  106 | FromCacheLossless| Supported (image cache lookup) |
 |  107 | ZlibGlzRgb      | Supported (zlib-wrapped GLZ) |
-|  108 | JpegAlpha        | Not implemented |
+|  108 | JpegAlpha        | Supported (JPEG colour + LZ alpha plane) |
 |  109 | LZ4              | Supported (dependent LZ4 blocks) |
 
 Streaming video codecs (MJPEG and H.264) are handled separately: they are not
@@ -520,6 +520,8 @@ tracked per display channel and included in bug reports for performance analysis
   JPEG stream. Decoded by the per-platform JPEG decoder that
   `best_for_platform()` in the compression crate's `jpeg` module
   selects (see "JPEG decoder selection" above), which returns RGBA.
+- **JPEG_ALPHA**: preceded by a 9-byte header, then a JPEG and an LZ
+  alpha stream, as described under "Compression algorithms" below.
 - **FromCache** and **FromCacheLossless**: no data at all after the
   descriptor; `image_id` names a previously cached decompressed image.
   spice-server marshals a draw's source image after its fixed fields
@@ -630,7 +632,20 @@ on malformed data. QUIC images are preceded by a 4-byte
 dimensions, version (major=0, minor=1), and codec type.
 
 All decompressors output RGBA pixels (BGRX/BGRA/BGR on the wire
-is converted to RGBA with alpha=255 for opaque formats).
+is converted to RGBA with alpha=255 for opaque formats), except
+`decompress_lz_alpha`, which returns the alpha plane below.
+
+A JPEG_ALPHA image is two streams behind a 9-byte header (`flags` u8,
+`jpeg_size` u32 LE, `data_size` u32 LE, the latter covering both): a JPEG
+of the colour, then an LZ stream of type `XXXA` with the alpha.
+spice-server may send one in place of an RGBA bitmap it would have sent
+as QUIC, if JPEG is enabled, as it is by default over a link it finds
+slow. Two things are easy to get wrong:
+
+- The JPEG's rows are always top-down. The alpha's are in the bitmap's
+  own order, which `flags` bit 0 (`TOP_DOWN`) and the LZ header both give.
+- An `XXXA` literal is one byte, and a match is two pixels longer than
+  the same length code means for RGB24 or RGB32.
 
 ### Decode limits
 
@@ -761,10 +776,10 @@ decides each case is what the ignored feature would have changed:
   framebuffer drivers use these ops to clear whole regions, where the
   mask is null, so painting something is better than leaving the
   previous stage's pixels on screen. Non-zero `alpha_flags` on
-  `DRAW_ALPHA_BLEND` is warned about once and painted anyway: the
-  straight-alpha path already respects a source's per-pixel alpha, and
-  the surface is always opaque, so the destination-has-alpha flag
-  changes nothing.
+  a visible `DRAW_ALPHA_BLEND` is warned about once and painted anyway:
+  the straight-alpha path already respects a source's per-pixel alpha,
+  and ryll always writes a blend opaque, so to it the
+  destination-has-alpha flag changes nothing.
 - **A feature that changes what colour lands is skipped.** A
   non-`OP_PUT` ROP or a non-solid brush on `DRAW_FILL`, and a
   non-`OP_PUT` ROP on `DRAW_BLEND` and `DRAW_OPAQUE`, skip the draw
@@ -805,14 +820,16 @@ The ones that are implemented, each checked against spice-common:
   as `canvas_draw_alpha_blend` does through `canvas_touch_image`: the
   server may name it later. spice-common also decodes one whose palette
   is to be cached (`image_has_palette_to_cache`); ryll leaves that out, as
-  it has no palette cache and decodes no format with a palette. Blending is straight (non-premultiplied)
-  alpha, which is what egui's
+  it has no palette cache and decodes no format with a palette. Blending
+  is straight (non-premultiplied) alpha, which is what egui's
   `ColorImage::from_rgba_unmultiplied` takes, so no conversion is needed
   at render time; each channel is rounded with `(s*a + 127) / 255`, which
   is within one of the exact value, and the written alpha is always 255.
-  `JPEG_ALPHA` sources are not decoded (the separate alpha plane is not
-  implemented), so a `DRAW_ALPHA_BLEND` whose image is one is dropped
-  after a warning.
+- **The primary surface is opaque.** An image drawn on surface 0 has its
+  alpha set to 255 as it is emitted, since spice-gtk's xRGB primary has
+  none to copy into, and the Windows QXL display driver sends its bitmaps
+  as RGBA. `DRAW_ALPHA_BLEND` is the one exception, as it blends with the
+  alpha. The image cache and the other surfaces keep it for a later blend.
 - **`COPY_BITS` reads before it writes.** The source rectangle is
   copied to a scratch buffer, then written to the destination, which is
   what spice-html5's `getImageData`/`putImageData` does and is simpler

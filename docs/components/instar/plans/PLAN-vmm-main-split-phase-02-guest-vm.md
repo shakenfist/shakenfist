@@ -1,6 +1,6 @@
 # Splitting the VMM's main.rs phase 2: guest VM and serial
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 

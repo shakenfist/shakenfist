@@ -180,7 +180,7 @@ modules are estimates that include their case tables and factories.
 
 | Package | Module | Lines | Holds |
 |---------|--------|-------|-------|
-| `test_convert` | `test_basic.py` | 680 | Raw and qcow2 round trips, source size, errors, refusals |
+| `test_convert` | `test_basic.py` | 640 | Raw and qcow2 round trips, source and guest memory size, errors, refusals |
 | | `test_backing.py` | 550 | Backing chains, zero flags, snapshots |
 | | `test_qcow2_output.py` | 1,340 | Compressed output, large clusters, extended L2 |
 | | `test_manifest.py` | 580 | Every manifest image, to raw and to qcow2 |
@@ -188,8 +188,8 @@ modules are estimates that include their case tables and factories.
 | | `test_vhd.py` | 530 | VHD in and out |
 | | `test_vhdx.py` | 780 | VHDX in and out |
 | | `test_read_only_inputs.py` | 1,300 | Parallels, QCOW1, VDI and DMG sources |
-| | `test_luks.py` | 640 | Encrypted input and output |
-| | `test_no_create.py` | 780 | `convert -n` |
+| | `test_luks.py` | 660 | Encrypted input and output |
+| | `test_no_create.py` | 850 | `convert -n`, and device nodes as targets |
 | `test_differencing` | `test_composition.py` | 1,100 | Operations that compose a chain, and `info` on one |
 | | `test_refusal.py` | 970 | Operations that refuse one, absent parents, negative controls |
 | | `test_in_place.py` | 420 | `rebase` and `commit` |
@@ -252,8 +252,8 @@ class may move a boundary in this table, and says why in its phase plan.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Guards and move checker | [PLAN-test-module-split-phase-01-guards.md](/components/instar/plans/PLAN-test-module-split-phase-01-guards/) | Complete | `de4d259f` (#1226) |
-| 2. Shared constants | [PLAN-test-module-split-phase-02-shared.md](/components/instar/plans/PLAN-test-module-split-phase-02-shared/) | In progress | |
-| 3. Convert | PLAN-test-module-split-phase-03-convert.md | Not started | |
+| 2. Shared constants | [PLAN-test-module-split-phase-02-shared.md](/components/instar/plans/PLAN-test-module-split-phase-02-shared/) | Complete | `88f70e9c` (#1232) |
+| 3. Convert | [PLAN-test-module-split-phase-03-convert.md](/components/instar/plans/PLAN-test-module-split-phase-03-convert/) | In progress | |
 | 4. Differencing | PLAN-test-module-split-phase-04-differencing.md | Not started | |
 | 5. Create | PLAN-test-module-split-phase-05-create.md | Not started | |
 | 6. Resize and check | PLAN-test-module-split-phase-06-resize-check.md | Not started | |
@@ -323,8 +323,9 @@ the only one of the five with CI selectors of its own.
 - The `convert-qcow2` job excludes `Vhd`, matching case. Module names
   are lower case, so `test_vhd` does not trip it, but the selection
   counts are compared before and after rather than assumed.
-- The job counts today, over the ids in `tests/stestr-timing.txt`, are
-  50 for `convert-vhd`, 327 for `convert-qcow2` and 6 for the nightly.
+- The job counts are 50 for `convert-vhd`, 329 for `convert-qcow2` and 6
+  for the nightly. The second was 327 until
+  [#1235](https://github.com/shakenfist/instar/pull/1235) added two tests.
 - `TestConvertCompressedManifestRaw` and
   `TestConvertCompressedManifestQcow2` subclass the two classes that
   convert every manifest image. All four belong in `test_manifest.py`:
@@ -381,6 +382,9 @@ Plan at medium effort.
   `tools/`, `scripts/` and `.claude/`. `docs/plans/` is history and is
   left alone.
 - `AGENTS.md`, only where its advice on adding a test module changes.
+- `tests/test_adversarial.py` names `tests/test_convert.py` in two
+  docstrings, and has a human review mark that any edit discards. Correct
+  them when the file next changes for another reason, not on their own.
 
 A reference that a check requires is corrected in the phase that moves
 the test; this phase takes the rest.
@@ -936,6 +940,10 @@ intend to do aligns with that plan.
       [#1226](https://github.com/shakenfist/instar/pull/1226) concern
       guards that outlive this plan. Phase 2's plan lists them, and says
       why none was taken up.
+    * `KiB`, `MiB`, `GiB` and `TiB` are defined in several test modules and
+      helpers. One `tests/helpers/sizes.py` could hold them.
+    * `tests/helpers/vhdx_fixed.py` wraps its comments at two widths, and
+      spells `12 * MiB` as `12 * 1024 * 1024`.
 
     Related issues:
 

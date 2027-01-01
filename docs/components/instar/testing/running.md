@@ -659,7 +659,7 @@ selects a subset with stestr regex filters defined in the Makefile:
 |-----|-------------|-----------|
 | `integration-core` | `test-container-core` | everything **except** `test_convert.`, `test_compare.`, `test_info_malicious.` (the catch-all) |
 | `integration-convert-qcow2` | `test-container-convert-qcow2` | `test_convert.`/`test_compare.` minus `Vhd` |
-| `integration-convert-vhd` | `test-container-convert-vhd` | `test_convert.TestConvert.*Vhd` |
+| `integration-convert-vhd` | `test-container-convert-vhd` | `test_convert\..*Vhd` |
 | `oslo-crossval-master` | (inline) | `test_oslo_crossval` re-run against `oslo.utils` master |
 
 `test_info_malicious.py` is intentionally excluded from every PR job
@@ -668,10 +668,11 @@ and runs only via `make test-malicious`.
 Because `integration-core` is **exclude-based**, it silently absorbs
 any new `test_*.py` module — convenient, but it means a future
 refactor (e.g. turning it into an include-list like the convert jobs)
-could drop a whole module from CI with no test failure. The
-class-level convert split has a subtler gap: a `test_convert` class
-containing `Vhd` but not matching `TestConvert.*Vhd` would be excluded
-by the qcow2 job and missed by the vhd job.
+could drop a whole module from CI with no test failure. The two
+convert jobs both turn on `Vhd`, so a `test_convert` test runs in one
+or the other whatever its module or class is called. A `test_compare`
+test with `Vhd` in its id has no such cover: the qcow2 job excludes it
+and the vhd job does not select it, so the partition guard below fails.
 
 The run-integrity guard that those jobs share (the rules it enforces
 are in [qemu-versions.md](/components/instar/testing/qemu-versions/)),

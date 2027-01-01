@@ -36,13 +36,13 @@ Compressed clusters are stored differently from normal clusters:
 ### Compressed L2 Entry Format
 
 ```
- 63  62  61                      csize_shift                       0
+ 63  62  61           csize_shift  csize_shift-1                    0
 +---+---+------------------------+----------------------------------+
 | 0 | 1 | Sectors - 1 (n bits)   |    Compressed Offset (m bits)    |
 +---+---+------------------------+----------------------------------+
       ^           ^                              ^
       |           |                              |
-      |           +-- Number of 512B sectors     +-- Byte offset in file
+      |           +-- 512B sectors, minus one    +-- Byte offset in file
       +-- COMPRESSED = 1 (COPIED always 0)
 ```
 
