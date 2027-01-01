@@ -15916,10 +15916,15 @@ answers, so a daemon which cannot answer an unlock has either dropped every
 lock it held or has already released this one. There is nothing leaked to
 clean up.</p>
 <p>The exception is a request which never arrived, because a nodelock has no
-lease and so really would stay held until the daemon restarted — and a refused
-connection is not proof the daemon is gone, since a healthy daemon with a full
-listen backlog refuses connections too. <code>__exit__</code> therefore retries the
-unlock <code>NODELOCK_UNLOCK_ATTEMPTS</code> times before it gives up and logs.</p>
+lease and so would stay held until its holder exited or the daemon restarted
+— and a refused connection is not proof the daemon is gone, since a healthy
+daemon with a full listen backlog refuses connections too. <code>__exit__</code>
+therefore retries the unlock <code>NODELOCK_UNLOCK_ATTEMPTS</code> times before it gives
+up and logs. The holder's exit is the backstop, not the retry: the daemon
+records the requesting process from <code>SO_PEERCRED</code> and releases a lock whose
+holder has gone, which is what <a href="../../operator_guide/locks/#node-locks">Node locks</a>
+describes. A still-running process whose unlock never arrived keeps the lock,
+which is why the retry is there at all.</p>
 <p><code>UnknownNodeLockReplyException</code> is deliberately outside
 <code>NODELOCK_TRANSPORT_ERRORS</code>, the one list of what a restarting nodelock daemon
 looks like to a client: a reply which parses but carries no known field is a

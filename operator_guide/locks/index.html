@@ -15423,6 +15423,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#a-dead-holders-lock-is-released" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A dead holder's lock is released
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15822,6 +15833,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#a-dead-holders-lock-is-released" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A dead holder's lock is released
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15849,6 +15871,11 @@
 
 
 <h1 id="locks">Locks<a class="headerlink" href="#locks" title="Permanent link">&para;</a></h1>
+<p>Shaken Fist has two kinds of lock. Cluster locks are leased rows in
+MariaDB and coordinate work across nodes; node locks are machine-local
+advisory locks served by <code>sf-nodelock</code> over a unix socket, and are
+described under <a href="#node-locks">Node locks</a> below. The rest of this page
+is about cluster locks unless it says otherwise.</p>
 <p>Shaken Fist uses leased distributed locks backed by MariaDB. Each
 held lock is a row in the <code>cluster_locks</code> table with an <code>expires_at</code>
 timestamp. The holder's daemon refreshes the timestamp every ~20s
@@ -15975,20 +16002,34 @@ holding a lock table in memory, reached over a Unix socket by
 <code>shakenfist.util.concurrency.NodeLock</code>. It guards work which only
 happens on one node -- a blob transfer, a health check, an object's
 node-scoped operations -- and it is deliberately cheap, which means it
-has no lease and no reaper. A lock is released when its holder asks for
-it to be released. A holder which dies without asking (a worker
-abandoned by its pool, a process killed by the watchdog) leaves the lock
-held until <code>sf-nodelock</code> itself restarts.</p>
+has no lease and no refresher thread, and a restart of the daemon drops
+every lock on the node at once. The key is a plain string chosen by the
+caller: <code>blob-&lt;uuid&gt;-transfer</code> while a blob is being fetched,
+<code>_health_check</code> for the once-a-second liveness probe every daemon on the
+node runs.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist.util.concurrency</span><span class="w"> </span><span class="kn">import</span> <span class="n">NodeLock</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">with</span> <span class="n">NodeLock</span><span class="p">(</span><span class="s1">'some-lock'</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">):</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="o">...</span>  <span class="c1"># critical section</span>
+</code></pre></div>
+<p><code>timeout</code> is how long the acquire keeps retrying, and defaults to
+<code>None</code>, which never gives up. A caller which can usefully fail should
+pass one.</p>
+<p>Normally a lock ends when its holder asks for it to end. The two
+sections below cover the cases where that does not happen: a holder
+which is still working but has held the lock far too long, which is
+reported, and a holder which has exited without unlocking, whose lock is
+released to the next caller.</p>
 <h3 id="a-lock-held-for-too-long">A lock held for too long<a class="headerlink" href="#a-lock-held-for-too-long" title="Permanent link">&para;</a></h3>
 <p>The daemon records when each lock was taken and warns about one still
 held after 15 minutes, repeating every 15 minutes while it stays held:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Lock has been held for an unreasonable time
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    lock: blob-42dfccea-3297-44a7-bd58-a7ecaf5f6371-transfer
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    age: 83225.18
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    pid: 3532350
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    caller: blob.py:849:ensure_local()
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    lock_id: 1f4c9e02
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    request_id: None
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Lock has been held for an unreasonable time
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    lock: blob-42dfccea-3297-44a7-bd58-a7ecaf5f6371-transfer
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    age: 83225.18
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    pid: 3532350
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    caller: blob.py:849:ensure_local()
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    lock_id: 1f4c9e02
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    request_id: None
 </code></pre></div>
 <p><code>pid</code> is the holder's process on this node, <code>caller</code> the code which
 took the lock, and <code>request_id</code> ties it to an API request where one
@@ -16004,11 +16045,42 @@ produce this warning -- the <code>caller</code> and the continued progress in th
 transfer's own events are what tell it from a wedge. The warning
 repeats on an interval rather than on every pass because the daemon's
 accept loop wakes five times a second.</p>
-<p>Nothing is evicted. Deciding that a lock is dead is a separate and
-riskier question than noticing that it is old, and recovery is still an
-operator's: restarting <code>sf-nodelock</code> drops <em>every</em> lock held on that
-node, which has previously let two transfers race on one <code>.partial</code>
-file.</p>
+<p>A lock this old whose holder is <em>still running</em> is reported and left
+alone. Deciding that a live holder is stuck is a separate and riskier
+question than noticing that its lock is old, and recovery there is still
+an operator's. A holder which has exited is a decidable case, and is
+handled below.</p>
+<h3 id="a-dead-holders-lock-is-released">A dead holder's lock is released<a class="headerlink" href="#a-dead-holders-lock-is-released" title="Permanent link">&para;</a></h3>
+<p>Because there is no lease, nothing but the holder's own unlock can end a
+node lock — and a holder does not always get to send one. An sf-queues
+worker which does not stop within <code>WORKER_STOP_GRACE</code> is abandoned and
+the process exits; a daemon SIGKILLed by the watchdog between acquire
+and release never reaches its <code>__exit__</code> either. On sfcbr in December
+2026 one abandoned transfer worker left <code>blob-&lt;uuid&gt;-transfer</code> held, and
+every later fetch of that blob on that node waited on it forever,
+holding a worker slot each; once the pool filled the node stopped
+dequeuing altogether, so instance deletes never ran and network deletes
+failed after their drain retries. Restarting <code>sf-queues</code> did not help,
+because the replacement blocked on the same key.</p>
+<p><code>sf-nodelock</code> therefore records which process took each lock, reading
+the pid from the connection's <code>SO_PEERCRED</code> rather than believing
+anything the client says, and storing the process start time alongside
+it so a recycled pid is not mistaken for the original holder. When a
+<em>different</em> requester asks for a held key, the daemon checks that holder
+and releases the lock if the process has exited, logging
+<code>Releasing node lock whose holder has exited</code> with the key and the dead
+holder.</p>
+<p>The check is deliberately one-sided. A holder the kernel would not name,
+or one whose process table entry cannot be read at that moment, keeps
+its lock: taking a lock away from a process which is still working is
+worse than leaking one. Nothing is reaped on a timer either, so a lock
+is only ever released to a caller which wants it, and at most one live
+holder exists at any moment — unlike a restart of <code>sf-nodelock</code>, which
+drops every lock at once and has let two blob transfers race on one
+<code>.partial</code> file.</p>
+<p>A process which is still running but has lost its unlock reply still
+holds its lock until it exits. That is what <code>NodeLock.__exit__</code>'s unlock
+retries are for.</p>
 
 
 
