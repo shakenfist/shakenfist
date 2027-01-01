@@ -536,7 +536,7 @@ is where `site.yml` reads its range from too, so there is one source of truth.
 Two traps are worth knowing, because both are silent:
 
 - **Version sorting must be numeric.** Lexically `v0.10.0` sorts *before*
-  `v0.4.0`, so a plain `sort` picks the newest tag wrongly. With the pin at
+  `v0.4.0`, so a plain `sort` picks the newest tag wrongly. With a pin of
   `>=0.9.0,<0.10.0` and `v0.10.0` published, a lexical sort selects a version
   the pin forbids, and `site.yml` then refuses the install before any host is
   changed.

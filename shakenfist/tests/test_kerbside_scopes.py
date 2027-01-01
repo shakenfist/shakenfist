@@ -42,7 +42,7 @@ VDI_CONSOLE_TOKENS_DOC = os.path.join(
 # builds its console list from.
 #
 # Read from Kerbside's own source, kerbside/sources/shakenfist.py at Kerbside
-# v0.8.0 -- and unchanged at v0.9.0, the range
+# v0.8.0 -- and unchanged at v0.9.0 and at v0.10.0, the range
 # examples/_shared/requirements.yml pins -- which is the whole of what that
 # file asks a Shaken Fist cluster for: get_cluster_cacert(),
 # get_vdi_token_public_keys() (in ShakenFistSource and again in
@@ -71,7 +71,7 @@ SCRAPED = [
 # test_ci_deploy_profiles.py), so that range is exactly the Kerbside a
 # collection-deployed cluster scrapes with. Moving it means re-reading
 # kerbside/sources/shakenfist.py and moving this constant in the same commit.
-SCRAPED_VERIFIED_AGAINST = '>=0.9.0,<0.10.0'
+SCRAPED_VERIFIED_AGAINST = '>=0.10.0,<0.11.0'
 KERBSIDE_COLLECTION = 'shakenfist.kerbside'
 REQUIREMENTS = os.path.join(
     _repo_root(), 'examples', '_shared', 'requirements.yml')
