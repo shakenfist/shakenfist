@@ -16654,7 +16654,7 @@ touching the rest. Nothing a user can observe changes.</p>
 <tbody>
 <tr>
 <td><code>main.rs</code></td>
-<td>Module declarations, <code>main</code>, <code>run</code>, the exit-code error</td>
+<td>Module declarations, <code>main</code> and <code>run</code></td>
 </tr>
 <tr>
 <td><code>cli.rs</code></td>
@@ -16681,8 +16681,20 @@ touching the rest. Nothing a user can observe changes.</p>
 <td>The <code>IMAGE_FORMAT_*</code> codes and <code>image_format_name</code></td>
 </tr>
 <tr>
+<td><code>runtime_files.rs</code></td>
+<td>Where the guest binaries and <code>instar-fetch</code> are found</td>
+</tr>
+<tr>
+<td><code>info_probe.rs</code></td>
+<td>The <code>info</code> guest run that discovery and other operations use to learn what an image is</td>
+</tr>
+<tr>
 <td><code>chain_discovery.rs</code></td>
-<td><code>discover_backing_chain</code>, parent resolution, chain printing</td>
+<td><code>discover_backing_chain</code> and parent resolution</td>
+</tr>
+<tr>
+<td><code>chain_print.rs</code></td>
+<td>Printing a discovered chain, and the sizes it prints</td>
 </tr>
 <tr>
 <td><code>chain_devices.rs</code></td>
@@ -16729,9 +16741,9 @@ and <code>bench</code>, whose tests are about as long as their code.</p>
 <li><strong>Dependencies point one way.</strong> <code>commands/</code> may use the shared
   modules; they may not use <code>commands/</code>. Known exceptions today are
   <code>fetch::scope</code>, which reads the CLI types and <code>parse_dd_operands</code>,
-  and <code>vmdk_create</code>, which calls into the create path. Discovery also
-  calls <code>execute_info_operation_on</code>. Each is settled in the phase that
-  meets it, and one left in place is recorded with a reason.</li>
+  and <code>vmdk_create</code>, which calls into the create path. Each is settled in
+  the phase that meets it, and one left in place is recorded with a
+  reason.</li>
 </ul>
 <h2 id="open-questions">Open questions<a class="headerlink" href="#open-questions" title="Permanent link">&para;</a></h2>
 <ol>
@@ -16743,10 +16755,10 @@ and <code>bench</code>, whose tests are about as long as their code.</p>
    Recommendation: it lives in <code>commands/convert/</code> and <code>dd</code> imports it,
    since <code>dd</code> rides the convert guest binary already.</li>
 <li><strong>Where does <code>execute_info_operation_on</code> go?</strong> Eight subcommands
-   reach it, through chain discovery and input probing.
-   Recommendation: a shared <code>info_probe.rs</code>, leaving only the <code>info</code>
-   subcommand's arguments and rendering in <code>commands/info/</code>. Phase 4
-   confirms or replaces this.</li>
+   reach it, through chain discovery and input probing. Settled in phase
+   4: a shared <code>info_probe.rs</code>. The <code>info</code> subcommand keeps its arguments,
+   its rendering and a guest launch of its own in <code>commands/info/</code>, since
+   <code>run_info</code> uses the probe only for <code>--chain</code>.</li>
 </ol>
 <h2 id="execution">Execution<a class="headerlink" href="#execution" title="Permanent link">&para;</a></h2>
 <table>
@@ -16774,13 +16786,13 @@ and <code>bench</code>, whose tests are about as long as their code.</p>
 <tr>
 <td>3. Sizes and outputs</td>
 <td><a href="/components/instar/plans/PLAN-vmm-main-split-phase-03-outputs/">PLAN-vmm-main-split-phase-03-outputs.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td><code>be3486d2</code> (#1237)</td>
 </tr>
 <tr>
 <td>4. Chain, info probe and inputs</td>
-<td>PLAN-vmm-main-split-phase-04-chain.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-vmm-main-split-phase-04-chain/">PLAN-vmm-main-split-phase-04-chain.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16856,28 +16868,35 @@ because in <code>output_file.rs</code> the two modules would import each other.
 Updates the imports in <code>vmdk_create</code>, <code>vmdk_convert</code>, <code>backing</code>,
 <code>created_files</code>, <code>output_finish</code>, <code>fetch</code> and <code>serial/failure.rs</code>.</p>
 <h3 id="phase-4-chain-info-probe-and-inputs">Phase 4: Chain, info probe and inputs<a class="headerlink" href="#phase-4-chain-info-probe-and-inputs" title="Permanent link">&para;</a></h3>
-<p>Plan at high effort. <code>chain_discovery.rs</code>, <code>chain_devices.rs</code>,
-<code>image_input.rs</code>, and the answer to open question 3. This is the
+<p>Plan at high effort. <code>info_probe.rs</code>, <code>chain_discovery.rs</code>,
+<code>chain_print.rs</code>, <code>chain_devices.rs</code> and <code>image_input.rs</code>. This is the
 security-sensitive phase: the code decides which host paths an image
 may cause to be opened. <code>PathOrigin</code> arguments must arrive unchanged,
-and <code>layout_descriptor_extents</code> alone carries at least ten mutation
-cases.</p>
-<p>It also places what phase 2 left behind: <code>input_byte_length</code> and its
-tests, <code>reclaim_probed_input</code> and its tests, <code>get_binary_dir</code> and
-<code>get_binary_path</code>, <code>MAX_SECTOR_SIZE</code>, which most subcommands check
-against, and <code>DifferencingComposition</code>. The last is used by
-<code>serial/failure.rs</code>, which discovery reaches through the info probe, so
-it cannot live in <code>chain_discovery.rs</code> without the two importing each
-other.</p>
+and twenty mutation cases follow the code, thirteen of them in
+<code>layout_descriptor_extents</code>. A separate read-only review of the branch
+is its last step.</p>
+<p>It also places what phase 2 left behind. <code>reclaim_probed_input</code> goes to
+<code>info_probe.rs</code>, and <code>MAX_SECTOR_SIZE</code>, which most subcommands check
+against, to <code>guest_vm.rs</code>. The other three would make modules import each
+other in the obvious places. <code>fetch</code> uses <code>get_binary_path</code> and
+<code>input_byte_length</code>, so they go to a new leaf, <code>runtime_files.rs</code>, and to
+<code>backing.rs</code>. <code>DifferencingComposition</code> is used by <code>serial/failure.rs</code>,
+which discovery reaches through the info probe, so it goes to <code>chain.rs</code>.
+<code>resolve_output_profile</code>, which three subcommands share, goes to
+<code>version.rs</code>.</p>
 <h3 id="phase-5-cli-and-in-place-subcommands">Phase 5: CLI and in-place subcommands<a class="headerlink" href="#phase-5-cli-and-in-place-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at medium effort. <code>cli.rs</code> and the <code>commands/</code> directory, then
 <code>config</code>, <code>resize</code>, <code>rebase</code>, <code>commit</code>, <code>amend</code>, <code>bitmap</code> and
 <code>snapshot</code>. <code>config</code> goes first as the smallest proof of the pattern.
 <code>parse_resize_size</code> and <code>ParsedResizeSize</code> go with <code>resize</code>, and
-<code>image_format_from_u32</code> with <code>commit</code>.</p>
+<code>image_format_from_u32</code> with <code>commit</code>. <code>action_str</code>, which <code>resize</code> and
+<code>amend</code> share, needs a home outside <code>commands/</code>.</p>
 <h3 id="phase-6-reading-subcommands">Phase 6: Reading subcommands<a class="headerlink" href="#phase-6-reading-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at medium effort. <code>info</code>, <code>check</code>, <code>compare</code>, <code>map</code>, <code>measure</code>
-and <code>bench</code>. <code>format_disk_size</code> goes with <code>info</code>.</p>
+and <code>bench</code>. <code>format_disk_size</code> goes with <code>info</code>, and so do the size
+helpers only it uses. <code>ExitCodeError</code>, which <code>check</code> and <code>compare</code> return
+and <code>main</code> reads, leaves <code>main.rs</code> so that neither has to import it from
+the crate root; <code>error.rs</code> is the likely place.</p>
 <h3 id="phase-7-writing-subcommands">Phase 7: Writing subcommands<a class="headerlink" href="#phase-7-writing-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at high effort. <code>copy</code>, <code>create</code>, <code>convert</code> and <code>dd</code>, with open
 question 2. <code>run_convert</code> and <code>execute_convert</code> carry at least ten

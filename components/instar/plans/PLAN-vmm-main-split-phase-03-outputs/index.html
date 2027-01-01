@@ -15565,10 +15565,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#status-in-progress" class="md-nav__link">
+  <a href="#status-complete" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status: In progress
+        Status: Complete
       
     </span>
   </a>
@@ -15718,7 +15718,7 @@
 
 
 <h1 id="splitting-the-vmms-mainrs-phase-3-sizes-and-outputs">Splitting the VMM's main.rs phase 3: sizes and outputs<a class="headerlink" href="#splitting-the-vmms-mainrs-phase-3-sizes-and-outputs" title="Permanent link">&para;</a></h1>
-<h2 id="status-in-progress">Status: In progress<a class="headerlink" href="#status-in-progress" title="Permanent link">&para;</a></h2>
+<h2 id="status-complete">Status: Complete<a class="headerlink" href="#status-complete" title="Permanent link">&para;</a></h2>
 <h2 id="prompt">Prompt<a class="headerlink" href="#prompt" title="Permanent link">&para;</a></h2>
 <p>Before responding to questions or discussion points in this document,
 explore the instar codebase thoroughly. Read relevant source files,
@@ -15848,7 +15848,7 @@ the first step waits for it.</p>
 <li><strong><code>CreatedOutputCleanup</code> goes to <code>created_files.rs</code></strong>, beside the type
    it wraps, so the dependency runs one way: <code>created_files</code> uses
    <code>output_file</code>. In that file the <code>created_files::</code> prefix has to go,
-    from the struct and one doc link. This is the only moved text this
+   from the struct and one doc link. This is the only moved text this
    phase changes.</li>
 <li><strong><code>VMDK_SECTOR_SIZE</code> moves with the extent table.</strong> <code>main.rs</code> imports
    it, and phase 4's <code>chain_devices.rs</code> will. It aliases
@@ -16035,23 +16035,11 @@ already wrong. No check fails on them.</p>
 <tbody>
 <tr>
 <td>Prose line counts for <code>main.rs</code></td>
-<td><code>docs/reading-guide.md</code> now avoids a figure; sweep for others</td>
-</tr>
-<tr>
-<td><code>docs/guest-architecture.md</code>, near 450</td>
-<td><code>apply_preallocation</code> is placed in <code>src/vmm/src/main.rs</code></td>
-</tr>
-<tr>
-<td><code>src/vmm/src/size.rs</code>, on <code>parse_qemu_img_size</code></td>
-<td>"Used by <code>instar resize</code>"; <code>bitmap</code> and <code>dd</code> use it too</td>
+<td><code>docs/reading-guide.md</code> now avoids a figure; <code>src/vmm/src/info_error.rs</code> line 3 still says 32,000</td>
 </tr>
 <tr>
 <td><code>src/vmm/src/output_extents.rs</code>, in <code>write_output_config</code></td>
 <td>It compares itself with <code>write_chain_config_header</code> and "the chain writer", which are in another file</td>
-</tr>
-<tr>
-<td><code>src/vmm/src/vhdx_output.rs</code>, on <code>open_fixed_vhdx_output</code></td>
-<td>The link to <code>CreatedOutputFiles</code> does not resolve. It did not in <code>main.rs</code> either</td>
 </tr>
 </tbody>
 </table>
