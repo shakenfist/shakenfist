@@ -13678,6 +13678,146 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr995-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 995 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr996-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 996 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr997-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 997 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr998-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 998 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr999-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 999 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16495,8 +16635,8 @@ modules are estimates that include their case tables and factories.</p>
 <tr>
 <td><code>test_convert</code></td>
 <td><code>test_basic.py</code></td>
-<td>680</td>
-<td>Raw and qcow2 round trips, source size, errors, refusals</td>
+<td>640</td>
+<td>Raw and qcow2 round trips, source and guest memory size, errors, refusals</td>
 </tr>
 <tr>
 <td></td>
@@ -16543,14 +16683,14 @@ modules are estimates that include their case tables and factories.</p>
 <tr>
 <td></td>
 <td><code>test_luks.py</code></td>
-<td>640</td>
+<td>660</td>
 <td>Encrypted input and output</td>
 </tr>
 <tr>
 <td></td>
 <td><code>test_no_create.py</code></td>
-<td>780</td>
-<td><code>convert -n</code></td>
+<td>850</td>
+<td><code>convert -n</code>, and device nodes as targets</td>
 </tr>
 <tr>
 <td><code>test_differencing</code></td>
@@ -16724,13 +16864,13 @@ class may move a boundary in this table, and says why in its phase plan.</p>
 <tr>
 <td>2. Shared constants</td>
 <td><a href="/components/instar/plans/PLAN-test-module-split-phase-02-shared/">PLAN-test-module-split-phase-02-shared.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td><code>88f70e9c</code> (#1232)</td>
 </tr>
 <tr>
 <td>3. Convert</td>
-<td>PLAN-test-module-split-phase-03-convert.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-test-module-split-phase-03-convert/">PLAN-test-module-split-phase-03-convert.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16821,8 +16961,9 @@ the only one of the five with CI selectors of its own.</p>
 <li>The <code>convert-qcow2</code> job excludes <code>Vhd</code>, matching case. Module names
   are lower case, so <code>test_vhd</code> does not trip it, but the selection
   counts are compared before and after rather than assumed.</li>
-<li>The job counts today, over the ids in <code>tests/stestr-timing.txt</code>, are
-  50 for <code>convert-vhd</code>, 327 for <code>convert-qcow2</code> and 6 for the nightly.</li>
+<li>The job counts are 50 for <code>convert-vhd</code>, 329 for <code>convert-qcow2</code> and 6
+  for the nightly. The second was 327 until
+  <a href="https://github.com/shakenfist/instar/pull/1235">#1235</a> added two tests.</li>
 <li><code>TestConvertCompressedManifestRaw</code> and
   <code>TestConvertCompressedManifestQcow2</code> subclass the two classes that
   convert every manifest image. All four belong in <code>test_manifest.py</code>:
@@ -16870,6 +17011,9 @@ name.</p>
   <code>tools/</code>, <code>scripts/</code> and <code>.claude/</code>. <code>docs/plans/</code> is history and is
   left alone.</li>
 <li><code>AGENTS.md</code>, only where its advice on adding a test module changes.</li>
+<li><code>tests/test_adversarial.py</code> names <code>tests/test_convert.py</code> in two
+  docstrings, and has a human review mark that any edit discards. Correct
+  them when the file next changes for another reason, not on their own.</li>
 </ul>
 <p>A reference that a check requires is corrected in the phase that moves
 the test; this phase takes the rest.</p>
@@ -17429,6 +17573,10 @@ intend to do aligns with that plan.</p>
   <a href="https://github.com/shakenfist/instar/pull/1226">#1226</a> concern
   guards that outlive this plan. Phase 2's plan lists them, and says
   why none was taken up.</li>
+<li><code>KiB</code>, <code>MiB</code>, <code>GiB</code> and <code>TiB</code> are defined in several test modules and
+  helpers. One <code>tests/helpers/sizes.py</code> could hold them.</li>
+<li><code>tests/helpers/vhdx_fixed.py</code> wraps its comments at two widths, and
+  spells <code>12 * MiB</code> as <code>12 * 1024 * 1024</code>.</li>
 </ul>
 <p>Related issues:</p>
 <ul>

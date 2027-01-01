@@ -13522,6 +13522,146 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr995-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 995 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr996-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 996 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr997-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 997 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr998-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 998 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr999-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 999 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16578,17 +16718,42 @@ out so that its tests would be skipped or run twice.</p>
   start of the 512-byte sector it falls in, in the common region and past a
   shorter image alike, measured against qemu-img rather than asserted from
   the rule</li>
-<li><code>tests/test_convert.py</code> - Tests for convert operation
-  (QCOW2-to-raw, raw-to-QCOW2, QCOW2 re-encoding,
-  compressed output with <code>-c</code> flag, backing chains,
-  round-trip validation, errors, large cluster sizes up to
-  2MB, manifest-driven cross-validation against qemu-img
-  including compressed output, encrypted QCOW2 decryption,
-  LUKS-in-QCOW2 decryption, native LUKS v1/v2 decryption,
-  LUKS v2 with Argon2id KDF and --max-guest-memory,
-  LUKS-wrapping-QCOW2 conversion, snapshot extraction,
-  extended L2 output with <code>--extended-l2</code>,
-  LUKS-encrypted output with <code>--luks-encrypt-passphrase</code>)</li>
+<li><code>tests/test_convert/test_backing.py</code> - Convert from a backing chain
+  (zero-flagged clusters included) to raw, flattening a chain to
+  standalone QCOW2, and snapshot extraction by name or ID</li>
+<li><code>tests/test_convert/test_basic.py</code> - Basic convert: QCOW2 (compressed
+  included) to raw, raw-to-raw passthrough, raw to QCOW2, round trips and
+  QCOW2 re-encoding, errors, the source's virtual size carried to the
+  output, the same output at every guest memory size, and the refusal of
+  detect-only input formats</li>
+<li><code>tests/test_convert/test_luks.py</code> - Encrypted convert: encrypted QCOW2
+  decryption, LUKS-in-QCOW2 decryption, native LUKS v1/v2 decryption, LUKS
+  v2 with Argon2id KDF and <code>--max-guest-memory</code>, LUKS-wrapping-QCOW2
+  conversion, and LUKS-encrypted output with <code>--luks-encrypt-passphrase</code></li>
+<li><code>tests/test_convert/test_manifest.py</code> - Manifest-driven
+  cross-validation against qemu-img: QCOW2 images to raw, and raw and
+  QCOW2 images to QCOW2, including compressed output</li>
+<li><code>tests/test_convert/test_no_create.py</code> - <code>convert -n</code> into an existing
+  target (what is kept, and which targets are refused), and structured
+  output to a character device</li>
+<li><code>tests/test_convert/test_qcow2_output.py</code> - QCOW2 output: <code>check</code> and
+  qemu-img reading it, compressed output with <code>-c</code> flag, large cluster
+  sizes up to 2MB (as input too), and extended L2 output with
+  <code>--extended-l2</code>, its sparse subcluster bitmaps and narrow reads</li>
+<li><code>tests/test_convert/test_read_only_inputs.py</code> - Convert from the
+  read-only input formats: Parallels, QCOW1, VDI and DMG to raw against
+  qemu-img, to qcow2 and VPC, and in backing chains</li>
+<li><code>tests/test_convert/test_vhd.py</code> - VHD convert: VHD to raw, <code>compare</code>
+  of VHD images against raw, VHD output and <code>check</code> on it, the
+  VHD-to-QCOW2-to-raw round trip, and output block sizes</li>
+<li><code>tests/test_convert/test_vhdx.py</code> - VHDX convert: VHDX to raw,
+  <code>compare</code> of VHDX images against raw, dynamic and <code>--subformat fixed</code>
+  output and <code>check</code> on it, output structure against qemu-img's, block
+  sizes, and the 64 TiB output limit (<code>dd</code> included)</li>
+<li><code>tests/test_convert/test_vmdk.py</code> - VMDK convert: sparse,
+  streamOptimized and flat VMDK to raw (backing chains and multi-extent
+  included), <code>compare</code> of VMDK images against raw, VMDK output and <code>check</code>
+  on it, the VMDK-to-QCOW2-to-raw round trip, and output grain sizes</li>
 <li><code>tests/test_convert_split_sparse.py</code> - Split VMDK images read byte for
   byte through the guest, which <code>info</code> on a descriptor cannot show: split
   sparse, a stored split-flat fixture, and a generated multi-gigabyte

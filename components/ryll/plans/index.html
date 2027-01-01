@@ -13351,6 +13351,146 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="PLAN-pr995-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 995 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="PLAN-pr996-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 996 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="PLAN-pr997-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 997 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="PLAN-pr998-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 998 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="PLAN-pr999-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 999 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15963,6 +16103,31 @@ execution.</p>
 <td>2026-11-19</td>
 <td><a href="/components/ryll/plans/PLAN-pr739-followup/">PR #739 follow-up</a></td>
 <td>Follow-up fixes from GLZ cross-image reference sharing: the per-entry LRU overhead estimate the <code>Arc</code> change invalidated, the unclipped <code>out_idx</code> advances the new bulk copy now depends on, and the docs and tests that change left behind</td>
+</tr>
+<tr>
+<td>2026-12-31</td>
+<td><a href="/components/ryll/plans/PLAN-pr995-followup/">PR #995 follow-up</a></td>
+<td>Follow-up from JPEG_ALPHA (image type 108) decoding: the new <code>decompress_lz_alpha</code> missing from the <code>docs/spice-protocol.md</code> decode-limits inventory and the compression crate's README, the <code>alpha_flags</code> field still <code>u16</code> where the wire is <code>flags8</code>, the JPEG half decoded in full before the descriptor check, and the square-only channel-level test fixtures</td>
+</tr>
+<tr>
+<td>2026-12-31</td>
+<td><a href="/components/ryll/plans/PLAN-pr996-followup/">PR #996 follow-up</a></td>
+<td>Follow-up from the bottom-up GLZ reference fix: the config and troubleshooting docs that still size the image cache and GLZ dictionary as if a flagged GLZ image lived in one store rather than both, the <code>RESET</code> divergence from spice-gtk the PR documents without arguing, the now-orphaned <code>GlzDictionary::remove</code>, and the untested <code>win_head_dist</code> eviction that is now the dictionary's only routine shrink path</td>
+</tr>
+<tr>
+<td>2026-12-31</td>
+<td><a href="/components/ryll/plans/PLAN-pr997-followup/">PR #997 follow-up</a></td>
+<td>Follow-up from decoding images blended with an alpha of 0: the straight-versus-premultiplied alpha divergence in <code>blit_alpha</code> that the PR's wire fix makes observable against real servers for the first time, the destination alpha it discards, the <code>image_has_palette_to_cache</code> touch condition our gate omits for good reason but does not document, and the absence of any test driving a <em>visible</em> blend through the handler</td>
+</tr>
+<tr>
+<td>2026-12-31</td>
+<td><a href="/components/ryll/plans/PLAN-pr998-followup/">PR #998 follow-up</a></td>
+<td>Follow-up from reading all of a clipped COPY_BITS before writing any: the scratch buffer sized by the bounding box of the clip rects rather than the area copied (asked of the contributor), the <code>docs/spice-protocol.md</code> sentence that bound makes misleading, the unreachable silent <code>return</code> where STYLEGUIDE wants an <code>expect</code>, and the proptest damage assertion that checks damage exists rather than that it covers the change</td>
+</tr>
+<tr>
+<td>2026-12-31</td>
+<td><a href="/components/ryll/plans/PLAN-pr999-followup/">PR #999 follow-up</a></td>
+<td>Follow-up from sending all of a relative mouse's motion over slow links: the <code>MouseUp</code> comment that now contradicts the line below it, the docs still saying motion is dropped, the mouse-mode reset keyed on a MouseMove event rather than the mode change, the unvalidated RDP server-mode delta this PR makes reachable in aggregate, and the <code>read_sent</code> helper whose bare <code>read_exact</code> lets a short send hang the test suite</td>
 </tr>
 </tbody>
 </table>

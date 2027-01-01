@@ -1273,6 +1273,10 @@
          <lastmod>2027-01-01</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-test-module-split-phase-03-convert/</loc>
+         <lastmod>2027-01-01</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-test-module-split/</loc>
          <lastmod>2027-01-01</lastmod>
     </url>
@@ -1282,6 +1286,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-vmm-main-split-phase-02-guest-vm/</loc>
+         <lastmod>2027-01-01</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-vmm-main-split-phase-03-outputs/</loc>
          <lastmod>2027-01-01</lastmod>
     </url>
     <url>
@@ -2014,6 +2022,26 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/ryll/plans/PLAN-pr739-followup/</loc>
+         <lastmod>2027-01-01</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-pr995-followup/</loc>
+         <lastmod>2027-01-01</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-pr996-followup/</loc>
+         <lastmod>2027-01-01</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-pr997-followup/</loc>
+         <lastmod>2027-01-01</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-pr998-followup/</loc>
+         <lastmod>2027-01-01</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-pr999-followup/</loc>
          <lastmod>2027-01-01</lastmod>
     </url>
     <url>

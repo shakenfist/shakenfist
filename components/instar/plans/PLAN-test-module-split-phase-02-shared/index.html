@@ -13261,6 +13261,146 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr995-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 995 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr996-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 996 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr997-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 997 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr998-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 998 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr999-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 999 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15425,10 +15565,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#status-in-progress" class="md-nav__link">
+  <a href="#status-complete" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status: In progress
+        Status: Complete
       
     </span>
   </a>
@@ -15578,7 +15718,7 @@
 
 
 <h1 id="splitting-the-largest-test-modules-phase-2-shared-constants">Splitting the largest test modules phase 2: shared constants<a class="headerlink" href="#splitting-the-largest-test-modules-phase-2-shared-constants" title="Permanent link">&para;</a></h1>
-<h2 id="status-in-progress">Status: In progress<a class="headerlink" href="#status-in-progress" title="Permanent link">&para;</a></h2>
+<h2 id="status-complete">Status: Complete<a class="headerlink" href="#status-complete" title="Permanent link">&para;</a></h2>
 <h2 id="prompt">Prompt<a class="headerlink" href="#prompt" title="Permanent link">&para;</a></h2>
 <p>Before responding to questions or discussion points in this document,
 explore the instar codebase thoroughly. Read relevant source files,
@@ -15854,7 +15994,8 @@ itself. Its output over the whole branch goes in the pull request.</p>
 <h2 id="definition-of-done">Definition of done<a class="headerlink" href="#definition-of-done" title="Permanent link">&para;</a></h2>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>tools/ci/check-moved-tests.sh</code> passes over the branch with no
-      <code>--expect-</code> option.</li>
+      <code>--expect-</code> option. True of the move; the review fixes that followed
+      it need two, as the execution notes say.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>git grep -lE '^(from|import) test_' -- tests/</code> lists seven files:
       <code>test_rebase_chain_formats.py</code>, <code>test_vmdk_descriptor_refusal.py</code>,
       <code>test_check_vmdk_split.py</code>, <code>test_convert_vmdk_split_flat.py</code>,
@@ -15869,7 +16010,7 @@ itself. Its output over the whole branch goes in the pull request.</p>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> No file in <code>tools/</code> or <code>tests/</code> still says that a moved name is in
       the module it left.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>pre-commit run --all-files</code> passes.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> On the pull request, each integration job passes with the same
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> On the pull request, each integration job passes with the same
       number of passes and skips as a recent run without this change.</li>
 </ul>
 <h2 id="back-brief">Back brief<a class="headerlink" href="#back-brief" title="Permanent link">&para;</a></h2>
@@ -15889,6 +16030,15 @@ Nothing here is expensive to undo, and the whole move has been tried.</p>
 <li><code>tools/source-size-ratchet.py --update</code> also lowers entries for files a
   change does not touch. Step 2b put those back, to keep the diff to the
   move. Later phases should do the same.</li>
+<li>2026-12-30 (AEDT): the integration jobs of
+  <a href="https://github.com/shakenfist/instar/pull/1232">#1232</a>, at the head that
+  held only the move, were compared with those of #1231, which changes only
+  the timing file. All 5,877 test outcomes were the same, skip reasons
+  included. The comparison was not repeated after the review fixes, which
+  change two comments, or after the rebase.</li>
+<li>Over the merged pull request the move checker needs <code>--expect-changed</code>
+  twice: for the reworded comment in decision 5, and for the new comment
+  above <code>from base import InstarTestBase</code> in <code>helpers/differencing.py</code>.</li>
 </ul>
 <h2 id="later-phase-items">Later-phase items<a class="headerlink" href="#later-phase-items" title="Permanent link">&para;</a></h2>
 <ul>

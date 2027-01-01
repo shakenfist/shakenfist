@@ -13689,6 +13689,146 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr995-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 995 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr996-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 996 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr997-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 997 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr998-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 998 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr999-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 999 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16557,6 +16697,10 @@ touching the rest. Nothing a user can observe changes.</p>
 <td>Empty-output cleanup, preallocation, zero filling</td>
 </tr>
 <tr>
+<td><code>vhdx_output.rs</code></td>
+<td>The VHDX size limit, and opening a fixed VHDX output</td>
+</tr>
+<tr>
 <td><code>image_input.rs</code></td>
 <td><code>ImageInput</code>, <code>StandaloneImage</code> and how they are opened and attached</td>
 </tr>
@@ -16624,13 +16768,13 @@ and <code>bench</code>, whose tests are about as long as their code.</p>
 <tr>
 <td>2. Guest VM and serial</td>
 <td><a href="/components/instar/plans/PLAN-vmm-main-split-phase-02-guest-vm/">PLAN-vmm-main-split-phase-02-guest-vm.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td><code>4e8dfe28</code> (#1233)</td>
 </tr>
 <tr>
 <td>3. Sizes and outputs</td>
-<td>PLAN-vmm-main-split-phase-03-outputs.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-vmm-main-split-phase-03-outputs/">PLAN-vmm-main-split-phase-03-outputs.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16704,11 +16848,13 @@ changes.</p>
 deliberate code edit here and has its own commit. Five mutation cases sit
 in <code>SerialDecoder</code>, three in one new file and two in the other.</p>
 <h3 id="phase-3-sizes-and-outputs">Phase 3: Sizes and outputs<a class="headerlink" href="#phase-3-sizes-and-outputs" title="Permanent link">&para;</a></h3>
-<p>Plan at medium effort. <code>size.rs</code>, <code>image_format.rs</code>, <code>output_extents.rs</code>
-and <code>output_file.rs</code>. Updates the imports in <code>vmdk_create</code>,
-<code>vmdk_convert</code>, <code>backing</code>, <code>created_files</code>, <code>output_finish</code>, <code>fetch</code> and
-<code>serial/failure.rs</code>. Phase 1's plan lists what its rehearsal of <code>size.rs</code>
-showed.</p>
+<p>Plan at medium effort. <code>size.rs</code>, <code>image_format.rs</code>, <code>output_extents.rs</code>,
+<code>output_file.rs</code> and <code>vhdx_output.rs</code>. The last was added when the phase
+was planned, for code several subcommands share that the layout had not
+placed. <code>CreatedOutputCleanup</code> goes to the existing <code>created_files.rs</code>,
+because in <code>output_file.rs</code> the two modules would import each other.
+Updates the imports in <code>vmdk_create</code>, <code>vmdk_convert</code>, <code>backing</code>,
+<code>created_files</code>, <code>output_finish</code>, <code>fetch</code> and <code>serial/failure.rs</code>.</p>
 <h3 id="phase-4-chain-info-probe-and-inputs">Phase 4: Chain, info probe and inputs<a class="headerlink" href="#phase-4-chain-info-probe-and-inputs" title="Permanent link">&para;</a></h3>
 <p>Plan at high effort. <code>chain_discovery.rs</code>, <code>chain_devices.rs</code>,
 <code>image_input.rs</code>, and the answer to open question 3. This is the
@@ -16718,23 +16864,27 @@ and <code>layout_descriptor_extents</code> alone carries at least ten mutation
 cases.</p>
 <p>It also places what phase 2 left behind: <code>input_byte_length</code> and its
 tests, <code>reclaim_probed_input</code> and its tests, <code>get_binary_dir</code> and
-<code>get_binary_path</code>, and <code>DifferencingComposition</code>. The last is used by
+<code>get_binary_path</code>, <code>MAX_SECTOR_SIZE</code>, which most subcommands check
+against, and <code>DifferencingComposition</code>. The last is used by
 <code>serial/failure.rs</code>, which discovery reaches through the info probe, so
 it cannot live in <code>chain_discovery.rs</code> without the two importing each
 other.</p>
 <h3 id="phase-5-cli-and-in-place-subcommands">Phase 5: CLI and in-place subcommands<a class="headerlink" href="#phase-5-cli-and-in-place-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at medium effort. <code>cli.rs</code> and the <code>commands/</code> directory, then
 <code>config</code>, <code>resize</code>, <code>rebase</code>, <code>commit</code>, <code>amend</code>, <code>bitmap</code> and
-<code>snapshot</code>. <code>config</code> goes first as the smallest proof of the pattern.</p>
+<code>snapshot</code>. <code>config</code> goes first as the smallest proof of the pattern.
+<code>parse_resize_size</code> and <code>ParsedResizeSize</code> go with <code>resize</code>, and
+<code>image_format_from_u32</code> with <code>commit</code>.</p>
 <h3 id="phase-6-reading-subcommands">Phase 6: Reading subcommands<a class="headerlink" href="#phase-6-reading-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at medium effort. <code>info</code>, <code>check</code>, <code>compare</code>, <code>map</code>, <code>measure</code>
-and <code>bench</code>.</p>
+and <code>bench</code>. <code>format_disk_size</code> goes with <code>info</code>.</p>
 <h3 id="phase-7-writing-subcommands">Phase 7: Writing subcommands<a class="headerlink" href="#phase-7-writing-subcommands" title="Permanent link">&para;</a></h3>
 <p>Plan at high effort. <code>copy</code>, <code>create</code>, <code>convert</code> and <code>dd</code>, with open
 question 2. <code>run_convert</code> and <code>execute_convert</code> carry at least ten
 mutation cases between them. The file holding <code>execute_convert</code> is likely to
 exceed 1,500 lines because of that one function; if it does, its
-baseline entry says so. At the end <code>main.rs</code> has no entry in
+baseline entry says so. <code>create_recorded_size</code> goes with <code>create</code> and
+<code>MAX_CLUSTER_SIZE</code> with <code>convert</code>. At the end <code>main.rs</code> has no entry in
 <code>tools/source-size-baseline</code>.</p>
 <h3 id="phase-8-documentation">Phase 8: Documentation<a class="headerlink" href="#phase-8-documentation" title="Permanent link">&para;</a></h3>
 <p>Plan at medium effort.</p>
@@ -16747,6 +16897,7 @@ baseline entry says so. At the end <code>main.rs</code> has no entry in
 <li>Every remaining reference to <code>src/vmm/src/main.rs</code> in <code>docs/</code>,
   <code>tests/</code>, <code>src/</code> and <code>tools/</code> that names something which moved.
   <code>docs/plans/</code> is history and is left alone.</li>
+<li>The "Left for phase 8" list at the end of each earlier phase's plan.</li>
 </ul>
 <p>A reference that a phase makes wrong is corrected in that phase when a
 check fails on it; this phase takes the rest.</p>
@@ -17300,6 +17451,11 @@ intend to do aligns with that plan.</p>
   the next largest files in the crate.</li>
 <li><code>create_single_image_chain</code> is marked <code>#[allow(dead_code)]</code> as
   not currently called. Decide whether to delete it.</li>
+<li><code>DeviceSet</code>'s <code>len</code>, <code>is_empty</code> and <code>get</code>, and <code>DMA_POOL_BASE</code>, are
+  marked the same way in <code>guest_vm.rs</code>. Decide whether to delete them.</li>
+<li>Fields of <code>SerialDecoder</code> and <code>SerialTransmitter</code> are <code>pub(crate)</code>
+  because run loops read them. Accessors would be narrower, and are
+  easier to choose once every run loop is in its final file.</li>
 </ul>
 <p>Bugs fixed: none yet.</p>
 </div>
