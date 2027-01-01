@@ -160,14 +160,17 @@ The target layout, all under `src/vmm/src/`:
 
 | Module | Holds |
 |--------|-------|
-| `main.rs` | Module declarations, `main`, `run`, the exit-code error |
+| `main.rs` | Module declarations, `main` and `run` |
 | `cli.rs` | `Cli` and `Commands` |
 | `size.rs` | qemu-style size parsing and human-readable size formatting |
 | `guest_vm.rs` | Guest addresses, GDT, page tables, registers, CPUID, binary loading, the MMIO base, `DeviceSet`, `run_guest` |
 | `serial.rs` | The serial ports, `SerialDecoder`, `SerialTransmitter`, `DebugBuffer`, `format_message` |
 | `serial/failure.rs` | Why a guest failed, in words: exceptions, refused images and I/O failures |
 | `image_format.rs` | The `IMAGE_FORMAT_*` codes and `image_format_name` |
-| `chain_discovery.rs` | `discover_backing_chain`, parent resolution, chain printing |
+| `runtime_files.rs` | Where the guest binaries and `instar-fetch` are found |
+| `info_probe.rs` | The `info` guest run that discovery and other operations use to learn what an image is |
+| `chain_discovery.rs` | `discover_backing_chain` and parent resolution |
+| `chain_print.rs` | Printing a discovered chain, and the sizes it prints |
 | `chain_devices.rs` | Descriptor extent layout, chain device opening, chain config writing |
 | `output_extents.rs` | The output extent table and output config writing |
 | `output_file.rs` | Empty-output cleanup, preallocation, zero filling |
@@ -195,9 +198,9 @@ and `bench`, whose tests are about as long as their code.
 - **Dependencies point one way.** `commands/` may use the shared
   modules; they may not use `commands/`. Known exceptions today are
   `fetch::scope`, which reads the CLI types and `parse_dd_operands`,
-  and `vmdk_create`, which calls into the create path. Discovery also
-  calls `execute_info_operation_on`. Each is settled in the phase that
-  meets it, and one left in place is recorded with a reason.
+  and `vmdk_create`, which calls into the create path. Each is settled in
+  the phase that meets it, and one left in place is recorded with a
+  reason.
 
 ## Open questions
 
@@ -209,10 +212,10 @@ and `bench`, whose tests are about as long as their code.
    Recommendation: it lives in `commands/convert/` and `dd` imports it,
    since `dd` rides the convert guest binary already.
 3. **Where does `execute_info_operation_on` go?** Eight subcommands
-   reach it, through chain discovery and input probing.
-   Recommendation: a shared `info_probe.rs`, leaving only the `info`
-   subcommand's arguments and rendering in `commands/info/`. Phase 4
-   confirms or replaces this.
+   reach it, through chain discovery and input probing. Settled in phase
+   4: a shared `info_probe.rs`. The `info` subcommand keeps its arguments,
+   its rendering and a guest launch of its own in `commands/info/`, since
+   `run_info` uses the probe only for `--chain`.
 
 ## Execution
 
@@ -220,8 +223,8 @@ and `bench`, whose tests are about as long as their code.
 |-------|------|--------|--------|
 | 1. Guards and move checker | [PLAN-vmm-main-split-phase-01-guards.md](/components/instar/plans/PLAN-vmm-main-split-phase-01-guards/) | Complete | `1b1e8353` (#1227) |
 | 2. Guest VM and serial | [PLAN-vmm-main-split-phase-02-guest-vm.md](/components/instar/plans/PLAN-vmm-main-split-phase-02-guest-vm/) | Complete | `4e8dfe28` (#1233) |
-| 3. Sizes and outputs | [PLAN-vmm-main-split-phase-03-outputs.md](/components/instar/plans/PLAN-vmm-main-split-phase-03-outputs/) | In progress | |
-| 4. Chain, info probe and inputs | PLAN-vmm-main-split-phase-04-chain.md | Not started | |
+| 3. Sizes and outputs | [PLAN-vmm-main-split-phase-03-outputs.md](/components/instar/plans/PLAN-vmm-main-split-phase-03-outputs/) | Complete | `be3486d2` (#1237) |
+| 4. Chain, info probe and inputs | [PLAN-vmm-main-split-phase-04-chain.md](/components/instar/plans/PLAN-vmm-main-split-phase-04-chain/) | In progress | |
 | 5. CLI and in-place subcommands | PLAN-vmm-main-split-phase-05-in-place.md | Not started | |
 | 6. Reading subcommands | PLAN-vmm-main-split-phase-06-reading.md | Not started | |
 | 7. Writing subcommands | PLAN-vmm-main-split-phase-07-writing.md | Not started | |
@@ -276,20 +279,23 @@ Updates the imports in `vmdk_create`, `vmdk_convert`, `backing`,
 
 ### Phase 4: Chain, info probe and inputs
 
-Plan at high effort. `chain_discovery.rs`, `chain_devices.rs`,
-`image_input.rs`, and the answer to open question 3. This is the
+Plan at high effort. `info_probe.rs`, `chain_discovery.rs`,
+`chain_print.rs`, `chain_devices.rs` and `image_input.rs`. This is the
 security-sensitive phase: the code decides which host paths an image
 may cause to be opened. `PathOrigin` arguments must arrive unchanged,
-and `layout_descriptor_extents` alone carries at least ten mutation
-cases.
+and twenty mutation cases follow the code, thirteen of them in
+`layout_descriptor_extents`. A separate read-only review of the branch
+is its last step.
 
-It also places what phase 2 left behind: `input_byte_length` and its
-tests, `reclaim_probed_input` and its tests, `get_binary_dir` and
-`get_binary_path`, `MAX_SECTOR_SIZE`, which most subcommands check
-against, and `DifferencingComposition`. The last is used by
-`serial/failure.rs`, which discovery reaches through the info probe, so
-it cannot live in `chain_discovery.rs` without the two importing each
-other.
+It also places what phase 2 left behind. `reclaim_probed_input` goes to
+`info_probe.rs`, and `MAX_SECTOR_SIZE`, which most subcommands check
+against, to `guest_vm.rs`. The other three would make modules import each
+other in the obvious places. `fetch` uses `get_binary_path` and
+`input_byte_length`, so they go to a new leaf, `runtime_files.rs`, and to
+`backing.rs`. `DifferencingComposition` is used by `serial/failure.rs`,
+which discovery reaches through the info probe, so it goes to `chain.rs`.
+`resolve_output_profile`, which three subcommands share, goes to
+`version.rs`.
 
 ### Phase 5: CLI and in-place subcommands
 
@@ -297,12 +303,16 @@ Plan at medium effort. `cli.rs` and the `commands/` directory, then
 `config`, `resize`, `rebase`, `commit`, `amend`, `bitmap` and
 `snapshot`. `config` goes first as the smallest proof of the pattern.
 `parse_resize_size` and `ParsedResizeSize` go with `resize`, and
-`image_format_from_u32` with `commit`.
+`image_format_from_u32` with `commit`. `action_str`, which `resize` and
+`amend` share, needs a home outside `commands/`.
 
 ### Phase 6: Reading subcommands
 
 Plan at medium effort. `info`, `check`, `compare`, `map`, `measure`
-and `bench`. `format_disk_size` goes with `info`.
+and `bench`. `format_disk_size` goes with `info`, and so do the size
+helpers only it uses. `ExitCodeError`, which `check` and `compare` return
+and `main` reads, leaves `main.rs` so that neither has to import it from
+the crate root; `error.rs` is the likely place.
 
 ### Phase 7: Writing subcommands
 

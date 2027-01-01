@@ -497,8 +497,8 @@ directly follows.
 |-------|--------|--------|
 | 1. Sync the thirteen existing runbooks | Complete | Landing table in phase 1 |
 | 2. Promote the structural prose into shared blocks | Complete | `b829b7f6` (#660); landing table in phase 2 |
-| 3. Skeletons, appendices and the shared range resolver | In progress | |
-| 4. Flip the criterion | Not started | |
+| 3. Skeletons, appendices and the shared range resolver | Complete | `950b2e56` (#671), `4f0df417` (#673, with #674 stacked on it), `a488795c` (#680); landing table in phase 3 |
+| 4. Flip the criterion | In progress | |
 | 5. Roll out to the nine | Not started | |
 | 6. Rule on the seven partially-scoped repositories | Not started | |
 | 7. Push audit | Not started | |
@@ -525,8 +525,7 @@ since the other thirteen runbooks are non-compliant from 2b's merge
 until 2d's pull requests merge. If 2b requires nothing, there is no
 constraint and 2d is optional. If they straddle a Sunday run the
 *Recently enforced* entry is the accepted cost, and phase 4 does not
-start until 2e has merged, and 4c does not take its baseline until
-3g and 3i have.
+start until 2e, 3g and 3i have merged.
 
 1. **The block set does not fork.** Every runbook, on every
    skeleton, carries the same required blocks, which is whatever
@@ -846,7 +845,7 @@ merges.
 | 1c | occystrap | `c5179d79` | occystrap#249 | Mechanical checks pass; judgment sections answered in one read |
 | 1c | ryll | `0aaa5d0f` | ryll#970 | Wave 1 pass; judgment sections answered in one read |
 | 1c | sfui | `95604a34` | sfui#99 | Wave 1 pass; judgment sections answered in one read |
-| 1c | shakenfist | open: Galaxy outage | shakenfist#5453 | Wave 1 pass except the Kerbside wiring hook, which needs Galaxy; judgment sections answered in one read |
+| 1c | shakenfist | `3808c1d7` | shakenfist#5453 | Wave 1 pass except the Kerbside wiring hook, which needs Galaxy; judgment sections answered in one read |
 | 1c | teneral | `257cc9b9` | teneral#48 | Wave 1 pass; judgment sections answered in one read |
 | 1c | uncalibrated-sextant | `01bb3004` | uncalibrated-sextant#61 | Wave 1 pass, run by hand; judgment sections answered in one read |
 | 1d | divergulent | `fc86142a` | divergulent#198 | Wave 1 pass; judgment sections answered in one read |
@@ -994,6 +993,14 @@ once the service is back. So:
   runbook, so any `shakenfist` pull request it opens follows
   shakenfist#5453. Phase 7 reads this table, so it does not start with
   the row open.
+
+*The exception is closed* (2026-12-31). shakenfist#5453 merged as
+`3808c1d7`, and 1e's checks were repeated for `shakenfist` over a fresh
+clone at `f873ee57ff`. `push-audit` passes. The dry run has 87 lines and
+no `push-audit` creation or update. All sixteen embedded blocks are
+byte-identical to their canonical copies. The ratchet script matches the
+template, its hook is verbose, and shakenfist#5453 moved no baseline
+entry: it changed only header comments in `tools/source-size-baseline`.
 
 *1e's verdicts* (2026-12-28), over fresh clones. development#658 made
 `embedded-languages` a required block at 02:46 UTC that day, after the
@@ -1200,7 +1207,7 @@ their merge commits go in the Execution table's `Merged` cell.
 | 2e | occystrap | `be56fbd3e704` | occystrap#255 | Mechanical checks pass; judgment sections answered in one read |
 | 2e | ryll | `ec2a75ce96fb` | ryll#979 | Wave 1 pass; judgment sections answered in one read |
 | 2e | sfui | `20086adac957` | sfui#101 | Wave 1 pass; judgment sections answered in one read |
-| 2e | shakenfist | open: Galaxy outage | shakenfist#5453 | Wave 1 pass except the Kerbside wiring hook, which needs Galaxy; judgment sections answered in one read |
+| 2e | shakenfist | `3808c1d7` | shakenfist#5453 | Wave 1 pass except the Kerbside wiring hook, which needs Galaxy; judgment sections answered in one read |
 | 2e | teneral | `2a7c553cd359` | teneral#53 | Wave 1 pass; judgment sections answered in one read |
 | 2e | uncalibrated-sextant | `ac9cdc6959d9` | uncalibrated-sextant#63 | Wave 1 pass, run by hand; judgment sections answered in one read |
 
@@ -1612,6 +1619,63 @@ in by the step that lands it.
 
 | Step | Repository | Merge commit | Pull request | Audit verdict |
 |------|------------|--------------|--------------|---------------|
+| 3i | actions | `723120c6` | actions#348 | Wave 1 pass, except the Ansible syntax check, which needs a collection not installed here; `ansible/` untouched; judgment sections answered in one read |
+| 3i | andris | `0f82ae9c` | andris#249 | Wave 1 pass; judgment sections answered in one read |
+| 3i | client-python-k3s | `5b5ad994` | client-python-k3s#213 | Mechanical checks pass; live cluster exercise not run, no code change; judgment sections answered in one read |
+| 3i | client-python-ova | `96d3328e` | client-python-ova#85 | No runbook, so the `plan-push-audit-phase` checklist: `pre-commit` pass; judgment sections answered in one read |
+| 3i | divergulent | `1ce90580` | divergulent#207 | Wave 1 pass on the second run; the first hit the flaky test in divergulent#199; judgment sections answered in one read |
+| 3i | hunkydory | `891e430d` | hunkydory#209 | `pre-commit` pass; fuzz and container editor tests not run, no code change; judgment sections answered in one read |
+| 3i | instar | `19dd1054` | instar#1229 | Wave 1 pass; judgment sections answered in one read |
+| 3i | kerbside | `8857be0f` | kerbside#917 | Wave 1 pass; judgment sections answered in one read |
+| 3i | kerbside-patches | `461bac70` | kerbside-patches#2245 | No runbook, so the `plan-push-audit-phase` checklist: `pre-commit` pass; judgment sections answered in one read |
+| 3i | occystrap | `6daeddaf` | occystrap#273 | Mechanical checks pass; judgment sections answered in one read |
+| 3i | private-ci | `ef5732b8` | private-ci#367 | No runbook, so the `plan-push-audit-phase` checklist: `pre-commit` pass; judgment sections answered in one read |
+| 3i | ryll | `24ee4763` | ryll#981 | Wave 1 pass; judgment sections answered in one read |
+| 3i | sfui | `0bc8a12c` | sfui#102 | Wave 1 pass; judgment sections answered in one read |
+| 3i | shakenfist | `f873ee57` | shakenfist#5487 | `tox`, every hook and `mermaid-lint` pass; blocks compared by script |
+| 3i | teneral | `fc3dd480` | teneral#54 | Wave 1 pass; judgment sections answered in one read |
+| 3i | uncalibrated-sextant | `8c4a8da9` | uncalibrated-sextant#64 | Checks run by hand, as the wave scripts its runbook names do not exist; judgment sections answered in one read |
+| 3g | kerbside | `1b53c526` | kerbside#920 | Wave 1 and mechanical wave 2 pass; diff read by the management session, not by sub-agents |
+| 3g | instar | `439f5ffd` | instar#1234 | Wave 1 exits 11, because the parity gate refuses a change to itself with no build input; the checks before it pass, and those after it pass with builds stubbed; diff read by the management session, not by sub-agents |
+| 3g | ryll | `11f79679` | ryll#1001 | Wave 1 pass, 2,241 tests; mechanical wave 2 has no findings in code; diff read by the management session, not by sub-agents |
+| 3g | kerbside | `d844096c` | kerbside#921 | Template resync; every hook and the 149 cases pass |
+| 3g | instar | `6ffb88ed` | instar#1236 | Template resync; every hook and the 149 cases pass |
+
+*The template changed after 3g's first adopter.* `instar` showed that the
+test script ran `git tag`, which `release-process` forbids there.
+development#680 fixed it, and changed again in review after `kerbside`
+and `instar` had copied it, so each has a second, two-file landing.
+
+*What 3g measured.* Each adopter's old and new scripts were compared over
+landed plans, and every difference is explained in its pull request.
+Deliberate breakages caught: 67 of 67 in `kerbside`, 115 of 115 in
+`instar`, 99 of 100 in `ryll`, whose survivor changes no behaviour.
+
+*The definition of done, checked on 2026-12-31* over fresh clones of the
+30 repositories in the matrix:
+
+* Items 1 and 2 hold at `a15b9103`, for all fourteen repositories,
+  `shakenfist` included. development#687, from another plan, then moved
+  `plan-references-in-code` to v2, so `push-audit` fails in the other
+  thirteen until that plan's own resync lands.
+* Item 3 holds. The grep matches 8 to 20 lines in each of five runbooks
+  as they stood on 2026-12-28. Today it matches lines in five, none a
+  defect: `actions` handling a variable it has just given the default;
+  `hunkydory` and `shakenfist` using a range set just before; wrapped
+  prose in `images`; and a note in `andris` about one measurement.
+* Items 4, 5 and 7 are held by the test suite, which passes. The mutants
+  of item 5 were not run again.
+* Item 6 holds. An empty range stops `wave1.sh` before its first section
+  in all three: exit 6 in `kerbside` and `ryll`, 9 in `instar`.
+* Items 8, 9 and 10 hold. development#616 and development#631 are closed.
+
+*Left open.* A brief's inline `git diff "${AUDIT_RANGE:-...}"` takes one
+range, so with several landings it fails rather than reading part of
+them. The runbooks hand reviewers a patch in that case.
+Two problems in adopters' own text are filed rather than fixed:
+`teneral`'s grep for plan references misses one at the start of a line
+(teneral#58), and `uncalibrated-sextant`'s runbook names wave scripts that
+do not exist there (uncalibrated-sextant#67).
 
 **Risks.**
 
@@ -1677,11 +1741,121 @@ in by the step that lands it.
 
 ### Phase 4: Flip the criterion
 
+**Planning effort:** high. The code change is a few lines, but it files
+an issue in nine repositories.
+
+**Scope.** In: `push-audit` fails a repository with no runbook, every
+place that states the old policy is corrected, and the effect on the
+fleet is measured before the merge. Out: writing the nine runbooks
+(phase 5), ruling on the seven partially-scoped repositories (phase 6),
+and any change to the audit matrix or to an `only_checks` list.
+
+**What the survey found** (2027-01-01, at `c4d53342`). The nine
+repositories this plan names are exactly the ones the change reaches: of
+the 23 held to the full conventions, 14 have a `PUSH-AUDIT.md` and those
+nine have neither file name. All nine have an `AGENTS.md`, and no
+repository has an open `Consistency: Pre-push audit file` issue. Five
+things in the earlier version of this section were wrong, and are
+corrected below:
+
+* The check's tests are in `scripts/tests/test_push_audit.py`, not
+  `test_plans.py`. Its `test_not_applicable_without_file` is the only
+  test that pins the old result.
+* `templates/push-audit/README.md` already sends a reader with a stale
+  block to `templates/shared-blocks/`.
+* Two places that state the old policy were not listed: the first
+  sentence of *What we check* in `docs/audits/push-audit.md`, and a
+  comment in `scripts/tests/test_registry.py`.
+* The `review-coverage` exception in 4c is not needed. Nothing this
+  phase does can change that verdict in a fixed set of clones.
+* The baseline is not green. `plan-references-in-code` moved to v2 in
+  development#687, so thirteen of the fourteen runbooks failed on the day
+  of the survey. `PLAN-bare-plan-labels` resyncs them in its phase 2: one
+  of those pull requests had merged and eleven were open, so two of the
+  thirteen had no pull request yet. Decision 1's merge gate is a list,
+  not a count: the management session names those repositories from
+  `PLAN-bare-plan-labels` phase 2 on the day it checks.
+
+**Decisions this phase takes.** Cited as "phase 4 decision N".
+
+1. **One pull request, merged after the v2 resync.** 4a, 4b and 4c's
+   record land together, once `push-audit` passes in all fourteen
+   repositories that have a runbook. This is the plan's decision 5 (in *Decisions the plan takes*) again:
+   nine new failures on top of thirteen unrelated ones make one queue out
+   of two problems. The work can be written and reviewed before then.
+   Which side of a Sunday run it lands on does not matter.
+2. **`PushAudit.template` stays `templates/shared-blocks/`.** The earlier
+   version moved it to the skeletons. The attribute gives one link to
+   every failing repository, and it cannot tell a missing runbook from a
+   stale block. After phase 5 every repository has a runbook, so nearly
+   every later failure is a stale block, and the skeletons are the wrong
+   place to send it. The finding for a missing file names the skeletons
+   itself. `FROZEN_METADATA` therefore does not move.
+3. **The effect is measured before the merge, over one set of clones.**
+   Both captures read the same clones, one with the checker from this
+   branch's base and one with the branch's own. The only thing that
+   differs is the code, so no resync or merge between the captures can
+   show up as a difference. It also means the measurement does not wait
+   for the resync.
+4. **The seven partially-scoped repositories need no code.** `only_checks`
+   already keeps `push-audit` away from them. The `private-ci` comment
+   keeps the exclusion and changes only its reason.
+
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
-| 4a | high | opus | none | In `scripts/audit/checks/required_blocks.py`, make `PushAudit.run()` (the skip is in `PushAudit.run()`) fail rather than skip when neither `PUSH-AUDIT.md` nor `PUSH-TEMPLATE.md` is present, with a finding that names the skeletons and `templates/push-audit/README.md` as the fix. Change `PushAudit.template` from `templates/shared-blocks/` to `templates/push-audit/` and edit the `FROZEN_METADATA` line in `scripts/tests/test_metadata.py` deliberately, so the `**Template:**` line, which `build_issue_body()` renders for every failing repository, points at the skeleton README. That moves the link fleet-wide, including the thirteen stale-block repositories, for whom the README is the wrong destination: have `templates/push-audit/README.md` link `templates/shared-blocks/README.md` prominently, and keep the per-block detail strings naming `templates/shared-blocks/<name>.md`. Keep `id`, `issue_title` and `spec` exactly, so `FROZEN_ISSUE_TITLES` and `FROZEN_CHECK_ORDER` do not move and no open issue is orphaned fleet-wide. Rewrite the docstring: the sentence "whether every project should have one is a separate decision" is now false and is the thing a future reader will trust. Keep the unreadable-file branch ahead of the new failure, so an unreadable file still fails as an unreadable file rather than as an absent one, and keep the legacy-name handling. Extend `scripts/tests/test_plans.py`: absent file now fails and names the fix; unreadable file still fails with the unreadable reason; a readable file beside an unreadable legacy copy is still audited. Run `mutation-check` on the new branch, each mutant under `timeout`. |
-| 4b | medium | opus | none | Rewrite the places that state the old policy as policy. `docs/audits/push-audit.md`: its hand-written `## Template` section (no test compares it with the check's attribute) and its fix-instruction paragraph, which says to copy blocks from `templates/shared-blocks/`, follow the new template; the "Repositories with no pre-push audit file are N/A" paragraph becomes the requirement, with the reasoning from this plan's *Mission* -- why the block set does not fork and why skeletons are not compared -- and a *Recently enforced* entry dated the landing day naming the nine. `docs/audits/README.md`: the `private-ci` partial-scope paragraph says `push-audit` has "no `PUSH-AUDIT.md` to read until that changes"; `test_the_partial_scope_paragraph_matches_the_overrides` compares check ids only, so it will not notice the stale reasoning. `scripts/audit/repo.py`: the `private-ci` comment says `push-audit` is excluded because it "would be a no-op either way", which stops being true here; rewrite it to the narrowest true reason -- `private-ci` is outside the conventions and this plan does not move it in, with phase 6a's ruling cited as where that is decided -- and say what the `plan-history-in-source` pairing now means. 6a updates the comment only if its ruling differs. Also update the `push-audit` line at `docs/audits/README.md:277` to "Every repository held to the full conventions carries a PUSH-AUDIT.md, with versioned shared blocks and an AGENTS.md reference". Keep the README edits inside the partial-scope paragraph and that line, never touching the phrases `audit/scope.py` splits on, and run `AuditScopeIsStatedOnceTest` and `audit-check.py --repo-path . --repo-name development` for `scope-coverage` before accepting the step. Check whether `docs/consistency-audits.md` or `templates/shared-blocks/README.md` restate the N/A rule anywhere, and fix what does. |
-| 4c | high | opus | none | Measure the fleet effect with the before-and-after procedure in `docs/consistency-audits.md`: take the baseline with `tools/audit-snapshot.sh` after 3g and 3i have merged and before 4a, then `--diff` after 4a and 4b have merged, against fresh clones of the matrix, with `audit-manage-issues.py --dry-run` only. Predict first, then check: exactly nine repositories newly fail `push-audit` and get an issue -- `agent-python`, `client-python`, `client-python-ova`, `clingwrap`, `cloudgood`, `kerbside-client`, `kerbside-patches`, `library-utilities`, `visual-digest-rust`; the fourteen that have a runbook do not move; no repository held to `only_checks` moves at all. A tenth repository failing, or any movement in a criterion other than `push-audit`, stops the phase, with one exception: `review-coverage` in this repository, `kerbside`, `ryll` or `instar` may move when the review session 3a calls for lands and is imported. Confirm that only the files 3a to 3h added explain it, and record it. Record the table in this phase's execution notes. |
+| 4a | high | opus | none | In `scripts/audit/checks/required_blocks.py`, `PushAudit.run()` returns `self.skip('No pre-push audit file')` when neither `PUSH-AUDIT.md` nor `PUSH-TEMPLATE.md` is present. Make it `self.fail(...)`, with a finding that says there is no `PUSH-AUDIT.md`, and that the fix is to copy a skeleton from development's `templates/push-audit/README.md`, which says which to pick. The text is published in issues filed on other repositories, so keep it to one sentence and qualify the path with `development`, as the per-block findings already do (`copy_hint()` says "in the development repository"); only the "unknown shared block" message names a bare path, and none of these strings changes. Leave the unreadable-file branch ahead of it, so an unreadable file still fails as unreadable, and leave the legacy-name handling alone. Do not touch `id`, `issue_title`, `spec` or `template` (phase 4 decision 2): `scripts/tests/test_metadata.py` must not change. Rewrite the docstring paragraph that says such repositories are N/A and that requiring a runbook "is a separate decision", stating the rule as it now is with no plan reference. In `scripts/tests/test_push_audit.py`, replace `test_not_applicable_without_file` with a test that an absent file fails, contains both `PUSH-AUDIT.md` and the substring `development's templates/push-audit/README.md`, and carries no `AGENTS.md` finding: `_check({})` supplies no `AGENTS.md` when no runbook is named, so that single case is the no-runbook-and-no-`AGENTS.md` one. Do not add a second test for it. The existing oversize, linked-out and unreadable-legacy tests already cover the other branches: keep them passing unchanged. Run the `mutation-check` skill on the changed branch, each mutant under `timeout`: at least restoring the skip, dropping the skeleton path, and moving the new failure ahead of the unreadable-file branch. |
+| 4b | medium | opus | none | Correct every statement of the old policy, with no plan reference in any of them except where a file already links this plan. *`docs/audits/push-audit.md`:* the opening "Repositories that carry a pre-push audit runbook must"; the paragraph beginning "Repositories with no pre-push audit file are N/A", which becomes the requirement, with why the required blocks are the same for everyone and why a skeleton is never compared, keeping its sentences about unreadable files; the fix paragraph under *Template*, which gains the case of a missing file and keeps the `templates/shared-blocks/` lines; the existing paragraph (lines 79-86) saying a first runbook starts from a skeleton and that this criterion reads no skeleton, which folds into the requirement or the fix paragraph and keeps its "does not read the skeletons" sentence, since no other paragraph states it; and a *Recently enforced* entry dated the day of the merge, which names the nine and says they are non-compliant from the next run. *`docs/audits/README.md`:* the `private-ci` paragraph says `push-audit` "has no `PUSH-AUDIT.md` to read until that changes", and the index row for `push-audit.md` becomes "Every repository held to the full conventions carries a PUSH-AUDIT.md, with versioned shared blocks and an AGENTS.md reference". *`scripts/audit/repo.py`:* the `private-ci` comment calls `push-audit` "a no-op either way", which stops being true. Give the real reason: `private-ci` is opted into check by check, and enabling this one would now file an issue for a runbook nobody has decided it should have. *`scripts/tests/test_registry.py`:* the comment above `assertNotIn('push-audit', ...)` gives the old reason too. `audit/scope.py` parses `docs/audits/README.md` by literal phrases, so edit only the sentence and the row named, then run `AuditScopeIsStatedOnceTest` and `python3 scripts/audit-check.py --repo-path . --repo-name development`. Re-read the `plan-history-in-source` pairing sentence in `scripts/audit/repo.py`, `scripts/tests/test_registry.py` and `docs/audits/README.md`, each of which follows a `push-audit` sentence this step rewrites, and leave it alone if it still reads correctly. Finish with a search for other survivors: `git grep -nE -i 'N/A|not applicable|separate decision|optional' -- docs scripts templates .claude AGENTS.md README.md ARCHITECTURE.md PUSH-AUDIT.md ':!docs/plans' | grep -i 'push.audit\|runbook'`, read for anything that still says a missing runbook is N/A or optional, and list what was read and left. |
+| 4c | medium | opus | none | Measure the effect on the fleet before the merge. Write the prediction into the execution notes first: exactly nine `push-audit` results go from `not_applicable` to `fail` -- `agent-python`, `client-python`, `client-python-ova`, `clingwrap`, `cloudgood`, `kerbside-client`, `kerbside-patches`, `library-utilities`, `visual-digest-rust` -- and nothing else differs. Make one set of fresh clones of the matrix's 30 repositories with full history (`--filter=blob:none`), and do not fetch in them again. Make a whole second worktree at the merge base (`git worktree add /tmp/base $(git merge-base HEAD origin/main)`), not an export of the checker: `tools/audit-snapshot.sh` finds `scripts/` relative to itself and the checker finds `templates/shared-blocks/` relative to its package, and without the templates every canonical block is reported missing in the baseline, a fleet-wide difference the flip did not cause. Run `tools/audit-snapshot.sh` from that worktree for the first capture and from this branch for the second. It needs the network, `gh` authentication, and `AUDIT_SKILLSAW` pointing at the skillsaw version `consistency-audit.yml` pins. One repository takes from one to two minutes, so split the clones into about six directories, capture those in parallel under `timeout` (the legs share one `gh` token, so a burst of differences under the network heading is expected to be throttling, and the remedy is a serial repeat of the affected repositories), and gather the results by capture. Count the result files, 30 each, before comparing: a killed capture leaves an empty file, which makes `--diff` crash. Then run `tools/audit-snapshot.sh --diff`. Differences under the heading for checks that use the network do not count, but name each. A timeout reading a mach33labs.com sitemap is noise only if a repeat of that repository clears it. Any other difference stops the phase. Run `audit-manage-issues.py --dry-run` over both captures: the second must show exactly nine `Consistency: Pre-push audit file` filings that the first does not, and none for the seven partially-scoped repositories. Compare the two; the absolute count is not the criterion, because the thirteen runbooks red for the v2 bump file issues in both. Record the table in this phase's execution notes. In the same commit, correct "about forty seconds for a dozen clones" in `docs/consistency-audits.md` to what was measured, and say there that the capture needs `AUDIT_SKILLSAW`. |
+
+**Order.** 4a, then 4b, then 4c, in one worktree, with a commit for each.
+4c measures the finished text, because the finding is published.
+
+**Risks.**
+
+* *The flip merges while runbooks are still red.* Nothing in the code
+  prevents it, so the pull request description names the condition, and
+  the management session checks all fourteen the day it is ready to
+  merge.
+* *The finding's text is wrong and reaches nine issues.* The management
+  session reads it in 4c's dry run, as it will be filed.
+* *A repository joins the matrix, or one of the nine gains a runbook,
+  before the merge.* The nine are compared with the live default branches
+  again on the day of the merge, and the *Recently enforced* entry is
+  corrected to match.
+
+**Definition of done.**
+
+1. With neither file name present the check fails, and the finding names
+   the substring `development's templates/push-audit/README.md`, the same
+   one 4a's test asserts. Every mutant in 4a is caught.
+2. `git diff origin/main -- scripts/tests/test_metadata.py` is empty.
+3. This finds nothing. At `c4d53342` it finds five lines:
+
+   ```
+   git grep -nE 'no-op either way|with no pre-push audit file (at all )?are N/A|read until that changes' \
+       -- docs scripts ':!docs/plans'
+   ```
+4. Over one set of clones, `--diff` shows nine changed `push-audit`
+   results and nothing else outside the checks that use the network.
+5. The dry run over the second capture shows nine `Consistency: Pre-push
+   audit file` filings that the first does not, all for the repositories
+   named, and none for a partially-scoped one.
+6. `push-audit` passes in all fourteen repositories that have a runbook
+   when the pull request is offered for merge, or Michael has accepted
+   the named exceptions at the back brief gate, with the repositories
+   and the reason recorded in the execution notes.
+7. `pre-commit run --all-files` passes.
+8. `docs/audits/push-audit.md` carries a *Recently enforced* entry dated
+   the merge day naming the nine, `docs/audits/README.md`'s index row
+   states the requirement, and `docs/consistency-audits.md` gives the
+   measured capture time and names `AUDIT_SKILLSAW`.
+
+**Back brief gates.**
+
+* Phase 4 decision 2, which reverses the earlier brief, is settled: Michael
+  chose to keep the link on 2027-01-01.
+* When to merge (phase 4 decision 1), once 4c is recorded: whether to
+  wait for a resync that is held up in one or two repositories.
 
 ### Phase 5: Roll out to the nine
 

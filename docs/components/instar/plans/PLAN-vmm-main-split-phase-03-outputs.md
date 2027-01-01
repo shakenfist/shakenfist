@@ -1,6 +1,6 @@
 # Splitting the VMM's main.rs phase 3: sizes and outputs
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 
@@ -94,7 +94,7 @@ the first step waits for it.
 3. **`CreatedOutputCleanup` goes to `created_files.rs`**, beside the type
    it wraps, so the dependency runs one way: `created_files` uses
    `output_file`. In that file the `created_files::` prefix has to go,
-    from the struct and one doc link. This is the only moved text this
+   from the struct and one doc link. This is the only moved text this
    phase changes.
 4. **`VMDK_SECTOR_SIZE` moves with the extent table.** `main.rs` imports
    it, and phase 4's `chain_devices.rs` will. It aliases
@@ -243,8 +243,5 @@ already wrong. No check fails on them.
 
 | Where | What |
 |-------|------|
-| Prose line counts for `main.rs` | `docs/reading-guide.md` now avoids a figure; sweep for others |
-| `docs/guest-architecture.md`, near 450 | `apply_preallocation` is placed in `src/vmm/src/main.rs` |
-| `src/vmm/src/size.rs`, on `parse_qemu_img_size` | "Used by `instar resize`"; `bitmap` and `dd` use it too |
+| Prose line counts for `main.rs` | `docs/reading-guide.md` now avoids a figure; `src/vmm/src/info_error.rs` line 3 still says 32,000 |
 | `src/vmm/src/output_extents.rs`, in `write_output_config` | It compares itself with `write_chain_config_header` and "the chain writer", which are in another file |
-| `src/vmm/src/vhdx_output.rs`, on `open_fixed_vhdx_output` | The link to `CreatedOutputFiles` does not resolve. It did not in `main.rs` either |
