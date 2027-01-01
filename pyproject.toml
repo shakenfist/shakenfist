@@ -140,7 +140,7 @@ dependencies = [
     # declaring it here is what keeps it installed -- an import resting on
     # the generated block below is a breakage dated by somebody else's
     # dependency list.
-    "annotated-types==0.8.0",             # mit
+    "annotated-types==0.9.0",             # mit
 
     # Is difficult to get install working, use system packages instead.
     # libvirt-python                      # lgpl
