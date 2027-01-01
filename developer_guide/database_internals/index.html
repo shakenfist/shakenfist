@@ -15635,6 +15635,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#an-operation-whose-instance-is-gone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An operation whose instance is gone
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -17218,6 +17229,34 @@ removal <code>CLUSTER_OPERATION_RETENTION</code> seconds after it goes terminal 
 removed by the
 <a href="../../operator_guide/database/#the-deleted-object-sweep">deleted-object sweep</a>),
 so the prune is a backstop.</p>
+<h3 id="an-operation-whose-instance-is-gone">An operation whose instance is gone<a class="headerlink" href="#an-operation-whose-instance-is-gone" title="Permanent link">&para;</a></h3>
+<p>A <code>node_inst_op</code> can be dequeued after its instance has stopped existing:
+the operation and the instance are hard deleted independently, the
+operation <code>CLUSTER_OPERATION_RETENTION</code> seconds after it goes terminal
+and the instance <code>CLEANER_DELAY</code> seconds after it does, and an operation
+which waited behind a slow dependency can be dispatched well after its
+instance's row has been swept away. On sfcbr a delete op ran 66 minutes
+after its instance was deleted.</p>
+<p><code>Instance.from_db()</code> answers None for that, and only for that -- a read
+which did not happen raises <code>DatabaseUnavailable</code> instead (issue 3373) --
+so the instance is known to have reached a final state and been removed.
+<code>NodeInstOp.dispatch_task()</code> therefore treats a missing instance as an
+<em>outcome</em> and not as a failure, for the tasks in
+<code>NodeInstOp.tasks_satisfied_by_missing_instance</code>: <code>instance_delete</code>,
+whose requested end state has been reached, plus the observational tasks,
+which have nothing left to measure. The task records an audit event on the
+operation and returns, and <code>execute()</code> completes the operation as it does
+for any task which did not fail. Any task outside that set is work which
+did not happen, and errors the operation.</p>
+<p>The thing to preserve here is that both arms reach a final state inside
+<code>dispatch_task()</code>. Raising above the <code>try</code> -- which is what this code did
+until issue 5493 -- leaves the operation <code>executing</code> with no outcome
+recorded at all, and nothing but the stuck-row reaper's
+<code>CLUSTER_OP_STUCK_THRESHOLD</code> timeout ever ends it; on sfcbr that was 31
+minutes of an operation which had already decided what it was going to do.
+A new task on this model is a decision about this set as well as about
+<code>observational_tasks</code>, and <code>test_node_inst_op_missing_instance.py</code> pins
+both.</p>
 <h2 id="cluster-operation-storage-and-work-queues">Cluster Operation Storage and Work Queues<a class="headerlink" href="#cluster-operation-storage-and-work-queues" title="Permanent link">&para;</a></h2>
 <p>Cluster operation headers and the per-node work queues both live in
 MariaDB. The <code>cluster_operations</code> table stores the full operation
