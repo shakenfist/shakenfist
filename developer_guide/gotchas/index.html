@@ -15872,6 +15872,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#with_fields-takes-a-dict-and-silently-drops-anything-else" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        with_fields() takes a dict, and silently drops anything else
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -16115,6 +16126,13 @@ listing; see
 <h2 id="only-a-commit-whose-merge-queue-run-passed-can-be-released">Only a commit whose merge queue run passed can be released<a class="headerlink" href="#only-a-commit-whose-merge-queue-run-passed-can-be-released" title="Permanent link">&para;</a></h2>
 <p>Merge through the queue, never around it; see
 <a href="../release_process/#the-ci-gate">release_process.md</a>.</p>
+<h2 id="with_fields-takes-a-dict-and-silently-drops-anything-else"><code>with_fields()</code> takes a dict, and silently drops anything else<a class="headerlink" href="#with_fields-takes-a-dict-and-silently-drops-anything-else" title="Permanent link">&para;</a></h2>
+<p><code>shakenfist_utilities.logs</code>' adapter normalises its argument with
+<code>{k.lower(): v for k, v in fields.items()} if isinstance(fields, dict) else {}</code>,
+so a non-dict is not an error and not a single field -- it is no fields at
+all. <code>NodeLock</code> passed the JSON string it sends to the nodelock daemon, and
+every line it logged lost <code>caller</code>, <code>lock_id</code> and <code>request_id</code> (issue 5492).
+Render the wire form from the dict and log the dict.</p>
 
 
 

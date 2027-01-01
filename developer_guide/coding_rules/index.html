@@ -17402,6 +17402,34 @@ picking which of a blob's locations to fetch from stays exactly as it
 is: every candidate passed the same filter and is equally authorised,
 so predicting the choice reveals nothing the caller cannot already read
 from the blob's locations.</p>
+<h2 id="a-line-logged-from-a-retry-loop-is-rate-limited-not-flagged">A line logged from a retry loop is rate limited, not flagged<a class="headerlink" href="#a-line-logged-from-a-retry-loop-is-rate-limited-not-flagged" title="Permanent link">&para;</a></h2>
+<p><code>NodeLock.__enter__()</code> retries five times a second, and past five seconds of
+waiting it logged <code>Waiting to acquire lock</code> on every pass. It was written to
+log once -- there was a <code>slow_warned</code> flag and a <code>not slow_warned</code> guard --
+but nothing ever set the flag, so the guard was a comment. On one cluster
+that was 3,373,916 INFO lines from a single node in a day while waiters sat
+on an orphaned blob transfer lock, and on its own it took that cluster's Loki
+tenant past its whole budget (issue 5492).</p>
+<p>A boolean which suppresses a repeat is the fragile way to write this,
+because the suppression lives in an assignment somewhere other than the
+branch it governs, and nothing fails when that assignment is missing or is
+lost in a later edit: the code keeps working, it just logs a million times.
+Carry the next time the line is allowed instead, and set it where the line
+is emitted:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">next_slow_log</span> <span class="o">=</span> <span class="n">NODELOCK_SLOW_WAIT_SECONDS</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="o">...</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="k">if</span> <span class="n">duration</span> <span class="o">&gt;=</span> <span class="n">next_slow_log</span><span class="p">:</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">with_fields</span><span class="p">({</span><span class="s1">'duration'</span><span class="p">:</span> <span class="n">duration</span><span class="p">})</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>            <span class="s1">'Waiting to acquire lock'</span><span class="p">)</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>        <span class="n">next_slow_log</span> <span class="o">=</span> <span class="n">duration</span> <span class="o">+</span> <span class="n">NODELOCK_SLOW_WAIT_REMINDER_SECONDS</span>
+</code></pre></div>
+<p>The threshold and the interval are named constants, because the interval is
+the thing a reader has to weigh against the loop's own cadence. And prefer a
+cadence to a single line: one line for a wait which never ends says a
+condition started and never says it is still there, so the periodic repeat
+is what distinguishes a slow holder from an orphaned lock. See
+<a href="../../operator_guide/logging/#a-slow-lock-wait-is-reported-on-a-cadence">the operator guide</a>
+for what that cadence is used for.</p>
 
 
 
