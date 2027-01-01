@@ -87,6 +87,7 @@ metrics. The headlines:
 - A copy on its way is a copy.
 - A credential is minted from the CSPRNG.
 - A line logged from a retry loop is rate limited, not flagged.
+- A peer which hangs up is not an exception on this node.
 
 ## Things that will bite you
 

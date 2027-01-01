@@ -550,6 +550,28 @@ Cluster locks do not report their waits this way at all: a
 `Failed to acquire lock` once, when that timeout runs out. See
 [Locks](locks.md).
 
+## A requester which abandons a transfer is a log line
+
+`sf-transfers` streams a blob over a TCP connection the
+requesting node opened, and that node can go away while the
+transfer is running -- most often because its `sf-queues`
+restarted and abandoned the worker which asked for the blob. The
+source node logs one INFO line naming the requester, the blob and
+how many of its bytes had been sent, for example:
+
+```
+Requester 10.0.0.12 went away after 81920 of 1048576 bytes of blob 1d0c1a8c-...: [Errno 104] Connection reset by peer
+```
+
+That is not a fault on the sending node and needs nothing from
+you. The transfer row is removed either way, and the requesting
+node asks for the blob again when it next needs it; a run of
+these lines from one requester says that node is restarting, not
+that the blob or the source is damaged. On v0.8 and earlier the
+same event was an unhandled exception, so those clusters show a
+`Recorded new exception` line and a file under
+`/srv/shakenfist/exceptions/` instead.
+
 ## Events vs logs
 
 Shaken Fist has two structured-record streams, and they are not

@@ -2085,3 +2085,35 @@ condition started and never says it is still there, so the periodic repeat
 is what distinguishes a slow holder from an orphaned lock. See
 [the operator guide](../operator_guide/logging.md#a-slow-lock-wait-is-reported-on-a-cadence)
 for what that cadence is used for.
+
+## A peer which hangs up is not an exception on this node
+
+`sf-transfers` streamed a blob to the node which asked for it and did not
+handle `ConnectionResetError` from the send. When the requester went away
+mid-transfer -- its `sf-queues` abandons workers when it restarts -- the
+worker thread died with a traceback and the process recorded an exception
+under `/srv/shakenfist/exceptions/`, six times in twenty-two days on one
+cluster (issue 5508). Nothing was broken: `execute()`'s `finally` removed
+the transfer row, and the requester asks again when it next wants the blob.
+What the recorded exception cost was the signal from the resets which do
+mean something.
+
+Decide which side of a connection a failure belongs to before writing a
+handler for it. A peer vanishing is that peer's business and this node's
+normal outcome, so it is logged as a plain line naming the work and the
+peer, at the level an operator can ignore. Catch the whole condition rather
+than the error you happened to see: a gone peer surfaces as
+`ConnectionResetError` or as `BrokenPipeError` depending only on whether
+the kernel has already seen the RST, so enumerate both in one named tuple
+beside the socket -- `PEER_GONE_ERRORS` in
+`shakenfist/daemons/transfers/main.py`, next to
+`NODELOCK_TRANSPORT_ERRORS` in `shakenfist/util/concurrency.py` as the
+pattern -- and catch that. Put the guard at the raise site: the send loop
+and the token `recv()` are both places a requester can disappear, and a
+guard around only the one in the traceback leaves the other to be found by
+the next pull.
+
+The reverse also holds. A reset from something this node depends on *is*
+this node's problem -- `health_check_privexec()` catches the same error
+class from the privsep socket and reports the daemon unhealthy -- so the
+same exception is a log line in one place and a health failure in another.
