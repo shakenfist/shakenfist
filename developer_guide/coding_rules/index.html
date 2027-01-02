@@ -17435,6 +17435,34 @@ condition started and never says it is still there, so the periodic repeat
 is what distinguishes a slow holder from an orphaned lock. See
 <a href="../../operator_guide/logging/#a-slow-lock-wait-is-reported-on-a-cadence">the operator guide</a>
 for what that cadence is used for.</p>
+<h2 id="a-peer-which-hangs-up-is-not-an-exception-on-this-node">A peer which hangs up is not an exception on this node<a class="headerlink" href="#a-peer-which-hangs-up-is-not-an-exception-on-this-node" title="Permanent link">&para;</a></h2>
+<p><code>sf-transfers</code> streamed a blob to the node which asked for it and did not
+handle <code>ConnectionResetError</code> from the send. When the requester went away
+mid-transfer -- its <code>sf-queues</code> abandons workers when it restarts -- the
+worker thread died with a traceback and the process recorded an exception
+under <code>/srv/shakenfist/exceptions/</code>, six times in twenty-two days on one
+cluster (issue 5508). Nothing was broken: <code>execute()</code>'s <code>finally</code> removed
+the transfer row, and the requester asks again when it next wants the blob.
+What the recorded exception cost was the signal from the resets which do
+mean something.</p>
+<p>Decide which side of a connection a failure belongs to before writing a
+handler for it. A peer vanishing is that peer's business and this node's
+normal outcome, so it is logged as a plain line naming the work and the
+peer, at the level an operator can ignore. Catch the whole condition rather
+than the error you happened to see: a gone peer surfaces as
+<code>ConnectionResetError</code> or as <code>BrokenPipeError</code> depending only on whether
+the kernel has already seen the RST, so enumerate both in one named tuple
+beside the socket -- <code>PEER_GONE_ERRORS</code> in
+<code>shakenfist/daemons/transfers/main.py</code>, next to
+<code>NODELOCK_TRANSPORT_ERRORS</code> in <code>shakenfist/util/concurrency.py</code> as the
+pattern -- and catch that. Put the guard at the raise site: the send loop
+and the token <code>recv()</code> are both places a requester can disappear, and a
+guard around only the one in the traceback leaves the other to be found by
+the next pull.</p>
+<p>The reverse also holds. A reset from something this node depends on <em>is</em>
+this node's problem -- <code>health_check_privexec()</code> catches the same error
+class from the privsep socket and reports the daemon unhealthy -- so the
+same exception is a log line in one place and a health failure in another.</p>
 
 
 

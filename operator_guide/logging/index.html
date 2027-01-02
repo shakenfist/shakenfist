@@ -15546,6 +15546,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-requester-which-abandons-a-transfer-is-a-log-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A requester which abandons a transfer is a log line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#events-vs-logs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16032,6 +16043,17 @@
     <span class="md-ellipsis">
       
         A slow lock wait is reported on a cadence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-requester-which-abandons-a-transfer-is-a-log-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A requester which abandons a transfer is a log line
       
     </span>
   </a>
@@ -16660,6 +16682,23 @@ held hours later. The thresholds are
 <code>ClusterLock</code> wait is bounded by the caller's timeout and logs
 <code>Failed to acquire lock</code> once, when that timeout runs out. See
 <a href="../locks/">Locks</a>.</p>
+<h2 id="a-requester-which-abandons-a-transfer-is-a-log-line">A requester which abandons a transfer is a log line<a class="headerlink" href="#a-requester-which-abandons-a-transfer-is-a-log-line" title="Permanent link">&para;</a></h2>
+<p><code>sf-transfers</code> streams a blob over a TCP connection the
+requesting node opened, and that node can go away while the
+transfer is running -- most often because its <code>sf-queues</code>
+restarted and abandoned the worker which asked for the blob. The
+source node logs one INFO line naming the requester, the blob and
+how many of its bytes had been sent, for example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>Requester 10.0.0.12 went away after 81920 of 1048576 bytes of blob 1d0c1a8c-...: [Errno 104] Connection reset by peer
+</code></pre></div>
+<p>That is not a fault on the sending node and needs nothing from
+you. The transfer row is removed either way, and the requesting
+node asks for the blob again when it next needs it; a run of
+these lines from one requester says that node is restarting, not
+that the blob or the source is damaged. On v0.8 and earlier the
+same event was an unhandled exception, so those clusters show a
+<code>Recorded new exception</code> line and a file under
+<code>/srv/shakenfist/exceptions/</code> instead.</p>
 <h2 id="events-vs-logs">Events vs logs<a class="headerlink" href="#events-vs-logs" title="Permanent link">&para;</a></h2>
 <p>Shaken Fist has two structured-record streams, and they are not
 the same thing:</p>
