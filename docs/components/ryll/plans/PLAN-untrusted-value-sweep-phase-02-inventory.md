@@ -1,5 +1,9 @@
 # Phase 2: Inventory
 
+> Citations of `shakenfist-spice-protocol/src/messages/display.rs` below predate #1011, which
+> split that file into `messages/display/` (`geometry`, `draw_ops`, `image`, `draw_copy`, `surface`,
+> `stream`, `client`); search that directory for the named item.
+
 Master plan: [PLAN-untrusted-value-sweep.md](/components/ryll/plans/PLAN-untrusted-value-sweep/).
 
 ## Planning effort

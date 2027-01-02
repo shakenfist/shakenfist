@@ -59,6 +59,11 @@ verdict to `true` and the lane runs.
 
 ### Fork pull requests
 
+[MERGE-TEMPLATE.md](https://github.com/shakenfist/clingwrap/blob/develop/MERGE-TEMPLATE.md)
+is the process for reviewing and merging one, and its Step 7 is what
+this section is read for. The posture below says what approving a
+fork's run releases; that step says what to read first.
+
 Every lane this repository runs on a pull request runs on the
 project's self-hosted runners; there is no GitHub-hosted pool here to
 fall back on. What holds a fork's pull request is therefore not
@@ -121,6 +126,38 @@ itself does not tell a maintainer. It covers every job in a workflow triggered b
 are outside it. A new job on a runner a pull request can reach needs an entry
 there, and the entry is a sentence
 about what the job does rather than a verdict on whether it is safe.
+
+#### The Wave 0 scanners
+
+`tools/wave0-scan.sh` is what a maintainer runs over a fork's branch
+before deciding anything, and `tools/check-bidi.sh` is one of the
+scanners it drives. Neither runs in CI, and that is the point: they
+exist to be run *before* the approval click, over commits nothing has
+yet trusted. MERGE-TEMPLATE.md's Step 2 is their documentation --
+which scanners run, what each looks for, and why the unpinned gitleaks
+binary makes the positive control rather than a version number the
+thing that says the credential scan read anything.
+
+Everything the scanner executes comes from the base branch and the
+contributor's commits are only ever read, so it is invoked out of
+`develop` rather than from whatever is checked out:
+
+```bash
+git fetch origin develop +pull/<NN>/head:pr<NN>-review
+bash <(git show origin/develop:tools/wave0-scan.sh) pr<NN>-review
+```
+
+It needs GNU `grep`, `pre-commit`, `gitleaks`, `ssh-keygen` and
+`python3`, and stops with an error rather than a finding when one is
+missing -- a scanner that could not run must not read as a clean
+branch.
+
+`tools/check-bidi.sh` is also useful on its own, over the whole tree
+or named files, and is a byte-for-byte copy of the version
+shakenfist/occystrap, shakenfist/kerbside and shakenfist/client-python
+carry. `tools/wave0-scan.sh` is not shared: each repository's copy
+names its own control files and its own lanes, and the reasoning they
+have in common lives in the shared blocks MERGE-TEMPLATE.md embeds.
 
 ### Source file size
 
@@ -435,7 +472,10 @@ own runs and nothing the queue starts. A queued commit runs all of its
 own code -- workflows, `tools/` scripts, `tox.ini` and packaging -- on
 the project's self-hosted runners. Review the whole diff with that in
 mind before enqueueing it, and read changes under `.github/` and
-`tools/` most closely.
+`tools/` most closely. Step 8 of
+[MERGE-TEMPLATE.md](https://github.com/shakenfist/clingwrap/blob/develop/MERGE-TEMPLATE.md)
+treats enqueueing a fork's pull request as a decision of its own for
+that reason, separate from the approval given in its Step 7.
 
 ## Releasing
 

@@ -76,7 +76,13 @@ Recursively copy all files in a directory hierarchy.
 
 - Walks the directory tree recursively
 - Creates a file job for each file found
+- Each file is stored in the ZIP at `destination` followed by the file's path
+  relative to `source`, so `source: /etc/apache2` with
+  `destination: etc/apache2` stores `/etc/apache2/sites-enabled/000-default.conf`
+  as `etc/apache2/sites-enabled/000-default.conf`
 - Files matching the `exclude` pattern are skipped
+- Symlinked files resolving outside `source` are skipped, and symlinked
+  directories are not descended (see [Symlinks](#symlinks))
 - Processes files depth-first for memory efficiency
 
 ### Exclude Pattern
@@ -96,6 +102,31 @@ exclude: ".*\\.lock"
 # Skip backup files
 exclude: ".*~$"
 ```
+
+### Symlinks
+
+A symlinked file is archived as the contents of whatever it points at, so a
+directory job has to decide what a link may reach. Clingwrap follows a link
+whose target, with every link in the chain resolved, is still inside
+`source`, and skips one that resolves outside it. Both sides of that
+comparison are resolved, so a `source` which is itself a symlink gathers
+normally.
+
+This keeps the common case working: `/etc/apache2/sites-enabled` contains
+nothing but links into `sites-available`, and those are the most useful
+files in an Apache gather. It also stops a link from widening the bundle
+past the directory you asked for -- without the check, a link under
+`/etc/apache2` pointing at a key in `/etc/ssl/private` would store that key
+in the bundle, named as though it were an Apache config.
+
+Symlinked *directories* are never descended, whether they resolve inside
+`source` or not, because a cycle of directory links would otherwise walk
+forever.
+
+Every skipped link and undescended directory link is recorded in
+`clingwrap.log`, with the path it resolved to, so an operator reading the
+log can see what was left out and collect it with an explicit job if they
+need it.
 
 ### Example
 

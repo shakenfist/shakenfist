@@ -371,7 +371,7 @@ Out of scope:
 | 1. Shared preset and its validation | Complete | `47086db` |
 | 2. Central runner and cutover | Complete | `fc75514` (#396), `013c9c4` (#400), `e259e24` (#432), private-ci `250a8ba` (#321), `d23c5ad` (#440) |
 | 3. Fleet sweep and audit change | Complete | `dc530b5` (#508) |
-| 4. Re-measure | In progress | |
+| 4. Re-measure | In progress | `ccca75c` (#544) |
 | 5. Push audit | Not started | |
 
 The order matters in two places:
@@ -3696,20 +3696,23 @@ intent:
    selects on the branch prefix alone and uses the `[SECURITY]`
    suffix only to classify what the prefix has already selected.
 3. **Retention is not the obstacle; the result cap is.** *Holds,
-   with one date wrong.* The oldest `occystrap` run the API holds is
-   2026-02-19, not 2026-02-03; `created=2026-02-01..2026-02-10`
-   returns nothing. Retention still reaches comfortably past a
-   January 2027 window read in February 2027. For
-   `renovate-fleet.yml` itself only 400 runs are held, back to
-   2026-11-14, which is why the cadence figures must be extended
-   before they age out rather than reconstructed later. What bites
-   is the 1,000-result cap per listing -- which is why the
-   Situation's busiest repositories had the shortest windows -- so
-   the script slices by `created=` date rather than paging. One
-   useful consequence the original missed: `total_count` is still
-   reported accurately above the cap, so a date slice with
-   `per_page=1` yields a count in a single request. The search API
-   caps at 1,000 too.
+   with one date wrong and one limit that does not exist.* The
+   oldest `occystrap` run the API holds is 2026-02-19, not
+   2026-02-03; `created=2026-02-01..2026-02-10` returns nothing.
+   Retention still reaches comfortably past a January 2027 window
+   read in February 2027. The 405 runs of `renovate-fleet.yml` this
+   item read on 2026-12-10 were every run there had ever been, back
+   to the first on 2026-11-14, rather than a retention ceiling: on
+   2027-01-01 the API lists 920 of them and that first run is still
+   among them, 48 days on, so retention does not bite on a window
+   read a few weeks later.
+   What bites is the 1,000-result cap per listing -- which is why
+   the Situation's busiest repositories had the shortest windows --
+   so the script slices by `created=` date rather than paging. One useful
+   consequence the original missed: `total_count` is still reported
+   accurately above the cap, so a date slice with `per_page=1`
+   yields a count in a single request. The search API caps at 1,000
+   too.
 4. **`[SECURITY]` latency has no tooling, and the sample has
    grown.** *Stale.* Three such pull requests in the seven weeks to
    2026-12-04 became nine by 2026-12-10: two `certifi` on 10-21
@@ -4319,10 +4322,10 @@ run -- 2,522 in this window. That is in
 Sydney mode in its own rate-limit hour, before January's.
 
 *No cadence figure for this window, by construction.* The central
-runner did not exist in October, and only 405 runs of
-`renovate-fleet.yml` are retained, back to 2026-11-14. The script
-emits that as a warning rather than reporting a fragment of a series
-as a series.
+runner did not exist in October, and on 2026-12-10 the API held 405
+runs of `renovate-fleet.yml`, back to the first on 2026-11-14. The
+script emits that as a warning rather than reporting a fragment of a
+series as a series.
 
 #### Execution notes
 
@@ -4362,8 +4365,12 @@ cover the two defects review had found in step 4b -- the window read
 in UTC, and security classified as a stream of its own -- plus the
 `created=` narrowing that fixing the first one introduced. A suite
 that kills the planned mutants but not those is guarding the shape of
-the code rather than what was wrong with it. Thirty-three mutants
-were killed in that step and eight more after the gate's fixes.
+the code rather than what was wrong with it. Thirty-one mutants are
+accounted for in that step and eight more after the gate's fixes,
+each with the test that killed it. The step's own count of
+thirty-three is two higher than anything that can now be checked;
+the Record's tables say so and are what the definition of done is
+judged against.
 
 **Step 4f corrected a sentence its own row fenced off.** The row
 leaves the Mission's rows and the Success criteria to step 4g, and

@@ -1,6 +1,6 @@
 # Splitting the largest test modules phase 3: convert
 
-## Status: In progress
+## Status: Complete
 
 ## Prompt
 
@@ -211,7 +211,7 @@ in the pull request.
       tests/stestr-timing.txt` finds nothing.
 - [x] `python3 -m unittest discover -s tools/ci -t tools/ci` and
       `pre-commit run --all-files` pass.
-- [ ] On the pull request, every test in the integration jobs has the same
+- [x] On the pull request, every test in the integration jobs has the same
       outcome as in a recent run without this change.
 
 ## Back brief
@@ -237,3 +237,11 @@ files exist.
   docstring now says so.
 - The heading "Convert Tests (`test_convert.py`)" in
   `docs/testing/harness.md` is left for phase 7 with the section under it.
+- All 5,879 test outcomes in the pull request's four integration jobs
+  ([run 53019516951](https://github.com/shakenfist/instar/actions/runs/53019516951))
+  are the same as in
+  [#1237](https://github.com/shakenfist/instar/pull/1237)'s
+  ([run 52928221025](https://github.com/shakenfist/instar/actions/runs/52928221025)).
+- The automated review's output did not match its schema, so its job failed
+  and its findings were not checked. It reported no bug. Its documentation
+  item is the heading above.
