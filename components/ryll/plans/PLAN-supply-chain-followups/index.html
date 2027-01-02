@@ -16076,26 +16076,24 @@ cargo audit reports them as warnings, which do not fail the
 job. The ignores gated nothing, and their presence implied a
 gate that did not exist. The debt itself is still real, so
 those items stay below under <em>Tracked warnings</em>.</p>
-<p>In December 2026 another ignore was removed because its advisory
-was genuinely fixed: <code>RUSTSEC-2026-0724</code> (zbus stops reading
-after an unknown header field). The advisory was assigned on 27
-December 2026 with only <code>zbus</code> 6.9.0 patched, which is what the
-ignore's rationale recorded. On 28 December the advisory-db
-added <code>5.19.1</code> to its patched versions (advisory-db commit
-9cf119a0), so accesskit did not have to move to <code>zbus</code> 6. An
-earlier lockfile bump had already put the tree on 5.19.1, which
-made the ignore stale: another instance of what the <em>Fail CI on
-an ignore that suppresses nothing</em> future-work entry would
-catch, found by hand.</p>
-<p>Two more advisories were fixed by a later bump, which moved the
-tree from <code>zbus</code> 5.19.1 to 5.19.2 and <code>zvariant</code> to 5.15.2:
-<code>RUSTSEC-2026-0740</code> (<code>zbus</code>: one peer message can use up to
+<p>Four advisories have landed against the <code>zbus</code> 5.x path
+that accesskit uses, and upstream backported a fix for each, so
+accesskit never had to move to <code>zbus</code> 6: <code>RUSTSEC-2026-0724</code>
+(zbus stops reading after an unknown header field, fixed in
+5.19.1), <code>RUSTSEC-2026-0740</code> (one peer message can use up to
 3 GiB of memory, end the bus connection or cause a panic) and
 <code>RUSTSEC-2026-0741</code> (<code>zvariant</code>: untrusted data can use up
-memory or cause a panic), both assigned on 29 December 2026.
-Neither ever had an ignore entry. <code>cargo audit</code> and <code>cargo
-deny</code> both passed afterwards (CI run 52698189868): one ignore
-deleted, two advisories never ignored, none failing.</p>
+memory or cause a panic), both fixed in 5.19.2, and
+<code>RUSTSEC-2026-0752</code> (<code>zbus</code> deadlock, fixed in 5.19.3).
+Only 0724 ever had an ignore entry. It was assigned on 27
+December 2026 with only <code>zbus</code> 6.9.0 patched, and the
+advisory-db added 5.19.1 the next day (commit 9cf119a0); an
+earlier lockfile bump had already put the tree there, so the
+ignore was stale and was deleted by hand -- another instance of
+what the <em>Fail CI on an ignore that suppresses nothing</em>
+future-work entry would catch. <code>cargo audit</code> and <code>cargo deny</code>
+both passed after the 5.19.2 bump (CI run 52698189868) and
+after the 5.19.3 bump (CI run 53100736553).</p>
 <p>The remaining items are on the <code>[advisories].ignore</code> lists
 with inline rationale so that the scanners pass against
 <code>develop</code>: all of them in <code>deny.toml</code>, and all but
@@ -16294,7 +16292,7 @@ the ignored list (or, better, gets fixed).</p>
   <code>zbus</code> 5.x), so there is nothing to change on our side
   until accesskit moves to <code>zbus</code> 6. Upstream has so far
   backported security fixes to the 5.x line (0724 in 5.19.1,
-  0740 and 0741 in 5.19.2), so the migration has not yet
+  0740 and 0741 in 5.19.2, 0752 in 5.19.3), so the migration has not yet
   become a security deadline, but 5.x is unmaintained and
   the next advisory may be 6.x-only, as 0724 initially was.
   Building eframe without
@@ -16304,7 +16302,7 @@ the ignored list (or, better, gets fixed).</p>
 <li><strong>Attack surface:</strong> D-Bus message (de)serialisation for
   the AT-SPI accessibility bus on Linux. The 0370-0372
   advisories are unmaintained-status notices, but real
-  vulnerabilities do arrive on this path (0724, 0740, 0741).
+  vulnerabilities do arrive on this path (0724, 0740, 0741, 0752).
   From reading <code>accesskit_unix</code>: it is the only zbus consumer
   in the tree, it opens its own session-bus and AT-SPI-bus
   connections on its own thread, and it ships in the
