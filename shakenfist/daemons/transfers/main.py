@@ -27,6 +27,16 @@ LOG, _ = logs.setup(__name__)
 ACCEPT_TIMEOUT_SECONDS = 30
 ACCEPT_POLL_SECONDS = 1
 
+# What the socket raises when the requesting node goes away. A requester which
+# abandons a transfer is a normal outcome rather than a fault on this node --
+# its sf-queues abandons workers when it restarts -- and which error arrives
+# depends only on whether the kernel has seen the peer's RST yet, so the two
+# are one condition. Nothing needs repairing: the transfer row is removed by
+# execute()'s finally either way, and the requester re-requests the blob when
+# it wants it. Recording an exception for it buried the resets which are worth
+# looking at (issue #5508).
+PEER_GONE_ERRORS = (ConnectionResetError, BrokenPipeError)
+
 
 class TransferJob(util_concurrency.Job):
     def __init__(self, transfer: BlobTransfer):
@@ -72,7 +82,13 @@ class TransferJob(util_concurrency.Job):
                 }).warning('Connection not from the requesting node, aborting')
                 return
 
-            auth = conn.recv(64).decode('utf-8')
+            try:
+                auth = conn.recv(64).decode('utf-8')
+            except PEER_GONE_ERRORS as e:
+                log.info(f'Requester {self.transfer.requesting_node} went away before '
+                         f'presenting a token for blob {self.transfer.blob_uuid}: {e}')
+                return
+
             # Named unwrap boundary. The token is a SecretStr, and a
             # SecretStr never compares equal to a str, so a missing
             # unwrap here refuses every transfer rather than accepting
@@ -94,22 +110,32 @@ class TransferJob(util_concurrency.Job):
             sent_bytes = 0
             blob_size = st.st_size
             next_percentage_update = 10
-            with open(blob_path, 'rb') as f:
-                while d := f.read(8000):
-                    conn.send(d)
-                    sent_bytes += len(d)
+            try:
+                with open(blob_path, 'rb') as f:
+                    # sendall rather than send: a short write on a blocking
+                    # socket is legal, and counting it as a whole chunk sends
+                    # the requester a blob which fails its checksum.
+                    while d := f.read(8000):
+                        conn.sendall(d)
+                        sent_bytes += len(d)
 
-                    # Update progress percentage
-                    percentage = (sent_bytes / blob_size) * 100.0
-                    if percentage >= next_percentage_update:
-                        mariadb.update_blob_transfer(
-                            self.transfer.source_node,
-                            self.transfer.transfer_name,
-                            percentage=percentage)
-                        next_percentage_update += 10
+                        # Update progress percentage
+                        percentage = (sent_bytes / blob_size) * 100.0
+                        if percentage >= next_percentage_update:
+                            mariadb.update_blob_transfer(
+                                self.transfer.source_node,
+                                self.transfer.transfer_name,
+                                percentage=percentage)
+                            next_percentage_update += 10
 
-                    if os.path.exists(self.abort_path):
-                        break
+                        if os.path.exists(self.abort_path):
+                            break
+            except PEER_GONE_ERRORS as e:
+                log.info(f'Requester {self.transfer.requesting_node} went away after '
+                         f'{sent_bytes} of {blob_size} bytes of blob '
+                         f'{self.transfer.blob_uuid}: {e}')
+                return
+            finally:
                 conn.close()
 
             log.info(f'Transfer complete or aborted, sent {sent_bytes} bytes')

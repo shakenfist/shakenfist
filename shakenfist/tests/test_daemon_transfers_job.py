@@ -160,7 +160,10 @@ class TransferJobTokenTestCase(base.ShakenFistTestCase):
                     'shakenfist.blob.Blob.filepath', return_value=blob_path):
             job.execute()
 
-        return b''.join(call.args[0] for call in conn.send.call_args_list)
+        # sendall, not send: execute() must not count a short write as a
+        # whole chunk, and a test which read send() would pass either way.
+        conn.send.assert_not_called()
+        return b''.join(call.args[0] for call in conn.sendall.call_args_list)
 
     def test_the_matching_token_is_accepted(self):
         self.assertEqual(b'x' * 100, self._execute(self.TOKEN))
@@ -173,3 +176,135 @@ class TransferJobTokenTestCase(base.ShakenFistTestCase):
         # must not be let in, which is what an unwrap on the wrong side
         # of the comparison would do.
         self.assertEqual(b'', self._execute(str(self._transfer().token)))
+
+
+class TransferJobRequesterGoneTestCase(base.ShakenFistTestCase):
+    """A requester which goes away is a log line, not a recorded exception.
+
+    sf-queues abandons its workers when it restarts, so the node which
+    asked for a blob can disappear mid-transfer. The send then raised
+    out of the worker thread, and the process recorded an exception for
+    an event which needs nothing from an operator -- the transfer row is
+    removed either way, and the requester asks again when it wants the
+    blob (issue #5508).
+    """
+
+    TOKEN = 'the-real-transfer-token'
+    BLOB_UUID = 'blob-uuid-456'
+    REQUESTING_NODE = '192.0.2.2'
+
+    def _transfer(self):
+        return BlobTransfer(
+            source_node='sf-2',
+            transfer_name='t1',
+            requesting_node=self.REQUESTING_NODE,
+            blob_uuid=self.BLOB_UUID,
+            token=self.TOKEN,
+            server_state='initial',
+            port=None,
+            percentage=0.0,
+            created_at=1234567890.0,
+            updated_at=1234567890.0
+        )
+
+    def _execute(self, sendall_effects=None, recv_effects=None, blob_size=24000):
+        """Run execute() against a peer which behaves as described.
+
+        Returns the connection, the mocked mariadb module and the
+        mocked logger, so a test can say what was sent, what was
+        cleaned up and what was said about it.
+        """
+        blob_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, blob_dir)
+        blob_path = os.path.join(blob_dir, self.BLOB_UUID)
+        with open(blob_path, 'wb') as f:
+            f.write(b'x' * blob_size)
+
+        job = transfers_main.TransferJob.__new__(transfers_main.TransferJob)
+        job.transfer = self._transfer()
+        job.abort_path = os.path.join(blob_dir, '_absent.abort')
+
+        conn = mock.MagicMock()
+        if recv_effects:
+            conn.recv.side_effect = recv_effects
+        else:
+            conn.recv.return_value = self.TOKEN.encode('utf-8')
+        if sendall_effects:
+            conn.sendall.side_effect = sendall_effects
+
+        server = mock.MagicMock()
+        server.getsockname.return_value = ('192.0.2.1', 12345)
+        server.accept.return_value = (conn, (self.REQUESTING_NODE, 4000))
+
+        with mock.patch(
+                'shakenfist.daemons.transfers.main.socket.socket',
+                return_value=server), \
+                mock.patch(
+                    'shakenfist.daemons.transfers.main.mariadb') as mock_mdb, \
+                mock.patch('shakenfist.daemons.transfers.main.config'), \
+                mock.patch.object(transfers_main, 'LOG') as log, \
+                mock.patch(
+                    'shakenfist.blob.Blob.filepath', return_value=blob_path):
+            job.execute()
+
+        return conn, mock_mdb, log
+
+    def _messages(self, log):
+        """The messages logged through the mocked module logger."""
+        return [call.args[0] for call in log.mock_calls
+                if call.args and isinstance(call.args[0], str)]
+
+    def _assert_named_the_transfer(self, log, *fragments):
+        matching = [m for m in self._messages(log)
+                    if self.BLOB_UUID in m and self.REQUESTING_NODE in m]
+        self.assertEqual(
+            1, len(matching),
+            'expected exactly one line naming the blob and the requester, '
+            f'got {self._messages(log)}')
+        for fragment in fragments:
+            self.assertIn(fragment, matching[0])
+
+    def test_a_reset_mid_transfer_is_logged_not_raised(self):
+        # The traceback in issue #5508 ends at this send. execute() must
+        # return normally, so nothing reaches the thread excepthook and
+        # nothing is recorded to /srv/shakenfist/exceptions.
+        conn, mock_mdb, log = self._execute(
+            sendall_effects=[None,
+                             ConnectionResetError(104, 'Connection reset by peer')])
+        self.assertEqual(2, conn.sendall.call_count)
+        self._assert_named_the_transfer(log, '8000 of 24000 bytes')
+        mock_mdb.delete_blob_transfer.assert_called_once_with('sf-2', 't1')
+
+    def test_a_broken_pipe_mid_transfer_is_logged_not_raised(self):
+        # The same disconnect, reported as EPIPE because the kernel has
+        # already seen the peer's RST.
+        conn, mock_mdb, log = self._execute(
+            sendall_effects=[BrokenPipeError(32, 'Broken pipe')])
+        self._assert_named_the_transfer(log, '0 of 24000 bytes')
+        mock_mdb.delete_blob_transfer.assert_called_once_with('sf-2', 't1')
+
+    def test_the_connection_is_closed_when_the_requester_goes_away(self):
+        conn, _, _ = self._execute(
+            sendall_effects=[ConnectionResetError(104, 'Connection reset by peer')])
+        conn.close.assert_called_once_with()
+
+    def test_a_reset_before_the_token_is_logged_not_raised(self):
+        # A requester which dies between connect() and its greeting is
+        # the same event one step earlier, and the recv is its raise
+        # site.
+        conn, mock_mdb, log = self._execute(
+            recv_effects=[ConnectionResetError(104, 'Connection reset by peer')])
+        conn.sendall.assert_not_called()
+        self._assert_named_the_transfer(log, 'before presenting a token')
+        mock_mdb.delete_blob_transfer.assert_called_once_with('sf-2', 't1')
+
+    def test_an_undisturbed_transfer_still_completes(self):
+        # The floor the guards above must not move: every byte is sent,
+        # the progress updates happen, and the row is removed.
+        conn, mock_mdb, log = self._execute()
+        self.assertEqual(
+            b'x' * 24000,
+            b''.join(call.args[0] for call in conn.sendall.call_args_list))
+        self.assertIn('Transfer complete or aborted, sent 24000 bytes',
+                      self._messages(log))
+        mock_mdb.delete_blob_transfer.assert_called_once_with('sf-2', 't1')
