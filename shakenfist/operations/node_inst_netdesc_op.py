@@ -48,11 +48,6 @@ class NoSuchTask(NodeInstNetdescOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchInstance(NodeInstNetdescOpException):
-    def __init__(self, op):
-        super().__init__(op, 'instance missing')
-
-
 class InvalidNetdesc(NodeInstNetdescOpException):
     def __init__(self, op):
         super().__init__(op, 'invalid net_desc')
@@ -155,10 +150,11 @@ class NodeInstNetdescOp(BaseClusterOperation):
 
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
-            self.log.with_fields({
-                'instance_uuid': self.instance_uuid
-            }).warning('Instance missing')
-            raise NoSuchInstance(self)
+            # A missing instance is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'instance', self.instance_uuid)
+            return
 
         # NOTE(mikal): an empty net_desc is in fact valid, we do not force
         # instances to always have a network.

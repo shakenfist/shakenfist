@@ -1245,37 +1245,52 @@ removed by the
 [deleted-object sweep](../operator_guide/database.md#the-deleted-object-sweep)),
 so the prune is a backstop.
 
-### An operation whose instance is gone
+### An operation whose target is gone
 
-A `node_inst_op` can be dequeued after its instance has stopped existing:
-the operation and the instance are hard deleted independently, the
-operation `CLUSTER_OPERATION_RETENTION` seconds after it goes terminal
-and the instance `CLEANER_DELAY` seconds after it does, and an operation
-which waited behind a slow dependency can be dispatched well after its
-instance's row has been swept away. On sfcbr a delete op ran 66 minutes
-after its instance was deleted.
+A cluster operation can be dequeued after the object it names has stopped
+existing: the operation and its target are hard deleted independently, the
+operation `CLUSTER_OPERATION_RETENTION` seconds after it goes terminal and
+the target `CLEANER_DELAY` seconds after it does, and an operation which
+waited behind a slow dependency can be dispatched well after its target's
+row has been swept away. On sfcbr a delete op ran 66 minutes after its
+instance was deleted.
 
-`Instance.from_db()` answers None for that, and only for that -- a read
-which did not happen raises `DatabaseUnavailable` instead (issue 3373) --
-so the instance is known to have reached a final state and been removed.
-`NodeInstOp.dispatch_task()` therefore treats a missing instance as an
-*outcome* and not as a failure, for the tasks in
-`NodeInstOp.tasks_satisfied_by_missing_instance`: `instance_delete`,
-whose requested end state has been reached, plus the observational tasks,
-which have nothing left to measure. The task records an audit event on the
-operation and returns, and `execute()` completes the operation as it does
-for any task which did not fail. Any task outside that set is work which
-did not happen, and errors the operation.
+`from_db()` answers None for that, and only for that -- a read which did
+not happen raises `DatabaseUnavailable` instead (issue 3373) -- so the
+target is known to have reached a final state and been removed. A missing
+target is therefore an *outcome* and not a failure, and
+`BaseClusterOperation.end_for_missing_target()` is the one place which
+records it. Every `dispatch_task()` calls it rather than raising:
+
+* A task in the operation class's `tasks_satisfied_by_missing_target` has
+  the end state it asked for, or has nothing left to measure. The helper
+  records an audit event on the operation and returns, and `execute()`
+  completes the operation as it does for any task which did not fail.
+* Any other task is work which did not happen, so the operation errors --
+  naming what was missing, in the same final state the reaper would
+  eventually have reached.
+
+Each class declares its own set, because the decision is about the task
+and not about the type. `node_inst_op` classifies `instance_delete` plus
+its observational tasks; `net_op` classifies the five teardown tasks and
+none of the creates; `node_blob_op` classifies the checksum verification,
+which measures a replica that no longer exists; `node_net_op` classifies
+`network_destroy`, whose host state is reaped directly by the network
+maintainer once the network object is gone
+(`maintain._reap_stray_vxlan`). An observational task is always
+satisfied, which `test_operation_missing_target.py` holds every model to.
 
 The thing to preserve here is that both arms reach a final state inside
-`dispatch_task()`. Raising above the `try` -- which is what this code did
-until issue 5493 -- leaves the operation `executing` with no outcome
-recorded at all, and nothing but the stuck-row reaper's
-`CLUSTER_OP_STUCK_THRESHOLD` timeout ever ends it; on sfcbr that was 31
-minutes of an operation which had already decided what it was going to do.
-A new task on this model is a decision about this set as well as about
-`observational_tasks`, and `test_node_inst_op_missing_instance.py` pins
-both.
+`dispatch_task()`. Raising above the `try` -- which is what every one of
+these types did until issues 5493 and 5507 -- leaves the operation
+`executing` with no outcome recorded at all, and nothing but the
+stuck-row reaper's `CLUSTER_OP_STUCK_THRESHOLD` timeout ever ends it; on
+sfcbr that was 31 minutes of an operation which had already decided what
+it was going to do, and a traceback apiece for 471 missing networks and
+one missing blob on a single node draining a 19 hour backlog. A new task
+on any of these models is a decision about that model's set as well as
+about its `observational_tasks`, and `test_operation_missing_target.py`
+pins every set and guards the raise tree-wide.
 
 ## Cluster Operation Storage and Work Queues
 

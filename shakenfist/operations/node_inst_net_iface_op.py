@@ -36,21 +36,6 @@ class NoSuchTask(NodeInstNetIfaceOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchInstance(NodeInstNetIfaceOpException):
-    def __init__(self, op):
-        super().__init__(op, 'instance missing')
-
-
-class NoSuchNetwork(NodeInstNetIfaceOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network missing')
-
-
-class NoSuchInterface(NodeInstNetIfaceOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network interface missing')
-
-
 class NodeInstNetIfaceOp(BaseClusterOperation):
     object_type = schema.object_type
     initial_version = schema.initial_version
@@ -117,33 +102,24 @@ class NodeInstNetIfaceOp(BaseClusterOperation):
             self.log.warning(f'Task {task} not in {schema.model_tasks}')
             raise NoSuchTask(self, task)
 
+        # A missing target is an outcome and not a failure, and no task
+        # here is satisfied by one: both attach an interface to a running
+        # guest. See BaseClusterOperation.end_for_missing_target(), which
+        # this used to hand-roll.
         inst = Instance.from_db(self.instance_uuid)
         if not inst:
-            self.log.with_fields({
-                'instance_uuid': self.instance_uuid
-            }).warning('Instance missing')
-            self.enter_error_state(
-                NodeInstNetIfaceOp.STATE_ERROR,
-                f'instance {self.instance_uuid} is missing')
+            self.end_for_missing_target(task, 'instance', self.instance_uuid)
             return
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
-                'Network missing')
-            self.enter_error_state(
-                NodeInstNetIfaceOp.STATE_ERROR,
-                f'network {self.network_uuid} is missing')
+            self.end_for_missing_target(task, 'network', self.network_uuid)
             return
 
         ni = NetworkInterface.from_db(self.interface_uuid)
         if not ni:
-            self.log.with_fields({
-                'interface_uuid': self.interface_uuid
-            }).warning('Network interface missing')
-            self.enter_error_state(
-                NodeInstNetIfaceOp.STATE_ERROR,
-                f'network interface {self.interface_uuid} is missing')
+            self.end_for_missing_target(
+                task, 'network interface', self.interface_uuid)
             return
 
         try:

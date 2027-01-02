@@ -33,11 +33,6 @@ class NoSuchTask(NetOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchNetwork(NetOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network missing')
-
-
 class InvalidStateForTask(NetOpException):
     def __init__(self, op):
         super().__init__(op, 'network not in a state which allows this task')
@@ -65,6 +60,27 @@ class NetOp(BaseClusterOperation):
     # ``network`` family, which sf-net partitions by target.
     coalescible_tasks = schema.COALESCIBLE_TASKS
     coalescible_key_columns = schema.COALESCIBLE_KEY_COLUMNS
+
+    # The tasks a missing network has already satisfied: the ones which
+    # remove network state, because a network row only disappears once
+    # the deleted-object sweep has re-read it in a final state and the
+    # host state a teardown would have removed is reconciled by the
+    # network maintainer pass instead. A create, update or mesh task is
+    # not satisfied -- an instance create waits on
+    # ``network_apply_create_network_node`` and ``network_ensure_mesh``,
+    # and has to hear that the work did not happen. Nor is a vestigial
+    # task (``network_deploy``, ``network_destroy``,
+    # ``network_update_dnsmasq``), each of which raises
+    # ``InvalidStateForTask`` whenever it does run: classifying one here
+    # would make a missing network the only circumstance in which it
+    # succeeds.
+    tasks_satisfied_by_missing_target = frozenset({
+        schema.model_tasks.network_remove_dnsmasq,
+        schema.model_tasks.network_remove_nat,
+        schema.model_tasks.network_apply_remove_dnsmasq,
+        schema.model_tasks.network_apply_delete_network_node,
+        schema.model_tasks.network_remove_floating_ip,
+    })
 
     def __init__(self, static_values):
         self.upgrade(static_values)
@@ -155,9 +171,11 @@ class NetOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
-                'Network missing')
-            raise NoSuchNetwork(self)
+            # A missing network is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'network', self.network_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(n)

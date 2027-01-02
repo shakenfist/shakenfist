@@ -29,15 +29,24 @@ class NoSuchTask(NodeNetOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchNetwork(NodeNetOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network missing')
-
-
 class NodeNetOp(BaseClusterOperation):
     object_type = schema.object_type
     initial_version = schema.initial_version
     current_version = schema.current_version
+
+    # A network row only disappears once the deleted-object sweep has
+    # re-read the network in a final state, so a destroy has the end
+    # state it was asked for. The network's host state which outlived it
+    # is not this operation's to find: it has no network to read a vxid
+    # from, and a device left behind with no network object is what the
+    # network maintainer's stray vxlan reaper deletes directly
+    # (``maintain._reap_stray_vxlan``) rather than enqueuing this task
+    # for, which it only does while the network still exists.
+    # network_apply_create_hypervisor is not satisfied -- a hypervisor
+    # cannot be given a network which no longer exists, and an instance
+    # create waiting on that work has to hear that it did not happen.
+    tasks_satisfied_by_missing_target = frozenset({
+        schema.model_tasks.network_destroy})
 
     def __init__(self, static_values):
         self.upgrade(static_values)
@@ -80,9 +89,11 @@ class NodeNetOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
-                'Network missing')
-            raise NoSuchNetwork(self)
+            # A missing network is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'network', self.network_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(n)

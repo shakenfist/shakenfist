@@ -66,7 +66,7 @@ class MissingInstanceTestCase(base.ShakenFistTestCase):
         self.assertEqual([], ran)
 
     def test_each_satisfied_task_completes_on_its_own(self):
-        for task in sorted(NodeInstOp.tasks_satisfied_by_missing_instance,
+        for task in sorted(NodeInstOp.tasks_satisfied_by_missing_target,
                            key=lambda t: t.name):
             with self.subTest(task=task.name):
                 op, ran = self._execute_with_missing_instance([task])
@@ -108,7 +108,7 @@ class MissingInstanceTestCase(base.ShakenFistTestCase):
         # operation must reach a final state here, not be abandoned in
         # executing for the reaper, which is the defect this fixes.
         with mock.patch.object(NodeInstOp,
-                               'tasks_satisfied_by_missing_instance',
+                               'tasks_satisfied_by_missing_target',
                                frozenset()):
             op, ran = self._execute_with_missing_instance(
                 [model_tasks.instance_delete])
@@ -127,7 +127,7 @@ class MissingInstanceTestCase(base.ShakenFistTestCase):
             {model_tasks.instance_delete,
              model_tasks.collect_billing_statistics,
              model_tasks.health_check_kvm_process},
-            set(NodeInstOp.tasks_satisfied_by_missing_instance))
+            set(NodeInstOp.tasks_satisfied_by_missing_target))
         self.assertTrue(
             nio_schema.model.observational_tasks.issubset(
-                NodeInstOp.tasks_satisfied_by_missing_instance))
+                NodeInstOp.tasks_satisfied_by_missing_target))

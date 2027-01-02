@@ -35,11 +35,6 @@ class NoSuchTask(NodeBlobOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchBlob(NodeBlobOpException):
-    def __init__(self, task):
-        super().__init__(task, 'blob missing')
-
-
 class NodeBlobOp(BaseClusterOperation):
     object_type = schema.object_type
     initial_version = schema.initial_version
@@ -56,6 +51,16 @@ class NodeBlobOp(BaseClusterOperation):
     # maintainer re-requests under replicated blobs every five minutes, so
     # spinning here forever buys nothing a sweep would not.
     _TRANSFER_CONTENTION_DELAYS = (15, 30, 60, 60, 60, 60, 60, 60, 60, 60)
+
+    # The tasks a missing blob has already satisfied, which are the
+    # observational ones: a verification measures a replica, and a blob
+    # whose row the deleted-object sweep has removed has no replica left
+    # to measure. Taken from the schema rather than relisted, so a task
+    # classified there is classified here too. The two fetch tasks are
+    # not satisfied -- a replica of a deleted blob is not something this
+    # node should now go and build, so that work did not happen and the
+    # operation says so.
+    tasks_satisfied_by_missing_target = schema.model.observational_tasks
 
     def __init__(self, static_values):
         self.upgrade(static_values)
@@ -128,9 +133,11 @@ class NodeBlobOp(BaseClusterOperation):
 
         b = Blob.from_db(self.blob_uuid)
         if not b:
-            self.log.with_fields({'blob_uuid': self.blob_uuid}).warning(
-                'Blob missing')
-            raise NoSuchBlob(self)
+            # A missing blob is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'blob', self.blob_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(b)

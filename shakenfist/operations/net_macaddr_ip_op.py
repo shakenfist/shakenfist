@@ -28,15 +28,16 @@ class NoSuchTask(NetMacaddrIPOpException):
         super().__init__(op, f'no such task {task}')
 
 
-class NoSuchNetwork(NetMacaddrIPOpException):
-    def __init__(self, op):
-        super().__init__(op, 'network missing')
-
-
 class NetMacaddrIPOp(BaseClusterOperation):
     object_type = schema.object_type
     initial_version = schema.initial_version
     current_version = schema.current_version
+
+    # A lease lives in the dnsmasq configuration of a network, and the
+    # network's teardown removes that configuration wholesale, so a
+    # removal whose network is gone has the end state it asked for.
+    tasks_satisfied_by_missing_target = frozenset({
+        schema.model_tasks.remove_dhcp_lease})
 
     def __init__(self, static_values):
         self.upgrade(static_values)
@@ -86,9 +87,11 @@ class NetMacaddrIPOp(BaseClusterOperation):
 
         n = Network.from_db(self.network_uuid)
         if not n:
-            self.log.with_fields({'network_uuid': self.network_uuid}).warning(
-                'Network missing')
-            raise NoSuchNetwork(self)
+            # A missing network is an outcome and not a failure, and the
+            # outcome is recorded here rather than raised (issue 5507).
+            # See BaseClusterOperation.end_for_missing_target().
+            self.end_for_missing_target(task, 'network', self.network_uuid)
+            return
 
         try:
             self.__getattribute__(f'_{task.name}')(n)

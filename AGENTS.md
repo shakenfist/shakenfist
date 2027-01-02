@@ -88,6 +88,7 @@ metrics. The headlines:
 - A credential is minted from the CSPRNG.
 - A line logged from a retry loop is rate limited, not flagged.
 - A peer which hangs up is not an exception on this node.
+- A missing target is an outcome, not a raise.
 
 ## Things that will bite you
 

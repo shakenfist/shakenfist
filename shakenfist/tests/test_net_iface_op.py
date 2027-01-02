@@ -12,7 +12,6 @@ from uuid import uuid4
 
 from shakenfist.exceptions import AddFloatingIPFailed
 from shakenfist.operations.net_iface_op import NetIfaceOp
-from shakenfist.operations.net_iface_op import NoSuchNetworkInterface
 from shakenfist.schema.operations.net_iface_op import create_and_enqueue
 from shakenfist.schema.operations.net_iface_op import model_tasks
 from shakenfist.schema.operations.baseclusteroperation import PRIORITY
@@ -131,17 +130,27 @@ class InterfaceFloatTaskDispatchTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.operations.net_iface_op.NetworkInterface.from_db')
     @mock.patch('shakenfist.operations.net_iface_op.Network.from_db')
-    def test_missing_interface_raises_no_such_network_interface(
+    def test_missing_interface_errors_the_operation(
             self, mock_network_from_db, mock_iface_from_db):
-        """A hard-deleted interface raises NoSuchNetworkInterface, not AttributeError."""
+        """A hard-deleted interface errors the op, and does not raise.
+
+        It used to raise NoSuchNetworkInterface from above the try which
+        records an outcome, which left the operation executing for the
+        stuck-row reaper to error half an hour later (issue 5507).
+        interface_float is not satisfied by a missing interface, so the
+        outcome is an error, recorded here.
+        """
         mock_network_from_db.return_value = _make_network_mock()
         mock_iface_from_db.return_value = None
 
         op, _, _ = _make_net_iface_op(self, [model_tasks.interface_float])
         op.state = NetIfaceOp.STATE_EXECUTING
-        self.assertRaises(
-            NoSuchNetworkInterface, op.dispatch_task,
-            model_tasks.interface_float)
+
+        op.dispatch_task(model_tasks.interface_float)
+
+        self.assertEqual(NetIfaceOp.STATE_ERROR, op.state.value)
+        self.assertIn('network interface', op.error)
+        self.assertIn('is missing', op.error)
 
 
 class InterfaceFloatExceptionTestCase(base.ShakenFistTestCase):
