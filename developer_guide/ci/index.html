@@ -16411,7 +16411,7 @@ is where <code>site.yml</code> reads its range from too, so there is one source 
 Two traps are worth knowing, because both are silent:</p>
 <ul>
 <li><strong>Version sorting must be numeric.</strong> Lexically <code>v0.10.0</code> sorts <em>before</em>
-  <code>v0.4.0</code>, so a plain <code>sort</code> picks the newest tag wrongly. With the pin at
+  <code>v0.4.0</code>, so a plain <code>sort</code> picks the newest tag wrongly. With a pin of
   <code>&gt;=0.9.0,&lt;0.10.0</code> and <code>v0.10.0</code> published, a lexical sort selects a version
   the pin forbids, and <code>site.yml</code> then refuses the install before any host is
   changed.</li>
