@@ -180,11 +180,14 @@ in that hour. Over the surrounding window the median wait was 2.3
 minutes and the mean 5.1, so the fleet normally starts within minutes
 and the long wait is an outlier.
 
-Only about 400 runs of the fleet workflow are retained, and the oldest
-was created on 2026-11-14. A window that starts before the oldest
-retained run is not refused: it produces a warning saying the cadence
-covers the retained part only. Cadence figures therefore want taking
-before they age out, because they cannot be reconstructed afterwards.
+The oldest run of the fleet workflow the API holds was created on
+2026-11-14, which is the first it ever ran. A window that starts
+before it is not refused: it produces a warning saying the cadence
+covers the listed part only. The warning needs the listing to be under
+the 1,000-result cap and says nothing once it is over. The count the
+warning reports is how many runs there have been, not a ceiling on how
+many are kept; the first run was still listed 48 days on, so retention
+does not bite on a window read a few weeks later.
 
 ## Security latency
 
@@ -297,9 +300,10 @@ checked. Each sets `RENOVATE_TOKEN` as above.
   to 2026-11-11, against 611 for the same window by author alone, with
   Renovate taking 11.8% of workflow runs and 10.2% of run-minutes:
   `--from 2026-10-13 --to 2026-11-11 --window-timezone utc`. The
-  window predates the central runner, so the script warns that
-  `renovate-fleet.yml`'s retained runs do not cover it rather than
-  reporting part of a series as one.
+  window predates the central runner, so the script warned, when the
+  figure was taken, that the runs listed for `renovate-fleet.yml` do
+  not cover it. A re-run after the listing passed the result cap
+  reports the boundary as unknown instead.
 
 The first and last use `--window-timezone utc` because the hand counts
 they reconcile against were taken on UTC dates. The default is the
@@ -308,9 +312,15 @@ batch, and gives a different number for the same dates.
 
 ## What bounds a re-run
 
-* **Fleet runs.** About 400 runs of `renovate-fleet.yml` are retained,
-  back to 2026-11-14. The script warns when a window starts before the
-  oldest.
+* **Fleet runs.** Every run of `renovate-fleet.yml` since its first,
+  on 2026-11-14, is still listed: 405 of them on 2026-12-10 and 920
+  on 2027-01-01. The script warns when a window starts before the
+  oldest run listed, which for this workflow means before it existed.
+  That needs the listing to be under the 1,000-result cap: above it
+  the oldest run cannot be asked for, the boundary is reported as
+  unknown and no warning is given. This workflow passes the cap in
+  early January 2027, so from then on the boundary is unreadable
+  although every run is still held.
 * **Repository runs.** Runs of ordinary repositories reach back much
   further; the oldest `occystrap` run held was created on 2026-02-19.
   Retention is not the obstacle for a window read a few weeks later.

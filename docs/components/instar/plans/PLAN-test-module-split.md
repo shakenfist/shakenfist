@@ -253,8 +253,8 @@ class may move a boundary in this table, and says why in its phase plan.
 |-------|------|--------|--------|
 | 1. Guards and move checker | [PLAN-test-module-split-phase-01-guards.md](/components/instar/plans/PLAN-test-module-split-phase-01-guards/) | Complete | `de4d259f` (#1226) |
 | 2. Shared constants | [PLAN-test-module-split-phase-02-shared.md](/components/instar/plans/PLAN-test-module-split-phase-02-shared/) | Complete | `88f70e9c` (#1232) |
-| 3. Convert | [PLAN-test-module-split-phase-03-convert.md](/components/instar/plans/PLAN-test-module-split-phase-03-convert/) | In progress | |
-| 4. Differencing | PLAN-test-module-split-phase-04-differencing.md | Not started | |
+| 3. Convert | [PLAN-test-module-split-phase-03-convert.md](/components/instar/plans/PLAN-test-module-split-phase-03-convert/) | Complete | `9fc7d3f8` (#1239) |
+| 4. Differencing | [PLAN-test-module-split-phase-04-differencing.md](/components/instar/plans/PLAN-test-module-split-phase-04-differencing/) | In progress | |
 | 5. Create | PLAN-test-module-split-phase-05-create.md | Not started | |
 | 6. Resize and check | PLAN-test-module-split-phase-06-resize-check.md | Not started | |
 | 7. Documentation | PLAN-test-module-split-phase-07-docs.md | Not started | |
@@ -336,8 +336,10 @@ the only one of the five with CI selectors of its own.
 ### Phase 4: Differencing
 
 Plan at medium effort. The mutation harness names more tests here than
-in the other four modules. The libvhdi classes skip when the binding is
-missing, so the check is that they ran, not that nothing failed.
+in the other four modules. The three libvhdi classes skip when what
+they need is missing (the `vhdiinfo` command for one, the Python binding
+for two), so the check is that their seven tests ran, not that nothing
+failed.
 
 What the new modules share is in `tests/helpers/differencing.py` after
 phase 2. Phase 2's plan says which class goes in which module.
@@ -379,8 +381,11 @@ Plan at medium effort.
   `docs/testing/differencing.md`, whose sections are organised around
   the old modules.
 - Every other reference to one of the five paths in `docs/`, `src/`,
-  `tools/`, `scripts/` and `.claude/`. `docs/plans/` is history and is
-  left alone.
+  `tools/`, `scripts/`, `.claude/` and `.github/workflows/`.
+  `docs/plans/` is history and is left alone.
+- `docs/testing/differencing.md`, `docs/quirks/differencing.md` and
+  `.github/workflows/functional-tests.yml` have human review marks, which
+  any edit discards. The phase plan decides whether each edit is worth it.
 - `AGENTS.md`, only where its advice on adding a test module changes.
 - `tests/test_adversarial.py` names `tests/test_convert.py` in two
   docstrings, and has a human review mark that any edit discards. Correct
@@ -944,6 +949,9 @@ intend to do aligns with that plan.
       helpers. One `tests/helpers/sizes.py` could hold them.
     * `tests/helpers/vhdx_fixed.py` wraps its comments at two widths, and
       spells `12 * MiB` as `12 * 1024 * 1024`.
+    * `ENV_REQUIRED_BY` in `check-test-partition.py` has no entry tying the
+      three libvhdi classes to `INSTAR_REQUIRE_LIBVHDI`, so the guard would
+      not notice if their job stopped setting it and they began to skip.
 
     Related issues:
 

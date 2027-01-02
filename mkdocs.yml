@@ -129,6 +129,7 @@ nav:
             - "Code review tracking": components/development/code-review-tracking.md
             - "Consistency audits": components/development/consistency-audits.md
             - "Measuring what Renovate costs": components/development/renovate-measurement.md
+            - "Reading the development repository": components/development/reading-guide.md
             - "Release Automation": components/development/release-automation.md
             - "Retiring finished plans": components/development/plan-retirement.md
             - "The template caller convention": components/development/templates.md
@@ -504,6 +505,7 @@ nav:
                 - "Untrusted value and text sweep": components/ryll/plans/PLAN-untrusted-value-sweep.md
                 - "Crate boundaries and transcoding out": components/ryll/plans/PLAN-crate-boundaries.md
                 - "Splitting bugreport.rs": components/ryll/plans/PLAN-bugreport-split.md
+                - "Splitting the display.rs files": components/ryll/plans/PLAN-display-split.md
                 - "PR 739 follow-up": components/ryll/plans/PLAN-pr739-followup.md
                 - "PR 995 follow-up": components/ryll/plans/PLAN-pr995-followup.md
                 - "PR 996 follow-up": components/ryll/plans/PLAN-pr996-followup.md

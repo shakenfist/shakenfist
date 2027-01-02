@@ -42,11 +42,14 @@ statistic then means to a reader is in
 1. Message definitions go in the
    `shakenfist-spice-protocol/src/messages/` module, one submodule per
    channel (`common`, `main`, `display`, `cursor`, `inputs`,
-   `playback`, `vd_agent`). A new type implements `WireType` (or
-   `ClipboardWireType` where the layout depends on negotiated
-   capabilities), with a `BoundedReader` reader and an infallible
-   writer. It ships with an `assert_round_trip` test and a test
-   decoding hand-written bytes laid out from `spice.proto`.
+   `playback`, `vd_agent`). `display` is itself split into submodules
+   by kind of message (`geometry`, `draw_ops`, `image`, `draw_copy`,
+   `surface`, `stream`, `client`), so a new display type goes in the one
+   that fits. A new type implements `WireType` (or `ClipboardWireType`
+   where the layout depends on negotiated capabilities), with a
+   `BoundedReader` reader and an infallible writer. It ships with an
+   `assert_round_trip` test and a test decoding hand-written bytes
+   laid out from `spice.proto`.
 2. Constants and enums go in
    `shakenfist-spice-protocol/src/constants.rs`.
 3. Channel-specific logic goes in

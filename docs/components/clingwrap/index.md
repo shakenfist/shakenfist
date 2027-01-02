@@ -70,7 +70,8 @@ If `--target` is omitted, clingwrap reads configuration from stdin.
 
 Clingwrap produces a single ZIP file containing:
 
-- Collected files and directories (preserving original paths)
+- Collected files and directories, stored under the `destination` each job
+  configures; for the built-in examples that mirrors the path on disk
 - Shell command outputs (stored in `_commands/` directory)
 - `clingwrap.log` - Execution log with timestamps and job tracking
 

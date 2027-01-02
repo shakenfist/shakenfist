@@ -168,8 +168,9 @@ for a human, not a list edit.
 
 The rule governs the shape of a shared template. A repository that
 folds the composite action's step into a gate job it already has is
-outside it, at the token and checkout cost the mermaid-lint README
-states ([`../templates/mermaid-lint/README.md`](/components/development/../templates/mermaid-lint/README/)).
+outside it, at the token and checkout cost [the mermaid-lint
+README](https://github.com/shakenfist/development/blob/main/templates/mermaid-lint/README.md)
+states.
 
 That test holds the templates in this repository. What holds the
 fleet's copies is a criterion per converted workflow, which fails a
